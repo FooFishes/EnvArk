@@ -1,2 +1,3 @@
+* text eol=lf
 *.md merge=pair
 artifacts/** merge=pair-sketch
