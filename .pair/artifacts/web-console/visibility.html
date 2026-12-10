@@ -1,0 +1,28 @@
+<sketch states="实例管理员 组织管理员 成员 审计员 证书管理员">
+  <style>
+    .nav { width: 130px; display: flex; flex-direction: column; gap: 4px; }
+    .nav > div { padding: 2px 6px; border-radius: var(--sk-r1); }
+    .main { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  </style>
+  <div class="row" style="align-items: flex-start; gap: var(--sk-s2)">
+    <div class="box nav">
+      <div show-when="组织管理员 成员">密钥</div>
+      <div show-when="组织管理员 成员 证书管理员">证书</div>
+      <div show-when="组织管理员 成员">KMS</div>
+      <div show-when="组织管理员">同步与轮换</div>
+      <div show-when="组织管理员 成员">审批</div>
+      <div show-when="组织管理员 审计员">审计日志</div>
+      <div show-when="组织管理员">成员与权限</div>
+      <div show-when="组织管理员 审计员 证书管理员">组织设置</div>
+      <div show-when="实例管理员">实例设置</div>
+    </div>
+    <div class="box main">
+      <div class="row" show-when="实例管理员"><span class="tag">实例管理员</span><span class="muted">只有实例设置；看组织内容需另有组织管理员身份</span></div>
+      <div class="row" show-when="组织管理员"><span class="tag">组织管理员</span><span class="muted">本组织的全部菜单</span></div>
+      <div class="row" show-when="成员"><span class="tag">成员</span><span class="muted">只列出被授权的项目、环境、文件夹与证书；没有设置菜单</span></div>
+      <div class="row" show-when="审计员"><span class="tag">审计员</span><span class="tag accent">只读</span><span class="muted">全部设置可查看、不可修改；看不到密钥值</span></div>
+      <div class="row" show-when="证书管理员"><span class="tag">证书管理员</span><span class="muted">自定义身份示例：只被授予「证书」设置组</span></div>
+      <i class="ph w80"></i><i class="ph w60"></i><i class="ph w70"></i>
+    </div>
+  </div>
+</sketch>

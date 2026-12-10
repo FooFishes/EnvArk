@@ -1,0 +1,2 @@
+*.md merge=pair
+artifacts/** merge=pair-sketch
