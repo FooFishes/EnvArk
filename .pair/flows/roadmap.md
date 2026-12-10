@@ -2,7 +2,7 @@
 id: roadmap
 sections:
   phase-1:
-    confirmed_hash: "7518b5e5fb61"
+    confirmed_hash: "ba24d7a69c3f"
   phase-2:
     confirmed_hash: "8305f8096437"
   phase-3:
@@ -17,7 +17,7 @@ EnvArk 分三个阶段逐步交付。第一阶段优先替代开发者手头项�
 第一阶段交付后，个人开发者与团队可以用 EnvArk 统一管理全部项目密钥与外部证书。
 
 - 服务端基础能力：PostgreSQL 与 Redis 存储、三层加密（@encryption#envelope）、急救恢复卡与备份恢复（@backup）、审计日志（@access-control#audit）。
-- 组织与密钥结构：组织、项目、环境、文件夹与共享空间（@secrets#hierarchy、@secrets#shared）。
+- 组织与密钥结构：组织、项目、环境、文件夹与跨项目引用（@secrets#hierarchy、@secrets#shared）。
 - 访问控制：路径策略与动作权限（@access-control#path-policy、@access-control#actions）。
 - 用户登录认证：本地账号、两步验证与 OIDC 单点登录（@identity#human-auth）。
 - 机器身份认证：AppRole 与 OIDC 联邦认证（@identity#machine-auth）。
