@@ -1,0 +1,24 @@
+<sketch states="隐藏 显示">
+  <style>
+    .k { width: 150px; flex: none; }
+    .rows { display: flex; flex-direction: column; gap: var(--sk-s2); }
+    .rows .row { gap: var(--sk-s1); }
+  </style>
+  <div class="box rows">
+    <div class="row">
+      <code class="k">DATABASE_URL</code>
+      <span class="grow">
+        <span n="1" class="mono" show-when="隐藏">••••••••••••</span>
+        <span class="mono accent" show-when="显示" after="30s:隐藏">postgres://app:example@db:5432/app</span>
+      </span>
+      <button n="2" show-when="隐藏" goto="显示">显示</button>
+      <button show-when="显示" goto="隐藏">隐藏</button>
+      <button n="3">复制</button>
+    </div>
+    <div class="row">
+      <code class="k">PAYMENT_API_KEY</code>
+      <span n="4" class="grow muted">无权查看</span>
+    </div>
+  </div>
+  <small show-when="显示">显示 30 秒后恢复为圆点</small>
+</sketch>

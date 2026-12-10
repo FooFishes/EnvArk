@@ -1,0 +1,26 @@
+<sketch>
+  <style>
+    .cols { display: flex; gap: var(--sk-s2); align-items: stretch; margin: var(--sk-s2) 0; }
+    .cols > .box { flex: 1; display: flex; flex-direction: column; gap: var(--sk-s1); }
+    .step { display: flex; gap: var(--sk-s1); align-items: baseline; }
+    .center { text-align: center; }
+  </style>
+  <div class="box center">初始化页面：实例还没有完成初始化</div>
+  <div class="cols">
+    <div class="box">
+      <b n="1">新建实例</b>
+      <div class="step"><span class="muted">第 1 步</span><span>设置实例管理员的账号与密码</span></div>
+      <div class="step"><span class="muted">第 2 步</span><span>填写第一个组织的名称</span></div>
+      <div class="step"><span class="muted">第 3 步</span><span n="3" class="tag accent">下载急救恢复卡</span></div>
+      <small>下载之前，「完成」按钮不可点击</small>
+    </div>
+    <div class="box">
+      <b n="2">从快照恢复</b>
+      <div class="step"><span class="muted">第 1 步</span><span>上传快照包</span></div>
+      <div class="step"><span class="muted">第 2 步</span><span>上传急救恢复卡</span></div>
+      <div class="step"><span class="muted">第 3 步</span><span>页面显示恢复进度</span></div>
+      <small>恢复失败时显示失败原因，实例保持未初始化</small>
+    </div>
+  </div>
+  <div class="box center">登录页面</div>
+</sketch>

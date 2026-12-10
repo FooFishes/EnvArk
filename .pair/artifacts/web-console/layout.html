@@ -1,0 +1,32 @@
+<sketch>
+  <style>
+    .nav { width: 130px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+    .nav > div { padding: 2px 6px; border-radius: var(--sk-r1); display: flex; justify-content: space-between; align-items: center; }
+    .nav > .on { background: var(--sk-fill); }
+    .main { flex: 1; display: flex; flex-direction: column; gap: var(--sk-s2); }
+    .body { align-items: flex-start; gap: var(--sk-s2); margin-top: var(--sk-s2); }
+  </style>
+  <div class="box row" style="gap: var(--sk-s2)">
+    <b n="1">示例组织 ▾</b>
+    <input n="2" class="grow" placeholder="搜索项目、键名、证书…">
+    <span n="3" class="tag">用户菜单 ▾</span>
+  </div>
+  <div class="row body">
+    <div class="box nav" n="4">
+      <div class="on">密钥</div>
+      <div>证书</div>
+      <div>KMS</div>
+      <div>同步与轮换</div>
+      <div>审批 <span n="5" class="tag">3</span></div>
+      <div>审计日志</div>
+      <div>成员与权限</div>
+      <div>组织设置</div>
+      <div>实例设置</div>
+    </div>
+    <div class="box main">
+      <div n="6" class="muted">密钥 / 示例项目 / prod</div>
+      <div class="row"><b class="grow">示例项目</b><button n="7">添加密钥</button></div>
+      <i class="ph w90"></i><i class="ph w70"></i><i class="ph w80"></i><i class="ph w60"></i>
+    </div>
+  </div>
+</sketch>
