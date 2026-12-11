@@ -56,6 +56,11 @@ const actions: Record<string, string> = {
   'cert.export': '下载证书',
   'cert.expiry_reminder': '发送证书到期提醒',
   'mail.update': '修改邮件发信设置',
+  'idp.create': '新增身份提供方',
+  'idp.update': '修改身份提供方',
+  'idp.delete': '移除身份提供方',
+  'passkey.create': '添加 Passkey',
+  'passkey.delete': '解绑 Passkey',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -79,6 +84,7 @@ const resourceTypes: Record<string, string> = {
   backup_key: '备份公钥',
   machine: '机器身份',
   certificate: '证书',
+  idp: '身份提供方',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
