@@ -29,6 +29,9 @@ import (
 const (
 	CodeMailSendFailed = "mail_send_failed"
 	CodeNoEmail        = "no_email"
+	// CodePasswordRequired: a test against another server or account must
+	// carry its own password, so the stored one never goes elsewhere.
+	CodePasswordRequired = "password_required"
 )
 
 type storedMail struct {
@@ -42,6 +45,12 @@ type storedMail struct {
 }
 
 var mailPasswordAAD = []byte("envark/smtp-password/v1")
+
+// otherTarget reports whether b points at another server, port or account
+// than the stored settings, where the stored password must not be sent.
+func (st *storedMail) otherTarget(b MailSettingsBody) bool {
+	return strings.TrimSpace(b.Host) != st.Host || b.Port != st.Port || strings.TrimSpace(b.Username) != st.Username
+}
 
 func readStored(inst gen.Instance) (*storedMail, error) {
 	var all struct {
@@ -293,6 +302,10 @@ func (s *MailService) test(ctx context.Context, in *TestMailInput) (*struct{}, e
 	inst, old, err := s.load(ctx)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	if in.Body.Password == nil && old != nil && len(old.Password) > 0 && old.otherTarget(in.Body) {
+		return nil, apierr.Invalid(apierr.Field("body.password", CodePasswordRequired,
+			"enter the password again to test another server, port or user name"))
 	}
 	st, err := s.merge(inst, old, in.Body)
 	if err != nil {

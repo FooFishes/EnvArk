@@ -1490,6 +1490,15 @@ func TestIntegrationCertsMailSettings(t *testing.T) {
 	if len(mails) != 1 || !slices.Equal(mails[0].To, []string{"alice@example.com"}) || mails[0].From != "envark@example.com" || certsSubject(t, mails[0]) != "EnvArk 测试邮件" {
 		t.Fatalf("test mail = %+v", mails)
 	}
+	// The stored password never goes to another server, port or user name.
+	for k, v := range map[string]any{"host": "localhost", "port": closedPort, "username": "someone-else"} {
+		other := with("password", nil)
+		other[k] = v
+		certsExpectField(alice, 422, "body.password", "password_required", "POST", "/instance/mail/test", other)
+	}
+	if len(smtp.take()) != 0 {
+		t.Fatal("a test against another target was sent")
+	}
 	// Testing does not save.
 	m = certsCall[mailSettingsView](alice, "GET", "/instance/mail", nil)
 	if m.Port != smtp.port() || m.Security != "none" {

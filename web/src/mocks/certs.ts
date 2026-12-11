@@ -467,6 +467,13 @@ export const certsHandlers = [
     const bad = mailProblem(b);
     if (bad) return bad;
     if (!u.email) return invalid('body', 'no_email', 'your account has no email address');
+    const old = certsState().mail;
+    const otherTarget =
+      old &&
+      (b.host.trim() !== old.host || b.port !== old.port || (b.username ?? '').trim() !== old.username);
+    if (b.password === undefined && old?.password && otherTarget) {
+      return invalid('body.password', 'password_required', 'enter the password again to test another server');
+    }
     if (b.host.includes('fail')) return invalid('body', 'mail_send_failed', 'dial tcp: connection refused');
     return noContent();
   }),

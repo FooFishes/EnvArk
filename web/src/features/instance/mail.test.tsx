@@ -57,6 +57,29 @@ describe('邮件发信', () => {
     expect(certsState().mail).toBeNull();
   });
 
+  it('asks for the password again before testing another server', async () => {
+    const { certsState } = await import('@/mocks/certsDb');
+    certsState().mail = {
+      host: 'smtp.example.com',
+      port: 587,
+      security: 'starttls',
+      username: 'envark',
+      password: 'smtp-secret',
+      from: 'envark@example.com',
+      updatedAt: new Date().toISOString(),
+    };
+    const { user } = renderApp(`/o/${ORG}/instance/mail`);
+    const host = await screen.findByLabelText('SMTP 服务器');
+    await user.clear(host);
+    await user.type(host, 'smtp.elsewhere.example');
+    await user.click(screen.getByRole('button', { name: '发送测试邮件' }));
+    expect(await screen.findByText('服务器、端口或用户名已改动，重新填写密码后再发送测试邮件')).toBeTruthy();
+
+    await user.type(screen.getByLabelText('密码'), 'other-secret');
+    await user.click(screen.getByRole('button', { name: '发送测试邮件' }));
+    expect(await screen.findByText('测试邮件已发往 alice@acme.example')).toBeTruthy();
+  });
+
   it('is forbidden to users who are not instance administrators', async () => {
     renderApp(`/o/${ORG}/instance/mail`, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();

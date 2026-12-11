@@ -56,6 +56,7 @@ const fieldMessages: Record<string, string> = {
   invalid_port: '端口为 1 至 65535',
   invalid_email: '邮箱格式不正确',
   no_email: '当前账号没有邮箱，无法接收测试邮件',
+  password_required: '服务器、端口或用户名已改动，重新填写密码后再发送测试邮件',
 };
 
 function fieldError(err: unknown, location: string): string | undefined {
@@ -107,7 +108,7 @@ export function MailSettings({ org }: { org: string }) {
   };
   const complete = Boolean(body.host && body.from && !portProblem);
   const err = save.error ?? test.error;
-  const shown = ['body.host', 'body.port', 'body.from', 'body'];
+  const shown = ['body.host', 'body.port', 'body.from', 'body.password', 'body'];
   const formError =
     err && !(err instanceof ApiError && err.fields.some((f) => shown.includes(f.location)))
       ? errorMessage(err)
@@ -216,7 +217,11 @@ export function MailSettings({ org }: { org: string }) {
               />
             )}
           </Field>
-          <Field label="密码" hint="用系统密钥加密保存，保存后不再显示">
+          <Field
+            label="密码"
+            hint="用系统密钥加密保存，保存后不再显示"
+            error={fieldError(save.error ?? test.error, 'body.password')}
+          >
             {({ id, describedBy }) => (
               <Input
                 id={id}
