@@ -9,7 +9,7 @@ sections:
     pending: ["9ed138adee7d", "9ff5d359f5af"]
   snapshots:
     confirmed_hash: "613716c628f9"
-    pending: ["c97d4ce172c2", "e7f4dee82d66", "59d5f22de4f7", "69db2e107056", "a744a9c1ab76", "d161d87849b1", "fae05d7bd234", "8bcd4b8e9a0e", "ee6a17e2e7c4", "cf45c03232bf", "0079e95130e6"]
+    pending: ["c97d4ce172c2", "e7f4dee82d66", "59d5f22de4f7", "69db2e107056", "a744a9c1ab76", "d161d87849b1", "fae05d7bd234", "8bcd4b8e9a0e", "ee6a17e2e7c4", "cf45c03232bf", "449a990429ca"]
   restore:
     confirmed_hash: "c17537c91d7b"
     pending: ["f7861ac4ef8b", "c429300fd4be", "d124a97bb27e", "3da8f0425034", "abf6e9d219fc", "c4c57ce172cb", "cc51b53bb500"]
@@ -54,7 +54,10 @@ EnvArk 定时生成加密快照包并推送到实例管理员配置的存储目�
 - 实例管理员移除存储目标时，已推送到该存储目标的快照留在原处。
 - 实例管理员设置备份公钥后，之后的快照多加密一层，已有快照不变。
 - 快照包含全部业务数据，包括存储目标与备份公钥的设置，不包含快照记录与登录状态。
-- EnvArk 不自动删除旧快照。
+- 每个存储目标只保留最近 {30} 份快照，EnvArk 推送新快照成功后删除该存储目标中更早的快照。
+  - 实例管理员可以在「备份与恢复」页面修改保留份数。
+  - 推送新快照失败时，EnvArk 不删除该存储目标中的旧快照。
+  - EnvArk 只删除自己生成的快照文件，存储目标中的其他文件保持不变。
 
 ## 数据恢复 {#restore}
 
