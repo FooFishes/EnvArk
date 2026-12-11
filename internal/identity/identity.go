@@ -159,10 +159,14 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 		s.recordFailure(ctx, username)
 		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong username or password")
 	}
-	s.Redis.Del(ctx, failKey(username))
 	cookie, res, err := s.BeginSession(ctx, user)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	// The count starts over only when the login is complete: with a second
+	// factor due, the password alone must not give the code new attempts.
+	if !res.MFARequired {
+		s.Redis.Del(ctx, failKey(username))
 	}
 	return &LoginOutput{SetCookie: cookie, Body: res}, nil
 }
