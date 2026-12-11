@@ -4958,11 +4958,10 @@
             "type": "array"
           },
           "expiry_webhooks": {
-            "description": "Replaces every webhook; send an empty list to remove all",
+            "description": "Replaces every webhook; send an empty list to remove all. More than 10 fail with too_many.",
             "items": {
               "$ref": "#/components/schemas/WebhookInput"
             },
-            "maxItems": 10,
             "type": "array"
           },
           "file_size_limit": {

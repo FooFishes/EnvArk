@@ -108,7 +108,7 @@ type UpdateOrgSettingsInput struct {
 	Body struct {
 		FileSizeLimit   *int           `json:"file_size_limit,omitempty" minimum:"1024" maximum:"104857600"`
 		ExpiryReminders []int          `json:"expiry_reminders,omitempty" maxItems:"10"`
-		ExpiryWebhooks  []WebhookInput `json:"expiry_webhooks,omitempty" maxItems:"10" doc:"Replaces every webhook; send an empty list to remove all"`
+		ExpiryWebhooks  []WebhookInput `json:"expiry_webhooks,omitempty" doc:"Replaces every webhook; send an empty list to remove all. More than 10 fail with too_many."`
 		Reset           []string       `json:"reset,omitempty" enum:"file_size_limit,expiry_reminders,expiry_webhooks"`
 	}
 }
