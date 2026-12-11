@@ -1130,6 +1130,34 @@
         ],
         "type": "object"
       },
+      "ChangeEmailInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The new email; empty removes it",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "ChangeMemberEmailInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The new email; empty removes it, except for users of an identity provider",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
       "ChangePasswordInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4207,6 +4235,11 @@
       "SetupAdmin": {
         "additionalProperties": false,
         "properties": {
+          "email": {
+            "description": "Optional",
+            "maxLength": 254,
+            "type": "string"
+          },
           "password": {
             "maxLength": 256,
             "minLength": 1,
@@ -6182,6 +6215,7 @@
     },
     "/api/v1/auth/reauth": {
       "post": {
+        "description": "Wrong answers count towards the limit of failed logins. While the account is locked the answer is rate_limited; the wrong answer that reaches the limit is account_locked, and the session has ended.",
         "operationId": "reauth",
         "requestBody": {
           "content": {
@@ -6902,6 +6936,46 @@
           }
         ],
         "summary": "End a command-line login of the caller",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/email": {
+      "put": {
+        "description": "Needs a recent verification. Users of an identity provider cannot change their own email.",
+        "operationId": "changeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmailInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Fill in, change or remove the email",
         "tags": [
           "me"
         ]
@@ -9502,6 +9576,75 @@
           }
         ],
         "summary": "Disable a user and end their sessions",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/members/{user}/email": {
+      "put": {
+        "description": "The user's logins stay. A user still waiting for their first login through an identity provider is linked by the new email.",
+        "operationId": "changeMemberEmail",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Username",
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "description": "Username",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMemberEmailInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a user's email",
         "tags": [
           "members"
         ]
