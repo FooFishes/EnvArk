@@ -56,13 +56,20 @@ const (
 	ActionPolicyCreate      = "policy.create"
 	ActionPolicyDelete      = "policy.delete"
 
-	ActionBackupTargetCreate = "backup.target_create"
-	ActionBackupTargetUpdate = "backup.target_update"
-	ActionBackupTargetDelete = "backup.target_delete"
-	ActionBackupKeySet       = "backup.key_set"
-	ActionBackupKeyClear     = "backup.key_clear"
-	ActionBackupSnapshot     = "backup.snapshot"
-	ActionInstanceRestore    = "instance.restore"
+	ActionBackupTargetCreate      = "backup.target_create"
+	ActionBackupTargetUpdate      = "backup.target_update"
+	ActionBackupTargetDelete      = "backup.target_delete"
+	ActionBackupKeySet            = "backup.key_set"
+	ActionBackupKeyClear          = "backup.key_clear"
+	ActionBackupSnapshot          = "backup.snapshot"
+	ActionInstanceRestore         = "instance.restore"
+	ActionMachineCreate           = "machine.create"
+	ActionMachineUpdate           = "machine.update"
+	ActionMachineDelete           = "machine.delete"
+	ActionMachineSecretRegenerate = "machine.secret_regenerate"
+	ActionMachineLogin            = "machine.login"
+	ActionMachineLoginFailed      = "machine.login_failed"
+	ActionMachineRenew            = "machine.renew"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -77,6 +84,8 @@ var AllActions = []string{
 	ActionPolicyCreate, ActionPolicyDelete,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupSnapshot, ActionInstanceRestore,
+	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
+	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 }
 
 // Event is one audit record.
@@ -89,6 +98,9 @@ type Event struct {
 	Detail       map[string]any
 	// ActorName overrides the principal, e.g. for failed logins.
 	ActorName string
+	// ActorType overrides the type that goes with ActorName ("user" by
+	// default), e.g. "machine" for a failed machine login.
+	ActorType string
 }
 
 type requestKey struct{}
@@ -106,6 +118,9 @@ func requestFrom(ctx context.Context) RequestInfo {
 	return info
 }
 
+// ClientIP returns the client address recorded for the request, or "".
+func ClientIP(ctx context.Context) string { return requestFrom(ctx).IP }
+
 // Record writes an event using q, which may be bound to the caller's
 // transaction so that the record commits together with the change.
 func Record(ctx context.Context, q *gen.Queries, e Event) error {
@@ -114,12 +129,19 @@ func Record(ctx context.Context, q *gen.Queries, e Event) error {
 	if p := auth.FromContext(ctx); p != nil {
 		actorType = "user"
 		id := p.UserID
+		if p.Machine != nil {
+			actorType = "machine"
+			id = p.Machine.ID
+		}
 		actorID = &id
 		if actorName == "" {
 			actorName = p.Name()
 		}
 	} else if actorName != "" {
 		actorType = "user"
+		if e.ActorType != "" {
+			actorType = e.ActorType
+		}
 	}
 	if actorName == "" {
 		actorName = "system"

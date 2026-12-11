@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net"
@@ -110,18 +111,54 @@ func (t TrustedProxies) ClientIP(remoteAddr string, forwardedFor string) string 
 	return addr.Unmap().String()
 }
 
-// Authenticator resolves sessions for operations that require one.
+// CodeMachineNotAllowed is returned when a machine identity calls an
+// operation meant for logged-in users only.
+const CodeMachineNotAllowed = "machine_not_allowed"
+
+// MachineTokens resolves the bearer access tokens of machine identities.
+type MachineTokens interface {
+	// Resolve returns the machine principal holding token. Unknown, expired
+	// or revoked tokens fail with an *apierr.Problem (401), and so does a
+	// client address the identity does not allow (403).
+	Resolve(ctx context.Context, token, clientIP string) (*auth.Principal, error)
+}
+
+// Authenticator resolves sessions and machine access tokens for operations
+// that require one.
 type Authenticator struct {
 	API      huma.API
 	Sessions *auth.Sessions
 	Queries  *gen.Queries
 	Proxies  TrustedProxies
 	Log      *slog.Logger
+	// Machines resolves bearer tokens; without it every bearer token is refused.
+	Machines MachineTokens
+}
+
+// BearerToken extracts the token of an "Authorization: Bearer <token>" header.
+func BearerToken(header string) (string, bool) {
+	scheme, token, ok := strings.Cut(strings.TrimSpace(header), " ")
+	if !ok || !strings.EqualFold(scheme, "bearer") {
+		return "", false
+	}
+	token = strings.TrimSpace(token)
+	return token, token != ""
+}
+
+// accepts reports whether the operation lists the security scheme.
+func accepts(op *huma.Operation, scheme string) bool {
+	for _, req := range op.Security {
+		if _, ok := req[scheme]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Middleware is a Huma middleware that records the client address for audit
-// records and, for operations with a security requirement, loads the session
-// and the user.
+// records and, for operations with a security requirement, loads the caller:
+// the machine identity of a bearer token, else the session and its user.
+// Operations that do not list the machine scheme refuse machine identities.
 func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 	ip := a.Proxies.ClientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
 	ctx = huma.WithContext(ctx, audit.WithRequest(ctx.Context(), audit.RequestInfo{IP: ip}))
@@ -129,6 +166,14 @@ func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 	op := ctx.Operation()
 	if len(op.Security) == 0 {
 		next(ctx)
+		return
+	}
+	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
+		a.machine(ctx, op, token, ip, next)
+		return
+	}
+	if !accepts(op, SchemeSession) {
+		WriteProblem(a.API, ctx, apierr.Unauthenticated())
 		return
 	}
 	cookie, err := huma.ReadCookie(ctx, auth.CookieName)
@@ -164,6 +209,32 @@ func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 		Username:        user.Username,
 		DisplayName:     user.DisplayName,
 		IsInstanceAdmin: user.IsInstanceAdmin,
+	}
+	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
+}
+
+// machine authenticates a bearer token and lets the identity through only to
+// operations that accept machine identities.
+func (a *Authenticator) machine(ctx huma.Context, op *huma.Operation, token, ip string, next func(huma.Context)) {
+	if a.Machines == nil {
+		WriteProblem(a.API, ctx, apierr.Unauthenticated())
+		return
+	}
+	p, err := a.Machines.Resolve(ctx.Context(), token, ip)
+	if err != nil {
+		var prob *apierr.Problem
+		if !errors.As(err, &prob) {
+			prob = apierr.Internal(err)
+		}
+		if prob.Status >= 500 && a.Log != nil {
+			a.Log.ErrorContext(ctx.Context(), "resolve machine token", "err", err)
+		}
+		WriteProblem(a.API, ctx, prob)
+		return
+	}
+	if !accepts(op, SchemeMachine) {
+		WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeMachineNotAllowed, "machine identities cannot call this operation"))
+		return
 	}
 	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
 }

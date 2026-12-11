@@ -26,6 +26,7 @@ type Loader struct{ DB *db.DB }
 
 // ForOrg resolves the caller's access to the organization with the given slug.
 // Callers that are not active members get 403; unknown organizations get 404.
+// Machine identities get the path policies granted to them and no settings.
 func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 	p := auth.FromContext(ctx)
 	if p == nil {
@@ -37,6 +38,9 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 	}
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	if p.Machine != nil {
+		return l.forMachine(ctx, org, p)
 	}
 	m, err := l.DB.GetOrgMember(ctx, gen.GetOrgMemberParams{OrgID: org.ID, UserID: p.UserID})
 	if db.IsNotFound(err) || (err == nil && m.DisabledAt != nil) {
@@ -68,6 +72,26 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	return &Access{Org: org, Principal: p, Settings: settings, Paths: NewPaths(toRules(rows)), GroupIDs: groups}, nil
+}
+
+// forMachine resolves a machine identity's access: no settings at all, and
+// the path policies granted to the identity. An identity belongs to one
+// organization and is refused everywhere else.
+func (l *Loader) forMachine(ctx context.Context, org gen.Org, p *auth.Principal) (*Access, error) {
+	if p.Machine.OrgID != org.ID {
+		return nil, apierr.New(http.StatusForbidden, apierr.CodeForbidden, "not a member of this organization")
+	}
+	rows, err := l.DB.ListPathPoliciesForSubjects(ctx, gen.ListPathPoliciesForSubjectsParams{
+		OrgID: org.ID, UserID: uuid.Nil(), GroupIds: []uuid.UUID{}, MachineID: p.Machine.ID,
+	})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &Access{Org: org, Principal: p, Settings: NewSettings(), Paths: NewPaths(toRules(rows)), GroupIDs: []uuid.UUID{}}, nil
+}
+
+func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 	rules := make([]Rule, 0, len(rows))
 	for _, r := range rows {
 		sc, err := ParseScope(r.Scope)
@@ -82,7 +106,7 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 		}
 		rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Scope: sc, Actions: acts})
 	}
-	return &Access{Org: org, Principal: p, Settings: settings, Paths: NewPaths(rules), GroupIDs: groups}, nil
+	return rules
 }
 
 // Require returns 403 unless the caller holds want on the settings item.

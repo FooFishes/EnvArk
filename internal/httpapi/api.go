@@ -28,8 +28,25 @@ const (
 // change breaks existing clients; additions keep it.
 const APIVersion = 1
 
+// Security schemes.
+const (
+	// SchemeSession is the browser session cookie of a logged-in user.
+	SchemeSession = "session"
+	// SchemeMachine is the bearer access token of a machine identity.
+	SchemeMachine = "machine"
+)
+
 // SessionAuth is the security requirement of operations that need a login.
-var SessionAuth = []map[string][]string{{"session": {}}}
+// Machine identities cannot call them.
+var SessionAuth = []map[string][]string{{SchemeSession: {}}}
+
+// SessionOrMachineAuth lets logged-in users and machine identities call the
+// operation, such as reading keys.
+var SessionOrMachineAuth = []map[string][]string{{SchemeSession: {}}, {SchemeMachine: {}}}
+
+// MachineAuth is for operations only machine identities call, such as
+// renewing their access token.
+var MachineAuth = []map[string][]string{{SchemeMachine: {}}}
 
 func init() {
 	// Every list in a response is sent as [] when empty, never null.
@@ -79,7 +96,8 @@ func New(router chi.Router, version string) *API {
 	cfg.SchemasPath = ""
 	cfg.OpenAPIPath = Prefix + "/openapi"
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"session": {Type: "apiKey", In: "cookie", Name: auth.CookieName, Description: "Browser session created by logging in."},
+		SchemeSession: {Type: "apiKey", In: "cookie", Name: auth.CookieName, Description: "Browser session created by logging in."},
+		SchemeMachine: {Type: "http", Scheme: "bearer", Description: "Access token of a machine identity, from AppRole login or OIDC federation. Send it as Authorization: Bearer <token>."},
 	}
 	api := humachi.New(router, cfg)
 	return &API{API: api, V1: huma.NewGroup(api, Prefix)}
