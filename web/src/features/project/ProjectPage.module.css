@@ -58,9 +58,14 @@
   min-height: 0;
 }
 
-.changebar {
+/* Holds the bar at the bottom of the panel; the bar rises into it (ui/Reveal). */
+.changeDock {
   position: sticky;
   bottom: var(--space-8);
+  z-index: 1;
+}
+
+.changebar {
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -69,7 +74,6 @@
   background: var(--accent-tint);
   color: var(--accent);
   font: var(--text-ui);
-  animation: var(--enter-rise);
 }
 
 .changeCount {
@@ -87,7 +91,6 @@
   background: var(--danger-tint);
   color: var(--danger-text);
   font: var(--text-body-sm);
-  animation: var(--enter-drop);
 }
 
 .offline strong {

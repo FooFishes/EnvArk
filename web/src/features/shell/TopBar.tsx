@@ -4,7 +4,7 @@ import { ChevronDown, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
-import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/ui';
+import { Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
 import { useOffline } from './offline';
@@ -124,12 +124,12 @@ export function TopBar({ org, title }: TopBarProps) {
         <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />
       </header>
       <VersionNotice />
-      {offline && (
+      <Reveal show={offline}>
         <div role="alert" className={styles.offline}>
           <WifiOff size={15} strokeWidth={2.2} aria-hidden />
           无法连接服务端
         </div>
-      )}
+      </Reveal>
       <BackupFailureNotice org={org} />
     </>
   );

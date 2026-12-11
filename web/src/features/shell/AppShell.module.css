@@ -225,7 +225,6 @@
   color: var(--danger-text);
   font: var(--text-body-sm);
   font-weight: 700;
-  animation: var(--enter-drop);
 }
 
 /* The top bar's menu button and the scrim exist only while the menu is folded away. */

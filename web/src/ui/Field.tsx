@@ -7,6 +7,7 @@ import {
   useId,
 } from 'react';
 import styles from './Field.module.css';
+import { Reveal } from './Reveal';
 
 interface FieldProps {
   label: ReactNode;
@@ -32,15 +33,17 @@ export function Field({ label, hint, error, hideLabel, className, children }: Fi
         {label}
       </label>
       {children({ id, describedBy, invalid: Boolean(error) })}
-      {error ? (
-        <p id={errorId} className={styles.error}>
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={hintId} className={styles.hint}>
-          {hint}
-        </p>
-      ) : null}
+      <Reveal show={Boolean(error || hint)} gap={6}>
+        {error ? (
+          <p id={errorId} className={styles.error}>
+            {error}
+          </p>
+        ) : (
+          <p id={hintId} className={styles.hint}>
+            {hint}
+          </p>
+        )}
+      </Reveal>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { originFromPress } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
 import { Field, Input } from './Field';
+import { Reveal } from './Reveal';
 
 interface DialogProps {
   open: boolean;
@@ -177,7 +178,9 @@ export function ConfirmDialog({
                   )}
                 </Field>
               )}
-              {error && <p className={styles.error}>{error}</p>}
+              <Reveal show={Boolean(error)} gap={12}>
+                <p className={styles.error}>{error}</p>
+              </Reveal>
             </div>
             <div className={styles.confirmFoot}>
               <AlertDialog.Close render={<Button variant="secondary" size="lg" />}>取消</AlertDialog.Close>

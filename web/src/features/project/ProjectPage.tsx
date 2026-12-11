@@ -17,7 +17,17 @@ import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
-import { Button, defaultEnvColor, EmptyState, envClass, FilterChip, Input, layout, useToast } from '@/ui';
+import {
+  Button,
+  defaultEnvColor,
+  EmptyState,
+  envClass,
+  FilterChip,
+  Input,
+  layout,
+  Reveal,
+  useToast,
+} from '@/ui';
 import { ChangeBar } from './ChangeBar';
 import { DeleteEnvDialog, NewEnvDialog } from './EnvDialogs';
 import { EnvTabs } from './EnvTabs';
@@ -297,7 +307,9 @@ function EnvPage({
           />
         }
       />
-      {offline && <OfflineBanner />}
+      <Reveal show={offline}>
+        <OfflineBanner />
+      </Reveal>
       <div className={styles.page}>
         <EnvTabs
           org={org}

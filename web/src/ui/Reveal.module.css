@@ -1,0 +1,52 @@
+/*
+ * Opens and closes its content by height, so what is below moves smoothly
+ * instead of jumping. The content fades in as the space opens and fades out
+ * first when it closes.
+ */
+.reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--spring-smooth),
+    opacity var(--duration-base) var(--ease-out) 60ms;
+}
+
+/* Shown later than the page itself: the space opens from nothing. */
+@starting-style {
+  .reveal:not([data-instant]) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.reveal[data-closing] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-base) var(--ease-in-out),
+    opacity var(--exit);
+}
+
+.inner {
+  min-height: 0;
+}
+
+/* The parent's gap travels inside, so it opens and closes with the content. */
+.reveal {
+  margin-top: calc(-1 * var(--reveal-gap, 0px));
+}
+
+.content {
+  padding-top: var(--reveal-gap, 0px);
+}
+
+.bottom > .inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* Clipped only while moving, so focus rings and shadows show once it stands. */
+.reveal:not([data-settled]) > .inner {
+  overflow: hidden;
+}

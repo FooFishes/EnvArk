@@ -9,6 +9,7 @@ import {
 import type { Failure } from '@/api/gen/types.gen';
 import { hasCapability, permission } from '@/features/session/session';
 import { messageFor } from '@/lib/errors';
+import { Reveal } from '@/ui';
 import styles from './Backup.module.css';
 import { snapshotTime } from './labels';
 
@@ -37,17 +38,18 @@ export function BackupFailureNotice({ org }: { org: string }) {
     enabled,
     refetchInterval: 5 * 60_000,
   });
-  if (!enabled || !data?.failed) return null;
   return (
-    <div role="alert" className={styles.notice}>
-      <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
-      <span className={styles.noticeText}>
-        <strong>最近一次快照失败：</strong>
-        {failureText(data.failures)}
-      </span>
-      <Link to="/o/$org/instance/backup" params={{ org }} className={styles.noticeLink}>
-        查看备份
-      </Link>
-    </div>
+    <Reveal show={Boolean(enabled && data?.failed)}>
+      <div role="alert" className={styles.notice}>
+        <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
+        <span className={styles.noticeText}>
+          <strong>最近一次快照失败：</strong>
+          {failureText(data?.failures ?? [])}
+        </span>
+        <Link to="/o/$org/instance/backup" params={{ org }} className={styles.noticeLink}>
+          查看备份
+        </Link>
+      </div>
+    </Reveal>
   );
 }
