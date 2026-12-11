@@ -612,7 +612,7 @@ func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*Retent
 		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &acc.Org.ID, Action: audit.ActionBackupRetentionUpdate, ResourceType: "backup_retention", Resource: strconv.Itoa(n),
-			Detail: map[string]any{"previous": prev, "retention": n},
+			Detail: map[string]any{"previous_retention": prev, "retention": n},
 		})
 	})
 	if err != nil {
