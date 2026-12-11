@@ -29,6 +29,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
+	"github.com/FooFishes/EnvArk/internal/sso"
 )
 
 // Version is set at build time with -ldflags "-X .../internal/server.Version=v1.2.3".
@@ -73,8 +74,19 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 
 	access := &policy.Loader{DB: d.DB}
 	instance.Register(api, &instance.Service{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version})
-	identity.Register(api, &identity.Service{
+	// The public address was validated at startup; without it SSO and Passkeys stay off.
+	public, _ := d.Config.Public()
+	passkeys, err := identity.NewPasskeys(public)
+	if err != nil && d.Log != nil {
+		d.Log.Error("passkeys are off", "err", err)
+	}
+	ident := &identity.Service{
 		DB: d.DB, Keys: d.Keys, Sessions: d.Sessions, Redis: d.Redis, Access: access, Log: d.Log, CookieSecure: d.Config.CookieSecure,
+		Passkeys: passkeys, SSO: public.URL != "",
+	}
+	identity.Register(api, ident)
+	sso.Register(api, &sso.Service{
+		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Identity: ident, Log: d.Log, Public: public, CookieSecure: d.Config.CookieSecure,
 	})
 	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
