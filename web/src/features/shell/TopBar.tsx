@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
@@ -18,7 +19,8 @@ interface TopBarProps {
 
 /**
  * The row above the page: organization, page name, search and the user menu.
- * While the server cannot be reached, a notice follows the row.
+ * While the server cannot be reached, a notice follows the row; so does one
+ * when the latest snapshot failed.
  */
 export function TopBar({ org, title }: TopBarProps) {
   const navigate = useNavigate();
@@ -126,6 +128,7 @@ export function TopBar({ org, title }: TopBarProps) {
           无法连接服务端
         </div>
       )}
+      <BackupFailureNotice org={org} />
     </>
   );
 }
