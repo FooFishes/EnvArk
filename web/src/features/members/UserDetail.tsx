@@ -19,6 +19,7 @@ import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { memberError } from './errors';
+import { hasOtherLogin, LoginMethodDialog, useLoginOptions } from './LoginMethodDialog';
 import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName, sentence } from './labels';
 import styles from './Members.module.css';
 import { visibleMenus } from './menus';
@@ -49,6 +50,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const [source, setSource] = useState<Source>('all');
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [disabling, setDisabling] = useState(false);
+  const [changingLogin, setChangingLogin] = useState(false);
 
   const m = data.member;
   const refresh = () => invalidateMembers(qc);
@@ -74,10 +76,13 @@ export function UserDetail({ org, username }: { org: string; username: string })
   ].filter((r) => !direct.has(r.id));
   const groupChoices = (groups?.groups ?? []).filter((g) => !m.groups.some((x) => x.id === g.id));
 
-  // Instance administrators answer to the instance; only another instance administrator can disable one.
+  // Instance administrators answer to the instance; only another instance administrator can
+  // disable one or change their login method.
   const instanceAdmin = m.roles.some((g) => g.role.id === 'instance_admin');
-  const canDisable =
-    access.users === 'edit' && !data.is_self && (!instanceAdmin || me?.user.is_instance_admin);
+  const canManage =
+    access.users === 'edit' && !data.is_self && (!instanceAdmin || Boolean(me?.user.is_instance_admin));
+  const loginOptions = useLoginOptions(canManage);
+  const canChangeLogin = canManage && hasOtherLogin(m, loginOptions);
 
   const roleRows = m.roles.filter((g) => source === 'all' || (source === 'self' ? !g.via : Boolean(g.via)));
   const policyRows = data.policies.filter(
@@ -102,7 +107,19 @@ export function UserDetail({ org, username }: { org: string; username: string })
 
         <dl className={d.attrs}>
           <dt>登录方式</dt>
-          <dd className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</dd>
+          <dd className={d.withAction}>
+            <span className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</span>
+            {canChangeLogin && (
+              <Button
+                size="sm"
+                variant="link"
+                aria-label="更换登录方式"
+                onClick={() => setChangingLogin(true)}
+              >
+                更换
+              </Button>
+            )}
+          </dd>
           <dt>两步验证</dt>
           <dd className={m.mfa.length ? undefined : styles.none}>{mfaText(m.mfa) ?? '未绑定'}</dd>
           <dt>加入时间</dt>
@@ -236,7 +253,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
                 启用用户
               </Button>
             ) : (
-              canDisable && (
+              canManage && (
                 <Button variant="dangerText" size="lg" onClick={() => setDisabling(true)}>
                   停用用户
                 </Button>
@@ -437,6 +454,10 @@ export function UserDetail({ org, username }: { org: string; username: string })
           )
         }
       />
+
+      {canManage && (
+        <LoginMethodDialog org={org} member={m} open={changingLogin} onOpenChange={setChangingLogin} />
+      )}
     </div>
   );
 }

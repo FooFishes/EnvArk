@@ -24,6 +24,7 @@ const actions: Record<string, string> = {
   'member.create': '添加用户',
   'member.disable': '停用用户',
   'member.enable': '启用用户',
+  'member.login_method_change': '更换登录方式',
   'group.create': '新建用户组',
   'group.update': '修改用户组',
   'group.delete': '删除用户组',
@@ -135,6 +136,8 @@ const certFormats: Record<string, string> = {
 const purposes: Record<string, string> = { show: '显示', copy: '复制', download: '下载', export: '批量读取' };
 
 const machineKinds: Record<string, string> = { approle: 'AppRole', oidc: 'OIDC 联邦认证' };
+
+const loginMethods: Record<string, string> = { local: '本地账号', sso: '单点登录', none: '无' };
 
 const machineFields: Record<string, string> = {
   name: '名称',
@@ -283,6 +286,18 @@ export function detailRows(detail: unknown): DetailRow[] {
         return { label: '保留份数', value: `${plain(value)} 份` };
       case 'previous_retention':
         return { label: '原保留份数', value: `${plain(value)} 份` };
+      case 'login_method':
+        return { label: '登录方式', value: loginMethods[String(value)] ?? plain(value) };
+      case 'from_method':
+        return { label: '原登录方式', value: loginMethods[String(value)] ?? plain(value) };
+      case 'to_method':
+        return { label: '新登录方式', value: loginMethods[String(value)] ?? plain(value) };
+      case 'idp':
+        return { label: '身份提供方', value: plain(value) };
+      case 'from_idp':
+        return { label: '原身份提供方', value: plain(value) };
+      case 'to_idp':
+        return { label: '新身份提供方', value: plain(value) };
       default:
         return { label: key, value: plain(value), mono: true };
     }

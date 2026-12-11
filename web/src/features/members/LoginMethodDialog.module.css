@@ -1,0 +1,74 @@
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.methods > legend {
+  margin-bottom: var(--space-6);
+  padding: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-ui);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--fill-active);
+}
+
+.option:has(input:checked) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.option:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* The current method: outlined, and not a choice. */
+.option:has(input:disabled) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.current {
+  font: var(--text-caption);
+}
+
+.effect {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-body-sm);
+}

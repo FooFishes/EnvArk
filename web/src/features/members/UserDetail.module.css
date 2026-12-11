@@ -57,6 +57,12 @@
   margin: 0;
 }
 
+.withAction {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
 .section {
   display: flex;
   flex-direction: column;

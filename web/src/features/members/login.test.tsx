@@ -70,12 +70,12 @@ describe('login method of a user', () => {
     setLoginIdp(bob.id, keycloak.id);
     renderMembers(`${USERS}/bob`);
     const label = await screen.findByText('登录方式', {}, { timeout: 3000 });
-    expect(label.nextElementSibling?.textContent).toBe('Keycloak 单点登录');
+    expect(label.nextElementSibling?.firstElementChild?.textContent).toBe('Keycloak 单点登录');
   });
 
   it('says a local account is local', async () => {
     renderMembers(`${USERS}/alice`);
     const label = await screen.findByText('登录方式', {}, { timeout: 3000 });
-    expect(label.nextElementSibling?.textContent).toBe('本地账号');
+    expect(label.nextElementSibling?.firstElementChild?.textContent).toBe('本地账号');
   });
 });
