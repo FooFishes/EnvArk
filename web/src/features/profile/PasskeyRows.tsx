@@ -1,0 +1,231 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { KeyRound } from 'lucide-react';
+import { type FormEvent, type ReactNode, useState } from 'react';
+import { ApiError } from '@/api/client';
+import {
+  deletePasskeyMutation,
+  getMeQueryKey,
+  listLoginProvidersOptions,
+  listPasskeysOptions,
+  listPasskeysQueryKey,
+} from '@/api/gen/@tanstack/react-query.gen';
+import { createPasskey, startPasskeyRegistration } from '@/api/gen/sdk.gen';
+import type { PasskeyView } from '@/api/gen/types.gen';
+import { errorMessage, fieldMessage } from '@/lib/errors';
+import { dateTime, relativeTime } from '@/lib/format';
+import { createPasskeyCredential } from '@/lib/passkey';
+import { Button, CancelButton, ConfirmDialog, Dialog, Field, Input, layout, useToast } from '@/ui';
+import styles from './Profile.module.css';
+import { ReauthDialog } from './ReauthDialog';
+
+const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reauth_required';
+
+/**
+ * The Passkeys of the 两步验证 table: one row each, 添加 Passkey under the
+ * table, and the dialogs to add and remove one.
+ */
+export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data: providers } = useQuery(listLoginProvidersOptions());
+  const supported = Boolean(providers?.passkey);
+  const { data } = useQuery({ ...listPasskeysOptions(), enabled: supported });
+  const passkeys = data?.passkeys ?? [];
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<PasskeyView | null>(null);
+  const [reauthing, setReauthing] = useState<PasskeyView | null>(null);
+
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: listPasskeysQueryKey() }),
+      qc.invalidateQueries({ queryKey: getMeQueryKey() }),
+    ]);
+
+  const remove = useMutation({
+    ...deletePasskeyMutation(),
+    onSuccess: () => {
+      setRemoving(null);
+      setReauthing(null);
+      void refresh();
+      toast('已解绑 Passkey');
+    },
+    onError: (err, { path }) => {
+      const target = passkeys.find((p) => p.id === path.id) ?? null;
+      // The server wants a fresh verification first; ask for it, then try again.
+      if (isReauth(err)) {
+        setRemoving(null);
+        setReauthing(target);
+      } else {
+        setReauthing(null);
+        setRemoving(target);
+      }
+    },
+  });
+
+  if (!supported) return { rows: null, footer: null };
+
+  const rows = passkeys.map((p) => (
+    <tr key={p.id}>
+      <th scope="row" className={styles.method}>
+        Passkey
+        <span className={styles.methodMeta}>{p.name}</span>
+      </th>
+      <td>
+        <time dateTime={p.created_at} title={dateTime(p.created_at)}>
+          {relativeTime(p.created_at)}
+        </time>
+      </td>
+      <td className={styles.actionCell}>
+        <Button
+          size="sm"
+          variant="dangerText"
+          aria-label={`解绑 Passkey ${p.name}`}
+          onClick={() => setRemoving(p)}
+        >
+          解绑
+        </Button>
+      </td>
+    </tr>
+  ));
+
+  const footer = (
+    <>
+      <Button
+        variant="secondary"
+        className={styles.addPasskey}
+        icon={<KeyRound size={15} strokeWidth={2.2} aria-hidden />}
+        onClick={() => setAdding(true)}
+      >
+        添加 Passkey
+      </Button>
+      <AddPasskeyDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onDone={() => {
+          setAdding(false);
+          void refresh();
+          toast('已添加 Passkey');
+        }}
+      />
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setRemoving(null);
+            remove.reset();
+          }
+        }}
+        title={`解绑 Passkey ${removing?.name ?? ''}？`}
+        description="解绑后不能再用它完成两步验证和重新验证身份"
+        confirmLabel="解绑"
+        danger
+        pending={remove.isPending}
+        error={remove.error && !isReauth(remove.error) ? errorMessage(remove.error) : undefined}
+        onConfirm={() => removing && remove.mutate({ path: { id: removing.id } })}
+      />
+      <ReauthDialog
+        open={reauthing !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setReauthing(null);
+            remove.reset();
+          }
+        }}
+        description={`距上次验证已超过 10 分钟，解绑 Passkey ${reauthing?.name ?? ''} 前需重新验证`}
+        onVerified={() => reauthing && remove.mutate({ path: { id: reauthing.id } })}
+      />
+    </>
+  );
+  return { rows, footer };
+}
+
+/** Names the new Passkey, then lets the browser create it. */
+function AddPasskeyDialog({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const add = useMutation({
+    mutationFn: async (passkeyName: string) => {
+      const { data } = await startPasskeyRegistration({ throwOnError: true });
+      const credential = await createPasskeyCredential(data.options);
+      await createPasskey({ body: { name: passkeyName, credential }, throwOnError: true });
+    },
+    onSuccess: () => {
+      setName('');
+      setSubmitted(false);
+      onDone();
+    },
+  });
+
+  const close = () => {
+    setName('');
+    setSubmitted(false);
+    add.reset();
+    onClose();
+  };
+
+  const trimmed = name.trim();
+  const nameError =
+    (submitted && !trimmed ? '名称不能为空' : undefined) ?? fieldMessage(add.error, 'body.name');
+  const formError =
+    add.error && !fieldMessage(add.error, 'body.name')
+      ? (fieldMessage(add.error, 'body.credential') ?? errorMessage(add.error))
+      : undefined;
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    setSubmitted(true);
+    if (trimmed) add.mutate(trimmed);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && close()}
+      title="添加 Passkey"
+      width={420}
+      onSubmit={submit}
+      actions={
+        <>
+          <CancelButton onClick={close} />
+          <Button type="submit" variant="primary" size="lg" pending={add.isPending}>
+            添加
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.reauth}>
+        {formError && (
+          <p role="alert" className={layout.errorText}>
+            {formError}
+          </p>
+        )}
+        <Field label="名称" hint="用于区分多个 Passkey，如 MacBook Pro" error={nameError}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              autoFocus
+              maxLength={64}
+              aria-describedby={describedBy}
+              invalid={invalid}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                add.reset();
+              }}
+            />
+          )}
+        </Field>
+        <p className={styles.reauthText}>点击添加后，按浏览器的提示创建 Passkey。</p>
+      </div>
+    </Dialog>
+  );
+}

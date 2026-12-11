@@ -108,6 +108,10 @@
   text-align: right;
 }
 
+.addPasskey {
+  align-self: flex-start;
+}
+
 .setup {
   display: flex;
   flex-direction: column;

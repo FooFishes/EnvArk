@@ -12,6 +12,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { StartTotpOutputBody } from '@/api/gen/types.gen';
 import { errorMessage, fieldMessage } from '@/lib/errors';
+import { EMPTY } from '@/lib/format';
 import {
   Button,
   CancelButton,
@@ -23,12 +24,13 @@ import {
   layout,
   useToast,
 } from '@/ui';
+import { usePasskeyRows } from './PasskeyRows';
 import styles from './Profile.module.css';
 import { ReauthDialog } from './ReauthDialog';
 
 const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reauth_required';
 
-/** 两步验证: bind or remove the authenticator app (TOTP). */
+/** 两步验证: bind or remove Passkeys and the authenticator app (TOTP). */
 export function TotpSection() {
   const headingId = useId();
   const qc = useQueryClient();
@@ -39,6 +41,7 @@ export function TotpSection() {
   const [removing, setRemoving] = useState(false);
   const [reauthing, setReauthing] = useState(false);
   const refreshMe = () => qc.invalidateQueries({ queryKey: getMeQueryKey() });
+  const passkeys = usePasskeyRows();
 
   const start = useMutation({ ...startTotpMutation(), onSuccess: (data) => setSetup(data) });
   const disable = useMutation({
@@ -74,7 +77,7 @@ export function TotpSection() {
               方式
             </th>
             <th scope="col" className={styles.colState}>
-              状态
+              绑定时间
             </th>
             <th scope="col" className={styles.colAction}>
               <span className="sr-only">操作</span>
@@ -82,12 +85,13 @@ export function TotpSection() {
           </tr>
         </thead>
         <tbody>
+          {passkeys.rows}
           <tr>
             <th scope="row" className={styles.method}>
               TOTP
               <span className={styles.methodMeta}>验证器应用</span>
             </th>
-            <td className={enabled ? undefined : layout.muted}>{enabled ? '已绑定' : '未绑定'}</td>
+            <td className={enabled ? undefined : layout.muted}>{enabled ? '已绑定' : EMPTY}</td>
             <td className={styles.actionCell}>
               {enabled ? (
                 <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
@@ -112,6 +116,7 @@ export function TotpSection() {
           {errorMessage(start.error)}
         </p>
       )}
+      {passkeys.footer}
 
       <TotpSetupDialog
         setup={setup}

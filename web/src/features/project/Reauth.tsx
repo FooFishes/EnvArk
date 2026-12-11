@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { OtherReauthMethods } from '@/features/session/ReauthMethods';
 import { errorMessage } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
 import styles from './dialogs.module.css';
@@ -15,13 +16,15 @@ interface ReauthDialogProps {
   onVerified: () => Promise<void>;
 }
 
-/** Asks for the password (or an authenticator code) again before a large deletion. */
+/** Asks for the password, an authenticator code or a Passkey again before a large deletion. */
 export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthDialogProps) {
   const { data: me } = useQuery(getMeOptions());
   const user = me?.user;
   const canPassword = user?.has_password ?? true;
   const canCode = user?.totp_enabled ?? false;
-  const [mode, setMode] = useState<'password' | 'code'>(canPassword ? 'password' : 'code');
+  const [mode, setMode] = useState<'password' | 'code' | null>(
+    canPassword ? 'password' : canCode ? 'code' : null,
+  );
   const [secret, setSecret] = useState('');
   const [error, setError] = useState<string>();
   const [retrying, setRetrying] = useState(false);
@@ -35,8 +38,19 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
     onOpenChange(o);
   };
 
+  /** Runs the waiting action once the identity is confirmed. */
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onVerified();
+      setSecret('');
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   const submit = async () => {
-    if (!secret) return;
+    if (!secret || !mode) return;
     setError(undefined);
     try {
       await verify.mutateAsync({ body: mode === 'password' ? { password: secret } : { code: secret } });
@@ -46,14 +60,10 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
       else setError(errorMessage(err));
       return;
     }
-    setRetrying(true);
     try {
-      await onVerified();
-      setSecret('');
+      await retry();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setRetrying(false);
     }
   };
 
@@ -74,7 +84,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
         </span>
         <span className={styles.whoName}>{name}</span>
       </div>
-      {mode === 'password' ? (
+      {mode === 'password' && (
         <Field label="密码" error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
@@ -90,7 +100,8 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
             />
           )}
         </Field>
-      ) : (
+      )}
+      {mode === 'code' && (
         <Field label="验证码" hint="6 位数字" error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
@@ -109,9 +120,11 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
           )}
         </Field>
       )}
-      <Button type="submit" variant="primary" size="lg" pending={verify.isPending || retrying}>
-        验证
-      </Button>
+      {mode && (
+        <Button type="submit" variant="primary" size="lg" pending={verify.isPending || retrying}>
+          验证
+        </Button>
+      )}
       {canPassword && canCode && (
         <>
           <div className={styles.or}>
@@ -130,6 +143,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
           </Button>
         </>
       )}
+      {open && <OtherReauthMethods divider={mode !== null && !(canPassword && canCode)} onVerified={retry} />}
     </Dialog>
   );
 }

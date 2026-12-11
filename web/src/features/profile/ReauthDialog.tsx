@@ -2,13 +2,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { OtherReauthMethods } from '@/features/session/ReauthMethods';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input } from '@/ui';
 import styles from './Profile.module.css';
 
 /**
  * 重新验证身份: asks for the password (or an authenticator code when the
- * account has no password) before an action the server guards.
+ * account has no password), or a Passkey, before an action the server guards.
  */
 export function ReauthDialog({
   open,
@@ -25,6 +26,8 @@ export function ReauthDialog({
   const { data: me } = useQuery(getMeOptions());
   const user = me?.user;
   const usePassword = user?.has_password !== false;
+  // Users of an identity provider without TOTP confirm through Passkey or the provider only.
+  const useSecret = usePassword || Boolean(user?.totp_enabled);
   const [secret, setSecret] = useState('');
   const reauth = useMutation({
     ...reauthMutation(),
@@ -75,29 +78,34 @@ export function ReauthDialog({
             {formError}
           </p>
         )}
-        <Field label={usePassword ? '密码' : '验证码'} error={fieldError}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              size="lg"
-              type={usePassword ? 'password' : 'text'}
-              mono={!usePassword}
-              inputMode={usePassword ? undefined : 'numeric'}
-              autoComplete={usePassword ? 'current-password' : 'one-time-code'}
-              autoFocus
-              aria-describedby={describedBy}
-              invalid={invalid}
-              value={secret}
-              onChange={(e) => {
-                setSecret(e.target.value);
-                reauth.reset();
-              }}
-            />
-          )}
-        </Field>
-        <Button type="submit" variant="primary" size="lg" pending={reauth.isPending} disabled={!secret}>
-          验证
-        </Button>
+        {useSecret && (
+          <Field label={usePassword ? '密码' : '验证码'} error={fieldError}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                size="lg"
+                type={usePassword ? 'password' : 'text'}
+                mono={!usePassword}
+                inputMode={usePassword ? undefined : 'numeric'}
+                autoComplete={usePassword ? 'current-password' : 'one-time-code'}
+                autoFocus
+                aria-describedby={describedBy}
+                invalid={invalid}
+                value={secret}
+                onChange={(e) => {
+                  setSecret(e.target.value);
+                  reauth.reset();
+                }}
+              />
+            )}
+          </Field>
+        )}
+        {useSecret && (
+          <Button type="submit" variant="primary" size="lg" pending={reauth.isPending} disabled={!secret}>
+            验证
+          </Button>
+        )}
+        {open && <OtherReauthMethods divider={useSecret} onVerified={onVerified} />}
       </div>
     </Dialog>
   );

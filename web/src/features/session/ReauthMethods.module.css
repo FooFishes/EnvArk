@@ -1,0 +1,20 @@
+.or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.error {
+  color: var(--danger-text);
+  font: var(--text-ui);
+}
