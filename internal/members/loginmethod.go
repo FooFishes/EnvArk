@@ -3,6 +3,7 @@ package members
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 	"uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/policy"
 )
 
@@ -63,6 +65,14 @@ func (s *Service) changeLoginMethod(ctx context.Context, in *ChangeLoginMethodIn
 		return nil, apierr.NotFound("user")
 	}
 	if err := guardTarget(acc.Principal, m, "cannot change your own login method"); err != nil {
+		return nil, err
+	}
+	if err := guardAdminLogin(v, acc.Principal, m); err != nil {
+		return nil, err
+	}
+	// Whoever changes a login method can set a password they know on the
+	// account, so the caller proves who they are first.
+	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
 	b := in.Body
@@ -198,6 +208,17 @@ func guardTarget(p *auth.Principal, m gen.ListOrgMembersRow, self string) error 
 	}
 	if m.IsInstanceAdmin && !p.IsInstanceAdmin {
 		return apierr.Forbidden()
+	}
+	return nil
+}
+
+// guardAdminLogin refuses to change an organization administrator's login
+// method unless the caller is one too. A custom role that edits users could
+// otherwise set a password its holder knows on the administrator's account
+// and take it over. Holding the role through a user group counts.
+func guardAdminLogin(v *orgView, p *auth.Principal, m gen.ListOrgMembersRow) error {
+	if v.holdsBuiltin(m.ID, RoleOrgAdmin) && !v.holdsBuiltin(p.UserID, RoleOrgAdmin) {
+		return apierr.New(http.StatusForbidden, apierr.CodeForbidden, "only an organization administrator can change an organization administrator's login method")
 	}
 	return nil
 }

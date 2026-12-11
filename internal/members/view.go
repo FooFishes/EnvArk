@@ -240,6 +240,21 @@ func (v *orgView) userGrants(uid uuid.UUID) []Grant {
 	return out
 }
 
+// holdsBuiltin reports whether the user holds a built-in organization role
+// (org_admin, auditor), directly or through one of their groups.
+func (v *orgView) holdsBuiltin(uid uuid.UUID, role string) bool {
+	groups := v.userGroups[uid]
+	for _, b := range v.bindings {
+		if b.BuiltinRole == nil || *b.BuiltinRole != role {
+			continue
+		}
+		if (b.SubjectType == "user" && b.SubjectID == uid) || (b.SubjectType == "group" && slices.Contains(groups, b.SubjectID)) {
+			return true
+		}
+	}
+	return false
+}
+
 func roleRank(r RoleRef) int {
 	if i := slices.Index(BuiltinRoles, r.ID); i >= 0 && r.Builtin {
 		return i
