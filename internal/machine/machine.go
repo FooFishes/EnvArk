@@ -205,6 +205,9 @@ func nameTaken() *apierr.Problem {
 
 // fail passes API problems through and hides everything else.
 func fail(err error) error {
+	if err == nil {
+		return nil
+	}
 	var p *apierr.Problem
 	if errors.As(err, &p) {
 		return p

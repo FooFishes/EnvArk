@@ -126,6 +126,9 @@ func (s *Service) load(ctx context.Context, orgID uuid.UUID, name string) (gen.C
 }
 
 func fail(err error) error {
+	if err == nil {
+		return nil
+	}
 	var p *apierr.Problem
 	if errors.As(err, &p) {
 		return p

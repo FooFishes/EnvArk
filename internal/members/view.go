@@ -334,6 +334,9 @@ func checkAdmins(ctx context.Context, q *gen.Queries, orgID uuid.UUID) error {
 
 // fail passes API problems through and hides everything else.
 func fail(err error) error {
+	if err == nil {
+		return nil
+	}
 	var p *apierr.Problem
 	if errors.As(err, &p) {
 		return p
