@@ -420,6 +420,16 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 	setKey(alice, org, "PORT", "9090")
 	eventually(t, 5*time.Second, ".env shows the new PORT", func() bool { return strings.Contains(read(), "PORT='9090'") })
 
+	out.Reset()
+	if code := e.execute(context.Background(), []string{"envark", "status"}); code != 0 {
+		t.Fatalf("status: %d\n%s", code, errOut)
+	}
+	for _, want := range []string{"凭据：命令行登录，账号 alice，设备 test-box", "项目：" + org + "/web，默认环境 dev", "2 个键", "实时同步已连接"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("status lacks %q:\n%s", want, out)
+		}
+	}
+
 	// Revoking the device in 个人设置 wipes the files.
 	var logins struct {
 		Logins []struct {
