@@ -60,6 +60,42 @@ type BackupTarget struct {
 	UpdatedAt time.Time
 }
 
+type Certificate struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Category       string
+	CurrentVersion int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type CertificateReminder struct {
+	VersionID uuid.UUID
+	Days      int32
+	SentAt    time.Time
+}
+
+type CertificateVersion struct {
+	ID             uuid.UUID
+	CertificateID  uuid.UUID
+	Version        int32
+	SourceFormat   string
+	FileName       string
+	Size           int32
+	Subject        string
+	NotBefore      *time.Time
+	NotAfter       *time.Time
+	HasPrivateKey  bool
+	ChainComplete  *bool
+	Details        json.RawMessage
+	Ciphertext     []byte
+	DataKey        []byte
+	UploadedBy     *uuid.UUID
+	UploadedByName string
+	CreatedAt      time.Time
+}
+
 type Changeset struct {
 	ID            uuid.UUID
 	EnvironmentID uuid.UUID
