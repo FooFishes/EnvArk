@@ -19,6 +19,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,7 +164,8 @@ func (c *client) login(user, password string) {
 
 type envView struct {
 	Folders []struct {
-		Path string `json:"path"`
+		Path     string `json:"path"`
+		KeyCount int    `json:"key_count"`
 	} `json:"folders"`
 	Secrets []struct {
 		ID      string `json:"id"`
@@ -349,19 +351,48 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 
 	bobc := newClient(t, srv)
 	bobc.login("bob", pw)
+	type envCount struct {
+		Name     string `json:"name"`
+		KeyCount int    `json:"key_count"`
+	}
 	var projects struct {
 		Projects []struct {
-			Name string `json:"name"`
+			Name         string     `json:"name"`
+			KeyCount     int        `json:"key_count"`
+			Environments []envCount `json:"environments"`
 		} `json:"projects"`
 	}
 	bobc.must("GET", o+"/projects", nil, &projects)
 	if len(projects.Projects) != 1 || projects.Projects[0].Name != "payment-api" {
 		t.Fatalf("bob sees projects %+v", projects.Projects)
 	}
+	// Counts take in only the keys bob may list, so they say nothing about
+	// PORT beside /db.
+	if pr := projects.Projects[0]; pr.KeyCount != 1 || !slices.Equal(pr.Environments, []envCount{{"dev", 1}}) {
+		t.Fatalf("bob's project counts %+v", pr)
+	}
+	var bobProject struct {
+		Environments []envCount `json:"environments"`
+	}
+	bobc.must("GET", o+"/projects/payment-api", nil, &bobProject)
+	if !slices.Equal(bobProject.Environments, []envCount{{"dev", 1}}) {
+		t.Fatalf("bob's environment counts %+v", bobProject.Environments)
+	}
 	var bobView envView
 	bobc.must("GET", dev, nil, &bobView)
 	if len(bobView.Secrets) != 1 || bobView.Secrets[0].Key != "DATABASE_URL" {
 		t.Fatalf("bob sees secrets %+v", bobView.Secrets)
+	}
+	for _, f := range bobView.Folders {
+		if want := map[string]int{"/": 0, "/db": 1}[f.Path]; f.KeyCount != want {
+			t.Fatalf("bob's count of %s = %d", f.Path, f.KeyCount)
+		}
+	}
+	alice.must("GET", o+"/projects", nil, &projects)
+	for _, pr := range projects.Projects {
+		if pr.Name == "payment-api" && pr.KeyCount <= 1 {
+			t.Fatalf("alice's counts %+v", pr)
+		}
 	}
 	if got := bobc.reveal(org, dbID); got != "postgres://v1" {
 		t.Fatalf("bob reads %q", got)

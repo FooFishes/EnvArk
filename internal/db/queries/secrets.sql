@@ -83,7 +83,7 @@ returning id;
 select * from folders where environment_id = $1 and path = $2 and deleted_at is null;
 
 -- name: ListFolders :many
-select f.*, (select count(*) from secrets s where s.folder_id = f.id and s.deleted_at is null)::int as key_count
+select f.*
 from folders f
 where f.environment_id = $1 and f.deleted_at is null
 order by f.path;
@@ -110,6 +110,12 @@ from secrets s
 join folders f on f.id = s.folder_id
 where s.environment_id = $1 and s.deleted_at is null
 order by f.path, s.key;
+
+-- name: ListLiveSecretKeys :many
+select f.path as folder_path, s.key
+from secrets s
+join folders f on f.id = s.folder_id
+where s.environment_id = $1 and s.deleted_at is null;
 
 -- name: ListAllSecretsInEnvironment :many
 select s.*, f.path as folder_path

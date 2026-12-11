@@ -175,6 +175,30 @@ func canSeeEnv(acc *policy.Access, project uuid.UUID, env string) bool {
 	return acc.Paths.SeesEnv(project, env) || acc.Settings.Can("secrets.projects", policy.View)
 }
 
+// listableCount is how many keys of an environment the caller may list. A
+// caller who may list the whole environment gets the stored count; anyone
+// else counts only the keys their path policies reach, so the number never
+// tells them about keys outside those paths.
+func (s *Service) listableCount(ctx context.Context, acc *policy.Access, project, envID uuid.UUID, env string, stored int32) (int, error) {
+	if acc.Paths.CanEnvironment(project, env, policy.ActionList) {
+		return int(stored), nil
+	}
+	if !acc.Paths.SeesEnv(project, env) {
+		return 0, nil
+	}
+	keys, err := s.DB.ListLiveSecretKeys(ctx, envID)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, k := range keys {
+		if acc.Paths.Can(project, env, k.FolderPath, k.Key, policy.ActionList) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func canManageEnvironments(acc *policy.Access, project uuid.UUID) bool {
 	return canManageProjects(acc) ||
 		(acc.Paths.CanProject(project, policy.ActionWrite) && acc.Paths.CanProject(project, policy.ActionDelete))

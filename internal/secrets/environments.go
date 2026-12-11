@@ -233,23 +233,25 @@ func (s *Service) getEnvironment(ctx context.Context, in *EnvParams) (*Environme
 		Rollback: paths.CanEnvironment(proj, env, policy.ActionRollback),
 		Delete:   canManageEnvironments(sc.acc, proj),
 	}
+	visible := make([]gen.ListLiveSecretsRow, 0, len(keys))
+	inFolder := map[string]int{}
+	for _, k := range keys {
+		if paths.Can(proj, env, k.FolderPath, k.Key, policy.ActionList) {
+			visible = append(visible, k)
+			inFolder[k.FolderPath]++
+		}
+	}
+	count := len(visible)
 	out.Body.Folders = []Folder{}
-	count := 0
 	for _, f := range folders {
 		if !paths.SeesFolder(proj, env, f.Path) {
 			continue
 		}
+		// Only the keys the caller may list are counted.
 		out.Body.Folders = append(out.Body.Folders, Folder{
-			Path: f.Path, KeyCount: int(f.KeyCount),
+			Path: f.Path, KeyCount: inFolder[f.Path],
 			Can: FolderCan{Write: paths.CanFolder(proj, env, f.Path, policy.ActionWrite), Delete: f.Path != "/" && paths.CanFolder(proj, env, f.Path, policy.ActionDelete)},
 		})
-	}
-	visible := make([]gen.ListLiveSecretsRow, 0, len(keys))
-	for _, k := range keys {
-		if paths.Can(proj, env, k.FolderPath, k.Key, policy.ActionList) {
-			visible = append(visible, k)
-			count++
-		}
 	}
 	out.Body.Environment = EnvironmentSummary{Name: sc.env.Name, Color: sc.env.Color, Protected: sc.env.Protected, KeyCount: count}
 	rows := make([]secretRow, len(visible))

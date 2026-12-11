@@ -778,38 +778,60 @@ func (q *Queries) ListEnvironmentsByOrg(ctx context.Context, orgID uuid.UUID) ([
 }
 
 const listFolders = `-- name: ListFolders :many
-select f.id, f.environment_id, f.path, f.created_at, f.deleted_at, (select count(*) from secrets s where s.folder_id = f.id and s.deleted_at is null)::int as key_count
+select f.id, f.environment_id, f.path, f.created_at, f.deleted_at
 from folders f
 where f.environment_id = $1 and f.deleted_at is null
 order by f.path
 `
 
-type ListFoldersRow struct {
-	ID            uuid.UUID
-	EnvironmentID uuid.UUID
-	Path          string
-	CreatedAt     time.Time
-	DeletedAt     *time.Time
-	KeyCount      int32
-}
-
-func (q *Queries) ListFolders(ctx context.Context, environmentID uuid.UUID) ([]ListFoldersRow, error) {
+func (q *Queries) ListFolders(ctx context.Context, environmentID uuid.UUID) ([]Folder, error) {
 	rows, err := q.db.Query(ctx, listFolders, environmentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListFoldersRow{}
+	items := []Folder{}
 	for rows.Next() {
-		var i ListFoldersRow
+		var i Folder
 		if err := rows.Scan(
 			&i.ID,
 			&i.EnvironmentID,
 			&i.Path,
 			&i.CreatedAt,
 			&i.DeletedAt,
-			&i.KeyCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveSecretKeys = `-- name: ListLiveSecretKeys :many
+select f.path as folder_path, s.key
+from secrets s
+join folders f on f.id = s.folder_id
+where s.environment_id = $1 and s.deleted_at is null
+`
+
+type ListLiveSecretKeysRow struct {
+	FolderPath string
+	Key        string
+}
+
+func (q *Queries) ListLiveSecretKeys(ctx context.Context, environmentID uuid.UUID) ([]ListLiveSecretKeysRow, error) {
+	rows, err := q.db.Query(ctx, listLiveSecretKeys, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveSecretKeysRow{}
+	for rows.Next() {
+		var i ListLiveSecretKeysRow
+		if err := rows.Scan(&i.FolderPath, &i.Key); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

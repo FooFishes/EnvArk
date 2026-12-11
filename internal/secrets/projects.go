@@ -91,8 +91,12 @@ func (s *Service) listProjects(ctx context.Context, in *OrgParam) (*ProjectList,
 			if !canSeeEnv(acc, p.ID, e.Name) {
 				continue
 			}
-			sum.Environments = append(sum.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: int(e.KeyCount)})
-			sum.KeyCount += int(e.KeyCount)
+			n, err := s.listableCount(ctx, acc, p.ID, e.ID, e.Name, e.KeyCount)
+			if err != nil {
+				return nil, apierr.Internal(err)
+			}
+			sum.Environments = append(sum.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: n})
+			sum.KeyCount += n
 		}
 		if l, ok := lastBy[p.ID]; ok {
 			sum.LastChange = &Stamp{At: l.CreatedAt, By: l.ActorName}
@@ -238,9 +242,14 @@ func (s *Service) projectOutput(ctx context.Context, org, name string) (*Project
 		},
 	}}
 	for _, e := range envs {
-		if canSeeEnv(sc.acc, sc.project.ID, e.Name) {
-			out.Body.Environments = append(out.Body.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: int(e.KeyCount)})
+		if !canSeeEnv(sc.acc, sc.project.ID, e.Name) {
+			continue
 		}
+		n, err := s.listableCount(ctx, sc.acc, sc.project.ID, e.ID, e.Name, e.KeyCount)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		out.Body.Environments = append(out.Body.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: n})
 	}
 	return out, nil
 }
@@ -343,18 +352,20 @@ func (s *Service) compare(ctx context.Context, in *ProjectParams) (*CompareOutpu
 		if !canSeeEnv(sc.acc, sc.project.ID, e.Name) {
 			continue
 		}
-		out.Body.Environments = append(out.Body.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: int(e.KeyCount)})
 		keys, err := s.DB.ListLiveSecrets(ctx, e.ID)
 		if err != nil {
 			return nil, apierr.Internal(err)
 		}
+		n := 0
 		for _, k := range keys {
 			if !sc.acc.Paths.Can(sc.project.ID, e.Name, k.FolderPath, k.Key, policy.ActionList) {
 				continue
 			}
+			n++
 			rk := rowKey{k.FolderPath, k.Key}
 			rows[rk] = append(rows[rk], e.Name)
 		}
+		out.Body.Environments = append(out.Body.Environments, EnvironmentSummary{Name: e.Name, Color: e.Color, Protected: e.Protected, KeyCount: n})
 	}
 	out.Body.Rows = make([]CompareRow, 0, len(rows))
 	for rk, present := range rows {
