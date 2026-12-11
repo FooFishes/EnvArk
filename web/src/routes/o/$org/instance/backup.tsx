@@ -1,20 +1,22 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { getBackupOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireInstanceTab } from '@/features/instance/access';
-import { InstanceFrame } from '@/features/instance/InstanceFrame';
+import { BackupPage } from '@/features/instance/backup/BackupPage';
 import { TopBar } from '@/features/shell/TopBar';
 
 export const Route = createFileRoute('/o/$org/instance/backup')({
   beforeLoad: ({ context, params }) => requireInstanceTab(context.queryClient, params.org, 'backup'),
-  component: BackupPage,
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(getBackupOptions({ path: { org: params.org } })),
+  component: Page,
 });
 
-// Filled in when its capability is delivered; until then the server hides the page.
-function BackupPage() {
+function Page() {
   const { org } = Route.useParams();
   return (
     <>
       <TopBar org={org} title="实例设置" />
-      <InstanceFrame org={org} current="backup" />
+      <BackupPage org={org} />
     </>
   );
 }
