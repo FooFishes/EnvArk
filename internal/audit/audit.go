@@ -224,3 +224,35 @@ func RecordBestEffort(ctx context.Context, q *gen.Queries, log *slog.Logger, e E
 		log.ErrorContext(ctx, "write audit event", "action", e.Action, "err", err)
 	}
 }
+
+// RecordForUser writes an event about a user's own account, such as a login
+// or a changed email, into the audit log of each organization the user
+// belongs to, where organization administrators and auditors search it. A
+// user of no organization, or an unknown one (user nil), leaves one record
+// of the instance.
+func RecordForUser(ctx context.Context, q *gen.Queries, user *uuid.UUID, e Event) error {
+	if user != nil {
+		orgs, err := q.ListUserOrgs(ctx, *user)
+		if err != nil {
+			return err
+		}
+		if len(orgs) > 0 {
+			for _, o := range orgs {
+				e.OrgID = &o.ID
+				if err := Record(ctx, q, e); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	e.OrgID = nil
+	return Record(ctx, q, e)
+}
+
+// RecordForUserBestEffort is RecordForUser for events that must not fail the request.
+func RecordForUserBestEffort(ctx context.Context, q *gen.Queries, log *slog.Logger, user *uuid.UUID, e Event) {
+	if err := RecordForUser(ctx, q, user, e); err != nil {
+		log.ErrorContext(ctx, "write audit event", "action", e.Action, "err", err)
+	}
+}

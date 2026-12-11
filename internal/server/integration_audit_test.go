@@ -115,6 +115,10 @@ func TestIntegrationInstanceAudit(t *testing.T) {
 	}
 	k.loginCLI(s.Server, carolc, "carol-laptop")
 	k.loginCLI(s.Server, bobc, "bob-laptop")
+	// So do web logins: carol's now goes to 实例审计, as does a failure with
+	// a username that names no account.
+	newClient(t, s.Server).login("carol", backupPW)
+	newClient(t, s.Server).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", map[string]string{"username": "nobody-here", "password": "wrong password"})
 
 	var page instanceAuditPage
 	alice.must("GET", "/instance/audit?limit=200", nil, &page)
@@ -122,7 +126,7 @@ func TestIntegrationInstanceAudit(t *testing.T) {
 		t.Fatalf("actions offered = %v", page.Actions)
 	}
 	got := page.actions()
-	for _, want := range []string{audit.ActionCLILogin, audit.ActionBackupSnapshot, audit.ActionBackupTargetCreate, audit.ActionMailUpdate, audit.ActionLogin} {
+	for _, want := range []string{audit.ActionCLILogin, audit.ActionBackupSnapshot, audit.ActionBackupTargetCreate, audit.ActionMailUpdate, audit.ActionLogin, audit.ActionLoginFailed} {
 		if !slices.Contains(got, want) {
 			t.Fatalf("instance log lacks %s: %v", want, got)
 		}
@@ -146,6 +150,15 @@ func TestIntegrationInstanceAudit(t *testing.T) {
 	if !slices.Equal(cliLogins, []string{"carol/carol-laptop"}) {
 		t.Fatalf("command-line logins in 实例审计 = %v", cliLogins)
 	}
+	var webLogins []string
+	for _, e := range page.Events {
+		if e.Action == audit.ActionLogin || e.Action == audit.ActionLoginFailed {
+			webLogins = append(webLogins, e.Action+"/"+e.Resource)
+		}
+	}
+	if !slices.Equal(webLogins, []string{audit.ActionLoginFailed + "/nobody-here", audit.ActionLogin + "/carol"}) {
+		t.Fatalf("web logins in 实例审计 = %v", webLogins)
+	}
 	if snap := a.audit(audit.ActionBackupSnapshot); len(snap) != 1 || snap[0].Actor != "alice" || snap[0].Resource != run.Object || snap[0].Detail["origin"] != "manual" {
 		t.Fatalf("snapshot events = %+v", snap)
 	}
@@ -154,7 +167,7 @@ func TestIntegrationInstanceAudit(t *testing.T) {
 	var orgPage instanceAuditPage
 	alice.must("GET", a.o+"/audit?limit=200", nil, &orgPage)
 	orgGot := orgPage.actions()
-	for _, want := range []string{audit.ActionMemberCreate, audit.ActionRoleGrant, audit.ActionCLILogin} {
+	for _, want := range []string{audit.ActionMemberCreate, audit.ActionRoleGrant, audit.ActionCLILogin, audit.ActionLogin} {
 		if !slices.Contains(orgGot, want) {
 			t.Fatalf("organization log lacks %s: %v", want, orgGot)
 		}
@@ -167,6 +180,9 @@ func TestIntegrationInstanceAudit(t *testing.T) {
 	for _, e := range orgPage.Events {
 		if e.Action == audit.ActionCLILogin && e.Actor != "bob" {
 			t.Fatalf("command-line login of %s in the organization's log", e.Actor)
+		}
+		if e.Action == audit.ActionLoginFailed && e.Resource == "nobody-here" {
+			t.Fatal("a login with an unknown username is in the organization's log")
 		}
 	}
 

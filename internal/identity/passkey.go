@@ -334,7 +334,7 @@ func (s *Service) loginPasskey(ctx context.Context, in *PasskeyAssertionInput) (
 		return nil, err
 	}
 	if !ok {
-		s.recordFailure(ctx, u.user.Username)
+		s.recordFailure(ctx, u.user.Username, &u.user.ID)
 		return nil, apierr.Invalid(apierr.Field("body.credential", CodeInvalidPasskey, "passkey not accepted"))
 	}
 	s.Redis.Del(ctx, fk)
@@ -507,7 +507,7 @@ func (s *Service) createPasskey(ctx context.Context, in *CreatePasskeyInput) (*P
 		if err := q.CreatePasskey(ctx, row); err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Event{Action: audit.ActionPasskeyCreate, ResourceType: "user", Resource: p.Username, Detail: map[string]any{"name": name}})
+		return audit.RecordForUser(ctx, q, &p.UserID, audit.Event{Action: audit.ActionPasskeyCreate, ResourceType: "user", Resource: p.Username, Detail: map[string]any{"name": name}})
 	})
 	if db.IsUniqueViolation(err, "") {
 		return nil, apierr.Invalid(apierr.Field("body.credential", CodeInvalidPasskey, "passkey already bound"))
@@ -541,7 +541,7 @@ func (s *Service) deletePasskey(ctx context.Context, in *PasskeyPath) (*struct{}
 		if n == 0 {
 			return apierr.NotFound("passkey")
 		}
-		return audit.Record(ctx, q, audit.Event{Action: audit.ActionPasskeyDelete, ResourceType: "user", Resource: p.Username})
+		return audit.RecordForUser(ctx, q, &p.UserID, audit.Event{Action: audit.ActionPasskeyDelete, ResourceType: "user", Resource: p.Username})
 	})
 	if err != nil {
 		var prob *apierr.Problem

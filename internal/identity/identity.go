@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/pquerna/otp/totp"
@@ -149,6 +150,10 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 	if err != nil && !db.IsNotFound(err) {
 		return nil, apierr.Internal(err)
 	}
+	var known *uuid.UUID
+	if err == nil {
+		known = &user.ID
+	}
 	ok := false
 	if err == nil && user.PasswordHash != nil && user.DisabledAt == nil {
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
@@ -159,7 +164,7 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 		_, _ = auth.VerifyPassword(auth.DummyHash(), in.Body.Password)
 	}
 	if !ok {
-		s.recordFailure(ctx, username)
+		s.recordFailure(ctx, username, known)
 		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong username or password")
 	}
 	cookie, res, err := s.BeginSession(ctx, user)
@@ -209,9 +214,12 @@ func (s *Service) BeginSession(ctx context.Context, user gen.User) (http.Cookie,
 	return httpapi.SessionCookie(token, s.CookieSecure, 0), LoginResult{MFARequired: mfa, MFAMethods: methods}, nil
 }
 
-func (s *Service) recordFailure(ctx context.Context, username string) {
+// recordFailure counts a failed login and records it for the account's
+// organizations; a username that names no account is recorded for the
+// instance.
+func (s *Service) recordFailure(ctx context.Context, username string, user *uuid.UUID) {
 	s.countFailure(ctx, username)
-	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+	audit.RecordForUserBestEffort(ctx, s.DB.Queries, s.Log, user, audit.Event{
 		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure, ActorName: username,
 	})
 }
@@ -230,7 +238,7 @@ func (s *Service) recordLogin(ctx context.Context, user gen.User) {
 	if err := s.DB.SetUserLastLogin(ctx, user.ID); err != nil {
 		s.Log.WarnContext(ctx, "record last login", "err", err)
 	}
-	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+	audit.RecordForUserBestEffort(ctx, s.DB.Queries, s.Log, &user.ID, audit.Event{
 		Action: audit.ActionLogin, ResourceType: "user", Resource: user.Username,
 	})
 }
@@ -261,7 +269,7 @@ func (s *Service) loginTOTP(ctx context.Context, in *TOTPInput) (*SessionCookieO
 		return nil, apierr.Internal(err)
 	}
 	if !ok {
-		s.recordFailure(ctx, user.Username)
+		s.recordFailure(ctx, user.Username, &user.ID)
 		return nil, apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code"))
 	}
 	s.Redis.Del(ctx, fk)
@@ -281,7 +289,7 @@ func (s *Service) logout(ctx context.Context, _ *struct{}) (*SessionCookieOutput
 		return nil, apierr.Internal(err)
 	}
 	if !p.Session.MFAPending {
-		audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{Action: audit.ActionLogout, ResourceType: "user", Resource: p.Username})
+		audit.RecordForUserBestEffort(ctx, s.DB.Queries, s.Log, &p.UserID, audit.Event{Action: audit.ActionLogout, ResourceType: "user", Resource: p.Username})
 	}
 	return &SessionCookieOutput{SetCookie: httpapi.SessionCookie("", s.CookieSecure, -1)}, nil
 }
@@ -351,7 +359,7 @@ func (s *Service) reauthFailed(ctx context.Context, p *auth.Principal, username 
 	if locked {
 		detail["locked"] = true
 	}
-	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+	audit.RecordForUserBestEffort(ctx, s.DB.Queries, s.Log, &p.UserID, audit.Event{
 		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure,
 		ActorName: username, Detail: detail,
 	})

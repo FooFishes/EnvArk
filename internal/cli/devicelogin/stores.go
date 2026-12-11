@@ -32,22 +32,11 @@ func New(d *db.DB, rdb *redis.Client, log *slog.Logger, publicURL string) *Servi
 // administrators and auditors search it. A user of no organization gets one
 // record of the instance.
 func recordInOrgs(ctx context.Context, d *db.DB, log *slog.Logger, e audit.Event) {
-	var orgs []gen.ListUserOrgsRow
+	var user *uuid.UUID
 	if p := auth.FromContext(ctx); p != nil {
-		rows, err := d.ListUserOrgs(ctx, p.UserID)
-		if err != nil {
-			log.WarnContext(ctx, "list the organizations of a command-line login", "err", err)
-		}
-		orgs = rows
+		user = &p.UserID
 	}
-	if len(orgs) == 0 {
-		audit.RecordBestEffort(ctx, d.Queries, log, e)
-		return
-	}
-	for _, o := range orgs {
-		e.OrgID = &o.ID
-		audit.RecordBestEffort(ctx, d.Queries, log, e)
-	}
+	audit.RecordForUserBestEffort(ctx, d.Queries, log, user, e)
 }
 
 // redisRequests keeps requests in Redis:

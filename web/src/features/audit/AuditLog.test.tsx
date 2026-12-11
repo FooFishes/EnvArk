@@ -11,8 +11,8 @@ describe('audit log', () => {
     const { user, router } = renderApp(`/o/${ORG}/audit`);
     const table = await screen.findByRole('table');
     await waitFor(() => expect(within(table).getAllByText('读取密钥').length).toBeGreaterThan(0));
-    // Instance-level operations are listed in 实例审计 instead.
-    expect(within(table).queryByText('登录失败')).toBeNull();
+    // Members' logins are listed here; instance-level operations in 实例审计.
+    expect(within(table).getAllByText('登录失败').length).toBeGreaterThan(0);
     expect(within(table).queryByText('修改邮件发信设置')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /^操作类型/ }));

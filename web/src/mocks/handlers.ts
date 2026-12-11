@@ -1061,10 +1061,23 @@ const INSTANCE_ACTIONS = [
 ];
 
 /**
- * Of those, the ones that go to the user's organizations when there are any.
- * Every mock user belongs to the organization, so the mock keeps them there.
+ * Of those, the ones that go to the user's organizations when there are any:
+ * logins and Passkeys of the account. Every mock user belongs to the
+ * organization, so the mock keeps them there (a failed login with an unknown
+ * username too, which the server records for the instance).
  */
-const ORG_WHEN_MEMBER = ['cli.login', 'cli.login_denied', 'cli.logout', 'cli.revoke', 'machine.login_failed'];
+const ORG_WHEN_MEMBER = [
+  'auth.login',
+  'auth.login_failed',
+  'auth.logout',
+  'passkey.create',
+  'passkey.delete',
+  'cli.login',
+  'cli.login_denied',
+  'cli.logout',
+  'cli.revoke',
+  'machine.login_failed',
+];
 
 function inInstanceLog(a: MAuditEvent) {
   return INSTANCE_ACTIONS.includes(a.action) && !ORG_WHEN_MEMBER.includes(a.action);

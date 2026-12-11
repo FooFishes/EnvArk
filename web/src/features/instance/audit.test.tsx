@@ -26,7 +26,8 @@ describe('实例审计', () => {
     const table = within(frame).getByRole('table');
     await waitFor(() => expect(within(table).getByText('修改邮件发信设置')).toBeTruthy());
     expect(within(table).getByText('生成快照')).toBeTruthy();
-    expect(within(table).getByText('登录失败')).toBeTruthy();
+    // Logins of members go to their organizations' logs.
+    expect(within(table).queryByText('登录失败')).toBeNull();
     // Scheduled snapshots have no user behind them.
     expect(within(table).getByText('系统')).toBeTruthy();
     expect(within(table).queryByText('读取密钥')).toBeNull();
@@ -41,14 +42,14 @@ describe('实例审计', () => {
     await user.click(screen.getByRole('button', { name: /^操作类型/ }));
     expect(await screen.findByRole('menuitem', { name: '新增身份提供方' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: '读取密钥' })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: '登录失败' }));
+    await user.click(screen.getByRole('menuitem', { name: '修改邮件发信设置' }));
 
     await waitFor(() => expect(bodyRows(table)).toHaveLength(1));
     const [row] = bodyRows(table);
     if (!row) throw new Error('no row');
-    expect(within(row).getAllByText('dave')).toHaveLength(2);
-    expect(within(row).getByText('失败')).toBeTruthy();
-    expect(router.state.location.search).toMatchObject({ action: 'auth.login_failed' });
+    expect(within(row).getByText('alice')).toBeTruthy();
+    expect(within(row).getByText('成功')).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ action: 'mail.update' });
 
     await user.click(screen.getByRole('button', { name: /^操作类型/ }));
     await user.click(await screen.findByRole('menuitem', { name: '生成快照' }));

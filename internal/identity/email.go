@@ -79,26 +79,11 @@ func (s *Service) changeEmail(ctx context.Context, in *ChangeEmailInput) (*struc
 			return err
 		}
 		// The account belongs to no single organization: every organization
-		// of the user sees the change, as with command-line logins; a user of
-		// none leaves one record of the instance.
-		orgs, err := q.ListUserOrgs(ctx, user.ID)
-		if err != nil {
-			return err
-		}
-		e := audit.Event{
+		// of the user sees the change, as with logins.
+		return audit.RecordForUser(ctx, q, &user.ID, audit.Event{
 			Action: audit.ActionMemberEmailChange, ResourceType: "user", Resource: user.Username,
 			Detail: map[string]any{"from_email": before, "to_email": email},
-		}
-		if len(orgs) == 0 {
-			return audit.Record(ctx, q, e)
-		}
-		for _, o := range orgs {
-			e.OrgID = &o.ID
-			if err := audit.Record(ctx, q, e); err != nil {
-				return err
-			}
-		}
-		return nil
+		})
 	})
 	if err != nil {
 		return nil, apierr.Internal(err)

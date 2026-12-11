@@ -30,7 +30,7 @@ sections:
     confirmed_hash: "73a06b10c81b"
   audit:
     confirmed_hash: "37c6c07fefe0"
-    pending: ["6efb9db2cff5"]
+    pending: ["b3f4254d90df"]
   members:
     confirmed_hash: "22d2ef40f55c"
     pending: ["ef0184c6cf87", "144863509296", "86ed0b8b66be", "741968e48572", "da2772c9277c"]
@@ -492,6 +492,9 @@ Web 控制台不能完成用户的操作时，在页面上告诉用户发生了�
 - 用户点击「导出」时，浏览器下载符合当前筛选条件的日志文件。
 - 审计日志页面没有修改或删除日志的入口。
 - 组织的审计日志只记录组织内的操作，实例级操作记在「实例审计」页面，见 @web-console#instance-settings。
+  - 用户在 Web 控制台登录、退出登录、登录失败，以及添加或移除 Passkey 时，记录写入该用户所属的每个组织的审计日志，与命令行登录相同。
+  - 用户不属于任何组织时，这些记录写入「实例审计」。
+  - 输入的账号不存在时，登录失败的记录写入「实例审计」。
 
 ## 成员与权限 {#members}
 
