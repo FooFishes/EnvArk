@@ -1,0 +1,33 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  padding: 72px var(--space-20);
+  text-align: center;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-8);
+  border-radius: var(--radius-xl);
+  background: var(--chip);
+  color: var(--ink-2);
+}
+
+.title {
+  font: var(--text-section);
+}
+
+.text {
+  color: var(--ink-3);
+  font: var(--text-body-sm);
+}
+
+.action {
+  margin-top: var(--space-12);
+}

@@ -1,0 +1,62 @@
+import clsx from 'clsx';
+import { Check, CircleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { layout } from '@/ui';
+import styles from './entry.module.css';
+
+export { styles as entryStyles };
+
+/** A page outside the organization shell: one centered island on the ground. */
+export function EntryPage({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={styles.page}>
+      <main className={clsx(layout.island, styles.card, wide && styles.wide)}>
+        <div className={styles.brand}>
+          <span className={styles.mark} aria-hidden>
+            E
+          </span>
+          <strong>EnvArk</strong>
+        </div>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** The cause of a failed form, shown above its fields. */
+export function ErrorBanner({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className={styles.banner}>
+      <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
+      {children}
+    </div>
+  );
+}
+
+/** Numbered steps of a flow; finished steps show a check. `current` counts from 0. */
+export function Stepper({ label, steps, current }: { label: string; steps: string[]; current: number }) {
+  return (
+    <ol aria-label={label} className={styles.steps}>
+      {steps.map((name, i) => {
+        const done = i < current;
+        const active = i === current;
+        return (
+          <li
+            key={name}
+            className={clsx(styles.step, done && styles.stepDone, active && styles.stepCurrent)}
+            aria-current={active ? 'step' : undefined}
+          >
+            <span className={styles.stepMark} aria-hidden>
+              {done ? <Check size={13} strokeWidth={2.8} /> : i + 1}
+            </span>
+            <span className={styles.stepName}>
+              {name}
+              {done && <span className="sr-only">（已完成）</span>}
+            </span>
+            {i < steps.length - 1 && <span aria-hidden className={styles.stepLine} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

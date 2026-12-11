@@ -1,0 +1,99 @@
+.island {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+}
+
+.island .filter {
+  width: var(--size-search);
+}
+
+.meta {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.empty {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: var(--space-20);
+}
+
+.colProject {
+  width: 44%;
+}
+
+.colEnvs {
+  width: 28%;
+}
+
+.colKeys {
+  width: 10%;
+}
+
+.colChange {
+  width: 18%;
+}
+
+.table tbody th,
+.table tbody td {
+  height: var(--size-row-project);
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.proj {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font: var(--text-project);
+  text-overflow: ellipsis;
+}
+
+.desc {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-overflow: ellipsis;
+}
+
+.envs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+  overflow: hidden;
+}
+
+.table tbody td.none {
+  height: var(--size-row);
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: auto;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}

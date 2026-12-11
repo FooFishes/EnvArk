@@ -1,0 +1,116 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  transition: opacity 150ms;
+}
+
+.backdrop[data-starting-style],
+.backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--dialog-width, 520px), calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--island);
+  transition:
+    opacity 150ms,
+    scale 150ms;
+}
+
+.popup[data-starting-style],
+.popup[data-ending-style] {
+  opacity: 0;
+  scale: 0.98;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-20) var(--space-20) var(--space-16);
+}
+
+.title {
+  font: var(--text-dialog);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: var(--ink-3);
+  font: var(--text-value-sm);
+}
+
+.close {
+  margin-left: auto;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: 0 var(--space-20) var(--space-20);
+  overflow: auto;
+}
+
+.ruled {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-16);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-20) var(--space-20);
+  border-top: 1px solid var(--line-soft);
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.confirm {
+  --dialog-width: 440px;
+}
+
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-20) var(--space-20) 0;
+}
+
+.confirmText {
+  color: var(--ink-2);
+  font: var(--text-body);
+}
+
+.confirmFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-20);
+}
+
+.error {
+  color: var(--danger-text);
+  font: var(--text-caption);
+}

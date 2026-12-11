@@ -1,0 +1,153 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: var(--text-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  color: var(--disabled-text);
+}
+
+.lg {
+  height: var(--size-control-lg);
+  padding: 0 var(--space-16);
+  border-radius: var(--radius-lg);
+}
+
+.sm {
+  height: var(--size-control-sm);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.primary {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  color: var(--on-ink);
+}
+
+.primary:disabled,
+.accent:disabled {
+  background: var(--disabled);
+  color: var(--disabled-text);
+}
+
+.secondary {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--fill-active);
+}
+
+.accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.accent:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+  filter: brightness(1.15);
+}
+
+.onAccent {
+  color: var(--accent);
+}
+
+.onAccent:hover:not(:disabled) {
+  background: rgb(39 48 79 / 0.08);
+  color: var(--accent);
+}
+
+.danger {
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 600;
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--on-danger);
+  filter: brightness(1.08);
+}
+
+.danger:disabled {
+  background: var(--danger-disabled);
+  color: var(--on-danger-disabled);
+}
+
+.dangerText {
+  color: var(--danger-text);
+}
+
+.dangerText:hover:not(:disabled) {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.link {
+  height: auto;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+.link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+.icon {
+  width: var(--size-control-md);
+  padding: 0;
+}
+
+.icon.sm {
+  width: var(--size-control-sm);
+}
+
+.icon.lg {
+  width: var(--size-control-lg);
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

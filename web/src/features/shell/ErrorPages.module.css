@@ -1,0 +1,26 @@
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-20);
+}
+
+.card {
+  width: 100%;
+  max-width: 420px;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+/* The island of an error page inside the shell: the state sits high, not centered. */
+.state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 68px;
+}

@@ -1,0 +1,27 @@
+.colKey {
+  width: 40%;
+}
+
+.envHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.lacking {
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+.present {
+  display: block;
+  color: var(--ink-3);
+}
+
+/* The whole cell is tinted; no edge marks. */
+.table td[data-missing] {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-ui);
+  font-weight: 600;
+}

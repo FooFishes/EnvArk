@@ -1,0 +1,17 @@
+.text {
+  color: var(--ink-2);
+  font: var(--text-body);
+}
+
+.table {
+  font: var(--text-body-sm);
+}
+
+.table tbody th {
+  font: var(--text-value-sm);
+  font-weight: 500;
+}
+
+.colKey {
+  width: 70%;
+}

@@ -1,0 +1,87 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.label {
+  font: var(--text-label);
+  color: var(--ink-2);
+}
+
+.hint {
+  font: var(--text-caption);
+  color: var(--ink-3);
+}
+
+.error {
+  font: var(--text-caption);
+  color: var(--danger-text);
+}
+
+.input {
+  width: 100%;
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--text-ui);
+  font-weight: 400;
+  outline: none;
+  box-shadow: none;
+  transition:
+    background-color 120ms,
+    box-shadow 120ms;
+}
+
+.input::placeholder {
+  color: var(--ink-4);
+}
+
+.input:focus,
+.input:focus-visible {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.input[aria-invalid="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.input:disabled {
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+.lg {
+  height: var(--size-control-lg);
+  border-radius: var(--radius-lg);
+  font: var(--text-body);
+}
+
+.inline {
+  height: 30px;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-8);
+}
+
+.mono {
+  font: var(--text-value);
+}
+
+.lg.mono {
+  font: var(--text-key);
+  font-weight: 400;
+}
+
+.textarea {
+  height: auto;
+  min-height: 96px;
+  padding: var(--space-10) var(--space-12);
+  resize: vertical;
+  line-height: 1.5;
+}

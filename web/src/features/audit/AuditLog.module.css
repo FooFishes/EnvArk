@@ -1,0 +1,195 @@
+.island {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.filters .actor {
+  width: 140px;
+}
+
+.filters .resourceInput {
+  width: var(--size-search);
+}
+
+.select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 220px;
+  height: var(--size-control-md);
+  padding: 0 var(--space-10) 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.select:hover {
+  background: var(--fill-active);
+}
+
+.select[data-popup-open] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.selectText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.days {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.filters .day {
+  width: 150px;
+}
+
+.meta {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.colTime {
+  width: 16%;
+}
+
+.colActor {
+  width: 12%;
+}
+
+.colAction {
+  width: 12%;
+}
+
+.colResource {
+  width: 44%;
+}
+
+.colResult {
+  width: 10%;
+}
+
+.colToggle {
+  width: 6%;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.time {
+  font: var(--text-count);
+  color: var(--ink-2);
+}
+
+.resource .meta {
+  margin-right: var(--space-8);
+}
+
+.actorType {
+  margin-left: var(--space-6);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.ok {
+  color: var(--ink-2);
+}
+
+.toggleCell {
+  text-align: right;
+}
+
+.table th.colToggle,
+.table td.toggleCell {
+  padding-right: var(--space-4);
+}
+
+.chevron {
+  transition: rotate 120ms;
+}
+
+.open .chevron {
+  rotate: 180deg;
+}
+
+/* An opened event and its details read as one tinted block. */
+.table .open > *,
+.table .open:hover > * {
+  background: var(--fill);
+  border-bottom-color: transparent;
+}
+
+.table .open > :first-child,
+.table .open:hover > :first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: 0;
+}
+
+.table .open > :last-child,
+.table .open:hover > :last-child {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: 0;
+}
+
+.table .detail > td {
+  height: auto;
+  padding: var(--space-4) var(--space-12) var(--space-12);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--fill);
+  white-space: normal;
+}
+
+.attrs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-6) var(--space-20);
+  max-width: 720px;
+}
+
+.attr {
+  display: contents;
+}
+
+.attr dt {
+  color: var(--ink-3);
+  font: var(--text-caption);
+  line-height: 20px;
+}
+
+.attr dd {
+  overflow-wrap: anywhere;
+  line-height: 20px;
+}
+
+.table tbody td.none {
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: auto;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}

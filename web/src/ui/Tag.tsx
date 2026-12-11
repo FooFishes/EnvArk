@@ -1,0 +1,42 @@
+import clsx from 'clsx';
+import type { ReactNode } from 'react';
+import styles from './Tag.module.css';
+
+export type TagVariant = 'default' | 'outline' | 'ink' | 'quiet' | 'weak' | 'danger';
+
+/** A short status: 受保护, 被 3 个项目引用, 来源已删除. */
+export function Tag({
+  variant = 'default',
+  icon,
+  children,
+}: {
+  variant?: TagVariant;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span className={clsx(styles.tag, variant !== 'default' && styles[variant])}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+export type ChangeMark = 'added' | 'modified' | 'removed';
+
+const marks: Record<ChangeMark, [string, string]> = {
+  added: ['+', '新增'],
+  modified: ['~', '已修改'],
+  removed: ['−', '待删除'],
+};
+
+/** Marks an unsaved change after a key name. */
+export function ChangeTag({ mark }: { mark: ChangeMark }) {
+  const [sym, text] = marks[mark];
+  return (
+    <span className={clsx(styles.tag, styles.mark)}>
+      <b aria-hidden>{sym}</b>
+      {text}
+    </span>
+  );
+}

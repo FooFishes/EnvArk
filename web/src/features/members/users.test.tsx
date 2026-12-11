@@ -1,0 +1,119 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { http } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { ORG } from '@/features/shell/testing';
+import { server } from '@/test/setup';
+import { renderMembers, serveMembers } from './testing';
+
+serveMembers();
+
+const USERS = `/o/${ORG}/members/users`;
+
+/** The usernames the table links to, in order. */
+function listed(): string[] {
+  return Array.from(document.querySelectorAll('a[href*="/members/users/"]')).map(
+    (a) => a.getAttribute('href')?.split('/').pop() ?? '',
+  );
+}
+
+describe('user list', () => {
+  it('filters by text and by 两步验证 and 状态', async () => {
+    const { user, router } = renderMembers(USERS);
+    const all = await screen.findByRole('button', { name: '全部（4）' }, { timeout: 3000 });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '已停用（0）' })).toBeTruthy();
+    expect(listed()).toEqual(['alice', 'bob', 'carol', 'dave']);
+
+    await user.click(screen.getByRole('button', { name: '未绑定两步验证（3）' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ filter: 'no_mfa' }));
+    expect(listed()).toEqual(['alice', 'bob', 'dave']);
+
+    // The counts follow the text filter.
+    await user.type(screen.getByRole('textbox', { name: '筛选用户' }), 'da');
+    expect(await screen.findByRole('button', { name: '全部（1）' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '未绑定两步验证（1）' })).toBeTruthy();
+    expect(listed()).toEqual(['dave']);
+  });
+
+  it('adds a user with a group', async () => {
+    const posted: unknown[] = [];
+    server.use(
+      http.post('/api/v1/orgs/:org/members', async ({ request }) => {
+        posted.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+    const { user } = renderMembers(USERS);
+    await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: '用户名' }), 'erin');
+    await user.type(within(dialog).getByLabelText('初始密码'), 'short');
+    await user.click(within(dialog).getByRole('button', { name: '添加' }));
+    expect(await within(dialog).findByText('密码至少 10 位')).toBeTruthy();
+    expect(posted).toHaveLength(0);
+
+    await user.clear(within(dialog).getByLabelText('初始密码'));
+    await user.type(within(dialog).getByLabelText('初始密码'), 'long-enough-1');
+    await user.click(within(dialog).getByRole('button', { name: '加入用户组' }));
+    await user.click(await screen.findByRole('menuitem', { name: /后端组/ }));
+    expect(within(dialog).getByText('后端组')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: '添加' }));
+
+    expect(await screen.findByText('已添加用户 erin')).toBeTruthy();
+    expect(posted[0]).toMatchObject({ username: 'erin', password: 'long-enough-1' });
+    expect(await screen.findByRole('button', { name: '全部（5）' })).toBeTruthy();
+    expect(listed()).toContain('erin');
+  });
+
+  it('reports a taken username at the field', async () => {
+    const { user } = renderMembers(USERS);
+    await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: '用户名' }), 'bob');
+    await user.type(within(dialog).getByLabelText('初始密码'), 'long-enough-1');
+    await user.click(within(dialog).getByRole('button', { name: '添加' }));
+    expect(await within(dialog).findByText('用户名已被占用')).toBeTruthy();
+  });
+});
+
+describe('user detail', () => {
+  it('disables another user after confirming', async () => {
+    const { user } = renderMembers(`${USERS}/bob`);
+    await user.click(await screen.findByRole('button', { name: '停用用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('alertdialog', { name: '停用用户 bob？' });
+    await user.click(within(dialog).getByRole('button', { name: '停用用户' }));
+    expect(await screen.findByText('已停用用户 bob')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '启用用户' })).toBeTruthy();
+    expect(screen.getAllByText('已停用').length).toBeGreaterThan(0);
+  });
+
+  it('offers no way to disable yourself', async () => {
+    renderMembers(`${USERS}/alice`);
+    expect(await screen.findByRole('heading', { name: 'alice' }, { timeout: 3000 })).toBeTruthy();
+    expect((await screen.findAllByText('用户自身')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: '停用用户' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '启用用户' })).toBeNull();
+  });
+
+  it('refuses to revoke the last 组织管理员', async () => {
+    const { user } = renderMembers(`${USERS}/alice`);
+    await screen.findByRole('heading', { name: 'alice' }, { timeout: 3000 });
+    const revoke = await screen.findAllByRole('button', { name: '收回' });
+    expect(revoke).toHaveLength(1);
+    await user.click(revoke[0] as HTMLElement);
+    const dialog = await screen.findByRole('alertdialog', { name: '收回身份 组织管理员？' });
+    await user.click(within(dialog).getByRole('button', { name: '收回' }));
+    expect(await within(dialog).findByText('操作后组织中将没有可登录的组织管理员')).toBeTruthy();
+  });
+
+  it('shows the menus the user reaches in the console', async () => {
+    renderMembers(`${USERS}/bob`);
+    const label = await screen.findByText('Web 控制台中可见的菜单', {}, { timeout: 3000 });
+    const block = label.parentElement as HTMLElement;
+    expect(within(block).getByText('密钥')).toBeTruthy();
+    expect(within(block).queryByText('成员与权限')).toBeNull();
+    // bob is in 后端组 and 运维组; the path policies list both sources.
+    expect(screen.getAllByText('后端组').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('运维组').length).toBeGreaterThan(0);
+  });
+});

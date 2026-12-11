@@ -1,0 +1,228 @@
+.inspector {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: var(--size-inspector);
+  padding: var(--space-16);
+  overflow-y: auto;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.path {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: var(--text-value-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--space-6));
+}
+
+.key {
+  overflow-wrap: anywhere;
+  font: var(--text-key-lg);
+}
+
+.typeLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* Value box */
+
+.secretWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.secret {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--size-row-dense);
+  padding: 0 var(--space-4) 0 var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.secretOpen {
+  align-items: flex-start;
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-6);
+}
+
+.secretText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-value);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secretFile {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.secretFile .secretText {
+  flex: 0 1 auto;
+  font: var(--text-value-sm);
+}
+
+.secretPre {
+  flex: 1;
+  min-width: 0;
+  max-height: 200px;
+  margin: 0;
+  padding-top: var(--space-4);
+  overflow: auto;
+  font: var(--text-value-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.secretActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* Sections */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}
+
+.props {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.props dt {
+  color: var(--ink-3);
+}
+
+.props dd {
+  justify-self: end;
+  min-width: 0;
+}
+
+.mono {
+  font: var(--text-value-sm);
+}
+
+.versionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: 24px;
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.versionMain {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.older {
+  color: var(--ink-2);
+}
+
+.vnum {
+  display: inline-block;
+  flex: none;
+  min-width: var(--space-28);
+  margin-right: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-value-sm);
+}
+
+.vcurrent {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.more {
+  align-self: flex-start;
+}
+
+.referrer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.referrerHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.referrerLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--accent);
+  font: var(--text-value-sm);
+}
+
+.referrerLink:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+.referrerKey {
+  padding-left: var(--space-16);
+  color: var(--ink-2);
+  font: var(--text-count);
+}
+
+.refActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}

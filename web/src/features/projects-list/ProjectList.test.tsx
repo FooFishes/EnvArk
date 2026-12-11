@@ -1,0 +1,93 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { ORG, renderApp } from '@/features/shell/testing';
+import { sortEnvironments } from './envOrder';
+
+describe('project list', () => {
+  it('lists projects and filters them by name', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('link', { name: /payment-api/ })).toBeTruthy();
+    expect(screen.getByText('6 个项目')).toBeTruthy();
+    expect(within(table).getByText(/^被 \d+ 个项目引用$/)).toBeTruthy();
+
+    await user.type(screen.getByLabelText('筛选项目'), 'pay');
+    await waitFor(() => expect(within(table).queryByRole('link', { name: /web-app/ })).toBeNull());
+    expect(within(table).getByRole('link', { name: /payment-api/ })).toBeTruthy();
+    expect(screen.getByText('1 个项目')).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ q: 'pay' });
+
+    await user.type(screen.getByLabelText('筛选项目'), 'zzz');
+    expect(await within(table).findByText('没有匹配的项目')).toBeTruthy();
+    expect(within(table).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('creates a project and opens it', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: '新建项目' }));
+    const dialog = await screen.findByRole('dialog', { name: '新建项目' });
+
+    // Names follow the server's rule; a name that breaks it is not sent.
+    const name = within(dialog).getByLabelText('项目名称');
+    await user.type(name, 'Billing');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    await waitFor(() => expect(name.getAttribute('aria-invalid')).toBe('true'));
+    expect(within(dialog).getByText('仅限小写字母、数字与连字符（-）')).toBeTruthy();
+
+    // A taken name comes back from the server under the field.
+    await user.clear(name);
+    await user.type(name, 'payment-api');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    expect(await within(dialog).findByText('名称已被占用')).toBeTruthy();
+
+    await user.clear(name);
+    await user.type(name, 'billing-worker');
+    await user.type(within(dialog).getByLabelText('说明'), '账单生成与催缴');
+    await user.click(within(dialog).getByRole('button', { name: '移除 staging' }));
+    await user.click(within(dialog).getByRole('button', { name: '添加' }));
+    await user.type(within(dialog).getByLabelText('环境名称'), 'test{Enter}');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(new RegExp(`^/o/${ORG}/projects/billing-worker`)),
+    );
+    const { db } = await import('@/mocks/handlers');
+    const created = db.projects.find((p) => p.name === 'billing-worker');
+    expect(created?.description).toBe('账单生成与催缴');
+    expect(db.envs.filter((e) => e.projectId === created?.id).map((e) => [e.name, e.color])).toEqual([
+      ['dev', 'celadon'],
+      ['prod', 'indigo'],
+      ['test', 'clay'],
+    ]);
+  });
+
+  it('shows the empty state when the organization has no projects', async () => {
+    const { db } = await import('@/mocks/handlers');
+    db.projects.length = 0;
+    renderApp(`/o/${ORG}/projects`);
+    expect(await screen.findByText('暂无项目')).toBeTruthy();
+    expect(screen.getByText('创建后可导入 .env 文件')).toBeTruthy();
+    // The toolbar keeps its button; the empty state repeats it in place of the list.
+    expect(screen.getAllByRole('button', { name: '新建项目' })).toHaveLength(2);
+  });
+
+  it('hides 新建项目 from members', async () => {
+    renderApp(`/o/${ORG}/projects`, 'bob');
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: '新建项目' })).toBeNull();
+  });
+});
+
+describe('sortEnvironments', () => {
+  it('puts dev, test, staging, prod first and keeps the rest in order', () => {
+    const names = ['prod', 'qa', 'staging', 'dev', 'demo', 'test'].map((name) => ({ name }));
+    expect(sortEnvironments(names).map((e) => e.name)).toEqual([
+      'dev',
+      'test',
+      'staging',
+      'prod',
+      'qa',
+      'demo',
+    ]);
+  });
+});

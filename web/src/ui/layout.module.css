@@ -1,0 +1,109 @@
+/* Shared layout pieces: islands, tables, toolbars. */
+
+.island {
+  min-width: 0;
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--island);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control-md);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  height: var(--size-row);
+  padding: 0 var(--space-12);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table thead th {
+  height: var(--size-row-head);
+  color: var(--ink-3);
+  font: var(--text-th);
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.dense th,
+.dense td {
+  height: var(--size-row-dense);
+}
+
+.rowLink {
+  cursor: pointer;
+}
+
+.rowLink:hover > * {
+  background: var(--row-hover);
+}
+
+.rowLink:hover > :first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+}
+
+.rowLink:hover > :last-child {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.mono {
+  font: var(--text-value-sm);
+}
+
+.count {
+  font: var(--text-count);
+  color: var(--ink-3);
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.by {
+  margin-left: var(--space-8);
+  color: var(--ink-3);
+}
+
+.dots {
+  color: var(--ink-4);
+  letter-spacing: 2px;
+  font: var(--text-value);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sectionLabel {
+  color: var(--ink-3);
+  font: var(--text-label);
+}
+
+.errorText {
+  color: var(--danger-text);
+  font: var(--text-caption);
+}

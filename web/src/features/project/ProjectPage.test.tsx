@@ -1,0 +1,106 @@
+import '@/api/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import { db } from '@/mocks/handlers';
+import { routeTree } from '@/routeTree.gen';
+import { ToastProvider } from '@/ui';
+
+const ORG = 'k7m2xq9p';
+const slow = { timeout: 4000 };
+
+let client: QueryClient | undefined;
+
+afterEach(async () => {
+  // Let refetches finish so that no request is cut off by the cleanup.
+  if (client) await waitFor(() => expect(client?.isFetching()).toBe(0), slow);
+  cleanup();
+});
+function renderAt(path: string, user = 'alice') {
+  localStorage.setItem('envark.mock.session', user);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
+  client = queryClient;
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+    context: { queryClient },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+function mockKey(project: string, env: string, key: string) {
+  const p = db.projects.find((x) => x.name === project);
+  const e = db.envs.find((x) => x.projectId === p?.id && x.name === env);
+  return db.keys.find((k) => k.envId === e?.id && k.key === key && !k.deleted);
+}
+
+describe('project page', () => {
+  it('edits a value, saves after confirming and shows a toast', async () => {
+    const user = userEvent.setup();
+    renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
+
+    await user.click(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow));
+    await user.type(screen.getByRole('textbox', { name: 'LOG_LEVEL 的值' }), 'warn');
+
+    expect(screen.getByText('已修改')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('1 项未保存的改动');
+
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '保存 dev 的 1 项改动？' });
+    expect(within(dialog).getByText('/LOG_LEVEL')).toBeTruthy();
+    expect(within(dialog).getByText('修改')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('warn');
+
+    await user.click(within(dialog).getByRole('button', { name: '确认' }));
+    expect(await screen.findByText('已保存 1 项改动', undefined, slow)).toBeTruthy();
+
+    const k = mockKey('payment-api', 'dev', 'LOG_LEVEL');
+    expect(k?.value).toBe('warn');
+    expect(k?.version).toBe(2);
+    await waitFor(() => expect(screen.queryByText('1 项未保存的改动')).toBeNull());
+  });
+
+  it('adds a key, flags a name that already exists, and stages a deletion', async () => {
+    const user = userEvent.setup();
+    renderAt(`/o/${ORG}/projects/payment-api/e/dev?folder=%2Fdb`);
+
+    await user.click(await screen.findByRole('button', { name: '添加密钥' }, slow));
+    const name = screen.getByRole('textbox', { name: '新密钥的键名' });
+    await user.type(name, 'DATABASE_URL');
+    expect(screen.getByText('键名已存在')).toBeTruthy();
+    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.clear(name);
+    await user.type(name, 'PG_SSL_MODE');
+    expect(screen.queryByText('键名已存在')).toBeNull();
+    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Delete an existing key from the inspector: it waits as 待删除.
+    await user.click(screen.getByRole('button', { name: 'DATABASE_POOL_SIZE' }));
+    const inspector = await screen.findByRole('complementary', { name: '密钥详情' });
+    await user.click(within(inspector).getByRole('button', { name: '删除' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '删除密钥 DATABASE_POOL_SIZE？' });
+    await user.click(within(confirm).getByRole('button', { name: '删除密钥' }));
+    expect(await screen.findByText('待删除')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('2 项未保存的改动');
+    expect(mockKey('payment-api', 'dev', 'DATABASE_POOL_SIZE')).toBeTruthy();
+  });
+
+  it('hides editing for members with read access only', async () => {
+    renderAt(`/o/${ORG}/projects/shared/e/prod`, 'bob');
+    expect(await screen.findByText('SMTP_PASSWORD', undefined, slow)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加密钥' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '引用' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^修改 / })).toBeNull();
+  });
+});

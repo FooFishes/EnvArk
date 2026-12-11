@@ -1,0 +1,104 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { ApiError } from '@/api/client';
+import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { errorMessage, messageFor } from '@/lib/errors';
+import { Button, CancelButton, Dialog, Field, Input } from '@/ui';
+import styles from './Profile.module.css';
+
+/**
+ * 重新验证身份: asks for the password (or an authenticator code when the
+ * account has no password) before an action the server guards.
+ */
+export function ReauthDialog({
+  open,
+  onOpenChange,
+  description,
+  onVerified,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Which action waits for the verification. */
+  description: string;
+  onVerified: () => void;
+}) {
+  const { data: me } = useQuery(getMeOptions());
+  const user = me?.user;
+  const usePassword = user?.has_password !== false;
+  const [secret, setSecret] = useState('');
+  const reauth = useMutation({
+    ...reauthMutation(),
+    onSuccess: () => {
+      setSecret('');
+      onVerified();
+    },
+  });
+
+  const close = () => {
+    setSecret('');
+    reauth.reset();
+    onOpenChange(false);
+  };
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!secret) return;
+    reauth.mutate({ body: usePassword ? { password: secret } : { code: secret } });
+  };
+
+  const err = reauth.error;
+  const wrong =
+    err instanceof ApiError && (err.code === 'invalid_credentials' || err.code === 'invalid_mfa_code');
+  const fieldError = wrong ? (usePassword ? '密码不正确' : messageFor('invalid_mfa_code')) : undefined;
+  const formError = err && !wrong ? errorMessage(err) : undefined;
+  const name = user?.display_name || user?.username || '';
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+      title="重新验证身份"
+      width={420}
+      onSubmit={submit}
+      actions={<CancelButton onClick={close} />}
+    >
+      <div className={styles.reauth}>
+        <p className={styles.reauthText}>{description}</p>
+        <div className={styles.reauthUser}>
+          <span className={styles.avatarSm} aria-hidden>
+            {(name || '?').slice(0, 1).toUpperCase()}
+          </span>
+          <span>{user?.username}</span>
+        </div>
+        {formError && (
+          <p role="alert" className={styles.formError}>
+            {formError}
+          </p>
+        )}
+        <Field label={usePassword ? '密码' : '验证码'} error={fieldError}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              type={usePassword ? 'password' : 'text'}
+              mono={!usePassword}
+              inputMode={usePassword ? undefined : 'numeric'}
+              autoComplete={usePassword ? 'current-password' : 'one-time-code'}
+              autoFocus
+              aria-describedby={describedBy}
+              invalid={invalid}
+              value={secret}
+              onChange={(e) => {
+                setSecret(e.target.value);
+                reauth.reset();
+              }}
+            />
+          )}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" pending={reauth.isPending} disabled={!secret}>
+          验证
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

@@ -1,0 +1,82 @@
+.colTime {
+  width: 18%;
+}
+
+.colBy {
+  width: 11%;
+}
+
+.colKey {
+  width: 37%;
+}
+
+.colOp {
+  width: 9%;
+}
+
+.colVersion {
+  width: 8%;
+}
+
+.colAction {
+  width: 17%;
+}
+
+/* A batch is one tbody: rows inside it share a time, so only the last row draws a line. */
+.batch > tr:not(:last-child) > * {
+  border-bottom-color: transparent;
+}
+
+.table .batch:not(:last-child) > tr:last-child > * {
+  border-bottom: 1px solid var(--line);
+}
+
+.batch:hover > tr > * {
+  background: var(--row-hover);
+}
+
+.when {
+  color: var(--ink-2);
+}
+
+.whenInner {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6) 0;
+}
+
+.restored {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-overflow: ellipsis;
+}
+
+.by {
+  color: var(--ink-2);
+}
+
+.version {
+  color: var(--ink-3);
+  font: var(--text-count);
+}
+
+.table .action {
+  text-align: right;
+}
+
+/* The button shows on the batch under the pointer or holding focus. */
+.batch .reveal {
+  opacity: 0;
+}
+
+.batch:hover .reveal,
+.batch:focus-within .reveal {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .batch .reveal {
+    opacity: 1;
+  }
+}

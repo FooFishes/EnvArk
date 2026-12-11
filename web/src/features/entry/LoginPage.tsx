@@ -1,0 +1,123 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { LogIn } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { ApiError } from '@/api/client';
+import { listLoginProvidersOptions, loginMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { errorMessage, fieldMessage } from '@/lib/errors';
+import { Button, Field, Input } from '@/ui';
+import { redirectSearch, rememberPendingLogin, resetSessionCache, ssoStartURL } from './auth';
+import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
+
+const schema = z.object({
+  username: z.string().trim().min(1, '账号不能为空'),
+  password: z.string().min(1, '密码不能为空'),
+});
+
+const FIELDS = ['body.username', 'body.password'];
+
+/** Whether a failed request is about the whole form rather than one field. */
+function isFormError(err: unknown): boolean {
+  return !(err instanceof ApiError && err.fields.some((f) => FIELDS.includes(f.location)));
+}
+
+export function LoginPage({ redirect }: { redirect?: string }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { data: providers } = useQuery(listLoginProvidersOptions());
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { username: '', password: '' },
+  });
+
+  const login = useMutation({
+    ...loginMutation(),
+    onSuccess: async (res, { body }) => {
+      if (res.mfa_required) {
+        rememberPendingLogin(body.username);
+        await navigate({ to: '/login/verify', search: redirectSearch(redirect) });
+        return;
+      }
+      resetSessionCache(qc);
+      await navigate({ href: redirect ?? '/' });
+    },
+  });
+
+  const onSubmit = handleSubmit((v) => login.mutate({ body: v }));
+
+  const showPassword = providers?.password !== false;
+  const sso = providers?.providers ?? [];
+
+  return (
+    <EntryPage>
+      <h1 className={styles.title}>登录</h1>
+      {showPassword && (
+        <form className={styles.form} onSubmit={onSubmit} noValidate>
+          {login.isError && isFormError(login.error) && (
+            <ErrorBanner>{errorMessage(login.error)}</ErrorBanner>
+          )}
+          <Field label="账号" error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                size="lg"
+                autoComplete="username"
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...register('username')}
+              />
+            )}
+          </Field>
+          <Field label="密码" error={errors.password?.message ?? fieldMessage(login.error, 'body.password')}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                size="lg"
+                type="password"
+                autoComplete="current-password"
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...register('password')}
+              />
+            )}
+          </Field>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className={styles.submit}
+            pending={login.isPending}
+          >
+            登录
+          </Button>
+        </form>
+      )}
+      {sso.length > 0 && (
+        <>
+          {showPassword && <div className={styles.divider}>或</div>}
+          <div className={styles.stack}>
+            {sso.map((p) => (
+              <Button
+                key={p.id}
+                variant="secondary"
+                size="lg"
+                icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
+                onClick={() => window.location.assign(ssoStartURL(p.id, redirect))}
+              >
+                使用 {p.name} 登录
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+    </EntryPage>
+  );
+}

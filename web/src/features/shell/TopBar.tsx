@@ -1,0 +1,105 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { ChevronDown, Search, WifiOff } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/ui';
+import styles from './AppShell.module.css';
+import { useOffline } from './offline';
+import { SearchDialog } from './SearchDialog';
+
+interface TopBarProps {
+  org: string;
+  /** The page name; on the project page, a menu that switches projects. */
+  title: ReactNode;
+}
+
+/**
+ * The row above the page: organization, page name, search and the user menu.
+ * While the server cannot be reached, a notice follows the row.
+ */
+export function TopBar({ org, title }: TopBarProps) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const offline = useOffline();
+  const { data: me } = useQuery(getMeOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const logout = useMutation({
+    ...logoutMutation(),
+    onSettled: () => {
+      qc.clear();
+      void navigate({ to: '/login' });
+    },
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const user = me?.user;
+  const name = user?.display_name || user?.username || '';
+  const initial = (name || '?').slice(0, 1).toUpperCase();
+  const orgName = access?.name ?? me?.orgs.find((o) => o.slug === org)?.name ?? '';
+
+  return (
+    <>
+      <header className={styles.topbar}>
+        <Menu
+          trigger={
+            <button type="button" className={styles.crumb} aria-label={`${orgName}，切换组织`}>
+              {orgName}
+              <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
+            </button>
+          }
+        >
+          {me?.orgs.map((o) => (
+            <MenuItem
+              key={o.slug}
+              current={o.slug === org}
+              onClick={() => navigate({ to: '/o/$org/projects', params: { org: o.slug } })}
+            >
+              {o.name}
+            </MenuItem>
+          ))}
+        </Menu>
+        <span className={styles.sep} aria-hidden>
+          /
+        </span>
+        <h1 className={styles.title}>{title}</h1>
+        <button type="button" className={styles.search} onClick={() => setSearchOpen(true)}>
+          <Search size={15} strokeWidth={2.2} aria-hidden />
+          搜索
+          <kbd className={styles.kbd}>Ctrl K</kbd>
+        </button>
+        <Menu
+          align="end"
+          trigger={
+            <button type="button" className={styles.avatar} aria-label="用户菜单">
+              {initial}
+            </button>
+          }
+        >
+          <MenuHeader title={name} sub={user?.email ?? (user?.display_name ? user.username : undefined)} />
+          <MenuSeparator />
+          <MenuItem onClick={() => navigate({ to: '/o/$org/profile', params: { org } })}>个人设置</MenuItem>
+          <MenuItem onClick={() => logout.mutate({})}>退出登录</MenuItem>
+        </Menu>
+        <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />
+      </header>
+      {offline && (
+        <div role="alert" className={styles.offline}>
+          <WifiOff size={15} strokeWidth={2.2} aria-hidden />
+          无法连接服务端
+        </div>
+      )}
+    </>
+  );
+}

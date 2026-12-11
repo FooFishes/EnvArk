@@ -1,0 +1,106 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-16) var(--space-16) var(--space-14);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.title {
+  margin: 0;
+  font: var(--text-section);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-16);
+}
+
+.attrs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-10) var(--space-16);
+  margin: 0;
+  font: var(--text-body-sm);
+}
+
+.attrs dt {
+  color: var(--ink-3);
+}
+
+.attrs dd {
+  margin: 0;
+}
+
+.label {
+  color: var(--ink-2);
+  font: var(--text-label);
+}
+
+.grantees {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.permissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-28);
+}
+
+.column {
+  flex: 1 1 440px;
+  min-width: 0;
+}
+
+.groupRow > th,
+.groupRow > td {
+  background: var(--fill);
+}
+
+.groupRow > th {
+  font-weight: 700;
+}
+
+.itemCount {
+  margin-left: var(--space-8);
+}
+
+/* Beats the table's own cell padding. */
+tr > th.itemRow {
+  padding-left: var(--space-28);
+  font-weight: 400;
+}
+
+.cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: auto;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+}

@@ -1,0 +1,138 @@
+.layout {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-height: 0;
+}
+
+.info {
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: var(--space-14);
+  max-width: 360px;
+  padding: var(--space-16) var(--space-16) var(--space-14);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.headText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.headText > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  margin: 0;
+  font: var(--text-section);
+}
+
+.attrs {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-10) var(--space-12);
+  margin: 0;
+  font: var(--text-body-sm);
+}
+
+.attrs dt {
+  color: var(--ink-3);
+}
+
+.attrs dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+  font: var(--text-body-sm);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: var(--size-control-sm);
+}
+
+.row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowAction {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 44px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: auto;
+}
+
+.effective {
+  display: flex;
+  flex: 999 1 640px;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-16) var(--space-16) var(--space-14);
+}
+
+.effectiveHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.blockLabel {
+  margin: 0;
+  padding: 0 var(--space-12);
+}
+
+.menus {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-12) 0;
+  border-top: 1px solid var(--line);
+}
+
+.menus h3 {
+  margin: 0;
+}
+
+.effectiveFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: auto;
+}

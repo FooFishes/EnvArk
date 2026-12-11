@@ -1,0 +1,74 @@
+import type { QueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/api/client';
+import { getMeQueryKey, getMetaQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import { getMe } from '@/api/gen/sdk.gen';
+
+/** Search params of the login pages: where to go after login. */
+export interface RedirectSearch {
+  redirect?: string;
+}
+
+/**
+ * Keeps only paths on this site, so a crafted link cannot send the user to
+ * another site after login.
+ */
+export function safeRedirect(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return undefined;
+  return value;
+}
+
+export function validateRedirectSearch(search: Record<string, unknown>): RedirectSearch {
+  // The router keeps raw keys the validator leaves out, so a rejected value is overwritten.
+  return { redirect: safeRedirect(search.redirect) };
+}
+
+/** The search to carry `redirect` on to the next login page. */
+export function redirectSearch(redirect: string | undefined): RedirectSearch {
+  return redirect ? { redirect } : {};
+}
+
+/**
+ * Whether a user is fully logged in. Asks the server rather than the cache,
+ * and outside the query cache so a 401 does not raise "session expired".
+ */
+export async function hasSession(qc: QueryClient): Promise<boolean> {
+  try {
+    const { data } = await getMe({ throwOnError: true });
+    qc.setQueryData(getMeQueryKey(), data);
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return false;
+    throw err;
+  }
+}
+
+/** Drops everything cached for the previous session; the instance metadata stays. */
+export function resetSessionCache(qc: QueryClient) {
+  const meta = getMetaQueryKey()[0]._id;
+  qc.removeQueries({ predicate: (q) => (q.queryKey[0] as { _id?: string } | undefined)?._id !== meta });
+}
+
+const PENDING_LOGIN = 'envark.pendingLogin';
+
+/** Remembers the account between the password step and the second factor. */
+export function rememberPendingLogin(username: string) {
+  sessionStorage.setItem(PENDING_LOGIN, username);
+}
+
+export function pendingLogin(): string | undefined {
+  return sessionStorage.getItem(PENDING_LOGIN) ?? undefined;
+}
+
+export function clearPendingLogin() {
+  sessionStorage.removeItem(PENDING_LOGIN);
+}
+
+/**
+ * Where the browser goes to log in with an identity provider. The API
+ * contract has no endpoint for this yet; the path is an assumption.
+ */
+export function ssoStartURL(providerId: string, redirect: string | undefined): string {
+  const q = redirect ? `?redirect=${encodeURIComponent(redirect)}` : '';
+  return `/api/v1/auth/providers/${encodeURIComponent(providerId)}/start${q}`;
+}

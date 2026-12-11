@@ -1,0 +1,462 @@
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import clsx from 'clsx';
+import { format } from 'date-fns';
+import { CalendarRange, ChevronDown, Download } from 'lucide-react';
+import {
+  type ButtonHTMLAttributes,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+} from 'react';
+import { listAuditEventsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { exportAuditEvents } from '@/api/gen/sdk.gen';
+import type { EventView } from '@/api/gen/types.gen';
+import { errorMessage } from '@/lib/errors';
+import { dateTimeSeconds, EMPTY } from '@/lib/format';
+import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Tag } from '@/ui';
+import styles from './AuditLog.module.css';
+import {
+  actionLabel,
+  actorTypeLabels,
+  type DetailRow,
+  detailRows,
+  resourceTypeLabel,
+  resultLabels,
+} from './labels';
+import { DEFAULT_RANGE, formatDay, presets, type RangeId, rangeSummary, resolveRange } from './range';
+
+/** Events per page. */
+export const PAGE_SIZE = 50;
+
+export interface AuditSearch {
+  actor?: string;
+  resource?: string;
+  action?: string;
+  range?: RangeId;
+  /** Custom range, yyyy-MM-dd, both days included. */
+  from?: string;
+  to?: string;
+}
+
+interface AuditLogProps {
+  org: string;
+  search: AuditSearch;
+  onSearchChange: (next: Partial<AuditSearch>) => void;
+}
+
+/** 审计日志: filter, read and export the organization's audit events. */
+export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
+  const [now, setNow] = useState(() => new Date());
+  const range = search.range ?? DEFAULT_RANGE;
+  const resolved = resolveRange(range, search.from, search.to, now);
+  const filters = {
+    actor: search.actor,
+    resource: search.resource,
+    action: search.action,
+    from: resolved.from,
+    to: resolved.to,
+  };
+
+  // Cursor paging: the stack holds the cursor of every page after the first.
+  const filterKey = JSON.stringify(filters);
+  const [paging, setPaging] = useState<{ key: string; stack: string[] }>({ key: filterKey, stack: [] });
+  const stack = paging.key === filterKey ? paging.stack : [];
+  const cursor = stack.at(-1);
+  const page = stack.length + 1;
+
+  const query = useQuery({
+    ...listAuditEventsOptions({ path: { org }, query: { ...filters, cursor, limit: PAGE_SIZE } }),
+    placeholderData: keepPreviousData,
+  });
+  const events = query.data?.events ?? [];
+  const nextCursor = query.data?.next_cursor ?? null;
+
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const download = useMutation({
+    mutationFn: async () => {
+      const res = await exportAuditEvents({
+        path: { org },
+        query: filters,
+        parseAs: 'blob',
+        throwOnError: true,
+      });
+      saveFile(res.data as unknown as Blob, fileName(res.response.headers.get('Content-Disposition')));
+    },
+  });
+
+  const filtered = Boolean(search.actor || search.resource || search.action);
+
+  return (
+    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志">
+      <search className={styles.filters} aria-label="筛选日志">
+        <TextFilter
+          label="操作人"
+          placeholder="操作人"
+          value={search.actor ?? ''}
+          className={styles.actor}
+          onCommit={(v) => onSearchChange({ actor: v || undefined })}
+        />
+        <TextFilter
+          label="资源"
+          placeholder="资源路径或名称"
+          value={search.resource ?? ''}
+          className={styles.resourceInput}
+          onCommit={(v) => onSearchChange({ resource: v || undefined })}
+        />
+        <Menu
+          trigger={
+            <SelectButton label="操作类型">
+              {search.action ? actionLabel(search.action) : '全部操作类型'}
+            </SelectButton>
+          }
+        >
+          <MenuItem current={!search.action} onClick={() => onSearchChange({ action: undefined })}>
+            全部操作类型
+          </MenuItem>
+          <MenuSeparator />
+          {(query.data?.actions ?? []).map((a) => (
+            <MenuItem key={a} current={a === search.action} onClick={() => onSearchChange({ action: a })}>
+              {actionLabel(a)}
+            </MenuItem>
+          ))}
+        </Menu>
+        <Menu
+          trigger={
+            <SelectButton label="时间范围" icon={<CalendarRange size={15} strokeWidth={2.2} aria-hidden />}>
+              {resolved.label}
+            </SelectButton>
+          }
+        >
+          {presets.map((p) => (
+            <MenuItem
+              key={p.id}
+              current={range === p.id}
+              onClick={() => {
+                setNow(new Date());
+                onSearchChange({
+                  range: p.id === DEFAULT_RANGE ? undefined : p.id,
+                  from: undefined,
+                  to: undefined,
+                });
+              }}
+            >
+              {p.label}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem
+            current={range === 'custom'}
+            onClick={() =>
+              onSearchChange({
+                range: 'custom',
+                from: formatDay(resolved.firstDay),
+                to: formatDay(resolved.lastDay),
+              })
+            }
+          >
+            自定义
+          </MenuItem>
+        </Menu>
+        {range === 'custom' ? (
+          <span className={styles.days}>
+            <DayInput
+              label="开始日期"
+              value={formatDay(resolved.firstDay)}
+              max={formatDay(resolved.lastDay)}
+              onChange={(from) => onSearchChange({ from })}
+            />
+            <span className={styles.meta}>至</span>
+            <DayInput
+              label="结束日期"
+              value={formatDay(resolved.lastDay)}
+              min={formatDay(resolved.firstDay)}
+              onChange={(to) => onSearchChange({ to })}
+            />
+          </span>
+        ) : (
+          <span className={styles.meta}>{rangeSummary(resolved.firstDay, resolved.lastDay, now)}</span>
+        )}
+        <span className={layout.spacer} />
+        {download.error && (
+          <span role="alert" className={layout.errorText}>
+            {errorMessage(download.error)}
+          </span>
+        )}
+        <Button
+          variant="primary"
+          icon={<Download size={15} strokeWidth={2.2} aria-hidden />}
+          pending={download.isPending}
+          onClick={() => download.mutate()}
+        >
+          导出
+        </Button>
+      </search>
+
+      <table className={`${layout.table} ${styles.table}`} aria-busy={query.isFetching || undefined}>
+        <thead>
+          <tr>
+            <th scope="col" className={styles.colTime}>
+              时间
+            </th>
+            <th scope="col" className={styles.colActor}>
+              操作人
+            </th>
+            <th scope="col" className={styles.colAction}>
+              操作类型
+            </th>
+            <th scope="col" className={styles.colResource}>
+              资源
+            </th>
+            <th scope="col" className={styles.colResult}>
+              结果
+            </th>
+            <th scope="col" className={styles.colToggle}>
+              <span className="sr-only">详情</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((ev) => (
+            <EventRows key={ev.id} event={ev} open={expanded.has(ev.id)} onToggle={() => toggle(ev.id)} />
+          ))}
+          {events.length === 0 && !query.isPending && (
+            <tr>
+              <td colSpan={6} className={styles.none}>
+                {query.error ? errorMessage(query.error) : filtered ? '没有匹配的日志' : '暂无日志'}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      {(page > 1 || nextCursor) && (
+        <div className={styles.pager}>
+          <span>第 {page} 页</span>
+          <span className={layout.spacer} />
+          <Button
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPaging({ key: filterKey, stack: stack.slice(0, -1) })}
+          >
+            上一页
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!nextCursor || query.isPlaceholderData}
+            onClick={() => nextCursor && setPaging({ key: filterKey, stack: [...stack, nextCursor] })}
+          >
+            下一页
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EventRows({ event: ev, open, onToggle }: { event: EventView; open: boolean; onToggle: () => void }) {
+  const detailId = useId();
+  const type = resourceTypeLabel(ev.resource_type);
+  return (
+    <Fragment>
+      <tr className={clsx(layout.rowLink, open && styles.open)} onClick={onToggle}>
+        <td className={styles.time}>{shortTime(ev.at)}</td>
+        <td>
+          <Actor event={ev} />
+        </td>
+        <td>{actionLabel(ev.action)}</td>
+        <th scope="row" className={styles.resource}>
+          {type && <span className={styles.meta}>{type}</span>}
+          <span className={layout.mono}>{ev.resource || EMPTY}</span>
+        </th>
+        <td>
+          {ev.result === 'success' ? (
+            <span className={styles.ok}>{resultLabels.success}</span>
+          ) : (
+            <Tag variant="danger">{resultLabels[ev.result]}</Tag>
+          )}
+        </td>
+        <td className={styles.toggleCell}>
+          <IconButton
+            size="sm"
+            label={open ? '收起详情' : '展开详情'}
+            aria-expanded={open}
+            aria-controls={open ? detailId : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            <ChevronDown size={15} strokeWidth={2.2} className={styles.chevron} aria-hidden />
+          </IconButton>
+        </td>
+      </tr>
+      {open && (
+        <tr id={detailId} className={styles.detail}>
+          <td colSpan={6}>
+            <dl className={styles.attrs}>
+              {eventAttributes(ev).map((row) => (
+                <div key={row.label} className={styles.attr}>
+                  <dt>{row.label}</dt>
+                  <dd className={row.mono ? layout.mono : undefined}>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  );
+}
+
+function Actor({ event: ev }: { event: EventView }) {
+  if (ev.actor_type === 'system') return <span className={layout.muted}>{actorTypeLabels.system}</span>;
+  if (ev.actor_type === 'machine')
+    return (
+      <>
+        <span className={layout.mono}>{ev.actor}</span>
+        <span className={styles.actorType}>{actorTypeLabels.machine}</span>
+      </>
+    );
+  return <>{ev.actor || EMPTY}</>;
+}
+
+/** Offset of the browser's time zone: UTC+8, UTC-3:30. */
+function utcOffset(at: Date): string {
+  const minutes = -at.getTimezoneOffset();
+  const sign = minutes < 0 ? '-' : '+';
+  const h = Math.floor(Math.abs(minutes) / 60);
+  const m = Math.abs(minutes) % 60;
+  return `UTC${sign}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
+}
+
+function eventAttributes(ev: EventView): DetailRow[] {
+  return [
+    { label: '完整时间', value: `${dateTimeSeconds(ev.at)} ${utcOffset(new Date(ev.at))}`, mono: true },
+    { label: '操作人类型', value: actorTypeLabels[ev.actor_type] },
+    { label: '来源 IP', value: ev.ip || EMPTY, mono: Boolean(ev.ip) },
+    ...detailRows(ev.detail),
+  ];
+}
+
+/** 12 月 11 日 14:38:12; the year is written when it is not the current one. */
+function shortTime(iso: string): string {
+  const t = new Date(iso);
+  return format(
+    t,
+    t.getFullYear() === new Date().getFullYear() ? 'M 月 d 日 HH:mm:ss' : 'yyyy 年 M 月 d 日 HH:mm:ss',
+  );
+}
+
+function fileName(disposition: string | null): string {
+  const m = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  return m?.[1] ? decodeURIComponent(m[1]) : `envark-audit-${format(new Date(), 'yyyyMMdd')}.csv`;
+}
+
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** A select-style button that opens a menu. */
+function SelectButton({
+  label,
+  icon,
+  children,
+  ...rest
+}: { label: string; icon?: ReactNode; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={styles.select} aria-label={`${label}：${String(children)}`} {...rest}>
+      {icon}
+      <span className={styles.selectText}>{children}</span>
+      <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
+    </button>
+  );
+}
+
+/** A text filter that applies shortly after typing stops. */
+function TextFilter({
+  label,
+  placeholder,
+  value,
+  className,
+  onCommit,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  className?: string;
+  onCommit: (value: string) => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(value);
+  const commit = useEffectEvent((v: string) => onCommit(v.trim()));
+  useEffect(() => {
+    if (text.trim() === value) return;
+    const t = setTimeout(() => commit(text), 300);
+    return () => clearTimeout(t);
+  }, [text, value]);
+  return (
+    <>
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <Input
+        id={id}
+        className={className}
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+    </>
+  );
+}
+
+function DayInput({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (day: string) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <Input
+        id={id}
+        type="date"
+        mono
+        className={styles.day}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+      />
+    </>
+  );
+}

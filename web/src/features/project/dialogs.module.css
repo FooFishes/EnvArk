@@ -1,0 +1,393 @@
+/* Pieces shared by the dialogs of the project page. */
+
+.lead {
+  color: var(--ink-2);
+  font: var(--text-body);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--text-ui);
+  font-weight: 600;
+}
+
+.whoName {
+  font: var(--text-ui);
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  font: var(--text-caption);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* Lists of changes */
+
+.listBox {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.changeTable {
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.cPath {
+  width: 68%;
+}
+
+.cImportKey {
+  width: 62%;
+}
+
+.pathCell {
+  font: var(--text-value-sm);
+  font-weight: 500;
+}
+
+.affected {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.affectedItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.affectedText {
+  color: var(--ink-2);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+/* Import */
+
+.tabsRoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2);
+  align-self: flex-start;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.tab {
+  height: var(--size-control-sm);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font: var(--text-ui);
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[data-active] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--island);
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+}
+
+.envText {
+  min-height: 132px;
+  font: var(--text-value-sm);
+  line-height: 1.6;
+}
+
+.upload {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 132px;
+  padding: 0 var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.uploadName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font: var(--text-value-sm);
+}
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* References */
+
+.metaWord {
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.refSource {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-14);
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-2);
+}
+
+.refFilter {
+  width: var(--size-search);
+  margin-left: auto;
+}
+
+.refBody {
+  display: flex;
+  min-height: 280px;
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.refFolders {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--size-folders);
+  padding: var(--space-10) var(--space-8);
+  border-right: 1px solid var(--line-soft);
+  overflow-y: auto;
+}
+
+.folderPick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-md);
+}
+
+.folderPick:hover {
+  background: var(--row-hover);
+}
+
+.folderPickCurrent,
+.folderPickCurrent:hover {
+  background: var(--fill);
+}
+
+.folderPickButton {
+  flex: 1;
+  min-width: 0;
+  height: var(--size-control-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--text-ui);
+  font-weight: 400;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monoText {
+  font: var(--text-value-sm);
+}
+
+.refTable {
+  flex: 1;
+  min-width: 0;
+  max-height: 420px;
+  padding: var(--space-4) var(--space-10);
+  overflow-y: auto;
+}
+
+.refEmpty {
+  padding: var(--space-20) var(--space-12);
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.cCheck {
+  width: 6%;
+}
+
+.cSource {
+  width: 36%;
+}
+
+.cLocal {
+  width: 42%;
+}
+
+.cState {
+  width: 16%;
+}
+
+.off th,
+.off td {
+  color: var(--ink-3);
+}
+
+.dim {
+  color: var(--ink-4);
+}
+
+.localCell {
+  overflow: visible;
+  white-space: normal;
+}
+
+.localStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+
+/* Environments and folders */
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.previewPath {
+  color: var(--ink);
+  font: var(--text-key);
+}
+
+.copyBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.radiosIndent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding-left: calc(var(--space-16) + var(--space-8));
+}
+
+.hintIndent {
+  padding-left: calc(var(--space-16) + var(--space-8));
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.parentSelect {
+  align-self: flex-start;
+  min-width: var(--size-folders);
+}
+
+/* Keys */
+
+.inlineMono {
+  font: var(--text-value-sm);
+}
+
+.cVersion {
+  width: 8%;
+}
+
+.cWhen {
+  width: 25%;
+}
+
+.cOp {
+  width: 13%;
+}
+
+.cHistValue {
+  width: 30%;
+}
+
+.cAction {
+  width: 24%;
+}
+
+.vCell {
+  font: var(--text-value-sm);
+  font-weight: 500;
+}
+
+.actionCell {
+  text-align: right;
+}
+
+.histRef {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+}
+
+.histValue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.histText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-value-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

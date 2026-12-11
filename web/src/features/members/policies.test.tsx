@@ -1,0 +1,141 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { ORG } from '@/features/shell/testing';
+import { db } from '@/mocks/handlers';
+import { st } from '@/mocks/membersDb';
+import { server } from '@/test/setup';
+import { renderMembers, serveMembers } from './testing';
+
+serveMembers();
+
+const POLICIES = `/o/${ORG}/members/policies`;
+
+function groupId(name: string): string {
+  const g = st().groups.find((x) => x.name === name);
+  if (!g) throw new Error(`no group ${name}`);
+  return g.id;
+}
+
+/** Live keys of one environment, from the shared mock database. */
+function keyCount(project: string, env: string): number {
+  const p = db.projects.find((x) => x.name === project);
+  const e = db.envs.find((x) => x.projectId === p?.id && x.name === env);
+  return db.keys.filter((k) => k.envId === e?.id && !k.deleted).length;
+}
+
+describe('path policies', () => {
+  it('lists policies and filters by subject type', async () => {
+    const { user } = renderMembers(POLICIES);
+    expect(await screen.findByRole('button', { name: '全部（5）' }, { timeout: 3000 })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '用户（1）' }));
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getByText('OPENAI_API_KEY', { exact: false })).toBeTruthy();
+    expect(within(table).getByText('读取值')).toBeTruthy();
+  });
+
+  it('previews the keys a scope matches and saves the policy', async () => {
+    const posted: unknown[] = [];
+    server.use(
+      http.post('/api/v1/orgs/:org/policies', async ({ request }) => {
+        posted.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+    const ops = groupId('运维组');
+    const { user, router } = renderMembers(
+      `${POLICIES}/new?subject_type=group&subject=${ops}&project=payment-api`,
+    );
+    expect(await screen.findByText('2 名成员：bob、dave', {}, { timeout: 3000 })).toBeTruthy();
+
+    const scope = await screen.findByRole('textbox', { name: '授权范围' });
+    await user.type(scope, 'prod/x');
+    expect(await screen.findByText('授权范围格式不正确')).toBeTruthy();
+    await user.clear(scope);
+    await user.type(scope, 'qa:/*');
+    expect(await screen.findByText('payment-api 中没有环境 qa')).toBeTruthy();
+    await user.clear(scope);
+    await user.type(scope, 'prod:/*');
+
+    const n = keyCount('payment-api', 'prod');
+    expect(n).toBeGreaterThan(0);
+    // Once in the status next to the input, once over the list of keys.
+    await waitFor(() => expect(screen.getAllByText(`匹配 ${n} 个密钥`)).toHaveLength(2));
+
+    await user.click(screen.getByRole('checkbox', { name: /^写入/ }));
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('已新建路径策略')).toBeTruthy();
+    expect(posted[0]).toEqual({
+      subject_type: 'group',
+      subject_id: ops,
+      project: 'payment-api',
+      scope: 'prod:/*',
+      actions: ['list', 'read', 'write'],
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe(POLICIES));
+    expect(await screen.findByRole('button', { name: '全部（6）' })).toBeTruthy();
+  });
+
+  it('asks for every step before saving', async () => {
+    const { user } = renderMembers(`${POLICIES}/new`);
+    await user.click(await screen.findByRole('button', { name: '保存' }, { timeout: 3000 }));
+    expect(await screen.findByText('未选择授权对象')).toBeTruthy();
+    expect(screen.getByText('未选择项目')).toBeTruthy();
+    expect(screen.getByText('未填写授权范围')).toBeTruthy();
+  });
+
+  it('revokes a policy after confirming', async () => {
+    const { user } = renderMembers(`${POLICIES}?type=user`);
+    await user.click(await screen.findByRole('button', { name: '收回' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('alertdialog', { name: '收回 bob 的路径策略？' });
+    await user.click(within(dialog).getByRole('button', { name: '收回' }));
+    expect(await screen.findByText('已收回 bob 的路径策略')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '用户（0）' })).toBeTruthy();
+  });
+});
+
+describe('groups', () => {
+  it('adds a member and deletes the group', async () => {
+    const ops = groupId('运维组');
+    const { user } = renderMembers(`/o/${ORG}/members/groups?group=${ops}`);
+    expect(await screen.findByRole('heading', { name: '运维组' }, { timeout: 3000 })).toBeTruthy();
+
+    await user.type(screen.getByRole('combobox', { name: '添加成员' }), 'zed');
+    await user.click(screen.getByRole('button', { name: '添加' }));
+    expect(await screen.findByText('不是本组织的用户')).toBeTruthy();
+
+    const input = screen.getByRole('combobox', { name: '添加成员' });
+    await user.clear(input);
+    await user.type(input, 'car');
+    await user.click(await screen.findByRole('option', { name: 'carol' }));
+    expect((input as HTMLInputElement).value).toBe('carol');
+    await user.click(screen.getByRole('button', { name: '添加' }));
+    expect(await screen.findByText('已把 carol 加入 运维组')).toBeTruthy();
+    expect(await screen.findByText('3 名成员')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '删除用户组' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '删除用户组 运维组？' });
+    expect(dialog.textContent).toContain('本组 3 名成员将失去本组授予的 1 个身份与 1 条路径策略');
+    await user.click(within(dialog).getByRole('button', { name: '删除用户组' }));
+    expect(await screen.findByText('已删除用户组 运维组')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '运维组' })).toBeNull());
+    expect(screen.getByRole('heading', { name: '后端组' })).toBeTruthy();
+  });
+
+  it('refuses to delete the group that holds the only 组织管理员 grant', async () => {
+    server.use(
+      http.delete('/api/v1/orgs/:org/groups/:group', () =>
+        HttpResponse.json(
+          { status: 409, code: 'last_org_admin', title: 'Conflict' },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const { user } = renderMembers(`/o/${ORG}/members/groups?group=${groupId('后端组')}`);
+    await user.click(await screen.findByRole('button', { name: '删除用户组' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('alertdialog', { name: '删除用户组 后端组？' });
+    await user.click(within(dialog).getByRole('button', { name: '删除用户组' }));
+    expect(await within(dialog).findByText('操作后组织中将没有可登录的组织管理员')).toBeTruthy();
+  });
+});

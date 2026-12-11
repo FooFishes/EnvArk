@@ -1,0 +1,200 @@
+.island {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: var(--space-20) 24px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--text-section);
+}
+
+.whoName {
+  font: var(--text-section);
+}
+
+.account {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-8) var(--space-20);
+  max-width: 440px;
+}
+
+.accountRow {
+  display: contents;
+}
+
+.accountRow dt {
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.accountRow dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.sectionTitle {
+  font: var(--text-section);
+}
+
+.password {
+  display: flex;
+  flex: 1 1 360px;
+  flex-direction: column;
+  gap: var(--space-14);
+  max-width: 440px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.mfa {
+  display: flex;
+  flex: 1 1 360px;
+  flex-direction: column;
+  gap: var(--space-10);
+  max-width: 520px;
+}
+
+.colMethod {
+  width: 46%;
+}
+
+.colState {
+  width: 30%;
+}
+
+.colAction {
+  width: 24%;
+}
+
+.method {
+  font-weight: 500;
+}
+
+.methodMeta {
+  margin-left: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.actionCell {
+  text-align: right;
+}
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.secretRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.secretRow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-10);
+}
+
+.secretRow dt {
+  color: var(--ink-3);
+  font: var(--text-caption);
+  line-height: 28px;
+}
+
+.secretRow dd {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.secret {
+  flex: 1;
+  font: var(--text-key-lg);
+  line-height: 28px;
+  letter-spacing: 0.04em;
+}
+
+.uri {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--space-4);
+  color: var(--ink-2);
+  font: var(--text-count);
+  overflow-wrap: anywhere;
+}
+
+.code {
+  max-width: 160px;
+  letter-spacing: 0.2em;
+}
+
+.reauth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.reauthText {
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.reauthUser {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  font-weight: 500;
+}
+
+.avatarSm {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--text-ui);
+  font-weight: 600;
+}
+
+.formError {
+  color: var(--danger-text);
+  font: var(--text-caption);
+}

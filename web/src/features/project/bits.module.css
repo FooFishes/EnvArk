@@ -1,0 +1,52 @@
+.ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  color: var(--accent);
+  font: var(--text-value-sm);
+  vertical-align: middle;
+}
+
+a.ref:hover .refText {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+.ref svg {
+  flex: none;
+}
+
+.refText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.broken {
+  color: var(--ink-3);
+}
+
+.op {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 20px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-xs);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: var(--text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.op b {
+  font: var(--text-count);
+  font-weight: 700;
+}
+
+.stamp {
+  white-space: nowrap;
+}

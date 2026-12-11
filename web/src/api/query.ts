@@ -1,0 +1,30 @@
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { ApiError } from './client';
+
+type Listener = (err: ApiError) => void;
+const sessionListeners = new Set<Listener>();
+
+/** Subscribes to "the session ended" signals from any request. */
+export function onSessionExpired(fn: Listener): () => void {
+  sessionListeners.add(fn);
+  return () => sessionListeners.delete(fn);
+}
+
+function notify(err: unknown) {
+  if (err instanceof ApiError && err.status === 401 && err.code === 'unauthenticated') {
+    for (const fn of sessionListeners) fn(err);
+  }
+}
+
+export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: notify }),
+  mutationCache: new MutationCache({ onError: notify }),
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      refetchOnWindowFocus: false,
+      retry: (count, err) => err instanceof ApiError && (err.status === 0 || err.status >= 500) && count < 2,
+    },
+    mutations: { retry: false },
+  },
+});

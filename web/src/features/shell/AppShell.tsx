@@ -1,0 +1,135 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import {
+  Building2,
+  FileBadge,
+  KeyRound,
+  type LucideIcon,
+  RefreshCw,
+  ScrollText,
+  Server,
+  ShieldCheck,
+  Stamp,
+  Users,
+} from 'lucide-react';
+import { createContext, type ReactNode, useEffect } from 'react';
+import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { onSessionExpired } from '@/api/query';
+import { groupPermission, hasCapability, permission } from '@/features/session/session';
+import { layout } from '@/ui';
+import styles from './AppShell.module.css';
+import { canViewOrgSettings } from './access';
+
+interface NavEntry {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** Starts a new group in the menu. */
+  group?: boolean;
+  visible: boolean;
+}
+
+/** True below an AppShell; error pages use it to avoid drawing a second frame. */
+export const ShellContext = createContext(false);
+
+/** The page frame: the menu island on the left, the page on the right. */
+export function AppShell({ org, children }: { org: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const { data: meta } = useQuery(getMetaOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        void navigate({ to: '/login', search: { redirect: path } });
+      }),
+    [navigate, path],
+  );
+
+  const base = `/o/${org}`;
+  const entries: NavEntry[] = [
+    { to: `${base}/projects`, label: '密钥', icon: KeyRound, visible: hasCapability(meta, 'secrets') },
+    {
+      to: `${base}/certs`,
+      label: '证书',
+      icon: FileBadge,
+      visible: hasCapability(meta, 'certificates'),
+    },
+    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: hasCapability(meta, 'kms') },
+    {
+      to: `${base}/sync`,
+      label: '同步与轮换',
+      icon: RefreshCw,
+      group: true,
+      visible: hasCapability(meta, 'sync'),
+    },
+    { to: `${base}/approvals`, label: '审批', icon: Stamp, visible: hasCapability(meta, 'approvals') },
+    {
+      to: `${base}/audit`,
+      label: '审计日志',
+      icon: ScrollText,
+      visible: hasCapability(meta, 'audit') && permission(access, 'audit.logs') !== 'none',
+    },
+    {
+      to: `${base}/members`,
+      label: '成员与权限',
+      icon: Users,
+      group: true,
+      visible: hasCapability(meta, 'members') && groupPermission(access, 'members') !== 'none',
+    },
+    {
+      to: `${base}/settings`,
+      label: '组织设置',
+      icon: Building2,
+      visible: hasCapability(meta, 'org_settings') && canViewOrgSettings(meta, access),
+    },
+    {
+      to: `${base}/instance`,
+      label: '实例设置',
+      icon: Server,
+      visible: hasCapability(meta, 'instance_settings') && groupPermission(access, 'instance') !== 'none',
+    },
+  ];
+
+  // A group gap applies to the first visible entry after a hidden group start.
+  let pendingGap = false;
+  const visible = entries.flatMap((e, i) => {
+    if (e.group && i > 0) pendingGap = true;
+    if (!e.visible) return [];
+    const withGap = { ...e, group: pendingGap };
+    pendingGap = false;
+    return [withGap];
+  });
+
+  return (
+    <ShellContext value={true}>
+      <div className={styles.shell}>
+        <nav className={`${styles.nav} ${layout.island}`} aria-label="菜单">
+          <Link to="/" className={styles.brand}>
+            <span className={styles.mark} aria-hidden>
+              E
+            </span>
+            EnvArk
+          </Link>
+          {visible.map((e, i) => {
+            const Icon = e.icon;
+            const current = path === e.to || path.startsWith(`${e.to}/`);
+            return (
+              <Link
+                key={e.to}
+                to={e.to}
+                className={`${styles.item} ${e.group && i > 0 ? styles.group : ''}`}
+                aria-current={current ? 'page' : undefined}
+              >
+                <Icon size={17} strokeWidth={1.7} aria-hidden />
+                {e.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className={styles.main}>{children}</div>
+      </div>
+    </ShellContext>
+  );
+}

@@ -1,0 +1,118 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.row {
+  display: flex;
+  flex: 1;
+  gap: var(--space-8);
+  min-height: calc(100vh - 120px);
+}
+
+/* The environment panel joins the current tab: square top-left corner, outline in the environment color. */
+.panel {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--env-bg);
+  border-radius: 0 var(--radius-2xl) var(--radius-2xl) var(--radius-2xl);
+  background: var(--surface);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-14) var(--space-16);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control-md);
+  padding: 0 var(--space-4);
+}
+
+.folderTitle {
+  margin-right: var(--space-8);
+  font: var(--text-path);
+}
+
+.folderAll {
+  font: var(--text-section);
+}
+
+.filterInput {
+  width: var(--size-search);
+}
+
+.tableWrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.changebar {
+  position: sticky;
+  bottom: var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: var(--text-ui);
+}
+
+.changeCount {
+  flex: 1;
+  font-weight: 600;
+}
+
+.offline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin-bottom: var(--space-8);
+  padding: var(--space-8) var(--space-14);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-body-sm);
+}
+
+.offline strong {
+  font-weight: 700;
+}
+
+.titleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--ink);
+}
+
+.menuEmpty {
+  padding: var(--space-8) var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.saveError {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.saveLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

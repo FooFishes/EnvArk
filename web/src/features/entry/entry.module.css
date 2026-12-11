@@ -1,0 +1,361 @@
+/* Pages outside the organization shell: one centered island on the ground. */
+
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--space-20);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 400px;
+  max-width: 100%;
+  padding: var(--space-28) var(--space-28) var(--space-20);
+}
+
+.wide {
+  width: 620px;
+  gap: var(--space-20);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--text-section);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: var(--text-label);
+  line-height: 1;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.title {
+  font: var(--text-page);
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.mono {
+  font: var(--text-value-sm);
+}
+
+.subtitle .mono {
+  color: var(--ink-2);
+}
+
+/* Failure of the whole form, above its fields. */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-ui);
+}
+
+.banner svg {
+  flex: none;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.submit {
+  margin-top: var(--space-4);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.center {
+  align-self: center;
+}
+
+/* Two-step verification code */
+
+.otp {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.slot {
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--size-control-lg) + var(--space-12));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--text-page);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-align: center;
+  outline: none;
+  transition:
+    background-color 120ms,
+    box-shadow 120ms;
+}
+
+.slot:focus,
+.slot:focus-visible {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.slot[aria-invalid="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.slot:disabled {
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+/* Setup: the two ways to start */
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-12);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-16);
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background-color 120ms,
+    box-shadow 120ms;
+}
+
+.choice:hover {
+  background: var(--row-hover);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+
+.choice:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.choiceIcon {
+  display: grid;
+  place-items: center;
+  width: var(--size-control-lg);
+  height: var(--size-control-lg);
+  border-radius: var(--radius-lg);
+  background: var(--chip);
+  color: var(--ink-2);
+}
+
+.choiceTitle {
+  font: var(--text-section);
+}
+
+.choiceText {
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+/* Stepper */
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.step:not(:last-child) {
+  flex: 1;
+}
+
+.stepDone {
+  color: var(--ink-2);
+}
+
+.stepCurrent {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stepMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--ink-3);
+  font: var(--text-count);
+}
+
+.stepDone .stepMark,
+.stepCurrent .stepMark {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.stepName {
+  white-space: nowrap;
+}
+
+.stepLine {
+  flex: 1;
+  min-width: var(--space-16);
+  height: 1.5px;
+  background: var(--line-strong);
+}
+
+.stepDone .stepLine {
+  background: var(--ink);
+}
+
+/* Step body and footer */
+
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
+}
+
+.sectionTitle {
+  font: var(--text-section);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}
+
+.footerHint {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* Recovery kit */
+
+.kit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-14);
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.kitIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--island);
+  color: var(--ink-2);
+}
+
+.kitProps {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4) var(--space-14);
+  min-width: 0;
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.props {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--space-8) var(--space-16);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.kitProps dt,
+.props dt {
+  color: var(--ink-3);
+}
+
+.kitProps dd,
+.props dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

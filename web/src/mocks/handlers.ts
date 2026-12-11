@@ -1,0 +1,1154 @@
+import { delay, HttpResponse, http } from 'msw';
+import type {
+  ApplyChangesInputBody,
+  CompareOutputBody,
+  CreateEnvironmentInputBody,
+  CreateFolderInputBody,
+  CreateProjectInputBody,
+  EnvironmentSummary,
+  EnvironmentViewBody,
+  EventView,
+  FieldError,
+  HistoryEntry,
+  LoginInputBody,
+  MeOutputBody,
+  MetaOutputBody,
+  OrgAccessOutputBody,
+  OrgSettingsOutputBody,
+  Problem,
+  Project,
+  ProjectListBody,
+  RevealInputBody,
+  RevealOutputBody,
+  RollbackChange,
+  RollbackEnvironmentInputBody,
+  RollbackSecretInputBody,
+  Secret,
+  SecretDetailBody,
+  SetupInputBody,
+  UpdateOrgSettingsInputBody,
+} from '@/api/gen/types.gen';
+import {
+  ancestors,
+  createDB,
+  labelOf,
+  type MChangeset,
+  type MEnv,
+  type MKey,
+  type MockDB,
+  type MUser,
+  newId,
+  updateKey,
+} from './db';
+import { account } from './membersDb';
+
+const API = '/api/v1';
+const SESSION_KEY = 'envark.mock.session';
+const MODE_KEY = 'envark.mock.mode';
+
+/** Mock state; `localStorage['envark.mock.mode'] = 'fresh'` starts an uninitialized instance. */
+export let db: MockDB = createDB(globalThis.localStorage?.getItem(MODE_KEY) !== 'fresh');
+
+export function resetDB(initialized = true) {
+  db = createDB(initialized);
+  verifiedAt = 0;
+  globalThis.localStorage?.removeItem(SESSION_KEY);
+}
+
+/** When the user last proved their identity (login or reauth); deletes of projects and environments need it within 10 minutes. */
+let verifiedAt = 0;
+const REAUTH_WINDOW = 10 * 60_000;
+
+function requireRecentAuth(): Response | null {
+  return Date.now() - verifiedAt > REAUTH_WINDOW ? problem(403, 'reauth_required') : null;
+}
+
+const ALL_SETTINGS = [
+  'members.users',
+  'members.groups',
+  'members.roles',
+  'members.machine',
+  'members.policies',
+  'secrets.projects',
+  'secrets.file_size_limit',
+  'certificates.hosted',
+  'certificates.expiry_reminders',
+  'audit.logs',
+];
+
+function problem(status: number, code: string, fields: FieldError[] = []) {
+  const body: Problem = { status, code, title: code, errors: fields };
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
+function session(): { user: MUser; pending: boolean } | null {
+  const raw = globalThis.localStorage?.getItem(SESSION_KEY);
+  if (!raw) return null;
+  const pending = raw.startsWith('pending:');
+  const user = db.users.find((u) => u.username === raw.replace('pending:', ''));
+  return user ? { user, pending } : null;
+}
+
+function requireUser(): MUser | Response {
+  const s = session();
+  if (!s) return problem(401, 'unauthenticated');
+  if (s.pending) return problem(401, 'mfa_required');
+  return s.user;
+}
+
+function permissions(u: MUser): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (u.role === 'org_admin') for (const k of ALL_SETTINGS) out[k] = 'edit';
+  if (u.role === 'auditor') for (const k of ALL_SETTINGS) out[k] = 'view';
+  if (u.instanceAdmin)
+    for (const k of ['instance.root_key', 'instance.backup', 'instance.idp', 'instance.limits'])
+      out[k] = 'edit';
+  return out;
+}
+
+/** Key access in the mock: admins everything, members per project, auditors nothing. */
+function keyAccess(u: MUser, projectName: string): 'write' | 'read' | 'none' {
+  if (u.role === 'org_admin') return 'write';
+  if (u.role === 'member') return db.memberAccess[projectName] ?? 'none';
+  return 'none';
+}
+
+function canSeeProject(u: MUser, name: string) {
+  return keyAccess(u, name) !== 'none' || Boolean(permissions(u)['secrets.projects']);
+}
+
+function audit(
+  actor: string,
+  action: string,
+  resourceType: string,
+  resource: string,
+  detail: Record<string, unknown> = {},
+) {
+  db.audit.unshift({
+    id: newId(),
+    at: new Date().toISOString(),
+    actorType: 'user',
+    actor,
+    action,
+    resourceType,
+    resource,
+    result: action === 'auth.login_failed' ? 'failure' : 'success',
+    ip: '127.0.0.1',
+    detail,
+  });
+}
+
+function liveKeys(envId: string) {
+  return db.keys.filter((k) => k.envId === envId && !k.deleted);
+}
+
+function envSummary(e: MEnv): EnvironmentSummary {
+  return {
+    name: e.name,
+    color: e.color as EnvironmentSummary['color'],
+    protected: e.protected,
+    key_count: liveKeys(e.id).length,
+  };
+}
+
+function findProject(name: string) {
+  return db.projects.find((p) => p.name === name);
+}
+
+function findEnv(projectName: string, envName: string) {
+  const p = findProject(projectName);
+  const e = p && db.envs.find((x) => x.projectId === p.id && x.name === envName);
+  return p && e ? { p, e } : null;
+}
+
+function locate(k: MKey) {
+  const e = db.envs.find((x) => x.id === k.envId);
+  const p = db.projects.find((x) => x.id === e?.projectId);
+  return { e, p };
+}
+
+function describe(u: MUser, k: MKey): Secret {
+  const { p } = locate(k);
+  const access = keyAccess(u, p?.name ?? '');
+  let ref: Secret['ref'];
+  if (k.refLabel) {
+    const src = db.keys.find((x) => x.id === k.refId);
+    const loc = src ? locate(src) : null;
+    const [project = '', environment = '', key = ''] = k.refLabel.split('.');
+    ref = {
+      label: k.refLabel,
+      secret_id: k.refId,
+      project: loc?.p?.name ?? project,
+      environment: loc?.e?.name ?? environment,
+      folder: src?.folder ?? '',
+      key: src?.key ?? key,
+      broken: !src || src.deleted,
+    };
+  }
+  return {
+    id: k.id,
+    folder: k.folder,
+    key: k.key,
+    version: k.version,
+    value_type: k.valueType,
+    file_name: k.fileName,
+    size:
+      k.valueType === 'file'
+        ? Math.floor((k.value.length * 3) / 4)
+        : new TextEncoder().encode(k.value).length,
+    updated: { at: k.updatedAt, by: k.updatedBy },
+    ref,
+    referrer_count: db.keys.filter((x) => x.refId === k.id && !x.deleted).length,
+    can: {
+      read: access !== 'none',
+      write: access === 'write',
+      delete: access === 'write',
+      rollback: access === 'write',
+    },
+  };
+}
+
+function projectBody(u: MUser, name: string): Project | null {
+  const p = findProject(name);
+  if (!p || !canSeeProject(u, name)) return null;
+  const admin = u.role === 'org_admin';
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    created_at: p.createdAt,
+    environments: db.envs.filter((e) => e.projectId === p.id).map(envSummary),
+    can: { update: admin, delete: admin, manage_environments: admin || keyAccess(u, name) === 'write' },
+  };
+}
+
+const refPattern = /^\$\{([a-z0-9][a-z0-9-]*)\.([a-z0-9][a-z0-9-]*)\.([A-Za-z_][A-Za-z0-9_]*)\}$/;
+const keyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const namePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+let pendingSetup: { id: string; fingerprint: string } | null = null;
+
+export const handlers = [
+  // Instance ---------------------------------------------------------------
+  http.get(`${API}/meta`, () =>
+    HttpResponse.json<MetaOutputBody>({
+      version: 'dev (mock)',
+      api_version: 1,
+      initialized: db.initialized,
+      sealed: false,
+      capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members'],
+    }),
+  ),
+  http.post(`${API}/setup/recovery-kit`, async () => {
+    await delay(300);
+    if (db.initialized) return problem(409, 'already_initialized');
+    pendingSetup = { id: newId(), fingerprint: 'SHA256:9c41 7ad2 03fe 6b18' };
+    return HttpResponse.json({
+      setup_id: pendingSetup.id,
+      fingerprint: pendingSetup.fingerprint,
+      file_name: 'envark-recovery-kit.txt',
+      content: `EnvArk 急救恢复卡\n\n实例指纹      ${pendingSetup.fingerprint}\n根密钥恢复码  MOCK-ABCD-EFGH-IJKL-MNOP\n`,
+    });
+  }),
+  http.post(`${API}/setup`, async ({ request }) => {
+    const body = (await request.json()) as SetupInputBody;
+    if (db.initialized) return problem(409, 'already_initialized');
+    if (!pendingSetup || body.setup_id !== pendingSetup.id) return problem(409, 'setup_expired');
+    if (body.admin.password.length < 10)
+      return problem(422, 'validation_failed', [
+        { location: 'body.admin.password', code: 'password_too_short' },
+      ]);
+    db = createDB(true);
+    globalThis.localStorage?.setItem(MODE_KEY, 'ready');
+    const admin = db.users[0];
+    if (admin) admin.username = body.admin.username;
+    db.org.name = body.org_name;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  // Auth -------------------------------------------------------------------
+  http.get(`${API}/auth/providers`, () =>
+    HttpResponse.json({ password: true, passkey: false, providers: [] }),
+  ),
+  http.post(`${API}/auth/login`, async ({ request }) => {
+    await delay(250);
+    const body = (await request.json()) as LoginInputBody;
+    const u = db.users.find((x) => x.username === body.username.trim());
+    if (!u || u.password !== body.password || account(u).disabled) {
+      audit(body.username, 'auth.login_failed', 'user', body.username);
+      return problem(401, 'invalid_credentials');
+    }
+    localStorage.setItem(SESSION_KEY, u.totp ? `pending:${u.username}` : u.username);
+    if (!u.totp) {
+      verifiedAt = Date.now();
+      audit(u.username, 'auth.login', 'user', u.username);
+    }
+    return HttpResponse.json({ mfa_required: u.totp, mfa_methods: u.totp ? ['totp' as const] : [] });
+  }),
+  http.post(`${API}/auth/login/totp`, async ({ request }) => {
+    const s = session();
+    if (!s) return problem(401, 'unauthenticated');
+    const { code } = (await request.json()) as { code: string };
+    if (code !== '123456')
+      return problem(422, 'validation_failed', [{ location: 'body.code', code: 'invalid_mfa_code' }]);
+    localStorage.setItem(SESSION_KEY, s.user.username);
+    verifiedAt = Date.now();
+    audit(s.user.username, 'auth.login', 'user', s.user.username);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${API}/auth/logout`, () => {
+    localStorage.removeItem(SESSION_KEY);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${API}/auth/reauth`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const body = (await request.json()) as { password?: string; code?: string };
+    if (body.password !== u.password && body.code !== '123456') return problem(401, 'invalid_credentials');
+    verifiedAt = Date.now();
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/me`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    return HttpResponse.json<MeOutputBody>({
+      user: {
+        id: u.id,
+        username: u.username,
+        display_name: u.displayName,
+        email: u.email,
+        is_instance_admin: u.instanceAdmin,
+        totp_enabled: u.totp,
+        has_password: true,
+      },
+      orgs: [{ slug: db.org.slug, name: db.org.name }],
+    });
+  }),
+  http.post(`${API}/me/password`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const body = (await request.json()) as { current: string; new: string };
+    if (body.current !== u.password)
+      return problem(422, 'validation_failed', [{ location: 'body.current', code: 'invalid_credentials' }]);
+    if (body.new.length < 10)
+      return problem(422, 'validation_failed', [{ location: 'body.new', code: 'password_too_short' }]);
+    u.password = body.new;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${API}/me/totp`, () =>
+    HttpResponse.json({
+      secret: 'JBSWY3DPEHPK3PXP',
+      uri: 'otpauth://totp/EnvArk:alice?secret=JBSWY3DPEHPK3PXP&issuer=EnvArk',
+    }),
+  ),
+  http.post(`${API}/me/totp/confirm`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const { code } = (await request.json()) as { code: string };
+    if (code !== '123456')
+      return problem(422, 'validation_failed', [{ location: 'body.code', code: 'invalid_mfa_code' }]);
+    u.totp = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(`${API}/me/totp`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    u.totp = false;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  // Organization -----------------------------------------------------------
+  http.get(`${API}/orgs/:org`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (params.org !== db.org.slug) return problem(404, 'not_found');
+    return HttpResponse.json<OrgAccessOutputBody>({
+      slug: db.org.slug,
+      name: db.org.name,
+      permissions: permissions(u),
+    });
+  }),
+  http.get(`${API}/orgs/:org/settings`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    return HttpResponse.json<OrgSettingsOutputBody>(settingsBody(u));
+  }),
+  http.patch(`${API}/orgs/:org/settings`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (u.role !== 'org_admin') return problem(403, 'forbidden');
+    const body = (await request.json()) as UpdateOrgSettingsInputBody;
+    if (body.file_size_limit !== undefined) db.org.fileSizeLimit = body.file_size_limit;
+    if (body.expiry_reminders)
+      db.org.expiryReminders = [...new Set(body.expiry_reminders)].sort((a, b) => b - a);
+    for (const r of body.reset ?? []) {
+      if (r === 'file_size_limit') db.org.fileSizeLimit = null;
+      if (r === 'expiry_reminders') db.org.expiryReminders = null;
+    }
+    audit(u.username, 'settings.update', 'org', db.org.name);
+    return HttpResponse.json<OrgSettingsOutputBody>(settingsBody(u));
+  }),
+
+  // Audit ------------------------------------------------------------------
+  http.get(`${API}/orgs/:org/audit`, ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!permissions(u)['audit.logs']) return problem(403, 'forbidden');
+    const q = new URL(request.url).searchParams;
+    const limit = Number(q.get('limit') ?? 50);
+    const offset = Number(q.get('cursor') ?? 0);
+    const rows = filterAudit(q);
+    const page = rows.slice(offset, offset + limit);
+    return HttpResponse.json({
+      events: page.map(eventView),
+      next_cursor: offset + limit < rows.length ? String(offset + limit) : null,
+      actions: [...new Set(db.audit.map((a) => a.action))],
+    });
+  }),
+  http.get(`${API}/orgs/:org/audit/export`, ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const rows = filterAudit(new URL(request.url).searchParams);
+    const csv = [
+      'time,actor,action,resource,result',
+      ...rows.map((r) => [r.at, r.actor, r.action, r.resource, r.result].join(',')),
+    ].join('\n');
+    return new HttpResponse(`﻿${csv}`, {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="envark-audit.csv"',
+      },
+    });
+  }),
+
+  // Projects ---------------------------------------------------------------
+  http.get(`${API}/orgs/:org/projects`, async () => {
+    await delay(150);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const body: ProjectListBody = {
+      can_create: u.role === 'org_admin',
+      projects: db.projects
+        .filter((p) => canSeeProject(u, p.name))
+        .map((p) => {
+          const envs = db.envs.filter((e) => e.projectId === p.id);
+          const sets = db.changesets
+            .filter((c) => envs.some((e) => e.id === c.envId))
+            .sort((a, b) => b.at.localeCompare(a.at));
+          const own = new Set(db.keys.filter((k) => envs.some((e) => e.id === k.envId)).map((k) => k.id));
+          const referrers = new Set(
+            db.keys
+              .filter((k) => !k.deleted && k.refId && own.has(k.refId))
+              .map((k) => locate(k).p?.id)
+              .filter((id) => id !== p.id),
+          );
+          return {
+            id: p.id,
+            name: p.name,
+            description: p.description,
+            environments: envs.map(envSummary),
+            key_count: envs.reduce((n, e) => n + liveKeys(e.id).length, 0),
+            last_change: sets[0] ? { at: sets[0].at, by: sets[0].by } : undefined,
+            referrer_count: referrers.size,
+          };
+        }),
+    };
+    return HttpResponse.json(body);
+  }),
+  http.post(`${API}/orgs/:org/projects`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (u.role !== 'org_admin') return problem(403, 'forbidden');
+    const body = (await request.json()) as CreateProjectInputBody;
+    if (!namePattern.test(body.name))
+      return problem(422, 'validation_failed', [{ location: 'body.name', code: 'invalid_name' }]);
+    if (findProject(body.name))
+      return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
+    const p = {
+      id: newId(),
+      name: body.name,
+      description: body.description ?? '',
+      createdAt: new Date().toISOString(),
+    };
+    db.projects.push(p);
+    for (const e of body.environments) {
+      db.envs.push({
+        id: newId(),
+        projectId: p.id,
+        name: e.name,
+        color: e.color,
+        protected: false,
+        folders: new Set(['/']),
+      });
+    }
+    audit(u.username, 'project.create', 'project', p.name);
+    return HttpResponse.json(projectBody(u, p.name), { status: 201 });
+  }),
+  http.get(`${API}/orgs/:org/projects/:project`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const body = projectBody(u, String(params.project));
+    return body ? HttpResponse.json(body) : problem(404, 'not_found');
+  }),
+  http.patch(`${API}/orgs/:org/projects/:project`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const p = findProject(String(params.project));
+    if (!p) return problem(404, 'not_found');
+    const body = (await request.json()) as { description?: string };
+    if (body.description !== undefined) p.description = body.description;
+    return HttpResponse.json(projectBody(u, p.name));
+  }),
+  http.delete(`${API}/orgs/:org/projects/:project`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const p = findProject(String(params.project));
+    if (!p) return problem(404, 'not_found');
+    if (u.role !== 'org_admin') return problem(403, 'forbidden');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const envIds = new Set(db.envs.filter((e) => e.projectId === p.id).map((e) => e.id));
+    db.keys = db.keys.filter((k) => !envIds.has(k.envId));
+    db.envs = db.envs.filter((e) => !envIds.has(e.id));
+    db.projects = db.projects.filter((x) => x.id !== p.id);
+    audit(u.username, 'project.delete', 'project', p.name);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/orgs/:org/projects/:project/compare`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const p = findProject(String(params.project));
+    if (!p) return problem(404, 'not_found');
+    const envs = db.envs.filter((e) => e.projectId === p.id);
+    const rows = new Map<string, { folder: string; key: string; present: string[] }>();
+    for (const e of envs) {
+      for (const k of liveKeys(e.id)) {
+        const id = `${k.folder}\u0000${k.key}`;
+        const row = rows.get(id) ?? { folder: k.folder, key: k.key, present: [] };
+        row.present.push(e.name);
+        rows.set(id, row);
+      }
+    }
+    const body: CompareOutputBody = {
+      environments: envs.map(envSummary),
+      rows: [...rows.values()].sort((a, b) => a.folder.localeCompare(b.folder) || a.key.localeCompare(b.key)),
+    };
+    return HttpResponse.json(body);
+  }),
+
+  // Environments -----------------------------------------------------------
+  http.post(`${API}/orgs/:org/projects/:project/environments`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const p = findProject(String(params.project));
+    if (!p) return problem(404, 'not_found');
+    if (!projectBody(u, p.name)?.can.manage_environments) return problem(403, 'forbidden');
+    const body = (await request.json()) as CreateEnvironmentInputBody;
+    if (!namePattern.test(body.name))
+      return problem(422, 'validation_failed', [{ location: 'body.name', code: 'invalid_name' }]);
+    if (db.envs.some((e) => e.projectId === p.id && e.name === body.name)) {
+      return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
+    }
+    const e: MEnv = {
+      id: newId(),
+      projectId: p.id,
+      name: body.name,
+      color: body.color,
+      protected: false,
+      folders: new Set(['/']),
+    };
+    db.envs.push(e);
+    if (body.copy_from) {
+      const src = db.envs.find((x) => x.projectId === p.id && x.name === body.copy_from);
+      if (src) {
+        for (const f of src.folders) e.folders.add(f);
+        const at = new Date().toISOString();
+        const cs: MChangeset = {
+          id: newId(),
+          envId: e.id,
+          kind: 'edit',
+          at,
+          by: u.username,
+          rollbackTo: null,
+          items: [],
+        };
+        for (const k of liveKeys(src.id)) {
+          const nk: MKey = {
+            id: newId(),
+            envId: e.id,
+            folder: k.folder,
+            key: k.key,
+            version: 1,
+            valueType: 'text',
+            value: '',
+            fileName: null,
+            refId: null,
+            refLabel: null,
+            deleted: false,
+            updatedAt: at,
+            updatedBy: u.username,
+            versions: [],
+          };
+          nk.versions.push({
+            version: 1,
+            op: 'create',
+            key: nk.key,
+            valueType: 'text',
+            value: '',
+            fileName: null,
+            refId: null,
+            refLabel: null,
+            at,
+            by: u.username,
+            changesetId: cs.id,
+          });
+          cs.items.push({ secretId: nk.id, op: 'create', version: 1, key: nk.key, folder: nk.folder });
+          db.keys.push(nk);
+        }
+        if (cs.items.length) db.changesets.push(cs);
+      }
+    }
+    audit(u.username, 'environment.create', 'environment', `${p.name}/${e.name}`);
+    return HttpResponse.json(envSummary(e), { status: 201 });
+  }),
+  http.get(`${API}/orgs/:org/projects/:project/environments/:env`, async ({ params }) => {
+    await delay(120);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    const { p, e } = found;
+    const access = keyAccess(u, p.name);
+    const keys = access === 'none' ? [] : liveKeys(e.id);
+    const body: EnvironmentViewBody = {
+      environment: envSummary(e),
+      folders: [...e.folders].sort().map((path) => ({
+        path,
+        key_count: keys.filter((k) => k.folder === path).length,
+        can: { write: access === 'write', delete: access === 'write' && path !== '/' },
+      })),
+      secrets: keys
+        .sort((a, b) => a.folder.localeCompare(b.folder) || a.key.localeCompare(b.key))
+        .map((k) => describe(u, k)),
+      can: { rollback: access === 'write', delete: u.role === 'org_admin' || access === 'write' },
+      file_size_limit: db.org.fileSizeLimit ?? 1 << 20,
+    };
+    return HttpResponse.json(body);
+  }),
+  http.delete(`${API}/orgs/:org/projects/:project/environments/:env`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    db.keys = db.keys.filter((k) => k.envId !== found.e.id);
+    db.envs = db.envs.filter((x) => x.id !== found.e.id);
+    audit(u.username, 'environment.delete', 'environment', `${found.p.name}/${found.e.name}`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${API}/orgs/:org/projects/:project/environments/:env/folders`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
+    const body = (await request.json()) as CreateFolderInputBody;
+    if (!found.e.folders.has(body.parent))
+      return problem(422, 'validation_failed', [{ location: 'body.parent', code: 'folder_not_found' }]);
+    if (!namePattern.test(body.name))
+      return problem(422, 'validation_failed', [{ location: 'body.name', code: 'invalid_name' }]);
+    const path = `${body.parent === '/' ? '' : body.parent}/${body.name}`;
+    if (found.e.folders.has(path))
+      return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
+    found.e.folders.add(path);
+    return HttpResponse.json({ path, key_count: 0, can: { write: true, delete: true } }, { status: 201 });
+  }),
+  http.delete(`${API}/orgs/:org/projects/:project/environments/:env/folders`, ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    const path = new URL(request.url).searchParams.get('path') ?? '';
+    const inside = (f: string) => f === path || f.startsWith(`${path}/`);
+    const keys = liveKeys(found.e.id).filter((k) => inside(k.folder));
+    if (keys.length) {
+      const at = new Date().toISOString();
+      const cs: MChangeset = {
+        id: newId(),
+        envId: found.e.id,
+        kind: 'edit',
+        at,
+        by: u.username,
+        rollbackTo: null,
+        items: [],
+      };
+      db.changesets.push(cs);
+      for (const k of keys) updateKey(db, k, { deleted: true }, u.username, at, 'delete', cs);
+    }
+    for (const f of [...found.e.folders]) if (inside(f)) found.e.folders.delete(f);
+    return HttpResponse.json({ deleted_keys: keys.length });
+  }),
+  http.post(`${API}/orgs/:org/projects/:project/environments/:env/changes`, async ({ params, request }) => {
+    await delay(300);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
+    return applyChanges(u, found.p.name, found.e, (await request.json()) as ApplyChangesInputBody);
+  }),
+  http.get(`${API}/orgs/:org/projects/:project/environments/:env/history`, ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    const q = new URL(request.url).searchParams;
+    const before = q.get('before');
+    const limit = Number(q.get('limit') ?? 50);
+    const sets = db.changesets
+      .filter((c) => c.envId === found.e.id && (!before || c.at < before))
+      .sort((a, b) => b.at.localeCompare(a.at));
+    const entries: HistoryEntry[] = sets.slice(0, limit).map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      at: c.at,
+      by: c.by,
+      rollback_to: c.rollbackTo,
+      items: c.items.map((i) => ({
+        secret_id: i.secretId,
+        folder: i.folder,
+        key: i.key,
+        op: i.op,
+        version: i.version,
+      })),
+      hidden: 0,
+    }));
+    return HttpResponse.json({ entries, more: sets.length > limit });
+  }),
+  http.get(`${API}/orgs/:org/projects/:project/environments/:env/rollback`, ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    const at = new URL(request.url).searchParams.get('at') ?? '';
+    return HttpResponse.json({ changes: planRollback(found.e, at).map((s) => s.change) });
+  }),
+  http.post(`${API}/orgs/:org/projects/:project/environments/:env/rollback`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const found = findEnv(String(params.project), String(params.env));
+    if (!found) return problem(404, 'not_found');
+    const body = (await request.json()) as RollbackEnvironmentInputBody;
+    const steps = planRollback(found.e, body.at);
+    if (!steps.length) return HttpResponse.json({ changeset_id: null, changed: 0 });
+    const now = new Date().toISOString();
+    const cs: MChangeset = {
+      id: newId(),
+      envId: found.e.id,
+      kind: 'rollback',
+      at: now,
+      by: u.username,
+      rollbackTo: body.at,
+      items: [],
+    };
+    db.changesets.push(cs);
+    for (const s of steps) {
+      if (s.change.change === 'delete') {
+        updateKey(db, s.key, { deleted: true }, u.username, now, 'delete', cs);
+      } else if (s.target) {
+        for (const f of ancestors(s.key.folder)) found.e.folders.add(f);
+        restore(s.key, s.target, u.username, now, cs);
+      }
+    }
+    audit(u.username, 'environment.rollback', 'environment', `${found.p.name}/${found.e.name}`, {
+      at: body.at,
+      changed: steps.length,
+    });
+    return HttpResponse.json({ changeset_id: cs.id, changed: steps.length });
+  }),
+
+  // Keys -------------------------------------------------------------------
+  http.get(`${API}/orgs/:org/secrets/:secret`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const k = db.keys.find((x) => x.id === params.secret);
+    if (!k) return problem(404, 'not_found');
+    const { p, e } = locate(k);
+    const body: SecretDetailBody = {
+      project: p?.name ?? '',
+      environment: e?.name ?? '',
+      deleted: k.deleted,
+      secret: describe(u, k),
+      versions: [...k.versions].reverse().map((v) => ({
+        version: v.version,
+        op: v.op,
+        key: v.key,
+        value_type: v.valueType,
+        file_name: v.fileName,
+        size: v.value.length,
+        ref_label: v.refLabel,
+        at: v.at,
+        by: v.by,
+      })),
+      referrers: db.keys
+        .filter((x) => x.refId === k.id && !x.deleted)
+        .map((x) => {
+          const loc = locate(x);
+          return {
+            secret_id: x.id,
+            project: loc.p?.name ?? '',
+            environment: loc.e?.name ?? '',
+            folder: x.folder,
+            key: x.key,
+          };
+        }),
+    };
+    return HttpResponse.json(body);
+  }),
+  http.post(`${API}/orgs/:org/secrets/:secret/reveal`, async ({ params, request }) => {
+    await delay(120);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const k = db.keys.find((x) => x.id === params.secret);
+    if (!k) return problem(404, 'not_found');
+    const { p, e } = locate(k);
+    if (keyAccess(u, p?.name ?? '') === 'none') return problem(403, 'forbidden');
+    const body = (await request.json()) as RevealInputBody;
+    const v = body.version ? k.versions.find((x) => x.version === body.version) : k.versions.at(-1);
+    if (!v) return problem(404, 'not_found');
+    let value = v.value;
+    let type = v.valueType;
+    let fileName = v.fileName;
+    if (v.refId || v.refLabel) {
+      const src = db.keys.find((x) => x.id === v.refId);
+      if (!src || src.deleted) return problem(409, 'ref_invalid');
+      value = src.value;
+      type = src.valueType;
+      fileName = src.fileName;
+    }
+    audit(
+      u.username,
+      'secret.read',
+      'secret',
+      `${p?.name}/${e?.name}:${k.folder === '/' ? '' : k.folder}/${k.key}`,
+      {
+        purpose: body.purpose,
+        version: v.version,
+      },
+    );
+    const out: RevealOutputBody = {
+      version: v.version,
+      value_type: type,
+      value: type === 'file' ? null : value,
+      file: type === 'file' ? value : undefined,
+      file_name: fileName,
+      ref_label: v.refLabel,
+    };
+    return HttpResponse.json(out);
+  }),
+  http.post(`${API}/orgs/:org/secrets/:secret/rollback`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const k = db.keys.find((x) => x.id === params.secret);
+    if (!k) return problem(404, 'not_found');
+    const body = (await request.json()) as RollbackSecretInputBody;
+    if (k.version !== body.expected_version) return problem(409, 'stale');
+    const target = k.versions.find((v) => v.version === body.version);
+    if (!target || target.op === 'delete')
+      return problem(422, 'validation_failed', [{ location: 'body.version', code: 'invalid_version' }]);
+    const now = new Date().toISOString();
+    const cs: MChangeset = {
+      id: newId(),
+      envId: k.envId,
+      kind: 'secret_rollback',
+      at: now,
+      by: u.username,
+      rollbackTo: null,
+      items: [],
+    };
+    db.changesets.push(cs);
+    restore(k, target, u.username, now, cs);
+    return HttpResponse.json({ version: k.version });
+  }),
+];
+
+function settingsBody(u: MUser): OrgSettingsOutputBody {
+  const perms = permissions(u);
+  return {
+    file_size_limit: perms['secrets.file_size_limit']
+      ? {
+          value: db.org.fileSizeLimit ?? 1 << 20,
+          default: 1 << 20,
+          editable: perms['secrets.file_size_limit'] === 'edit',
+        }
+      : undefined,
+    expiry_reminders: perms['certificates.expiry_reminders']
+      ? {
+          value: db.org.expiryReminders ?? [30, 14, 7, 1],
+          default: [30, 14, 7, 1],
+          editable: perms['certificates.expiry_reminders'] === 'edit',
+        }
+      : undefined,
+  };
+}
+
+function filterAudit(q: URLSearchParams) {
+  const actor = q.get('actor')?.toLowerCase();
+  const resource = q.get('resource')?.toLowerCase();
+  const action = q.get('action');
+  const from = q.get('from') ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const to = q.get('to');
+  return db.audit.filter(
+    (a) =>
+      (!actor || a.actor.toLowerCase().includes(actor)) &&
+      (!resource || a.resource.toLowerCase().includes(resource)) &&
+      (!action || a.action === action) &&
+      a.at >= from &&
+      (!to || a.at < to),
+  );
+}
+
+function eventView(a: MockDB['audit'][number]): EventView {
+  return {
+    id: a.id,
+    at: a.at,
+    actor_type: a.actorType,
+    actor: a.actor,
+    action: a.action,
+    resource_type: a.resourceType,
+    resource: a.resource,
+    result: a.result,
+    ip: a.ip,
+    detail: a.detail,
+  };
+}
+
+function restore(k: MKey, v: MKey['versions'][number], by: string, at: string, cs: MChangeset) {
+  updateKey(
+    db,
+    k,
+    {
+      key: v.key,
+      value: v.value,
+      valueType: v.valueType,
+      fileName: v.fileName,
+      refId: v.refId,
+      refLabel: v.refLabel,
+      deleted: false,
+    },
+    by,
+    at,
+    'rollback',
+    cs,
+  );
+}
+
+function planRollback(e: MEnv, at: string) {
+  const steps: { key: MKey; target?: MKey['versions'][number]; change: RollbackChange }[] = [];
+  for (const k of db.keys.filter((x) => x.envId === e.id)) {
+    const then = [...k.versions].reverse().find((v) => v.at <= at);
+    const wantLive = then && then.op !== 'delete';
+    const base = { secret_id: k.id, folder: k.folder, key: then?.key ?? k.key };
+    if (!wantLive && !k.deleted) steps.push({ key: k, change: { ...base, change: 'delete' } });
+    else if (wantLive && k.deleted)
+      steps.push({ key: k, target: then, change: { ...base, change: 'restore' } });
+    else if (wantLive && then && k.version !== then.version)
+      steps.push({ key: k, target: then, change: { ...base, change: 'update' } });
+  }
+  return steps;
+}
+
+function applyChanges(u: MUser, projectName: string, e: MEnv, body: ApplyChangesInputBody) {
+  const errors: FieldError[] = [];
+  let conflict = false;
+  const plan: (() => void)[] = [];
+  const now = new Date().toISOString();
+  const cs: MChangeset = {
+    id: newId(),
+    envId: e.id,
+    kind: 'edit',
+    at: now,
+    by: u.username,
+    rollbackTo: null,
+    items: [],
+  };
+  const live = liveKeys(e.id);
+  const touched = new Set<string>();
+  const finalNames = new Map<string, number>();
+  const limit = db.org.fileSizeLimit ?? 1 << 20;
+
+  const resolveRef = (c: ApplyChangesInputBody['changes'][number]) => {
+    let src: MKey | undefined;
+    if (c.ref_secret_id) src = db.keys.find((k) => k.id === c.ref_secret_id && !k.deleted);
+    else {
+      const m = refPattern.exec(c.value ?? '');
+      const found = m && findEnv(m[1] ?? '', m[2] ?? '');
+      const matches = found ? liveKeys(found.e.id).filter((k) => k.key === m?.[3]) : [];
+      if (matches.length > 1) return { code: 'ref_ambiguous' } as const;
+      src = matches[0];
+    }
+    if (!src) return { code: 'ref_invalid' } as const;
+    if (src.refId || src.refLabel) return { code: 'ref_is_reference' } as const;
+    return { src } as const;
+  };
+
+  const readValue = (i: number, c: ApplyChangesInputBody['changes'][number]) => {
+    if (c.ref_secret_id || (c.value_type === 'text' && refPattern.test(c.value ?? ''))) {
+      const r = resolveRef(c);
+      if ('code' in r) {
+        errors.push({ location: `body.changes[${i}].value`, code: r.code ?? 'ref_invalid' });
+        return null;
+      }
+      return {
+        valueType: 'text' as const,
+        value: '',
+        fileName: null,
+        refId: r.src.id,
+        refLabel: labelOf(db, r.src),
+      };
+    }
+    if (c.value_type === 'file') {
+      if (((c.file?.length ?? 0) * 3) / 4 > limit) {
+        errors.push({ location: `body.changes[${i}].file`, code: 'file_too_large' });
+        return null;
+      }
+      return {
+        valueType: 'file' as const,
+        value: c.file ?? '',
+        fileName: c.file_name ?? 'file',
+        refId: null,
+        refLabel: null,
+      };
+    }
+    if (c.value_type === 'text' && /[\r\n]/.test(c.value ?? '')) {
+      errors.push({ location: `body.changes[${i}].value`, code: 'invalid_value' });
+      return null;
+    }
+    return {
+      valueType: c.value_type ?? 'text',
+      value: c.value ?? '',
+      fileName: null,
+      refId: null,
+      refLabel: null,
+    };
+  };
+
+  body.changes.forEach((c, i) => {
+    if (c.op === 'create') {
+      if (!c.key || !keyPattern.test(c.key)) {
+        errors.push({ location: `body.changes[${i}].key`, code: 'invalid_key' });
+        return;
+      }
+      if (!e.folders.has(c.folder ?? '')) {
+        errors.push({ location: `body.changes[${i}].folder`, code: 'folder_not_found' });
+        return;
+      }
+      const v = readValue(i, c);
+      if (!v) return;
+      const name = `${c.folder}\u0000${c.key}`;
+      finalNames.set(name, (finalNames.get(name) ?? 0) + 1);
+      plan.push(() => {
+        const k: MKey = {
+          id: newId(),
+          envId: e.id,
+          folder: c.folder ?? '/',
+          key: c.key ?? '',
+          version: 0,
+          ...v,
+          deleted: false,
+          updatedAt: now,
+          updatedBy: u.username,
+          versions: [],
+        };
+        db.keys.push(k);
+        // Version 1 is written by updateKey with op create.
+        updateKey(db, k, {}, u.username, now, 'create', cs);
+      });
+      return;
+    }
+    const k = live.find((x) => x.id === c.secret_id);
+    if (!k || k.version !== c.expected_version) {
+      errors.push({ location: `body.changes[${i}].expected_version`, code: 'stale' });
+      conflict = true;
+      return;
+    }
+    touched.add(k.id);
+    if (c.op === 'delete') {
+      plan.push(() => updateKey(db, k, { deleted: true }, u.username, now, 'delete', cs));
+      return;
+    }
+    const key = c.key || k.key;
+    if (!keyPattern.test(key)) {
+      errors.push({ location: `body.changes[${i}].key`, code: 'invalid_key' });
+      return;
+    }
+    const name = `${k.folder}\u0000${key}`;
+    finalNames.set(name, (finalNames.get(name) ?? 0) + 1);
+    if (c.localize) {
+      const src = db.keys.find((x) => x.id === k.refId);
+      if (!src || src.deleted) {
+        errors.push({ location: `body.changes[${i}].localize`, code: 'ref_invalid' });
+        return;
+      }
+      plan.push(() =>
+        updateKey(
+          db,
+          k,
+          {
+            key,
+            value: src.value,
+            valueType: src.valueType,
+            fileName: src.fileName,
+            refId: null,
+            refLabel: null,
+          },
+          u.username,
+          now,
+          'update',
+          cs,
+        ),
+      );
+      return;
+    }
+    if (!c.value_type) {
+      plan.push(() => updateKey(db, k, { key }, u.username, now, 'update', cs));
+      return;
+    }
+    const v = readValue(i, c);
+    if (!v) return;
+    plan.push(() => updateKey(db, k, { key, ...v }, u.username, now, 'update', cs));
+  });
+
+  for (const k of live) {
+    if (touched.has(k.id)) continue;
+    const name = `${k.folder}\u0000${k.key}`;
+    finalNames.set(name, (finalNames.get(name) ?? 0) + 1);
+  }
+  body.changes.forEach((c, i) => {
+    const folder = c.op === 'create' ? c.folder : live.find((x) => x.id === c.secret_id)?.folder;
+    const key = c.key || live.find((x) => x.id === c.secret_id)?.key;
+    if (c.op !== 'delete' && (finalNames.get(`${folder}\u0000${key}`) ?? 0) > 1) {
+      errors.push({ location: `body.changes[${i}].key`, code: 'key_exists' });
+      conflict = true;
+    }
+  });
+
+  if (errors.length)
+    return problem(conflict ? 409 : 422, conflict ? 'conflict' : 'validation_failed', errors);
+  db.changesets.push(cs);
+  for (const run of plan) run();
+  for (const item of cs.items) {
+    audit(
+      u.username,
+      `secret.${item.op}`,
+      'secret',
+      `${projectName}/${e.name}:${item.folder === '/' ? '' : item.folder}/${item.key}`,
+      {
+        version: item.version,
+      },
+    );
+  }
+  return HttpResponse.json({ changeset_id: cs.id, changed: cs.items.length });
+}

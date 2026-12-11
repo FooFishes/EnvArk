@@ -1,0 +1,196 @@
+import '@/api/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { db, resetDB } from '@/mocks/handlers';
+import { routeTree } from '@/routeTree.gen';
+import { ToastProvider } from '@/ui';
+
+function renderAt(path: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient },
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return { router, user: userEvent.setup() };
+}
+
+const pathname = (router: ReturnType<typeof renderAt>['router']) => router.state.location.pathname;
+
+/** The first slot of the verification code; typing moves on to the next slots. */
+async function firstCodeSlot() {
+  const group = await screen.findByRole('group', { name: '6 位验证码' });
+  const [first] = within(group).getAllByRole('textbox');
+  if (!first) throw new Error('no code slot');
+  return first;
+}
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe('login', () => {
+  it('logs in and opens the first organization', async () => {
+    const { router, user } = renderAt('/login');
+    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(screen.getByLabelText('密码'), 'envark-demo');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    await waitFor(() => expect(pathname(router)).toBe(`/o/${db.org.slug}/projects`));
+  });
+
+  it('returns to the page in the redirect param', async () => {
+    const target = `/o/${db.org.slug}/profile`;
+    const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
+    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(screen.getByLabelText('密码'), 'envark-demo');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    await waitFor(() => expect(pathname(router)).toBe(target));
+  });
+
+  it('ignores a redirect to another site', async () => {
+    const { router, user } = renderAt(`/login?redirect=${encodeURIComponent('//evil.example/x')}`);
+    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(screen.getByLabelText('密码'), 'envark-demo');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    await waitFor(() => expect(pathname(router)).toBe(`/o/${db.org.slug}/projects`));
+  });
+
+  it('says the account or password is wrong without saying which', async () => {
+    const { router, user } = renderAt('/login');
+    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(screen.getByLabelText('密码'), 'wrong-password');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '账号或密码不正确');
+    expect(pathname(router)).toBe('/login');
+    expect(screen.getByLabelText('密码')).toHaveProperty('value', 'wrong-password');
+  });
+
+  it('requires both fields before sending', async () => {
+    const { user } = renderAt('/login');
+    await user.click(await screen.findByRole('button', { name: '登录' }));
+    expect(await screen.findByText('账号不能为空')).toBeTruthy();
+    expect(screen.getByText('密码不能为空')).toBeTruthy();
+  });
+
+  it('hides the single sign-on divider when there are no identity providers', async () => {
+    renderAt('/login');
+    await screen.findByRole('button', { name: '登录' });
+    expect(screen.queryByText('或')).toBeNull();
+  });
+
+  it('sends an uninitialized instance to setup', async () => {
+    resetDB(false);
+    const { router } = renderAt('/login');
+    await waitFor(() => expect(pathname(router)).toBe('/setup'));
+  });
+});
+
+describe('two-step verification', () => {
+  it('asks for the code, rejects a wrong one, then logs in', async () => {
+    const target = `/o/${db.org.slug}/profile`;
+    const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
+    await user.type(await screen.findByLabelText('账号'), 'carol');
+    await user.type(screen.getByLabelText('密码'), 'envark-demo');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+
+    await waitFor(() => expect(pathname(router)).toBe('/login/verify'));
+    expect(router.state.location.search).toEqual({ redirect: target });
+    expect(await screen.findByRole('heading', { name: '两步验证' })).toBeTruthy();
+    expect(screen.getByText('carol')).toBeTruthy();
+
+    // A complete code submits without pressing 验证.
+    await user.click(await firstCodeSlot());
+    await user.keyboard('000000');
+    expect(await screen.findByText('验证码错误')).toBeTruthy();
+    expect(pathname(router)).toBe('/login/verify');
+
+    await user.click(await firstCodeSlot());
+    await user.keyboard('123456');
+    await waitFor(() => expect(pathname(router)).toBe(target));
+  });
+
+  it('goes back to login when the password step was not done', async () => {
+    const { router, user } = renderAt('/login/verify');
+    await user.click(await firstCodeSlot());
+    await user.keyboard('123456');
+    await waitFor(() => expect(pathname(router)).toBe('/login'));
+  });
+});
+
+describe('setup', () => {
+  it('offers only a new instance while backup is not delivered', async () => {
+    resetDB(false);
+    renderAt('/setup');
+    expect(await screen.findByRole('link', { name: /新建实例/ })).toBeTruthy();
+    expect(screen.queryByText('从快照恢复')).toBeNull();
+  });
+
+  it('keeps restore closed while backup is not delivered', async () => {
+    resetDB(false);
+    const { router } = renderAt('/setup/restore');
+    await waitFor(() => expect(pathname(router)).toBe('/setup'));
+  });
+
+  it('cannot open once the instance is initialized', async () => {
+    const { router } = renderAt('/setup/new');
+    await waitFor(() => expect(pathname(router)).not.toMatch(/^\/setup/));
+  });
+
+  it('enables 完成 only after the recovery kit is downloaded', async () => {
+    resetDB(false);
+    const saved: { name: string; href: string }[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recovery-kit');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, href: this.href });
+    });
+
+    const { router, user } = renderAt('/setup/new');
+
+    // Step 1: administrator
+    await user.type(await screen.findByLabelText('账号'), 'root');
+    await user.type(screen.getByLabelText('密码'), 'short');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    expect(await screen.findByText('密码至少 10 位')).toBeTruthy();
+    await user.clear(screen.getByLabelText('密码'));
+    await user.type(screen.getByLabelText('密码'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+
+    // Step 2: first organization
+    await user.type(await screen.findByLabelText('组织名称'), '示例组织');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+
+    // Step 3: recovery kit
+    expect(await screen.findByText('SHA256:9c41 7ad2 03fe 6b18')).toBeTruthy();
+    const finish = screen.getByRole('button', { name: '完成' });
+    expect(finish).toHaveProperty('disabled', true);
+    expect(screen.getByText('需先下载急救恢复卡')).toBeTruthy();
+    expect(screen.getByText('未下载')).toBeTruthy();
+    expect(screen.getByText('root')).toBeTruthy();
+    expect(screen.getByText('示例组织')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '下载急救恢复卡' }));
+    expect(saved).toEqual([{ name: 'envark-recovery-kit.txt', href: 'blob:recovery-kit' }]);
+    expect(screen.getByText('已下载')).toBeTruthy();
+    expect(screen.queryByText('需先下载急救恢复卡')).toBeNull();
+    expect(finish).toHaveProperty('disabled', false);
+
+    await user.click(finish);
+    await waitFor(() => expect(pathname(router)).toBe('/login'));
+    expect(db.initialized).toBe(true);
+  });
+});

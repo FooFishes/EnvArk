@@ -1,0 +1,50 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 20px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-xs);
+  background: var(--chip);
+  color: var(--ink-2);
+  font: var(--text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.ink {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.quiet {
+  background: transparent;
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.weak {
+  background: var(--fill);
+  color: var(--ink-3);
+}
+
+.danger {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.mark {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.mark b {
+  font: var(--text-count);
+  font-weight: 700;
+}

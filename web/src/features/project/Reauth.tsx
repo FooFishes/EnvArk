@@ -1,0 +1,173 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { type ReactNode, useCallback, useState } from 'react';
+import { ApiError } from '@/api/client';
+import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { errorMessage } from '@/lib/errors';
+import { Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
+import styles from './dialogs.module.css';
+
+interface ReauthDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The action waiting for the check: 删除项目 payment-api. */
+  reason: string;
+  /** Runs the waiting action again once the identity is confirmed. */
+  onVerified: () => Promise<void>;
+}
+
+/** Asks for the password (or an authenticator code) again before a large deletion. */
+export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthDialogProps) {
+  const { data: me } = useQuery(getMeOptions());
+  const user = me?.user;
+  const canPassword = user?.has_password ?? true;
+  const canCode = user?.totp_enabled ?? false;
+  const [mode, setMode] = useState<'password' | 'code'>(canPassword ? 'password' : 'code');
+  const [secret, setSecret] = useState('');
+  const [error, setError] = useState<string>();
+  const [retrying, setRetrying] = useState(false);
+  const verify = useMutation(reauthMutation());
+
+  const close = (o: boolean) => {
+    if (!o) {
+      setSecret('');
+      setError(undefined);
+    }
+    onOpenChange(o);
+  };
+
+  const submit = async () => {
+    if (!secret) return;
+    setError(undefined);
+    try {
+      await verify.mutateAsync({ body: mode === 'password' ? { password: secret } : { code: secret } });
+    } catch (err) {
+      if (err instanceof ApiError && (err.code === 'invalid_credentials' || err.code === 'invalid_mfa_code'))
+        setError(mode === 'password' ? '密码不正确' : '验证码错误');
+      else setError(errorMessage(err));
+      return;
+    }
+    setRetrying(true);
+    try {
+      await onVerified();
+      setSecret('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const name = user?.username ?? '';
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={close}
+      title="重新验证身份"
+      width={420}
+      onSubmit={() => void submit()}
+      actions={<CancelButton onClick={() => close(false)} />}
+    >
+      <p className={styles.lead}>距上次验证已超过 10 分钟，{reason} 前需重新验证。</p>
+      <div className={styles.who}>
+        <span className={styles.avatar} aria-hidden>
+          {(user?.display_name || name || '?').slice(0, 1).toUpperCase()}
+        </span>
+        <span className={styles.whoName}>{name}</span>
+      </div>
+      {mode === 'password' ? (
+        <Field label="密码" error={error}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              type="password"
+              size="lg"
+              autoComplete="current-password"
+              autoFocus
+              value={secret}
+              invalid={invalid}
+              aria-describedby={describedBy}
+              onChange={(e) => setSecret(e.target.value)}
+            />
+          )}
+        </Field>
+      ) : (
+        <Field label="验证码" hint="6 位数字" error={error}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              mono
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              autoFocus
+              value={secret}
+              invalid={invalid}
+              aria-describedby={describedBy}
+              onChange={(e) => setSecret(e.target.value.replace(/\D/g, ''))}
+            />
+          )}
+        </Field>
+      )}
+      <Button type="submit" variant="primary" size="lg" pending={verify.isPending || retrying}>
+        验证
+      </Button>
+      {canPassword && canCode && (
+        <>
+          <div className={styles.or}>
+            <span className={layout.muted}>或</span>
+          </div>
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => {
+              setMode(mode === 'password' ? 'code' : 'password');
+              setSecret('');
+              setError(undefined);
+            }}
+          >
+            {mode === 'password' ? '使用验证码验证' : '使用密码验证'}
+          </Button>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/**
+ * Runs an action that may need a recent login. When the server answers
+ * reauth_required, the returned dialog asks for the password and then runs
+ * the action again.
+ */
+export function useReauth(): {
+  guard: (reason: string, action: () => Promise<void>) => Promise<boolean>;
+  dialog: ReactNode;
+} {
+  const [pending, setPending] = useState<{ reason: string; retry: () => Promise<void> } | null>(null);
+  const guard = useCallback(async (reason: string, action: () => Promise<void>) => {
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'reauth_required') {
+        setPending({ reason, retry: action });
+        return false;
+      }
+      throw err;
+    }
+  }, []);
+  const dialog = (
+    <ReauthDialog
+      open={pending !== null}
+      reason={pending?.reason ?? ''}
+      onOpenChange={(o) => {
+        if (!o) setPending(null);
+      }}
+      onVerified={async () => {
+        await pending?.retry();
+        setPending(null);
+      }}
+    />
+  );
+  return { guard, dialog };
+}

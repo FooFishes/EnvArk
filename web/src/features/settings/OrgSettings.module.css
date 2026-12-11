@@ -1,0 +1,123 @@
+.island {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-14) var(--space-16) var(--space-20);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 880px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.groupTitle {
+  margin-bottom: var(--space-4);
+  font: var(--text-section);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px 120px;
+  gap: var(--space-16);
+  align-items: center;
+  padding: var(--space-14) 0;
+  border-top: 1px solid var(--line);
+}
+
+.itemLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.labelLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.label {
+  color: var(--ink-2);
+  font: var(--text-label);
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.itemValue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.itemAction {
+  text-align: right;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.control .number {
+  width: 120px;
+}
+
+.error {
+  color: var(--danger-text);
+  font: var(--text-caption);
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.dayChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-2) 0 var(--space-8);
+  border-radius: var(--radius-chip);
+  background: var(--chip);
+  color: var(--ink-2);
+  font: var(--text-caption);
+  font-weight: 500;
+}
+
+.remove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.remove:hover {
+  color: var(--ink);
+}
+
+.days .dayInput {
+  width: 72px;
+  height: 24px;
+}
