@@ -33,6 +33,18 @@ func (q *Queries) CreateCLIToken(ctx context.Context, arg CreateCLITokenParams) 
 	return err
 }
 
+const deleteAllUserCLITokens = `-- name: DeleteAllUserCLITokens :exec
+delete from cli_tokens where user_id = $1
+`
+
+// Ends every command-line login of a user, e.g. after their login method
+// changed. A new password or a disabled account is handled by the
+// users_end_cli_tokens trigger instead.
+func (q *Queries) DeleteAllUserCLITokens(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAllUserCLITokens, userID)
+	return err
+}
+
 const deleteUserCLIToken = `-- name: DeleteUserCLIToken :one
 delete from cli_tokens where id = $1 and user_id = $2 returning device_name
 `

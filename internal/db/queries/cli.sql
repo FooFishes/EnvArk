@@ -22,3 +22,9 @@ order by created_at desc;
 
 -- name: DeleteUserCLIToken :one
 delete from cli_tokens where id = $1 and user_id = $2 returning device_name;
+
+-- name: DeleteAllUserCLITokens :exec
+-- Ends every command-line login of a user, e.g. after their login method
+-- changed. A new password or a disabled account is handled by the
+-- users_end_cli_tokens trigger instead.
+delete from cli_tokens where user_id = $1;

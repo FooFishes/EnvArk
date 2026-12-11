@@ -100,6 +100,12 @@ func (s *Service) changeLoginMethod(ctx context.Context, in *ChangeLoginMethodIn
 		if err != nil {
 			return err
 		}
+		// Switching between two providers leaves the password untouched, so
+		// the trigger that ends command-line logins on a new password does
+		// not fire: end them here, in the same transaction.
+		if err := q.DeleteAllUserCLITokens(ctx, m.ID); err != nil {
+			return err
+		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &acc.Org.ID, Action: audit.ActionMemberLoginMethodChange, ResourceType: "user", Resource: m.Username,
 			Detail: loginChangeDetail(cur, idp),
@@ -196,12 +202,11 @@ func guardTarget(p *auth.Principal, m gen.ListOrgMembersRow, self string) error 
 	return nil
 }
 
-// endAllLogins signs a user out everywhere after their account changed under
-// them (disabled, or switched to another login method): every browser
-// session ends.
-//
-// Command-line logins (envark login) must be revoked here too once they
-// exist: the rules end the user's command line together with their browsers.
+// endAllLogins ends every browser session of a user after their account
+// changed under them (disabled, or switched to another login method).
+// Command-line logins end in the database change itself: the
+// users_end_cli_tokens trigger on disable, DeleteAllUserCLITokens on a login
+// method change.
 func (s *Service) endAllLogins(ctx context.Context, uid uuid.UUID, username string) {
 	if err := s.Sessions.DeleteAllForUser(ctx, uid, ""); err != nil {
 		s.Log.ErrorContext(ctx, "end the sessions of a user", "user", username, "err", err)
