@@ -38,6 +38,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getMember", Method: http.MethodGet, Path: o + "/members/{user}", Summary: "Get a user with roles, groups and effective permissions"}), s.getMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "disableMember", Method: http.MethodPost, Path: o + "/members/{user}/disable", Summary: "Disable a user and end their sessions", DefaultStatus: http.StatusNoContent}), s.disableMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "enableMember", Method: http.MethodPost, Path: o + "/members/{user}/enable", Summary: "Enable a disabled user", DefaultStatus: http.StatusNoContent}), s.enableMember)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "changeMemberLoginMethod", Method: http.MethodPut, Path: o + "/members/{user}/login-method", Summary: "Switch a user to a local account or an identity provider and end their logins"}), s.changeLoginMethod)
 	registerGroups(api, reg, s)
 	registerRoles(api, reg, s)
 	registerPolicies(api, reg, s)
@@ -376,12 +377,8 @@ func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool)
 	if !ok {
 		return apierr.NotFound("user")
 	}
-	if m.ID == acc.Principal.UserID {
-		return apierr.Conflict(CodeSelf, "cannot disable yourself")
-	}
-	// Instance administrators answer to the instance, not to one organization.
-	if m.IsInstanceAdmin && !acc.Principal.IsInstanceAdmin {
-		return apierr.Forbidden()
+	if err := guardTarget(acc.Principal, m, "cannot disable yourself"); err != nil {
+		return err
 	}
 	if (m.DisabledAt != nil) == disable {
 		return nil
@@ -408,9 +405,7 @@ func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool)
 		return fail(err)
 	}
 	if disable {
-		if err := s.Sessions.DeleteAllForUser(ctx, m.ID, ""); err != nil {
-			s.Log.ErrorContext(ctx, "end sessions of disabled user", "user", m.Username, "err", err)
-		}
+		s.endAllLogins(ctx, m.ID, m.Username)
 	}
 	return nil
 }

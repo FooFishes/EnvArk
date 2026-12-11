@@ -56,6 +56,7 @@ const (
 	ActionPolicyCreate      = "policy.create"
 	ActionPolicyDelete      = "policy.delete"
 
+	ActionMemberLoginMethodChange = "member.login_method_change"
 	ActionBackupTargetCreate      = "backup.target_create"
 	ActionBackupTargetUpdate      = "backup.target_update"
 	ActionBackupTargetDelete      = "backup.target_delete"
@@ -94,7 +95,7 @@ var AllActions = []string{
 	ActionEnvRollback, ActionProjectCreate, ActionProjectUpdate, ActionProjectDelete,
 	ActionEnvCreate, ActionEnvDelete, ActionFolderCreate, ActionFolderDelete,
 	ActionSettingsUpdate, ActionLogin, ActionLoginFailed, ActionLogout, ActionInstanceInit,
-	ActionMemberCreate, ActionMemberDisable, ActionMemberEnable,
+	ActionMemberCreate, ActionMemberDisable, ActionMemberEnable, ActionMemberLoginMethodChange,
 	ActionGroupCreate, ActionGroupUpdate, ActionGroupDelete, ActionGroupMemberAdd, ActionGroupMemberRemove,
 	ActionRoleCreate, ActionRoleUpdate, ActionRoleDelete, ActionRoleGrant, ActionRoleRevoke,
 	ActionPolicyCreate, ActionPolicyDelete,
