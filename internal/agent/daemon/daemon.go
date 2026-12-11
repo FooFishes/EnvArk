@@ -429,11 +429,11 @@ func (d *Daemon) watch(l *link) {
 			d.Log.Warn("sync failed", "dir", l.dir, "err", err)
 			// A revoked login, a lost permission or a deleted environment
 			// ends access: the old values do not stay behind.
-			if s := api.Status(err); s == 401 || s == 403 || s == 404 {
+			if accessEnded(err) {
 				l.syncMu.Lock()
 				_ = d.Store.WipeDir(l.id)
 				l.syncMu.Unlock()
-				d.Log.Warn("files wiped: access ended", "dir", l.dir, "status", s)
+				d.Log.Warn("files wiped: access ended", "dir", l.dir, "status", api.Status(err))
 			}
 			continue
 		}
@@ -441,6 +441,18 @@ func (d *Daemon) watch(l *link) {
 			d.Log.Warn("placing links failed", "dir", l.dir, "err", err)
 		}
 	}
+}
+
+// accessEnded reports whether err means the credentials may no longer read
+// the environment: the login was revoked or logged out (also when the
+// keychain no longer holds it), the permission was withdrawn, or the
+// environment is gone.
+func accessEnded(err error) bool {
+	switch api.Status(err) {
+	case 401, 403, 404:
+		return true
+	}
+	return errors.Is(err, creds.ErrNotLoggedIn)
 }
 
 func (d *Daemon) refreshLoop(ctx context.Context) {

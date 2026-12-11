@@ -33,6 +33,10 @@ type fakeServer struct {
 	reads  int
 	events chan string
 	envs   chan string
+	// end closes the open change streams.
+	end chan struct{}
+	// revoked refuses the token from now on.
+	revoked bool
 }
 
 func (f *fakeServer) set(values ...api.Value) {
@@ -42,7 +46,10 @@ func (f *fakeServer) set(values ...api.Value) {
 }
 
 func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Authorization") != "Bearer evm_test" {
+	f.mu.Lock()
+	revoked := f.revoked
+	f.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer evm_test" || revoked {
 		w.WriteHeader(http.StatusUnauthorized)
 		fmt.Fprint(w, `{"status":401,"code":"unauthenticated","title":"no"}`)
 		return
@@ -66,6 +73,8 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-f.end:
+				return
 			case ev := <-f.events:
 				fmt.Fprint(w, ev)
 				w.(http.Flusher).Flush()
@@ -82,7 +91,7 @@ func text(folder, key, v string) api.Value {
 
 func setup(t *testing.T) (*Daemon, *fakeServer, string, context.Context) {
 	t.Helper()
-	fs := &fakeServer{events: make(chan string, 8), envs: make(chan string, 8)}
+	fs := &fakeServer{events: make(chan string, 8), envs: make(chan string, 8), end: make(chan struct{})}
 	fs.set(text("/", "API_KEY", "one"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
@@ -235,6 +244,38 @@ func TestRevokedLoginWipesFiles(t *testing.T) {
 	if st := d.status(); len(st.Links) != 1 || st.Links[0].Error == "" {
 		t.Fatalf("status %+v", st.Links)
 	}
+}
+
+// After envark logout the keychain is empty and the server refuses the old
+// token: once the server ends the change stream, the refused reconnection
+// alone wipes the files, without any change event.
+func TestLoggedOutStreamWipesFiles(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	keyring.MockInit()
+	if err := creds.Save(fs.url, creds.Saved{Token: "evm_test"}); err != nil {
+		t.Fatal(err)
+	}
+	d.Getenv = func(string) string { return "" }
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	if st := d.status(); st.Links[0].Credentials != string(creds.KindLogin) {
+		t.Fatalf("credentials %q", st.Links[0].Credentials)
+	}
+	select {
+	case <-fs.envs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no change stream opened")
+	}
+	target := d.Store.Path(linkID(dir), ".env")
+	if err := creds.Delete(fs.url); err != nil {
+		t.Fatal(err)
+	}
+	fs.mu.Lock()
+	fs.revoked = true
+	fs.mu.Unlock()
+	close(fs.end)
+	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return errors.Is(err, os.ErrNotExist) }, "files wiped after the stream was refused")
 }
 
 func TestLinkRefusals(t *testing.T) {

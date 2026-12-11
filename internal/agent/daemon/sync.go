@@ -147,6 +147,12 @@ func (d *Daemon) follow(ctx context.Context, k streamKey, s *stream) {
 				// was down are only caught by reading everything again.
 				d.kickStream(k)
 			}
+			if accessEnded(err) {
+				// The server refuses the stream once the login is revoked or
+				// the permission withdrawn: read again, which wipes the files
+				// of the projects that can no longer be read.
+				d.kickStream(k)
+			}
 			if time.Since(started) > time.Minute {
 				wait = backoffMin // it was a healthy stream the server ended
 			}
