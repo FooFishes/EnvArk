@@ -78,6 +78,106 @@ table {
   background: var(--accent-tint);
 }
 
+/*
+ * Every control eases its hover, focus and state colors. Zero specificity:
+ * a component that sets its own transition replaces this one.
+ */
+:where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  td,
+  th,
+  [role="button"],
+  [role="tab"],
+  [role="switch"]
+) {
+  transition-property:
+    background-color, color, border-color, box-shadow, text-decoration-color, opacity, filter, scale;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+/* Shared mount animations, read through the --enter-* tokens. */
+@keyframes envark-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes envark-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes envark-drop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+@keyframes envark-slide {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
+}
+
+@keyframes envark-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* Page changes: the page area fades and rises; the menu stays put. */
+::view-transition-group(*) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--duration-base);
+}
+
+::view-transition-old(page) {
+  animation: envark-page-out var(--duration-fast) var(--ease-in) both;
+}
+
+::view-transition-new(page) {
+  animation: envark-page-in var(--duration-slow) var(--ease-out) both;
+}
+
+@keyframes envark-page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes envark-page-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* The arrow on a menu or select button turns over while its list is open. */
+.popup-chevron {
+  transition: rotate var(--duration-base) var(--ease-out);
+}
+
+[data-popup-open] .popup-chevron {
+  rotate: 180deg;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
