@@ -1,6 +1,7 @@
 import { setupWorker } from 'msw/browser';
 import { backupHandlers } from './backup';
 import { certsHandlers } from './certs';
+import { cliHandlers } from './cli';
 import { handlers } from './handlers';
 import { machineHandlers } from './machines';
 import { memberHandlers } from './members';
@@ -12,5 +13,6 @@ export const worker = setupWorker(
   ...machineHandlers,
   ...certsHandlers,
   ...ssoHandlers,
+  ...cliHandlers,
   ...handlers,
 );

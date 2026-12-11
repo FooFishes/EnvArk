@@ -1,0 +1,22 @@
+/* The confirmation page of `envark login`. */
+
+.code {
+  font: var(--text-key-lg);
+  letter-spacing: 0.08em;
+}
+
+.codeInput {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hint {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-10);
+}

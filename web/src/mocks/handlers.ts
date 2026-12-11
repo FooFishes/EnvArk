@@ -260,6 +260,7 @@ export const handlers = [
         'certificates',
         'mail',
         'sso',
+        'cli',
       ],
     }),
   ),

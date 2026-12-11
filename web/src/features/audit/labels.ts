@@ -61,6 +61,10 @@ const actions: Record<string, string> = {
   'idp.delete': '移除身份提供方',
   'passkey.create': '添加 Passkey',
   'passkey.delete': '解绑 Passkey',
+  'cli.login': '命令行登录',
+  'cli.login_denied': '拒绝命令行登录',
+  'cli.logout': '命令行退出登录',
+  'cli.revoke': '吊销命令行登录',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -85,6 +89,7 @@ const resourceTypes: Record<string, string> = {
   machine: '机器身份',
   certificate: '证书',
   idp: '身份提供方',
+  cli: '命令行设备',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
@@ -266,6 +271,8 @@ export function detailRows(detail: unknown): DetailRow[] {
         return { label: '引用', value: plain(value), mono: true };
       case 'environment':
         return { label: '环境', value: plain(value), mono: true };
+      case 'user_code':
+        return { label: '短码', value: plain(value), mono: true };
       case 'host':
         return { label: 'SMTP 服务器', value: plain(value), mono: true };
       case 'cleared':

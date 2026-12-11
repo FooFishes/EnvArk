@@ -84,6 +84,11 @@ const messages: Record<string, string> = {
   invalid_passkey: 'Passkey 未通过验证',
   challenge_expired: 'Passkey 验证已过期',
   passkey_limit: '最多绑定 10 个 Passkey',
+  // 命令行登录
+  cli_code_invalid: '短码不正确，或没有设备在等待此短码',
+  cli_code_expired: '短码已过期',
+  cli_code_used: '此短码已被确认过',
+  cli_not_allowed: '命令行登录不能执行此操作',
 };
 
 /** The message for an error code. */
