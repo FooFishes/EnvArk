@@ -36,6 +36,7 @@ describe('personal settings', () => {
     const dialog = await screen.findByRole('dialog', { name: '绑定 TOTP' });
     expect(within(dialog).getByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
     expect(within(dialog).getByText(/^otpauth:\/\/totp\//)).toBeTruthy();
+    expect(within(dialog).getByTitle('TOTP 二维码')).toBeTruthy();
 
     await user.type(within(dialog).getByLabelText('验证码'), '000000');
     await user.click(within(dialog).getByRole('button', { name: '绑定' }));

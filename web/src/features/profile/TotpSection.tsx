@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { type FormEvent, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
@@ -214,6 +215,17 @@ function TotpSetupDialog({
     >
       {setup && (
         <div className={styles.setup}>
+          <div className={styles.qr}>
+            <QRCodeSVG
+              value={setup.uri}
+              size={168}
+              level="M"
+              marginSize={0}
+              fgColor="currentColor"
+              bgColor="transparent"
+              title="TOTP 二维码"
+            />
+          </div>
           <dl className={styles.secretRows}>
             <div className={styles.secretRow}>
               <dt>密钥</dt>

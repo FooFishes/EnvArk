@@ -114,6 +114,16 @@
   gap: var(--space-16);
 }
 
+.qr {
+  align-self: center;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 0;
+}
+
 .secretRows {
   display: flex;
   flex-direction: column;
