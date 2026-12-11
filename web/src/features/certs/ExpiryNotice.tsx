@@ -15,7 +15,8 @@ const key = (org: string) => `envark.certNotice.${org}`;
  */
 export function ExpiryNotice({ org }: { org: string }) {
   const visible = useCertsVisible(org);
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  // The page on screen, not the one loading: the notice leaves with the page transition.
+  const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   const onCerts = path === `/o/${org}/certs` || path.startsWith(`/o/${org}/certs/`);
   const [closed, setClosed] = useState(() => globalThis.sessionStorage?.getItem(key(org)) === '1');
   const { data } = useQuery({ ...listCertificatesOptions({ path: { org } }), enabled: visible && !closed });
@@ -23,7 +24,7 @@ export function ExpiryNotice({ org }: { org: string }) {
   const n = data.certificates.filter((c) => c.status === 'expiring').length;
   if (n === 0) return null;
   return (
-    <section className={styles.notice} aria-label="证书到期提醒">
+    <section className={styles.notice} style={{ viewTransitionName: 'expiry' }} aria-label="证书到期提醒">
       <Link to="/o/$org/certs" params={{ org }} search={{ filter: 'expiring' }}>
         {n} 张证书即将到期
       </Link>

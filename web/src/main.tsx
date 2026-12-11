@@ -5,18 +5,17 @@ import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api/query';
+import { pageTransitionTypes } from './lib/pageTransition';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
 
-// Moving to another page cross-fades the page area (see global.css). Filters and
-// other search-only changes stay instant; so does everything under reduced motion.
-// Browsers that cannot tell the two apart get no page transition at all.
+// Moving to another page moves the page area in the direction of the new page
+// (lib/pageTransition.ts, global.css). Filters and other search-only changes
+// stay instant; so does everything under reduced motion. Browsers that cannot
+// tell the kinds apart get no page transition at all.
 const pageTransition =
   globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') === true
-    ? {
-        types: ({ pathChanged }: { pathChanged: boolean }) =>
-          pathChanged && !matchMedia('(prefers-reduced-motion: reduce)').matches ? ['page'] : false,
-      }
+    ? { types: pageTransitionTypes }
     : false;
 
 const router = createRouter({

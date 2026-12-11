@@ -14,6 +14,20 @@
   view-transition-name: page;
 }
 
+/* The menu and the top bar stay put while the page under them changes. */
+.nav {
+  view-transition-name: nav;
+}
+
+.topbar {
+  view-transition-name: topbar;
+}
+
+/* The page name changes on its own: the old one leaves before the new one arrives. */
+.title {
+  view-transition-name: page-title;
+}
+
 .nav {
   position: sticky;
   top: var(--space-8);

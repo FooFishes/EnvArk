@@ -180,7 +180,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
               );
             })}
           </nav>
-          <div className={styles.main}>
+          <div className={styles.main} data-page-content>
             <ExpiryNotice org={org} />
             {children}
           </div>

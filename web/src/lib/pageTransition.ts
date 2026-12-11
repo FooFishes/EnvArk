@@ -1,0 +1,67 @@
+import { recentPressTarget, reducedMotion } from './motion';
+
+/**
+ * How the page about to open relates to the one on screen. Each relation is a
+ * view transition type; global.css gives each its own movement:
+ *
+ *   push     a page below this one (a project from the list, a user from 用户)
+ *   pop      back up to a page above (the crumbs, the menu, browser back)
+ *   tab      another tab of the same frame (环境, 成员与权限, 实例设置);
+ *            with forward or backward for the side the tab is on
+ *   section  anything else (another menu entry, another project)
+ *
+ * Every type comes with `page`. Filters and other search-only changes, and
+ * everything under reduced motion, get no transition at all.
+ */
+export function pageTransitionTypes({
+  fromLocation,
+  toLocation,
+  pathChanged,
+}: {
+  fromLocation?: { pathname: string };
+  toLocation: { pathname: string };
+  pathChanged: boolean;
+}): string[] | false {
+  if (!pathChanged || reducedMotion()) return false;
+  const from = trim(fromLocation?.pathname ?? '/');
+  const to = trim(toLocation.pathname);
+
+  const tab = tabDirection(to);
+  if (tab) return ['page', 'tab', tab];
+
+  if (to.startsWith(`${from}/`)) return ['page', 'push'];
+  if (from.startsWith(`${to}/`)) return ['page', 'pop'];
+  if (section(from) !== section(to)) return ['page', 'section'];
+
+  // Within one section: a link or row inside the page leads further in, as
+  // 对比环境 or 环境历史 do; otherwise the deeper path decides.
+  const pressed = recentPressTarget(2000);
+  if (pressed?.closest('[data-page-content]')) return ['page', 'push'];
+  const depth = to.split('/').length - from.split('/').length;
+  if (depth > 0) return ['page', 'push'];
+  if (depth < 0) return ['page', 'pop'];
+  return ['page', 'section'];
+}
+
+const trim = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
+
+/** /o/acme/members/users/bob → members; outside an organization, the first segment. */
+function section(path: string) {
+  const parts = path.split('/').filter(Boolean);
+  return parts[0] === 'o' ? (parts[2] ?? '') : (parts[0] ?? '');
+}
+
+/**
+ * The tab bar on screen ([data-tabs]) with a tab that opens `to`: forward when
+ * that tab comes after the current one, backward when before.
+ */
+function tabDirection(to: string): 'forward' | 'backward' | null {
+  for (const bar of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+    const tabs = [...bar.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    const next = tabs.findIndex((a) => trim(new URL(a.href).pathname) === to);
+    const current = tabs.findIndex((a) => a.getAttribute('aria-current') === 'page');
+    if (next < 0 || current < 0 || next === current) continue;
+    return next > current ? 'forward' : 'backward';
+  }
+  return null;
+}

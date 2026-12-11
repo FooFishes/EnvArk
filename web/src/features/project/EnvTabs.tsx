@@ -30,7 +30,7 @@ export function EnvTabs({
 }: EnvTabsProps) {
   return (
     <div className={styles.bar}>
-      <nav className={styles.tabs} aria-label="环境">
+      <nav className={styles.tabs} aria-label="环境" data-tabs>
         {environments.map((e) => (
           <Link
             key={e.name}

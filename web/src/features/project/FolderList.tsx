@@ -42,7 +42,7 @@ export function FolderList({
   const sorted = [...folders].sort((a, b) => a.path.localeCompare(b.path));
   const params = { org, project, env };
   return (
-    <nav className={styles.folders} aria-label="文件夹">
+    <nav className={styles.folders} aria-label="文件夹" data-tab-content>
       <div className={styles.head}>文件夹</div>
       <div className={clsx(styles.item, current === undefined && styles.current)}>
         <Link

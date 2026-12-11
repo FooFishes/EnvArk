@@ -6,6 +6,15 @@
   padding: var(--space-14) var(--space-16);
 }
 
+/* Everything under the tab row; slides when another tab opens (global.css). */
+.frameBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-height: 0;
+}
+
 .frameHead {
   display: flex;
   flex-wrap: wrap;

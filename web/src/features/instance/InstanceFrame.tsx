@@ -26,7 +26,7 @@ export function InstanceFrame({
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label={label}>
       <div className={styles.frameHead}>
-        <nav className={styles.tabs} aria-label="实例设置">
+        <nav className={styles.tabs} aria-label="实例设置" data-tabs>
           {tabs.map((t) => (
             <Link
               key={t.key}
@@ -42,7 +42,9 @@ export function InstanceFrame({
         <span className={layout.spacer} />
         {action}
       </div>
-      {children}
+      <div className={styles.frameBody} data-tab-content>
+        {children}
+      </div>
     </section>
   );
 }

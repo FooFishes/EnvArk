@@ -51,7 +51,7 @@ export function Pager({
 export function MembersTabs({ org, current }: { org: string; current: MemberTab }) {
   const access = useMembersAccess(org);
   return (
-    <nav className={styles.tabs} aria-label="成员与权限">
+    <nav className={styles.tabs} aria-label="成员与权限" data-tabs>
       {memberTabs
         .filter((t) => access[t.key] !== 'none')
         .map((t) => (
@@ -90,7 +90,9 @@ export function MembersFrame({
         <span className={layout.spacer} />
         {action}
       </div>
-      {children}
+      <div className={styles.frameBody} data-tab-content>
+        {children}
+      </div>
     </section>
   );
 }

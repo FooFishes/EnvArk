@@ -185,6 +185,24 @@
       1.003 88.5%,
       1
     );
+  /* Page changes: 0.32s, 1.00, cut a little earlier so the page answers clicks sooner. */
+  --duration-page: 380ms;
+  --ease-page: linear(
+    0,
+    0.015 2.5%,
+    0.069 5.8%,
+    0.199 11%,
+    0.464 21%,
+    0.608 27.5%,
+    0.72 34%,
+    0.812 41.3%,
+    0.883 49.5%,
+    0.937 59.8%,
+    0.974 74%,
+    0.995 99%,
+    1
+  );
+  --spring-page: var(--duration-page) var(--ease-page);
   /* Leaving is quicker and accelerates away; nothing waits on it. */
   --exit: var(--duration-fast) var(--ease-in);
 
@@ -215,5 +233,6 @@
     --spring-smooth: 1ms linear;
     --spring-bouncy: 1ms linear;
     --spring-snappy: 1ms linear;
+    --duration-page: 1ms;
   }
 }

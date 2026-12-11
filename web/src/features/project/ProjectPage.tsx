@@ -322,7 +322,7 @@ function EnvPage({
               onCreate={() => setDialog({ type: 'newFolder' })}
               onDelete={(path) => setDialog({ type: 'deleteFolder', path })}
             />
-            <div className={styles.main}>
+            <div className={styles.main} data-tab-content>
               <div className={styles.toolbar}>
                 <h2 className={clsx(styles.folderTitle, folder === undefined && styles.folderAll)}>
                   {folder ?? '全部'}

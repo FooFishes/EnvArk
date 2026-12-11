@@ -143,35 +143,173 @@ table {
   }
 }
 
-/* Page changes: the page area fades and rises; the menu stays put. */
+/*
+ * Page changes (lib/pageTransition.ts names the relation). The menu, the top
+ * bar and the certificate notice stay where they are; only the page below the
+ * top bar moves, in the direction of where the user is going:
+ *   push     the new page comes in from the right over the old, which steps
+ *            back to the left: going one level in
+ *   pop      the reverse: going back up
+ *   tab      the tab bar stays, the content under it slides toward the side
+ *            of the chosen tab
+ *   section  the old page fades, the new one rises a little
+ */
 ::view-transition-group(*) {
-  animation-duration: var(--duration-slow);
-  animation-timing-function: var(--ease-out);
+  animation-duration: var(--duration-page);
+  animation-timing-function: var(--ease-page);
 }
 
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-old(nav),
+::view-transition-new(nav),
+::view-transition-old(topbar),
+::view-transition-new(topbar),
+::view-transition-old(expiry),
+::view-transition-new(expiry) {
   animation-duration: var(--duration-base);
 }
 
-::view-transition-old(page) {
-  animation: envark-page-out var(--duration-fast) var(--ease-in) both;
+/*
+ * The old page clears quickly and the new one fades in just after, so the two
+ * are never both legible; movement runs on its own longer spring.
+ */
+::view-transition-old(page),
+::view-transition-old(*.tab-content) {
+  animation:
+    envark-vt-fade-out var(--duration-instant) var(--ease-in) both,
+    envark-vt-move-out var(--duration-base) var(--ease-in) both;
 }
 
-::view-transition-new(page) {
-  animation: envark-page-in var(--duration-slow) var(--ease-out) both;
+::view-transition-new(page),
+::view-transition-new(*.tab-content) {
+  --from-x: 0;
+  --from-y: 10px;
+  animation:
+    envark-vt-fade-in var(--duration-base) var(--ease-out) 60ms both,
+    envark-vt-move-in var(--spring-page) both;
 }
 
-@keyframes envark-page-out {
+html:active-view-transition-type(push)::view-transition-old(page) {
+  --to-x: -32px;
+}
+
+html:active-view-transition-type(push)::view-transition-new(page) {
+  --from-x: 56px;
+  --from-y: 0;
+}
+
+html:active-view-transition-type(pop)::view-transition-old(page) {
+  --to-x: 32px;
+}
+
+html:active-view-transition-type(pop)::view-transition-new(page) {
+  --from-x: -56px;
+  --from-y: 0;
+}
+
+/*
+ * The page name in the top bar: drawn at its own size (never stretched to the
+ * other name's width), the old name slips away as the new one slides in.
+ */
+::view-transition-old(page-title),
+::view-transition-new(page-title) {
+  inline-size: auto;
+  block-size: auto;
+}
+
+::view-transition-old(page-title) {
+  --to-y: -6px;
+  animation:
+    envark-vt-fade-out var(--duration-instant) var(--ease-in) both,
+    envark-vt-move-out var(--duration-fast) var(--ease-in) both;
+}
+
+::view-transition-new(page-title) {
+  --from-y: 6px;
+  animation:
+    envark-vt-fade-in var(--duration-base) var(--ease-out) 60ms both,
+    envark-vt-move-in var(--spring-page) both;
+}
+
+html:active-view-transition-type(push)::view-transition-old(page-title) {
+  --to-x: -12px;
+  --to-y: 0;
+}
+
+html:active-view-transition-type(push)::view-transition-new(page-title) {
+  --from-x: 20px;
+  --from-y: 0;
+}
+
+html:active-view-transition-type(pop)::view-transition-old(page-title) {
+  --to-x: 12px;
+  --to-y: 0;
+}
+
+html:active-view-transition-type(pop)::view-transition-new(page-title) {
+  --from-x: -20px;
+  --from-y: 0;
+}
+
+/* Tabs: the tab bar stays, and so does the frame around the tabs' content. */
+html:active-view-transition-type(tab) [data-tabs] {
+  view-transition-name: tabs;
+}
+
+html:active-view-transition-type(tab) [data-tab-content] {
+  view-transition-name: match-element;
+  view-transition-class: tab-content;
+}
+
+html:active-view-transition-type(tab)::view-transition-old(page),
+html:active-view-transition-type(tab)::view-transition-new(page) {
+  animation: envark-vt-fade-in var(--duration-base) var(--ease-out) both;
+}
+
+html:active-view-transition-type(tab)::view-transition-old(page) {
+  animation-name: envark-vt-fade-out;
+}
+
+html:active-view-transition-type(forward)::view-transition-old(*.tab-content) {
+  --to-x: -16px;
+}
+
+html:active-view-transition-type(forward)::view-transition-new(*.tab-content) {
+  --from-x: 24px;
+  --from-y: 0;
+}
+
+html:active-view-transition-type(backward)::view-transition-old(*.tab-content) {
+  --to-x: 16px;
+}
+
+html:active-view-transition-type(backward)::view-transition-new(*.tab-content) {
+  --from-x: -24px;
+  --from-y: 0;
+}
+
+@keyframes envark-vt-fade-out {
   to {
     opacity: 0;
   }
 }
 
-@keyframes envark-page-in {
+@keyframes envark-vt-fade-in {
   from {
     opacity: 0;
-    translate: 0 8px;
+  }
+}
+
+@keyframes envark-vt-move-out {
+  to {
+    translate: var(--to-x, 0) var(--to-y, 0);
+  }
+}
+
+@keyframes envark-vt-move-in {
+  from {
+    translate: var(--from-x, 0) var(--from-y, 0);
   }
 }
 

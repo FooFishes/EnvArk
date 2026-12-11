@@ -9,13 +9,18 @@ export function reducedMotion() {
 }
 
 // The last press: a pointer down, or Enter or Space on a focused control.
-let press: { x: number; y: number; at: number } | null = null;
+let press: { x: number; y: number; at: number; target: Element | null } | null = null;
 
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
     (e) => {
-      press = { x: e.clientX, y: e.clientY, at: performance.now() };
+      press = {
+        x: e.clientX,
+        y: e.clientY,
+        at: performance.now(),
+        target: e.target instanceof Element ? e.target : null,
+      };
     },
     { capture: true, passive: true },
   );
@@ -26,7 +31,7 @@ if (typeof document !== 'undefined') {
       const el = document.activeElement;
       if (!(el instanceof HTMLElement) || el === document.body) return;
       const r = el.getBoundingClientRect();
-      press = { x: r.left + r.width / 2, y: r.top + r.height / 2, at: performance.now() };
+      press = { x: r.left + r.width / 2, y: r.top + r.height / 2, at: performance.now(), target: el };
     },
     { capture: true },
   );
@@ -36,6 +41,12 @@ if (typeof document !== 'undefined') {
 export function recentPress(within = 800) {
   if (!press || performance.now() - press.at > within) return null;
   return { x: press.x, y: press.y };
+}
+
+/** The element the user just pressed, if it was within the last moment. */
+export function recentPressTarget(within = 800) {
+  if (!press || performance.now() - press.at > within) return null;
+  return press.target;
 }
 
 /**
