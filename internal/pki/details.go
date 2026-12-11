@@ -18,52 +18,52 @@ import (
 	"unicode/utf8"
 )
 
-// Details is everything parsed from an upload, for display. It never holds
+// CertDetails is everything parsed from an upload, for display. It never holds
 // key material.
-type Details struct {
+type CertDetails struct {
 	Certificates []CertInfo `json:"certificates" doc:"Leaf first, then its issuers in order, then other certificates of the upload"`
 	ChainLength  int        `json:"chain_length" doc:"How many of certificates form the chain starting at the leaf"`
 	// ChainComplete is false when the chain stops before a self-signed or trusted root.
-	ChainComplete bool     `json:"chain_complete"`
-	MissingIssuer *DN      `json:"missing_issuer,omitempty" doc:"Issuer of the last certificate of an incomplete chain"`
-	PrivateKey    *KeyInfo `json:"private_key,omitempty" doc:"Present when the upload holds a private key"`
-	Alias         string   `json:"alias,omitempty" doc:"Alias of the key entry in a JKS upload"`
+	ChainComplete bool         `json:"chain_complete"`
+	MissingIssuer *CertDN      `json:"missing_issuer,omitempty" doc:"Issuer of the last certificate of an incomplete chain"`
+	PrivateKey    *CertKeyInfo `json:"private_key,omitempty" doc:"Present when the upload holds a private key"`
+	Alias         string       `json:"alias,omitempty" doc:"Alias of the key entry in a JKS upload"`
 }
 
-// KeyInfo describes a private key without revealing it.
-type KeyInfo struct {
+// CertKeyInfo describes a private key without revealing it.
+type CertKeyInfo struct {
 	Algorithm string `json:"algorithm" doc:"For example RSA 2048 or ECDSA P-256"`
 }
 
-// DN is a distinguished name.
-type DN struct {
-	Text       string    `json:"text" doc:"CN=example.com, O=Example, C=CN"`
-	Attributes []DNField `json:"attributes"`
+// CertDN is a distinguished name.
+type CertDN struct {
+	Text       string        `json:"text" doc:"CN=example.com, O=Example, C=CN"`
+	Attributes []CertDNField `json:"attributes"`
 }
 
-// DNField is one attribute of a distinguished name.
-type DNField struct {
+// CertDNField is one attribute of a distinguished name.
+type CertDNField struct {
 	Type  string `json:"type" doc:"Short name such as CN, or the dotted OID of other attributes"`
 	Value string `json:"value"`
 }
 
-// SAN lists the subject alternative names.
-type SAN struct {
+// CertSAN lists the subject alternative names.
+type CertSAN struct {
 	DNS   []string `json:"dns"`
 	IP    []string `json:"ip"`
 	Email []string `json:"email"`
 	URI   []string `json:"uri"`
 }
 
-// BasicConstraints of a certificate.
-type BasicConstraints struct {
+// CertBasicConstraints of a certificate.
+type CertBasicConstraints struct {
 	Present    bool `json:"present"`
 	IsCA       bool `json:"is_ca"`
 	MaxPathLen *int `json:"max_path_len,omitempty" doc:"Absent when there is no limit"`
 }
 
-// Extension is an extension not shown by the other fields, as stored.
-type Extension struct {
+// CertExtension is an extension not shown by the other fields, as stored.
+type CertExtension struct {
 	OID      string   `json:"oid"`
 	Name     string   `json:"name,omitempty" doc:"Known extensions: subject_key_id, authority_key_id, certificate_policies, sct_list, ct_poison, name_constraints, issuer_alt_name, tls_feature, netscape_cert_type, netscape_comment, policy_constraints, inhibit_any_policy, subject_info_access, freshest_crl"`
 	Critical bool     `json:"critical"`
@@ -74,30 +74,30 @@ type Extension struct {
 
 // CertInfo is one parsed certificate.
 type CertInfo struct {
-	Subject            DN               `json:"subject"`
-	Issuer             DN               `json:"issuer"`
-	Serial             string           `json:"serial" doc:"Colon-separated hexadecimal"`
-	Version            int              `json:"version"`
-	NotBefore          time.Time        `json:"not_before"`
-	NotAfter           time.Time        `json:"not_after"`
-	SAN                SAN              `json:"san"`
-	PublicKey          string           `json:"public_key" doc:"For example RSA 2048 or ECDSA P-256"`
-	SignatureAlgorithm string           `json:"signature_algorithm" doc:"For example SHA256-RSA"`
-	KeyUsage           []string         `json:"key_usage" doc:"digital_signature, content_commitment, key_encipherment, data_encipherment, key_agreement, cert_sign, crl_sign, encipher_only, decipher_only"`
-	ExtKeyUsage        []string         `json:"ext_key_usage" doc:"server_auth, client_auth, code_signing, email_protection, time_stamping, ocsp_signing, any, ipsec_end_system, ipsec_tunnel, ipsec_user, microsoft_sgc, netscape_sgc, microsoft_commercial_code_signing, microsoft_kernel_code_signing, or a dotted OID"`
-	BasicConstraints   BasicConstraints `json:"basic_constraints"`
-	SHA1               string           `json:"sha1"`
-	SHA256             string           `json:"sha256"`
-	OCSP               []string         `json:"ocsp"`
-	CRL                []string         `json:"crl"`
-	IssuingCertURLs    []string         `json:"issuing_certificate_urls"`
-	SelfSigned         bool             `json:"self_signed"`
-	Extensions         []Extension      `json:"extensions" doc:"Extensions not covered by the fields above"`
+	Subject            CertDN               `json:"subject"`
+	Issuer             CertDN               `json:"issuer"`
+	Serial             string               `json:"serial" doc:"Colon-separated hexadecimal"`
+	Version            int                  `json:"version"`
+	NotBefore          time.Time            `json:"not_before"`
+	NotAfter           time.Time            `json:"not_after"`
+	SAN                CertSAN              `json:"san"`
+	PublicKey          string               `json:"public_key" doc:"For example RSA 2048 or ECDSA P-256"`
+	SignatureAlgorithm string               `json:"signature_algorithm" doc:"For example SHA256-RSA"`
+	KeyUsage           []string             `json:"key_usage" doc:"digital_signature, content_commitment, key_encipherment, data_encipherment, key_agreement, cert_sign, crl_sign, encipher_only, decipher_only"`
+	ExtKeyUsage        []string             `json:"ext_key_usage" doc:"server_auth, client_auth, code_signing, email_protection, time_stamping, ocsp_signing, any, ipsec_end_system, ipsec_tunnel, ipsec_user, microsoft_sgc, netscape_sgc, microsoft_commercial_code_signing, microsoft_kernel_code_signing, or a dotted OID"`
+	BasicConstraints   CertBasicConstraints `json:"basic_constraints"`
+	SHA1               string               `json:"sha1"`
+	SHA256             string               `json:"sha256"`
+	OCSP               []string             `json:"ocsp"`
+	CRL                []string             `json:"crl"`
+	IssuingCertURLs    []string             `json:"issuing_certificate_urls"`
+	SelfSigned         bool                 `json:"self_signed"`
+	Extensions         []CertExtension      `json:"extensions" doc:"Extensions not covered by the fields above"`
 }
 
 // Describe turns a bundle into its details.
-func Describe(b *Bundle) Details {
-	d := Details{
+func Describe(b *Bundle) CertDetails {
+	d := CertDetails{
 		Certificates:  make([]CertInfo, 0, len(b.Certs)),
 		ChainLength:   b.ChainLen,
 		ChainComplete: b.ChainComplete,
@@ -111,7 +111,7 @@ func Describe(b *Bundle) Details {
 		d.MissingIssuer = &dn
 	}
 	if b.Key != nil {
-		d.PrivateKey = &KeyInfo{Algorithm: keyAlgorithm(publicOf(b.Key))}
+		d.PrivateKey = &CertKeyInfo{Algorithm: keyAlgorithm(publicOf(b.Key))}
 	}
 	return d
 }
@@ -140,8 +140,8 @@ var dnNames = map[string]string{
 }
 
 // describeDN lists the attributes most specific first, like OpenSSL's one-line form.
-func describeDN(n pkix.Name) DN {
-	dn := DN{Attributes: []DNField{}}
+func describeDN(n pkix.Name) CertDN {
+	dn := CertDN{Attributes: []CertDNField{}}
 	parts := make([]string, 0, len(n.Names))
 	for i := len(n.Names) - 1; i >= 0; i-- {
 		a := n.Names[i]
@@ -150,7 +150,7 @@ func describeDN(n pkix.Name) DN {
 			typ = short
 		}
 		val := attrValue(a.Value)
-		dn.Attributes = append(dn.Attributes, DNField{Type: typ, Value: val})
+		dn.Attributes = append(dn.Attributes, CertDNField{Type: typ, Value: val})
 		parts = append(parts, typ+"="+val)
 	}
 	dn.Text = strings.Join(parts, ", ")
@@ -278,8 +278,8 @@ func describeCert(c *x509.Certificate) CertInfo {
 		CRL:                nonNil(c.CRLDistributionPoints),
 		IssuingCertURLs:    nonNil(c.IssuingCertificateURL),
 		SelfSigned:         selfSigned(c),
-		Extensions:         []Extension{},
-		SAN: SAN{
+		Extensions:         []CertExtension{},
+		SAN: CertSAN{
 			DNS:   nonNil(c.DNSNames),
 			IP:    []string{},
 			Email: nonNil(c.EmailAddresses),
@@ -306,7 +306,7 @@ func describeCert(c *x509.Certificate) CertInfo {
 		info.ExtKeyUsage = append(info.ExtKeyUsage, oid.String())
 	}
 	if c.BasicConstraintsValid {
-		info.BasicConstraints = BasicConstraints{Present: true, IsCA: c.IsCA}
+		info.BasicConstraints = CertBasicConstraints{Present: true, IsCA: c.IsCA}
 		if c.IsCA && (c.MaxPathLen > 0 || c.MaxPathLenZero) {
 			n := max(c.MaxPathLen, 0)
 			info.BasicConstraints.MaxPathLen = &n
@@ -322,8 +322,8 @@ func describeCert(c *x509.Certificate) CertInfo {
 	return info
 }
 
-func describeExtension(c *x509.Certificate, oid string, e pkix.Extension) Extension {
-	x := Extension{OID: oid, Name: extensionNames[oid], Critical: e.Critical, Value: hex.EncodeToString(e.Value)}
+func describeExtension(c *x509.Certificate, oid string, e pkix.Extension) CertExtension {
+	x := CertExtension{OID: oid, Name: extensionNames[oid], Critical: e.Critical, Value: hex.EncodeToString(e.Value)}
 	switch x.Name {
 	case "subject_key_id":
 		x.Items = []string{hexColon(c.SubjectKeyId)}

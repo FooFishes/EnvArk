@@ -24,6 +24,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/machine"
 	"github.com/FooFishes/EnvArk/internal/members"
+	"github.com/FooFishes/EnvArk/internal/pki"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -81,6 +82,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	machines := &machine.Service{DB: d.DB, Redis: d.Redis, Access: access, Log: d.Log, Federation: machine.NewFederation(), TokenTTL: d.Config.MachineTokenTTL}
 	machine.Register(api, machines)
 	authn.Machines = machines
+	pki.Register(api, &pki.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	return r, api
 }
 

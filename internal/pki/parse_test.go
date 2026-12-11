@@ -326,7 +326,7 @@ func TestDescribe(t *testing.T) {
 		leaf.IssuingCertURLs[0] != "http://ca.example.com/inter.crt" {
 		t.Fatalf("serial %q revocation %v %v", leaf.Serial, leaf.OCSP, leaf.CRL)
 	}
-	ext := map[string]Extension{}
+	ext := map[string]CertExtension{}
 	for _, e := range leaf.Extensions {
 		ext[e.OID] = e
 	}

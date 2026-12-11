@@ -46,7 +46,7 @@ func Available(hasCerts bool) []string {
 	return []string{ExportPEM, ExportBase64}
 }
 
-// Extension is the file name extension of an export.
+// CertExtension is the file name extension of an export.
 func FileExtension(format string) string {
 	switch format {
 	case ExportPKCS12:
@@ -168,7 +168,7 @@ func Encode(b *Bundle) ([]byte, error) { return encodePEM(b.Certs, b.Key) }
 
 // Decode reads the stored form back. Format, chain and alias come from the
 // version's details.
-func Decode(stored []byte, d Details, format string) (*Bundle, error) {
+func Decode(stored []byte, d CertDetails, format string) (*Bundle, error) {
 	b := &Bundle{Format: format, ChainLen: d.ChainLength, ChainComplete: d.ChainComplete, Alias: d.Alias}
 	rest := stored
 	for {

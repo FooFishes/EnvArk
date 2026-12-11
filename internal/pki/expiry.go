@@ -93,8 +93,8 @@ const (
 	ReminderScheduled = "scheduled"
 )
 
-// ReminderState is one reminder point of a certificate version.
-type ReminderState struct {
+// CertReminder is one reminder point of a certificate version.
+type CertReminder struct {
 	Days   int        `json:"days"`
 	DueAt  time.Time  `json:"due_at" doc:"When the point is reached"`
 	State  string     `json:"state" enum:"sent,pending,skipped,scheduled" doc:"sent; pending: reached and about to be sent; skipped: passed without sending because a later point was reached first; scheduled: not reached yet"`
@@ -103,7 +103,7 @@ type ReminderState struct {
 
 // ReminderStates lists every reminder point of a version, largest first,
 // including points sent before the organization changed its settings.
-func ReminderStates(points []int, notAfter, now time.Time, sent map[int]time.Time) []ReminderState {
+func ReminderStates(points []int, notAfter, now time.Time, sent map[int]time.Time) []CertReminder {
 	all := slices.Clone(points)
 	for d := range maps.Keys(sent) {
 		if !slices.Contains(all, d) {
@@ -114,9 +114,9 @@ func ReminderStates(points []int, notAfter, now time.Time, sent map[int]time.Tim
 	slices.Reverse(all)
 	sentDays := slices.Collect(maps.Keys(sent))
 	pending, isPending := DueReminder(points, notAfter, now, sentDays)
-	out := make([]ReminderState, 0, len(all))
+	out := make([]CertReminder, 0, len(all))
 	for _, d := range all {
-		r := ReminderState{Days: d, DueAt: notAfter.Add(-time.Duration(d) * day).UTC()}
+		r := CertReminder{Days: d, DueAt: notAfter.Add(-time.Duration(d) * day).UTC()}
 		switch at, ok := sent[d]; {
 		case ok:
 			at = at.UTC()

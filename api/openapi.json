@@ -246,6 +246,643 @@
         ],
         "type": "object"
       },
+      "CertBasicConstraints": {
+        "additionalProperties": false,
+        "properties": {
+          "is_ca": {
+            "type": "boolean"
+          },
+          "max_path_len": {
+            "description": "Absent when there is no limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "present": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "present",
+          "is_ca"
+        ],
+        "type": "object"
+      },
+      "CertDN": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/CertDNField"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "CN=example.com, O=Example, C=CN",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "attributes"
+        ],
+        "type": "object"
+      },
+      "CertDNField": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "description": "Short name such as CN, or the dotted OID of other attributes",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "CertDetailOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/CertSummary"
+          },
+          "current": {
+            "$ref": "#/components/schemas/CertVersion"
+          },
+          "details": {
+            "$ref": "#/components/schemas/CertDetails"
+          },
+          "formats": {
+            "description": "Export formats the certificate can be downloaded in",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reminders": {
+            "description": "Expiry reminders of the current version; empty without expiry",
+            "items": {
+              "$ref": "#/components/schemas/CertReminder"
+            },
+            "type": "array"
+          },
+          "versions": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/CertVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "certificate",
+          "current",
+          "details",
+          "versions",
+          "reminders",
+          "formats"
+        ],
+        "type": "object"
+      },
+      "CertDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "alias": {
+            "description": "Alias of the key entry in a JKS upload",
+            "type": "string"
+          },
+          "certificates": {
+            "description": "Leaf first, then its issuers in order, then other certificates of the upload",
+            "items": {
+              "$ref": "#/components/schemas/CertInfo"
+            },
+            "type": "array"
+          },
+          "chain_complete": {
+            "type": "boolean"
+          },
+          "chain_length": {
+            "description": "How many of certificates form the chain starting at the leaf",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing_issuer": {
+            "$ref": "#/components/schemas/CertDN",
+            "description": "Issuer of the last certificate of an incomplete chain"
+          },
+          "private_key": {
+            "$ref": "#/components/schemas/CertKeyInfo",
+            "description": "Present when the upload holds a private key"
+          }
+        },
+        "required": [
+          "certificates",
+          "chain_length",
+          "chain_complete"
+        ],
+        "type": "object"
+      },
+      "CertExtension": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Number of entries, for lists such as SCTs",
+            "format": "int64",
+            "type": "integer"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Readable values, when the extension could be decoded",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Known extensions: subject_key_id, authority_key_id, certificate_policies, sct_list, ct_poison, name_constraints, issuer_alt_name, tls_feature, netscape_cert_type, netscape_comment, policy_constraints, inhibit_any_policy, subject_info_access, freshest_crl",
+            "type": "string"
+          },
+          "oid": {
+            "type": "string"
+          },
+          "value": {
+            "description": "The raw value in hexadecimal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "oid",
+          "critical",
+          "value"
+        ],
+        "type": "object"
+      },
+      "CertInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "basic_constraints": {
+            "$ref": "#/components/schemas/CertBasicConstraints"
+          },
+          "crl": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ext_key_usage": {
+            "description": "server_auth, client_auth, code_signing, email_protection, time_stamping, ocsp_signing, any, ipsec_end_system, ipsec_tunnel, ipsec_user, microsoft_sgc, netscape_sgc, microsoft_commercial_code_signing, microsoft_kernel_code_signing, or a dotted OID",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "extensions": {
+            "description": "Extensions not covered by the fields above",
+            "items": {
+              "$ref": "#/components/schemas/CertExtension"
+            },
+            "type": "array"
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/CertDN"
+          },
+          "issuing_certificate_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key_usage": {
+            "description": "digital_signature, content_commitment, key_encipherment, data_encipherment, key_agreement, cert_sign, crl_sign, encipher_only, decipher_only",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ocsp": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "public_key": {
+            "description": "For example RSA 2048 or ECDSA P-256",
+            "type": "string"
+          },
+          "san": {
+            "$ref": "#/components/schemas/CertSAN"
+          },
+          "self_signed": {
+            "type": "boolean"
+          },
+          "serial": {
+            "description": "Colon-separated hexadecimal",
+            "type": "string"
+          },
+          "sha1": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signature_algorithm": {
+            "description": "For example SHA256-RSA",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/CertDN"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subject",
+          "issuer",
+          "serial",
+          "version",
+          "not_before",
+          "not_after",
+          "san",
+          "public_key",
+          "signature_algorithm",
+          "key_usage",
+          "ext_key_usage",
+          "basic_constraints",
+          "sha1",
+          "sha256",
+          "ocsp",
+          "crl",
+          "issuing_certificate_urls",
+          "self_signed",
+          "extensions"
+        ],
+        "type": "object"
+      },
+      "CertInspection": {
+        "additionalProperties": false,
+        "properties": {
+          "days_left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "details": {
+            "$ref": "#/components/schemas/CertDetails"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source_format": {
+            "enum": [
+              "pem",
+              "der",
+              "pkcs12",
+              "jks",
+              "pkcs8"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "expired",
+              "expiring",
+              "valid",
+              "none"
+            ],
+            "type": "string"
+          },
+          "suggested_category": {
+            "enum": [
+              "web",
+              "mobile",
+              "payment",
+              "client"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_format",
+          "suggested_category",
+          "details",
+          "status",
+          "days_left"
+        ],
+        "type": "object"
+      },
+      "CertKeyInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "description": "For example RSA 2048 or ECDSA P-256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm"
+        ],
+        "type": "object"
+      },
+      "CertListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/CertSummary"
+            },
+            "type": "array"
+          },
+          "reminder_days": {
+            "description": "The organization's reminder points, largest first",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "certificates",
+          "reminder_days"
+        ],
+        "type": "object"
+      },
+      "CertReminder": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "due_at": {
+            "description": "When the point is reached",
+            "format": "date-time",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "sent; pending: reached and about to be sent; skipped: passed without sending because a later point was reached first; scheduled: not reached yet",
+            "enum": [
+              "sent",
+              "pending",
+              "skipped",
+              "scheduled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "due_at",
+          "state"
+        ],
+        "type": "object"
+      },
+      "CertSAN": {
+        "additionalProperties": false,
+        "properties": {
+          "dns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "uri": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dns",
+          "ip",
+          "email",
+          "uri"
+        ],
+        "type": "object"
+      },
+      "CertSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "web",
+              "mobile",
+              "payment",
+              "client"
+            ],
+            "type": "string"
+          },
+          "chain_complete": {
+            "type": "boolean"
+          },
+          "days_left": {
+            "description": "Days until expiry, a started day counting as one; 0 when expired or without expiry",
+            "format": "int64",
+            "type": "integer"
+          },
+          "has_private_key": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_after": {
+            "description": "Absent when the upload holds no X.509 certificate",
+            "format": "date-time",
+            "type": "string"
+          },
+          "source_format": {
+            "enum": [
+              "pem",
+              "der",
+              "pkcs12",
+              "jks",
+              "pkcs8"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "expiring: the days left reached the earliest reminder point; none: no X.509 certificate",
+            "enum": [
+              "expired",
+              "expiring",
+              "valid",
+              "none"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject of the leaf certificate; empty without a certificate",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "subject",
+          "status",
+          "days_left",
+          "has_private_key",
+          "source_format",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "CertUploadBody": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "contentEncoding": "base64",
+            "description": "The certificate, key store or key file",
+            "type": "string"
+          },
+          "file_name": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "key_file": {
+            "contentEncoding": "base64",
+            "description": "A separate private key for a certificate uploaded without one",
+            "type": "string"
+          },
+          "key_password": {
+            "description": "Opens the separate key file, or a JKS key entry whose password differs from the store's",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "password": {
+            "description": "Opens a PKCS#12 file, a JKS key store or an encrypted private key",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "CertVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "chain_complete": {
+            "type": "boolean"
+          },
+          "days_left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "has_private_key": {
+            "type": "boolean"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_format": {
+            "enum": [
+              "pem",
+              "der",
+              "pkcs12",
+              "jks",
+              "pkcs8"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "expired",
+              "expiring",
+              "valid",
+              "none"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "source_format",
+          "file_name",
+          "size",
+          "subject",
+          "status",
+          "days_left",
+          "has_private_key",
+          "uploaded_by",
+          "uploaded_at"
+        ],
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -373,6 +1010,55 @@
           "folder",
           "key",
           "present"
+        ],
+        "type": "object"
+      },
+      "CreateCertInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "web",
+              "mobile",
+              "payment",
+              "client"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "contentEncoding": "base64",
+            "description": "The certificate, key store or key file",
+            "type": "string"
+          },
+          "file_name": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "key_file": {
+            "contentEncoding": "base64",
+            "description": "A separate private key for a certificate uploaded without one",
+            "type": "string"
+          },
+          "key_password": {
+            "description": "Opens the separate key file, or a JKS key entry whose password differs from the store's",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "description": "Opens a PKCS#12 file, a JKS key store or an encrypted private key",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "file"
         ],
         "type": "object"
       },
@@ -759,6 +1445,57 @@
           "result",
           "ip",
           "detail"
+        ],
+        "type": "object"
+      },
+      "ExportCertInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "enum": [
+              "pem",
+              "pkcs12",
+              "jks",
+              "base64"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "description": "Export password; required for pkcs12 and jks",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "version": {
+            "description": "Defaults to the current version",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "type": "object"
+      },
+      "ExportCertOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "private_key": {
+            "description": "Whether the file includes the private key; only callers who may change certificates get it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_name",
+          "content",
+          "private_key"
         ],
         "type": "object"
       },
@@ -4816,6 +5553,353 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/certs": {
+      "get": {
+        "operationId": "listCertificates",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List hosted certificates, nearest expiry first",
+        "tags": [
+          "certificates"
+        ]
+      },
+      "post": {
+        "operationId": "createCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCertInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Upload a certificate",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/certs/{cert}": {
+      "delete": {
+        "operationId": "deleteCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a certificate with all its versions and its private key",
+        "tags": [
+          "certificates"
+        ]
+      },
+      "get": {
+        "operationId": "getCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A certificate with its parsed fields, versions and reminders",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/certs/{cert}/export": {
+      "post": {
+        "operationId": "exportCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCertInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportCertOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Download a certificate in a chosen format",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/certs/{cert}/versions": {
+      "post": {
+        "operationId": "createCertificateVersion",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertUploadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Upload a new version that replaces the current one",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/groups": {
       "get": {
         "operationId": "listGroups",
@@ -5194,6 +6278,64 @@
         "summary": "Remove a user from a group",
         "tags": [
           "groups"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/inspect-certificate": {
+      "post": {
+        "operationId": "inspectCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertUploadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertInspection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Parse an upload without saving it",
+        "tags": [
+          "certificates"
         ]
       }
     },

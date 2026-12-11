@@ -70,6 +70,12 @@ const (
 	ActionMachineLogin            = "machine.login"
 	ActionMachineLoginFailed      = "machine.login_failed"
 	ActionMachineRenew            = "machine.renew"
+	ActionCertCreate              = "cert.create"
+	ActionCertVersion             = "cert.version"
+	ActionCertDelete              = "cert.delete"
+	ActionCertExport              = "cert.export"
+	ActionCertExpiryReminder      = "cert.expiry_reminder"
+	ActionMailUpdate              = "mail.update"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -86,6 +92,8 @@ var AllActions = []string{
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupSnapshot, ActionInstanceRestore,
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
+	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
+	ActionMailUpdate,
 }
 
 // Event is one audit record.
