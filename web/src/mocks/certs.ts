@@ -283,8 +283,12 @@ export const certsHandlers = [
   http.get(`${API}/orgs/:org/certs`, ({ params }) => {
     const u = allow(params.org, 'certificates.hosted', 'view');
     if (u instanceof Response) return u;
+    // Like the server: nearest expiry first, uploads without expiry last.
+    const expiry = (s: CertSummary) => (s.not_after ? Date.parse(s.not_after) : Number.POSITIVE_INFINITY);
     return HttpResponse.json<CertListOutputBody>({
-      certificates: [...certsState().certs].sort((a, b) => a.name.localeCompare(b.name)).map(summary),
+      certificates: certsState()
+        .certs.map(summary)
+        .sort((a, b) => expiry(a) - expiry(b) || a.name.localeCompare(b.name)),
       reminder_days: [...reminderPoints()].sort((a, b) => b - a),
     });
   }),
