@@ -75,6 +75,12 @@ describe('project page', () => {
 
     await user.click(await screen.findByRole('button', { name: '添加密钥' }, slow));
     const name = screen.getByRole('textbox', { name: '新密钥的键名' });
+    // The empty row is flagged only after the member leaves the key field.
+    expect(screen.queryByText('键名为空')).toBeNull();
+    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.tab();
+    expect(screen.getByText('键名为空')).toBeTruthy();
+    await user.click(name);
     await user.type(name, 'DATABASE_URL');
     expect(screen.getByText('键名已存在')).toBeTruthy();
     expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);

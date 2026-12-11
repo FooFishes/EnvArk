@@ -125,6 +125,10 @@ function KeyRow({
   const editing = Boolean(d && !d.deleted && (isNew || s?.can.write));
   const key = d?.key ?? s?.key ?? '';
   const folder = d?.folder ?? s?.folder ?? '/';
+  // A row just added is not yet wrong: its empty key is flagged once the
+  // member leaves the field. Saving stays disabled either way.
+  const [keyLeft, setKeyLeft] = useState(false);
+  const keyIssue = issue?.field === 'key' && !(isNew && !d?.key && !keyLeft) ? issue : undefined;
 
   const select = (e: MouseEvent) => {
     if (s && !isInteractive(e)) onSelect(s.id);
@@ -151,13 +155,14 @@ function KeyRow({
                 value={d.key}
                 placeholder="键名"
                 aria-label={isNew ? '新密钥的键名' : `${s?.key} 的键名`}
-                invalid={issue?.field === 'key'}
+                invalid={Boolean(keyIssue)}
                 autoFocus={isNew && !d.key && !d.value}
                 onChange={(e) => edit({ key: e.target.value })}
+                onBlur={() => setKeyLeft(true)}
               />
               {mark && <ChangeTag mark={mark} />}
             </div>
-            {issue?.field === 'key' && <span className={layout.errorText}>{issue.message}</span>}
+            {keyIssue && <span className={layout.errorText}>{keyIssue.message}</span>}
           </div>
         ) : (
           <div className={styles.inline}>
