@@ -194,6 +194,7 @@ type SetupInput struct {
 type SetupAdmin struct {
 	Username string `json:"username" minLength:"1" maxLength:"64"`
 	Password string `json:"password" minLength:"1" maxLength:"256"`
+	Email    string `json:"email,omitempty" maxLength:"254" doc:"Optional"`
 }
 
 func (s *Service) complete(ctx context.Context, in *SetupInput) (*struct{}, error) {
@@ -207,6 +208,13 @@ func (s *Service) complete(ctx context.Context, in *SetupInput) (*struct{}, erro
 	}
 	if utf8.RuneCountInString(in.Body.Admin.Password) < auth.MinPasswordLength {
 		fields = append(fields, apierr.Field("body.admin.password", "password_too_short", fmt.Sprintf("at least %d characters", auth.MinPasswordLength)))
+	}
+	var email *string
+	if e := strings.TrimSpace(in.Body.Admin.Email); e != "" {
+		if !ValidEmail(e) {
+			fields = append(fields, apierr.Field("body.admin.email", "invalid_email", "not an email address"))
+		}
+		email = &e
 	}
 	orgName := strings.TrimSpace(in.Body.OrgName)
 	if orgName == "" {
@@ -254,7 +262,7 @@ func (s *Service) complete(ctx context.Context, in *SetupInput) (*struct{}, erro
 			return err
 		}
 		if err := q.CreateUser(ctx, gen.CreateUserParams{
-			ID: userID, Username: username, DisplayName: username, PasswordHash: &hash, IsInstanceAdmin: true,
+			ID: userID, Username: username, Email: email, DisplayName: username, PasswordHash: &hash, IsInstanceAdmin: true,
 		}); err != nil {
 			return err
 		}
@@ -309,6 +317,13 @@ func ValidUsername(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidEmail accepts an address of at most 254 characters with an '@' and no
+// whitespace. The address is not checked further: nothing is sent to it to
+// confirm it.
+func ValidEmail(s string) bool {
+	return s != "" && utf8.RuneCountInString(s) <= 254 && strings.Contains(s, "@") && !strings.ContainsAny(s, " \t\r\n")
 }
 
 // NewOrgSlug returns a short random identifier used in organization URLs.

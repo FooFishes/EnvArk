@@ -61,6 +61,21 @@ func TestValidUsername(t *testing.T) {
 	}
 }
 
+func TestValidEmail(t *testing.T) {
+	good := []string{"alice@example.com", "Bob.Smith+ops@例子.中国", "a@b", strings.Repeat("a", 252) + "@b"}
+	bad := []string{"", "alice", "alice @example.com", "alice@example.com\n", "a\t@b", strings.Repeat("a", 253) + "@b"}
+	for _, s := range good {
+		if !ValidEmail(s) {
+			t.Errorf("ValidEmail(%q) = false", s)
+		}
+	}
+	for _, s := range bad {
+		if ValidEmail(s) {
+			t.Errorf("ValidEmail(%q) = true", s)
+		}
+	}
+}
+
 func TestNewOrgSlug(t *testing.T) {
 	seen := map[string]bool{}
 	for range 200 {

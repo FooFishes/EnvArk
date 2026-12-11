@@ -185,7 +185,7 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 	if !instance.ValidUsername(username) {
 		fields = append(fields, apierr.Field("body.username", "invalid_username", "letters, digits, '.', '_' and '-'"))
 	}
-	if email != "" && (!strings.Contains(email, "@") || strings.ContainsAny(email, " \t\r\n")) {
+	if email != "" && !instance.ValidEmail(email) {
 		fields = append(fields, apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
 	sso := b.LoginMethod == LoginSSO
