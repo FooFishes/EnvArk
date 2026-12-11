@@ -18,6 +18,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -44,11 +45,13 @@ const (
 
 // Service implements backup, the scheduled snapshots and the restore.
 type Service struct {
-	DB      *db.DB
-	Keys    *seal.Keyring
-	Access  *policy.Loader
-	Log     *slog.Logger
-	Version string
+	DB     *db.DB
+	Keys   *seal.Keyring
+	Access *policy.Loader
+	// Sessions are the browser logins; a restore ends those of every restored user.
+	Sessions *auth.Sessions
+	Log      *slog.Logger
+	Version  string
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 

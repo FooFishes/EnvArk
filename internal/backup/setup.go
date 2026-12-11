@@ -12,10 +12,12 @@ import (
 	"os"
 	"sync"
 	"time"
+	"uuid"
 
 	"filippo.io/age"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/db"
@@ -256,9 +258,35 @@ func (s *Service) startRestore(ctx context.Context, in *RestoreInput) (*RestoreO
 				s.restore.update(func(st *RestoreStatus) { st.RowsWritten = n })
 			},
 		})
+		if err == nil {
+			s.endSessions(jobCtx)
+		}
 		s.finishRestore(jobCtx, res, err)
 	}()
 	return &RestoreOutput{Body: s.restore.get()}, nil
+}
+
+// endSessions logs every restored user out. Browser sessions of the old
+// instance live on in its Redis, which the new instance may share when only
+// the database was lost; after a restore everyone logs in again.
+func (s *Service) endSessions(ctx context.Context) {
+	if s.Sessions == nil {
+		return
+	}
+	rows, err := s.DB.Pool.Query(ctx, `select id from users`)
+	var users []uuid.UUID
+	if err == nil {
+		users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	}
+	for _, id := range users {
+		if err != nil {
+			break
+		}
+		err = s.Sessions.DeleteAllForUser(ctx, id, "")
+	}
+	if err != nil {
+		s.Log.WarnContext(ctx, "end the sessions of restored users", "err", err)
+	}
 }
 
 func (s *Service) finishRestore(ctx context.Context, res ImportResult, err error) {

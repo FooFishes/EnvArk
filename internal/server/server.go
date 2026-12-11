@@ -98,7 +98,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	authn.CLI = cliLogins
 	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
 	members.Register(api, &members.Service{DB: d.DB, Sessions: d.Sessions, Access: access, Log: d.Log})
-	backup.Register(api, &backup.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Version: Version})
+	backup.Register(api, &backup.Service{DB: d.DB, Keys: d.Keys, Access: access, Sessions: d.Sessions, Log: d.Log, Version: Version})
 	machines := &machine.Service{DB: d.DB, Redis: d.Redis, Access: access, Log: d.Log, Federation: machine.NewFederation(), TokenTTL: d.Config.MachineTokenTTL}
 	machine.Register(api, machines)
 	authn.Machines = machines
