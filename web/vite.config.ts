@@ -11,7 +11,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react()],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-    define: { 'import.meta.env.VITE_MOCK': JSON.stringify(mode !== 'server' && mode !== 'production') },
+    define: {
+      'import.meta.env.VITE_MOCK': JSON.stringify(mode !== 'server' && mode !== 'production'),
+      // Shown next to the server's version when the two cannot work together.
+      'import.meta.env.VITE_CONSOLE_VERSION': JSON.stringify(env.ENVARK_VERSION || 'dev'),
+    },
     server: {
       port: 5173,
       proxy: mode === 'server' ? { '/api/': { target: serverURL, changeOrigin: false } } : undefined,

@@ -1,0 +1,12 @@
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin: 0 0 var(--space-8);
+  padding: var(--space-8) var(--space-14);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-body-sm);
+  font-weight: 700;
+}

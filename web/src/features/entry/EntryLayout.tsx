@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Check, CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { VersionNotice } from '@/features/shell/VersionNotice';
 import { layout } from '@/ui';
 import styles from './entry.module.css';
 
@@ -10,6 +11,7 @@ export { styles as entryStyles };
 export function EntryPage({ wide, children }: { wide?: boolean; children: ReactNode }) {
   return (
     <div className={styles.page}>
+      <VersionNotice />
       <main className={clsx(layout.island, styles.card, wide && styles.wide)}>
         <div className={styles.brand}>
           <span className={styles.mark} aria-hidden>

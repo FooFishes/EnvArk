@@ -9,7 +9,8 @@ COPY web/package.json web/pnpm-lock.yaml web/.pnpmfile.cjs ./web/
 WORKDIR /src/web
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
-RUN pnpm build && rm -f dist/mockServiceWorker.js
+ARG VERSION=dev
+RUN ENVARK_VERSION=${VERSION} pnpm build && rm -f dist/mockServiceWorker.js
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY deploy/web/default.conf.template /etc/nginx/templates/default.conf.template

@@ -8,6 +8,7 @@ import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
 import { useOffline } from './offline';
 import { SearchDialog } from './SearchDialog';
+import { VersionNotice } from './VersionNotice';
 
 interface TopBarProps {
   org: string;
@@ -118,6 +119,7 @@ export function TopBar({ org, title }: TopBarProps) {
         </Menu>
         <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />
       </header>
+      <VersionNotice />
       {offline && (
         <div role="alert" className={styles.offline}>
           <WifiOff size={15} strokeWidth={2.2} aria-hidden />
