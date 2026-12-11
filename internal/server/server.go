@@ -15,6 +15,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/audit/auditapi"
 	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/backup"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
@@ -75,6 +76,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
 	members.Register(api, &members.Service{DB: d.DB, Sessions: d.Sessions, Access: access, Log: d.Log})
+	backup.Register(api, &backup.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Version: Version})
 	return r, api
 }
 
@@ -137,6 +139,8 @@ func checkRootKey(ctx context.Context, d *db.DB, root crypto.Key) error {
 // Serve runs the HTTP server until ctx ends.
 func Serve(ctx context.Context, d Deps) error {
 	handler, _ := Routes(d)
+	// Scheduled snapshots run in the background until the server stops.
+	(&backup.Service{DB: d.DB, Keys: d.Keys, Log: d.Log, Version: Version}).Start(ctx)
 	srv := &http.Server{
 		Addr:              d.Config.HTTPAddr,
 		Handler:           handler,
