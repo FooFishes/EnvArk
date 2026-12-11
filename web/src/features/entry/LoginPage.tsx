@@ -5,10 +5,14 @@ import { LogIn } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
-import { listLoginProvidersOptions, loginMutation } from '@/api/gen/@tanstack/react-query.gen';
+import {
+  listLoginProvidersOptions,
+  loginMutation,
+  startSsoLoginMutation,
+} from '@/api/gen/@tanstack/react-query.gen';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
-import { redirectSearch, rememberPendingLogin, resetSessionCache, ssoStartURL } from './auth';
+import { browser, redirectSearch, rememberPendingLogin, resetSessionCache } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
 
 const schema = z.object({
@@ -40,7 +44,7 @@ export function LoginPage({ redirect }: { redirect?: string }) {
     ...loginMutation(),
     onSuccess: async (res, { body }) => {
       if (res.mfa_required) {
-        rememberPendingLogin(body.username);
+        rememberPendingLogin(body.username, res.mfa_methods);
         await navigate({ to: '/login/verify', search: redirectSearch(redirect) });
         return;
       }
@@ -51,8 +55,15 @@ export function LoginPage({ redirect }: { redirect?: string }) {
 
   const onSubmit = handleSubmit((v) => login.mutate({ body: v }));
 
+  // The provider's page takes over; the console comes back at /auth/oidc/callback.
+  const sso = useMutation({
+    ...startSsoLoginMutation(),
+    onSuccess: (res) => browser.assign(res.authorization_url),
+  });
+  const ssoBusy = sso.isPending || sso.isSuccess;
+
   const showPassword = providers?.password !== false;
-  const sso = providers?.providers ?? [];
+  const idps = providers?.providers ?? [];
 
   return (
     <EntryPage>
@@ -62,6 +73,7 @@ export function LoginPage({ redirect }: { redirect?: string }) {
           {login.isError && isFormError(login.error) && (
             <ErrorBanner>{errorMessage(login.error)}</ErrorBanner>
           )}
+          {sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>}
           <Field label="账号" error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}>
             {({ id, describedBy, invalid }) => (
               <Input
@@ -100,17 +112,23 @@ export function LoginPage({ redirect }: { redirect?: string }) {
           </Button>
         </form>
       )}
-      {sso.length > 0 && (
+      {idps.length > 0 && (
         <>
-          {showPassword && <div className={styles.divider}>或</div>}
+          {showPassword ? (
+            <div className={styles.divider}>或</div>
+          ) : (
+            sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>
+          )}
           <div className={styles.stack}>
-            {sso.map((p) => (
+            {idps.map((p) => (
               <Button
                 key={p.id}
                 variant="secondary"
                 size="lg"
                 icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
-                onClick={() => window.location.assign(ssoStartURL(p.id, redirect))}
+                pending={ssoBusy && sso.variables?.path.provider === p.id}
+                disabled={ssoBusy}
+                onClick={() => sso.mutate({ path: { provider: p.id }, body: { redirect } })}
               >
                 使用 {p.name} 登录
               </Button>

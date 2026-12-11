@@ -50,25 +50,35 @@ export function resetSessionCache(qc: QueryClient) {
 }
 
 const PENDING_LOGIN = 'envark.pendingLogin';
+const PENDING_METHODS = 'envark.pendingMethods';
 
-/** Remembers the account between the password step and the second factor. */
-export function rememberPendingLogin(username: string) {
+export type MfaMethod = 'totp' | 'passkey';
+
+/** Remembers the account and its second factors between the first login step and the second. */
+export function rememberPendingLogin(username: string, methods: MfaMethod[]) {
   sessionStorage.setItem(PENDING_LOGIN, username);
+  sessionStorage.setItem(PENDING_METHODS, methods.join(','));
 }
 
 export function pendingLogin(): string | undefined {
   return sessionStorage.getItem(PENDING_LOGIN) ?? undefined;
 }
 
-export function clearPendingLogin() {
-  sessionStorage.removeItem(PENDING_LOGIN);
+/** The second factors of the pending login; TOTP when unknown. */
+export function pendingMethods(): MfaMethod[] {
+  const raw = sessionStorage.getItem(PENDING_METHODS) ?? '';
+  const methods = raw.split(',').filter((m): m is MfaMethod => m === 'totp' || m === 'passkey');
+  return methods.length ? methods : ['totp'];
 }
 
-/**
- * Where the browser goes to log in with an identity provider. The API
- * contract has no endpoint for this yet; the path is an assumption.
- */
-export function ssoStartURL(providerId: string, redirect: string | undefined): string {
-  const q = redirect ? `?redirect=${encodeURIComponent(redirect)}` : '';
-  return `/api/v1/auth/providers/${encodeURIComponent(providerId)}/start${q}`;
+export function clearPendingLogin() {
+  sessionStorage.removeItem(PENDING_LOGIN);
+  sessionStorage.removeItem(PENDING_METHODS);
 }
+
+/** Leaves the console for another site (an identity provider); replaced in tests. */
+export const browser = {
+  assign(url: string) {
+    window.location.assign(url);
+  },
+};

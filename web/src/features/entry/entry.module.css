@@ -120,6 +120,17 @@
   align-self: center;
 }
 
+/* Choice between the second factors a user has bound. */
+.methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Two-step verification code */
 
 .otp {

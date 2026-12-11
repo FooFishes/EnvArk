@@ -67,6 +67,18 @@ const messages: Record<string, string> = {
   kit_mismatch: '急救恢复卡与快照包不属于同一实例',
   restore_running: '另一次恢复正在进行',
   restore_failed: '恢复失败，服务端出错',
+  account_disabled: '账号已停用',
+  sso_unavailable: '服务端未设置公开地址，单点登录不可用',
+  sso_state_invalid: '登录请求已过期，或不是在此浏览器发起的',
+  sso_failed: '身份提供方未完成登录',
+  sso_no_account: '没有与此身份对应的 EnvArk 用户',
+  passkey_unavailable: '服务端未启用 Passkey',
+  passkey_unsupported: '浏览器不支持 Passkey',
+  passkey_cancelled: 'Passkey 验证已取消或超时',
+  passkey_exists: '此 Passkey 已绑定',
+  invalid_passkey: 'Passkey 未通过验证',
+  challenge_expired: 'Passkey 验证已过期',
+  passkey_limit: '最多绑定 10 个 Passkey',
 };
 
 /** The message for an error code. */
