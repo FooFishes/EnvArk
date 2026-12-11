@@ -77,6 +77,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
   useEffect(
     () =>
       onSessionExpired(() => {
+        if (path === '/login' || path.startsWith('/login/')) return;
         void navigate({ to: '/login', search: { redirect: path } });
       }),
     [navigate, path],

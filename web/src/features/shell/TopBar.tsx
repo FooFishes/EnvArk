@@ -41,9 +41,11 @@ export function TopBar({ org, title }: TopBarProps) {
   );
   const logout = useMutation({
     ...logoutMutation(),
-    onSettled: () => {
+    onSettled: async () => {
+      // Leave the console first: cleared queries on a mounted page would
+      // refetch, fail with 401 and be taken for an expired session.
+      await navigate({ to: '/login' });
       qc.clear();
-      void navigate({ to: '/login' });
     },
   });
 

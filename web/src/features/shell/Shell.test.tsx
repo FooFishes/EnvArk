@@ -20,6 +20,17 @@ describe('shell', () => {
     expect(router.state.location.pathname).toBe(`/o/${ORG}/profile`);
   });
 
+  it('logs out to the login page without a way back into the console', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    await screen.findByText('payment-api');
+    await user.click(await screen.findByRole('button', { name: '用户菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: '退出登录' }));
+    expect(await screen.findByRole('button', { name: '登录' })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.search).toEqual({});
+  });
+
   it('lists organizations with the current one marked', async () => {
     const { user } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
