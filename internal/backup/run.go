@@ -96,7 +96,7 @@ func (s *Service) tick(ctx context.Context) {
 		s.Log.ErrorContext(ctx, "start scheduled snapshot", "err", err)
 		return
 	}
-	s.execute(ctx, r, nil)
+	s.execute(ctx, r)
 }
 
 // nextAt is when the next scheduled snapshot is due: one interval after the
@@ -228,8 +228,9 @@ func ObjectName(t time.Time, encrypted bool) string {
 }
 
 // execute writes the snapshot once, pushes it to every target and records
-// the results. org is the organization a manual run was started from.
-func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
+// the results. Scheduled and manual runs alike go to the instance audit log,
+// not to the log of the organization a manual run was started from.
+func (s *Service) execute(ctx context.Context, r *run) {
 	defer unlock(r.conn)
 	name := ObjectName(r.started, r.publicKey != "")
 	results := make([]delivery, len(r.targets))
@@ -297,7 +298,7 @@ func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
 		detail["prune_failed"] = pruneFailed
 	}
 	ev := audit.Event{
-		OrgID: org, Action: audit.ActionBackupSnapshot, ResourceType: "backup", Resource: name,
+		Action: audit.ActionBackupSnapshot, ResourceType: "backup", Resource: name,
 		Detail: detail,
 	}
 	if len(failed) > 0 {

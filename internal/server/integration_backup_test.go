@@ -345,13 +345,26 @@ type auditEvent struct {
 	Detail   map[string]any `json:"detail"`
 }
 
-// audit lists the organization's audit events of one action, newest first.
+// audit lists the events of one action in the instance audit log (实例审计),
+// where backup records go, newest first.
 func (a backupAdmin) audit(action string) []auditEvent {
 	a.c.t.Helper()
+	return auditEvents(a.c, "/instance/audit", action)
+}
+
+// orgAudit lists the events of one action in the organization's audit log.
+func (a backupAdmin) orgAudit(action string) []auditEvent {
+	a.c.t.Helper()
+	return auditEvents(a.c, a.o+"/audit", action)
+}
+
+// auditEvents lists the events of one action in an audit log, newest first.
+func auditEvents(c *client, log, action string) []auditEvent {
+	c.t.Helper()
 	var out struct {
 		Events []auditEvent `json:"events"`
 	}
-	a.c.must("GET", a.o+"/audit?action="+url.QueryEscape(action), nil, &out)
+	c.must("GET", log+"?action="+url.QueryEscape(action), nil, &out)
 	return out.Events
 }
 
@@ -661,7 +674,8 @@ from (select gen_random_uuid() as id, now() - make_interval(days => n) as at fro
 	}
 	c.expect(http.StatusUnprocessableEntity, "validation_failed", "GET", a.b+"/snapshots?cursor=bogus", nil)
 
-	// Audit entries of every change, with alice as the actor.
+	// Audit entries of every change in 实例审计, with alice as the actor, and
+	// none in the log of the organization the page was opened from.
 	for action, want := range map[string]int{
 		"backup.target_create": 2, "backup.target_delete": 1, "backup.key_set": 1, "backup.key_clear": 1,
 		"backup.retention_update": 1, "backup.snapshot": 5,
@@ -674,6 +688,9 @@ from (select gen_random_uuid() as id, now() - make_interval(days => n) as at fro
 			if e.Actor != "alice" {
 				t.Fatalf("%s by %q", action, e.Actor)
 			}
+		}
+		if events := a.orgAudit(action); len(events) != 0 {
+			t.Fatalf("%d %s events in the organization's log: %+v", len(events), action, events)
 		}
 	}
 	if e := a.audit("backup.retention_update")[0]; e.Resource != "5" || e.Detail["previous_retention"] != float64(30) || e.Detail["retention"] != float64(5) {
@@ -1387,9 +1404,12 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	alice.expect(http.StatusNoContent, "", "POST", ra.b+"/targets/test",
 		map[string]any{"id": davID, "name": "dav", "kind": "webdav", "endpoint": dav.URL + "/", "username": "envark"})
 
-	// Each organization's audit log records the restore.
+	// 实例审计 and each organization's audit log record the restore.
 	if events := ra.audit("instance.restore"); len(events) != 1 || events[0].Resource != a.fingerprint {
 		t.Fatalf("restore events = %+v", events)
+	}
+	if events := ra.orgAudit("instance.restore"); len(events) != 1 || events[0].Resource != a.fingerprint {
+		t.Fatalf("restore events of the organization = %+v", events)
 	}
 
 	// The restored instance takes snapshots that the same recovery kit opens.

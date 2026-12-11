@@ -323,8 +323,7 @@ func nameTaken() error {
 }
 
 func (s *Service) createTarget(ctx context.Context, in *TargetInput) (*TargetOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	spec, err := validate(in.Body, nil)
@@ -342,7 +341,7 @@ func (s *Service) createTarget(ctx context.Context, in *TargetInput) (*TargetOut
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupTargetCreate, ResourceType: "backup_target", Resource: spec.Name,
+			Action: audit.ActionBackupTargetCreate, ResourceType: "backup_target", Resource: spec.Name,
 			Detail: map[string]any{"kind": spec.Kind, "location": spec.Loc.Describe(spec.Kind)},
 		})
 	})
@@ -387,8 +386,7 @@ type UpdateTargetInput struct {
 }
 
 func (s *Service) updateTarget(ctx context.Context, in *UpdateTargetInput) (*TargetOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	cur, err := s.loadTarget(ctx, in.Target)
@@ -411,7 +409,7 @@ func (s *Service) updateTarget(ctx context.Context, in *UpdateTargetInput) (*Tar
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupTargetUpdate, ResourceType: "backup_target", Resource: spec.Name,
+			Action: audit.ActionBackupTargetUpdate, ResourceType: "backup_target", Resource: spec.Name,
 			Detail: map[string]any{"kind": spec.Kind, "location": spec.Loc.Describe(spec.Kind), "secret_changed": !spec.Keep},
 		})
 	})
@@ -429,8 +427,7 @@ func (s *Service) updateTarget(ctx context.Context, in *UpdateTargetInput) (*Tar
 }
 
 func (s *Service) deleteTarget(ctx context.Context, in *TargetPath) (*struct{}, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	cur, err := s.loadTarget(ctx, in.Target)
@@ -446,7 +443,7 @@ func (s *Service) deleteTarget(ctx context.Context, in *TargetPath) (*struct{}, 
 			return apierr.NotFound("storage target")
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupTargetDelete, ResourceType: "backup_target", Resource: cur.Name,
+			Action: audit.ActionBackupTargetDelete, ResourceType: "backup_target", Resource: cur.Name,
 		})
 	})
 	var p *apierr.Problem
@@ -521,8 +518,7 @@ type PublicKeyOutput struct {
 }
 
 func (s *Service) setPublicKey(ctx context.Context, in *PublicKeyInput) (*PublicKeyOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	key := strings.TrimSpace(in.Body.PublicKey)
@@ -530,12 +526,12 @@ func (s *Service) setPublicKey(ctx context.Context, in *PublicKeyInput) (*Public
 		return nil, apierr.Invalid(apierr.Field("body.public_key", CodeInvalidPublicKey, "not an age public key"))
 	}
 	now := s.now()
-	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgxTx) error {
+	err := s.DB.Tx(ctx, func(q *gen.Queries, _ pgxTx) error {
 		if err := q.SetBackupPublicKey(ctx, gen.SetBackupPublicKeyParams{PublicKey: &key, PublicKeySetAt: &now}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupKeySet, ResourceType: "backup_key", Resource: key,
+			Action: audit.ActionBackupKeySet, ResourceType: "backup_key", Resource: key,
 		})
 	})
 	if err != nil {
@@ -547,8 +543,7 @@ func (s *Service) setPublicKey(ctx context.Context, in *PublicKeyInput) (*Public
 }
 
 func (s *Service) clearPublicKey(ctx context.Context, in *OrgPath) (*struct{}, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	st, err := s.DB.GetBackupSettings(ctx)
@@ -563,7 +558,7 @@ func (s *Service) clearPublicKey(ctx context.Context, in *OrgPath) (*struct{}, e
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupKeyClear, ResourceType: "backup_key", Resource: *st.PublicKey,
+			Action: audit.ActionBackupKeyClear, ResourceType: "backup_key", Resource: *st.PublicKey,
 		})
 	})
 	if err != nil {
@@ -588,8 +583,7 @@ type RetentionOutput struct {
 }
 
 func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*RetentionOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	n := in.Body.Retention
@@ -614,7 +608,7 @@ func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*Retent
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionBackupRetentionUpdate, ResourceType: "backup_retention", Resource: strconv.Itoa(n),
+			Action: audit.ActionBackupRetentionUpdate, ResourceType: "backup_retention", Resource: strconv.Itoa(n),
 			Detail: map[string]any{"previous_retention": prev, "retention": n},
 		})
 	})
@@ -735,8 +729,7 @@ type StartBackupOutput struct {
 }
 
 func (s *Service) startBackup(ctx context.Context, in *OrgPath) (*StartBackupOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
+	if _, err := s.access(ctx, in.Org, policy.Edit); err != nil {
 		return nil, err
 	}
 	r, err := s.begin(ctx, OriginManual)
@@ -755,11 +748,10 @@ func (s *Service) startBackup(ctx context.Context, in *OrgPath) (*StartBackupOut
 	if s.base != nil {
 		stop = context.AfterFunc(s.base, cancel)
 	}
-	org := acc.Org.ID
 	go func() {
 		defer cancel()
 		defer stop()
-		s.execute(runCtx, r, &org)
+		s.execute(runCtx, r)
 	}()
 	out := &StartBackupOutput{}
 	out.Body.RunID = r.id.String()

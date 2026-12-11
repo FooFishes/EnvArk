@@ -977,6 +977,17 @@ func TestIntegrationIdentityProviders(t *testing.T) {
 	if got.UserCount != 1 || len(got.Users) != 1 || got.Users[0].Username != "carol" || got.Users[0].Org == nil || "/orgs/"+got.Users[0].Org.Slug != o {
 		t.Fatalf("provider = %+v", got)
 	}
+
+	// Changes to identity providers go to 实例审计, not to the
+	// organization's audit log.
+	for _, action := range []string{"idp.create", "idp.update"} {
+		if events := auditEvents(alice, "/instance/audit", action); len(events) != 1 || events[0].Actor != "alice" || events[0].Resource != "Authentik" {
+			t.Fatalf("%s events = %+v", action, events)
+		}
+		if events := auditEvents(alice, o+"/audit", action); len(events) != 0 {
+			t.Fatalf("%s events in the organization's log = %+v", action, events)
+		}
+	}
 }
 
 func TestIntegrationIdentityWithoutPublicURL(t *testing.T) {

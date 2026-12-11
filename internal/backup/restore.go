@@ -308,7 +308,8 @@ where n.nspname = current_schema() and c.relkind = 'r'
 	return nil
 }
 
-// recordRestore writes the restore to the audit log of every organization.
+// recordRestore writes the restore to the instance audit log and to the
+// audit log of every organization.
 func recordRestore(ctx context.Context, tx pgx.Tx, h Header, res ImportResult) error {
 	rows, err := tx.Query(ctx, `select id from orgs`)
 	if err != nil {
@@ -319,15 +320,20 @@ func recordRestore(ctx context.Context, tx pgx.Tx, h Header, res ImportResult) e
 		return err
 	}
 	q := gen.New(tx)
-	for _, org := range orgs {
-		err := audit.Record(ctx, q, audit.Event{
-			OrgID: &org, Action: audit.ActionInstanceRestore, ResourceType: "instance", Resource: h.Fingerprint,
+	record := func(org *uuid.UUID) error {
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: org, Action: audit.ActionInstanceRestore, ResourceType: "instance", Resource: h.Fingerprint,
 			Detail: map[string]any{
 				"snapshot_created_at": h.CreatedAt, "source_version": h.ServerVersion,
 				"schema_from": res.FromSchema, "schema_to": res.ToSchema, "rows": res.Rows,
 			},
 		})
-		if err != nil {
+	}
+	if err := record(nil); err != nil {
+		return err
+	}
+	for _, org := range orgs {
+		if err := record(&org); err != nil {
 			return err
 		}
 	}
