@@ -46,6 +46,9 @@ type pendingLogin struct {
 	// that only the browser that started the login can finish it.
 	Binding  string `json:"b"`
 	Redirect string `json:"r,omitempty"`
+	// Reauth marks a re-verification of the logged-in User instead of a login.
+	Reauth bool      `json:"a,omitempty"`
+	User   uuid.UUID `json:"u,omitzero"`
 }
 
 // stateStore keeps pending logins by their state value. take returns a
@@ -89,6 +92,8 @@ type Identity struct {
 	EmailVerified     bool
 	PreferredUsername string
 	Name              string
+	// AuthTime is when the person last authenticated at the provider, if it says.
+	AuthTime time.Time
 }
 
 // Errors of the callback. Their details go to the log, not to the browser.
@@ -159,8 +164,10 @@ func (f *flow) oauth(cfg providerConfig, p *oidc.Provider) *oauth2.Config {
 }
 
 // begin starts a login at the provider. It returns the URL to send the
-// browser to and the binding value to store in the browser's cookie.
-func (f *flow) begin(ctx context.Context, cfg providerConfig, redirect string) (authURL, binding string, err error) {
+// browser to and the binding value to store in the browser's cookie. With
+// reauth set, the provider is asked to authenticate the person again even if
+// they are still logged in there.
+func (f *flow) begin(ctx context.Context, cfg providerConfig, redirect string, reauth *uuid.UUID) (authURL, binding string, err error) {
 	p, err := f.provider(ctx, cfg)
 	if err != nil {
 		return "", "", err
@@ -168,11 +175,15 @@ func (f *flow) begin(ctx context.Context, cfg providerConfig, redirect string) (
 	state, nonce, binding := randomToken(), randomToken(), randomToken()
 	verifier := oauth2.GenerateVerifier()
 	pending := pendingLogin{Provider: cfg.ID, Nonce: nonce, Verifier: verifier, Binding: hashHex(binding), Redirect: redirect}
+	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if reauth != nil {
+		pending.Reauth, pending.User = true, *reauth
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
 	if err := f.states.put(ctx, state, pending); err != nil {
 		return "", "", err
 	}
-	authURL = f.oauth(cfg, p).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
-	return authURL, binding, nil
+	return f.oauth(cfg, p).AuthCodeURL(state, opts...), binding, nil
 }
 
 // finish completes a login: the state must be one this browser started and
@@ -227,6 +238,7 @@ func (f *flow) finish(ctx context.Context, state, code, binding string) (pending
 		EmailVerified     any    `json:"email_verified"`
 		PreferredUsername string `json:"preferred_username"`
 		Name              string `json:"name"`
+		AuthTime          int64  `json:"auth_time"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return pending, cfg, none, fmt.Errorf("%w: claims: %v", errProvider, err)
@@ -234,6 +246,9 @@ func (f *flow) finish(ctx context.Context, state, code, binding string) (pending
 	id := Identity{
 		Subject: idt.Subject, Email: strings.TrimSpace(claims.Email), EmailVerified: truthy(claims.EmailVerified),
 		PreferredUsername: claims.PreferredUsername, Name: claims.Name,
+	}
+	if claims.AuthTime > 0 {
+		id.AuthTime = time.Unix(claims.AuthTime, 0)
 	}
 	if id.Subject == "" {
 		return pending, cfg, none, fmt.Errorf("%w: no subject", errProvider)

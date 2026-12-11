@@ -5,12 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
@@ -31,8 +33,14 @@ func registerLogin(api *httpapi.API, s *Service) {
 		Tags:        tags,
 	}, s.start)
 	huma.Register(api.V1, huma.Operation{
+		OperationID: "startSSOReauth", Method: http.MethodPost, Path: "/auth/oidc/reauth",
+		Summary:     "Confirm identity again through the user's identity provider",
+		Description: "For users without a password: the provider authenticates them again and finishSSOLogin then counts as a recent verification of the current session.",
+		Tags:        tags, Security: httpapi.SessionAuth,
+	}, s.startReauth)
+	huma.Register(api.V1, huma.Operation{
 		OperationID: "finishSSOLogin", Method: http.MethodPost, Path: "/auth/oidc/callback",
-		Summary: "Finish logging in through an identity provider", Tags: tags,
+		Summary: "Finish logging in (or confirming identity) through an identity provider", Tags: tags,
 	}, s.callback)
 }
 
@@ -83,7 +91,11 @@ func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, erro
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	authURL, binding, err := s.flow.begin(ctx, cfg, localPath(in.Body.Redirect))
+	return s.begin(ctx, cfg, in.Body.Redirect, nil)
+}
+
+func (s *Service) begin(ctx context.Context, cfg providerConfig, redirect string, reauth *uuid.UUID) (*StartOutput, error) {
+	authURL, binding, err := s.flow.begin(ctx, cfg, localPath(redirect), reauth)
 	if err != nil {
 		s.Log.WarnContext(ctx, "start single sign-on", "provider", cfg.Name, "err", err)
 		return nil, apierr.New(http.StatusBadGateway, CodeSSOFailed, "the identity provider cannot be reached")
@@ -93,9 +105,39 @@ func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, erro
 	return out, nil
 }
 
+// ReauthStartInput says where to return after the provider confirmed the user.
+type ReauthStartInput struct {
+	Body struct {
+		Redirect string `json:"redirect,omitempty" maxLength:"2048" doc:"Console path to open afterwards"`
+	}
+}
+
+// startReauth sends a user who logs in through an identity provider back to
+// it to confirm their identity, for operations that need a recent
+// verification. The provider is asked to authenticate them again.
+func (s *Service) startReauth(ctx context.Context, in *ReauthStartInput) (*StartOutput, error) {
+	if err := s.requireSSO(); err != nil {
+		return nil, err
+	}
+	p := auth.FromContext(ctx)
+	user, err := s.DB.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if user.IdpID == nil {
+		return nil, apierr.Conflict(apierr.CodeConflict, "the user does not log in through an identity provider")
+	}
+	cfg, err := s.providerConfig(ctx, *user.IdpID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return s.begin(ctx, cfg, in.Body.Redirect, &user.ID)
+}
+
 // CallbackInput is what the provider passed back through the browser.
 type CallbackInput struct {
 	Binding string `cookie:"envark_sso" doc:"Set by startSSOLogin"`
+	Session string `cookie:"envark_session" doc:"The session to confirm, after startSSOReauth"`
 	Body    struct {
 		State string `json:"state" minLength:"1" maxLength:"512"`
 		Code  string `json:"code" minLength:"1" maxLength:"4096"`
@@ -109,8 +151,13 @@ type CallbackOutput struct {
 		identity.LoginResult
 		Username string `json:"username" doc:"The EnvArk user the identity logged in as"`
 		Redirect string `json:"redirect,omitempty" doc:"Console path to open, as passed to startSSOLogin"`
+		Reauth   bool   `json:"reauth,omitempty" doc:"The current session was confirmed again; no new session was created"`
 	}
 }
+
+// reauthMaxAge bounds how long ago the provider may have authenticated the
+// person for a re-verification to count.
+const reauthMaxAge = 5 * time.Minute
 
 func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOutput, error) {
 	if err := s.requireSSO(); err != nil {
@@ -128,6 +175,9 @@ func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOut
 		return nil, apierr.New(http.StatusUnauthorized, CodeSSOFailed, "the identity provider did not complete the login")
 	case err != nil:
 		return nil, apierr.Internal(err)
+	}
+	if pending.Reauth {
+		return s.finishReauth(ctx, in.Session, pending, cfg, id, clear)
 	}
 	user, err := s.account(ctx, cfg.ID, id)
 	switch {
@@ -148,6 +198,43 @@ func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOut
 	out.Body.LoginResult = res
 	out.Body.Username = user.Username
 	out.Body.Redirect = pending.Redirect
+	return out, nil
+}
+
+// finishReauth marks the session as recently verified when the provider
+// authenticated the same person again just now.
+func (s *Service) finishReauth(ctx context.Context, token string, pending pendingLogin, cfg providerConfig, id Identity, clear http.Cookie) (*CallbackOutput, error) {
+	sess, err := s.Identity.Sessions.Lookup(ctx, token)
+	switch {
+	case errors.Is(err, auth.ErrNoSession):
+		return nil, apierr.Unauthenticated()
+	case err != nil:
+		return nil, apierr.Internal(err)
+	case sess.MFAPending || sess.UserID != pending.User:
+		return nil, apierr.Unauthenticated()
+	}
+	user, err := s.DB.GetUserByIdentity(ctx, gen.GetUserByIdentityParams{IdpID: &cfg.ID, Subject: id.Subject})
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	if err != nil || user.ID != pending.User {
+		s.Log.InfoContext(ctx, "single sign-on reauth by another identity", "provider", cfg.Name)
+		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "the provider confirmed another identity")
+	}
+	if user.DisabledAt != nil {
+		return nil, apierr.New(http.StatusForbidden, CodeAccountOff, "the user is disabled")
+	}
+	if id.AuthTime.IsZero() || time.Since(id.AuthTime) > reauthMaxAge {
+		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "the provider did not authenticate the user again")
+	}
+	sess.VerifiedAt = time.Now()
+	if err := s.Identity.Sessions.Update(ctx, sess); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &CallbackOutput{SetCookie: []http.Cookie{clear}}
+	out.Body.Username = user.Username
+	out.Body.Redirect = pending.Redirect
+	out.Body.Reauth = true
 	return out, nil
 }
 

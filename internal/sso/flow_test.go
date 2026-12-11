@@ -40,7 +40,7 @@ var alice = map[string]any{"sub": "u-123", "email": "alice@example.com", "email_
 // login runs a login up to the callback and returns what the callback gets.
 func (fx *flowFixture) begin(t *testing.T) (state, code, binding string) {
 	t.Helper()
-	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects")
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestIDTokenChecks(t *testing.T) {
 
 func TestEmailVerifiedAsString(t *testing.T) {
 	fx := newFlowFixture(t)
-	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "")
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,5 +160,30 @@ func TestEmailVerifiedAsString(t *testing.T) {
 	_, _, id, err := fx.flow.finish(context.Background(), state, code, binding)
 	if err != nil || !id.EmailVerified {
 		t.Fatalf("identity = %+v, err = %v", id, err)
+	}
+}
+
+func TestReauthAsksTheProviderToAuthenticateAgain(t *testing.T) {
+	fx := newFlowFixture(t)
+	uid := uuid.NewV7()
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", &uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(authURL)
+	if q := u.Query(); q.Get("prompt") != "login" || q.Get("max_age") != "0" {
+		t.Fatalf("reauth request %v, want prompt=login and max_age=0", q)
+	}
+	at := time.Now().Add(-10 * time.Second).Truncate(time.Second)
+	state, code := fx.idp.authorize(authURL, map[string]any{"sub": "u-123", "auth_time": at.Unix()})
+	pending, _, id, err := fx.flow.finish(context.Background(), state, code, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pending.Reauth || pending.User != uid {
+		t.Fatalf("pending = %+v, want a reauth of %s", pending, uid)
+	}
+	if !id.AuthTime.Equal(at) {
+		t.Fatalf("auth_time = %v, want %v", id.AuthTime, at)
 	}
 }
