@@ -979,6 +979,40 @@ func TestIntegrationIdentityProviders(t *testing.T) {
 	}
 }
 
+func TestIntegrationIdentityWithoutPublicURL(t *testing.T) {
+	srv := testServer(t) // no ENVARK_PUBLIC_URL
+	alice := newClient(t, srv)
+	var kit struct {
+		SetupID string `json:"setup_id"`
+	}
+	alice.must("POST", "/setup/recovery-kit", nil, &kit)
+	alice.must("POST", "/setup", map[string]any{
+		"setup_id": kit.SetupID, "org_name": "Acme",
+		"admin": map[string]string{"username": "alice", "password": identityPW},
+	}, nil)
+	alice.login("alice", identityPW)
+
+	// Neither single sign-on nor Passkeys are offered.
+	var offered struct {
+		Passkey   bool  `json:"passkey"`
+		Providers []any `json:"providers"`
+	}
+	newClient(t, srv).must("GET", "/auth/providers", nil, &offered)
+	if offered.Passkey || len(offered.Providers) != 0 {
+		t.Fatalf("login options = %+v", offered)
+	}
+	var list map[string]any
+	alice.must("GET", "/instance/idps", nil, &list)
+	if _, ok := list["callback_url"]; ok {
+		t.Fatalf("a callback URL without a public address: %v", list)
+	}
+	alice.expect(http.StatusConflict, "sso_unavailable", "POST", "/instance/idps",
+		map[string]string{"name": "Authentik", "issuer": "https://idp.example.com", "client_id": "envark", "client_secret": "s3cret"})
+	alice.expect(http.StatusConflict, "sso_unavailable", "POST", "/auth/oidc/0193a000-0000-7000-8000-00000000a001/start", map[string]string{})
+	alice.expect(http.StatusConflict, "passkey_unavailable", "POST", "/me/passkeys/start", nil)
+	alice.expect(http.StatusConflict, "passkey_unavailable", "POST", "/auth/reauth/passkey/start", nil)
+}
+
 func TestIntegrationIdentitySSOLogin(t *testing.T) {
 	env := identityServer(t)
 	alice, o := env.setup(t)
