@@ -15,6 +15,8 @@ import {
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { onSessionExpired } from '@/api/query';
+import { canViewCerts } from '@/features/certs/access';
+import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { visibleInstanceTabs } from '@/features/instance/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
 import { layout } from '@/ui';
@@ -87,7 +89,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/certs`,
       label: '证书',
       icon: FileBadge,
-      visible: hasCapability(meta, 'certificates'),
+      visible: canViewCerts(meta, access),
     },
     { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: hasCapability(meta, 'kms') },
     {
@@ -177,7 +179,10 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
               );
             })}
           </nav>
-          <div className={styles.main}>{children}</div>
+          <div className={styles.main}>
+            <ExpiryNotice org={org} />
+            {children}
+          </div>
         </div>
       </NavContext>
     </ShellContext>

@@ -1,0 +1,120 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { createCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { invalidateCerts } from './access';
+import styles from './Certs.module.css';
+import { certFieldError } from './errors';
+import { type CertCategory, categories, categoryLabels } from './labels';
+import { nameFromFile, ParseResult, UploadFields, uploadErrors, useUpload } from './UploadFields';
+
+const namePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+interface Props {
+  org: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (name: string) => void;
+}
+
+/** 上传证书: a file and its passwords, a name and a category, then 保存. */
+export function UploadDialog(props: Props) {
+  // Mounted only while open, so every opening starts empty.
+  return props.open ? <UploadForm {...props} /> : null;
+}
+
+function UploadForm({ org, open, onOpenChange, onCreated }: Props) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const selectId = useId();
+  const upload = useUpload(org);
+  const [name, setName] = useState<string | null>(null);
+  const [category, setCategory] = useState<CertCategory | null>(null);
+  const create = useMutation({
+    ...createCertificateMutation(),
+    onSuccess: async (data) => {
+      await invalidateCerts(qc, org);
+      toast(`已上传证书 ${data.certificate.name}`);
+      onOpenChange(false);
+      onCreated(data.certificate.name);
+    },
+  });
+
+  const result = upload.result;
+  const shownName = name ?? (upload.file ? nameFromFile(upload.file.name) : '');
+  const shownCategory = category ?? result?.suggested_category ?? 'web';
+  const nameProblem =
+    shownName && !namePattern.test(shownName)
+      ? '仅限小写字母、数字与连字符（-），最长 63 位'
+      : certFieldError(create.error, 'body.name');
+  const errors = uploadErrors(upload, create.error);
+  const ready = Boolean(upload.body && result && shownName && !nameProblem);
+
+  const submit = () => {
+    if (!ready || !upload.body) return;
+    create.mutate({ path: { org }, body: { ...upload.body, name: shownName, category: shownCategory } });
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="上传证书"
+      width={600}
+      onSubmit={submit}
+      summary={errors.form && <span className={styles.error}>{errors.form}</span>}
+      actions={
+        <>
+          <CancelButton onClick={() => onOpenChange(false)} />
+          <Button type="submit" variant="primary" size="lg" disabled={!ready} pending={create.isPending}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.form}>
+        <UploadFields upload={upload} submitError={create.error} />
+        {upload.file && (
+          <div className={styles.pair}>
+            <Field label="名称" hint="仅限小写字母、数字与连字符（-）" error={nameProblem}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  size="lg"
+                  mono
+                  autoComplete="off"
+                  value={shownName}
+                  invalid={invalid}
+                  aria-describedby={describedBy}
+                  onChange={(e) => {
+                    create.reset();
+                    setName(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <div className={styles.section}>
+              <label className={styles.label} htmlFor={selectId}>
+                证书类别
+              </label>
+              <select
+                id={selectId}
+                className={styles.select}
+                value={shownCategory}
+                onChange={(e) => setCategory(e.target.value as CertCategory)}
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {categoryLabels[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+        {upload.checking && <p className={styles.caption}>正在解析…</p>}
+        {result && <ParseResult result={result} />}
+      </div>
+    </Dialog>
+  );
+}

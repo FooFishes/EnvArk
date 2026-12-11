@@ -28,6 +28,7 @@ import type {
   SetupInputBody,
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
+import { applyWebhooks, webhookSetting } from './certs';
 import {
   ancestors,
   createDB,
@@ -101,7 +102,13 @@ function permissions(u: MUser): Record<string, string> {
   if (u.role === 'org_admin') for (const k of ALL_SETTINGS) out[k] = 'edit';
   if (u.role === 'auditor') for (const k of ALL_SETTINGS) out[k] = 'view';
   if (u.instanceAdmin)
-    for (const k of ['instance.root_key', 'instance.backup', 'instance.idp', 'instance.limits'])
+    for (const k of [
+      'instance.root_key',
+      'instance.backup',
+      'instance.idp',
+      'instance.limits',
+      'instance.mail',
+    ])
       out[k] = 'edit';
   return out;
 }
@@ -244,6 +251,8 @@ export const handlers = [
         'members',
         'backup',
         'machine_identities',
+        'certificates',
+        'mail',
       ],
     }),
   ),
@@ -389,9 +398,14 @@ export const handlers = [
     if (body.file_size_limit !== undefined) db.org.fileSizeLimit = body.file_size_limit;
     if (body.expiry_reminders)
       db.org.expiryReminders = [...new Set(body.expiry_reminders)].sort((a, b) => b - a);
+    if (body.expiry_webhooks) {
+      const bad = applyWebhooks(body.expiry_webhooks);
+      if (bad) return bad;
+    }
     for (const r of body.reset ?? []) {
       if (r === 'file_size_limit') db.org.fileSizeLimit = null;
       if (r === 'expiry_reminders') db.org.expiryReminders = null;
+      if (r === 'expiry_webhooks') applyWebhooks([]);
     }
     audit(u.username, 'settings.update', 'org', db.org.name);
     return HttpResponse.json<OrgSettingsOutputBody>(settingsBody(u));
@@ -898,6 +912,9 @@ function settingsBody(u: MUser): OrgSettingsOutputBody {
           default: [30, 14, 7, 1],
           editable: perms['certificates.expiry_reminders'] === 'edit',
         }
+      : undefined,
+    expiry_webhooks: perms['certificates.expiry_reminders']
+      ? webhookSetting(perms['certificates.expiry_reminders'] === 'edit')
       : undefined,
   };
 }
