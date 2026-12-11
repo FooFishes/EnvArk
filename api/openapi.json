@@ -594,6 +594,27 @@
         ],
         "type": "object"
       },
+      "Failure": {
+        "additionalProperties": false,
+        "properties": {
+          "error_code": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "target_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_name",
+          "started_at",
+          "error_code"
+        ],
+        "type": "object"
+      },
       "FieldError": {
         "additionalProperties": false,
         "properties": {
@@ -1025,6 +1046,24 @@
         ],
         "type": "object"
       },
+      "ListSnapshotsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "type": "string"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1318,6 +1357,45 @@
         },
         "type": "object"
       },
+      "Overview": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_hours": {
+            "description": "Hours between scheduled snapshots",
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_at": {
+            "description": "When the next scheduled snapshot starts; absent without storage targets",
+            "format": "date-time",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "Backup public key; new snapshots are additionally encrypted to it",
+            "type": "string"
+          },
+          "public_key_set_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "running": {
+            "description": "Whether a snapshot is being taken",
+            "type": "boolean"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets",
+          "interval_hours",
+          "running"
+        ],
+        "type": "object"
+      },
       "PoliciesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1607,6 +1685,38 @@
         ],
         "type": "object"
       },
+      "PublicKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "public_key": {
+            "description": "age public key, starting with age1",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "PublicKeyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "public_key": {
+            "type": "string"
+          },
+          "public_key_set_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "public_key_set_at"
+        ],
+        "type": "object"
+      },
       "ReauthInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1733,6 +1843,57 @@
           "environment",
           "folder",
           "key"
+        ],
+        "type": "object"
+      },
+      "RestoreStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "error_code": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "rows_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows_written": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "snapshot_created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source_version": {
+            "description": "Version of the EnvArk server that took the snapshot",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "target_version": {
+            "description": "Version of this server",
+            "type": "string"
+          },
+          "upgrade": {
+            "description": "Whether the snapshot comes from an older schema and is migrated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "rows_written",
+          "rows_total",
+          "upgrade"
         ],
         "type": "object"
       },
@@ -2242,6 +2403,81 @@
         ],
         "type": "object"
       },
+      "Snapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "encrypted": {
+            "description": "Additionally encrypted to the backup public key",
+            "type": "boolean"
+          },
+          "error_code": {
+            "description": "Why it failed: target_unreachable, target_denied, target_not_found, target_write_failed, snapshot_failed or interrupted",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "description": "File name at the target",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "schedule",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "run_id": {
+            "description": "Snapshots taken together share a run",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes written, on success",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "success",
+              "failure"
+            ],
+            "type": "string"
+          },
+          "target_kind": {
+            "enum": [
+              "s3",
+              "r2",
+              "webdav",
+              "local"
+            ],
+            "type": "string"
+          },
+          "target_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "origin",
+          "target_name",
+          "target_kind",
+          "started_at",
+          "status",
+          "encrypted"
+        ],
+        "type": "object"
+      },
       "Stamp": {
         "additionalProperties": false,
         "properties": {
@@ -2256,6 +2492,18 @@
         "required": [
           "at",
           "by"
+        ],
+        "type": "object"
+      },
+      "StartBackupOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
         ],
         "type": "object"
       },
@@ -2274,6 +2522,26 @@
         "required": [
           "secret",
           "uri"
+        ],
+        "type": "object"
+      },
+      "StatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "description": "Whether a snapshot of the latest finished run failed",
+            "type": "boolean"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "failed",
+          "failures"
         ],
         "type": "object"
       },
@@ -2327,6 +2595,182 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "Target": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "type": "string"
+          },
+          "bucket": {
+            "description": "Bucket followed by the prefix, e.g. envark-backup/prod",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "has_secret": {
+            "description": "Whether a secret access key or password is stored",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "s3",
+              "r2",
+              "webdav",
+              "local"
+            ],
+            "type": "string"
+          },
+          "location": {
+            "description": "Where snapshots go, e.g. s3://bucket/prefix",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "location",
+          "has_secret",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "TargetBody": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "description": "S3, R2",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "bucket": {
+            "description": "S3, R2: bucket, optionally followed by /prefix",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "S3, R2: endpoint URL without a path. WebDAV: URL of the collection",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "s3",
+              "r2",
+              "webdav",
+              "local"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Letters, digits, '.', '_' and '-'",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "Local: absolute directory on the server host",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "secret": {
+            "description": "S3, R2: secret access key. WebDAV: password. Leave empty when changing a target to keep the stored one",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "username": {
+            "description": "WebDAV",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TestTargetInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "description": "S3, R2",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "bucket": {
+            "description": "S3, R2: bucket, optionally followed by /prefix",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "S3, R2: endpoint URL without a path. WebDAV: URL of the collection",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "id": {
+            "description": "When changing a saved target: its id, so the stored credential is used if none is given",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "s3",
+              "r2",
+              "webdav",
+              "local"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Letters, digits, '.', '_' and '-'",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "Local: absolute directory on the server host",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "secret": {
+            "description": "S3, R2: secret access key. WebDAV: password. Leave empty when changing a target to keep the stored one",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "username": {
+            "description": "WebDAV",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -3573,6 +4017,529 @@
         "summary": "Remove a user from a group",
         "tags": [
           "groups"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup": {
+      "get": {
+        "operationId": "getBackup",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Storage targets, backup public key and schedule",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/public-key": {
+      "delete": {
+        "operationId": "clearBackupPublicKey",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Stop encrypting new snapshots to a backup public key",
+        "tags": [
+          "backup"
+        ]
+      },
+      "put": {
+        "operationId": "setBackupPublicKey",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicKeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKeyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Set or replace the backup public key",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/snapshots": {
+      "get": {
+        "operationId": "listBackupSnapshots",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "next_cursor from the previous page",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor from the previous page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSnapshotsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List snapshots, newest first",
+        "tags": [
+          "backup"
+        ]
+      },
+      "post": {
+        "operationId": "startBackup",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartBackupOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Take a snapshot now and push it to every storage target",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/status": {
+      "get": {
+        "operationId": "getBackupStatus",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Failures of the latest snapshot, for the notice shown on every page",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/targets": {
+      "post": {
+        "operationId": "createBackupTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Target"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a storage target",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/targets/test": {
+      "post": {
+        "operationId": "testBackupTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestTargetInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Check that a storage target accepts writes, without saving it",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/targets/{target}": {
+      "delete": {
+        "operationId": "deleteBackupTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Storage target id",
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "description": "Storage target id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a storage target; its snapshots stay where they are",
+        "tags": [
+          "backup"
+        ]
+      },
+      "put": {
+        "operationId": "updateBackupTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Storage target id",
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "description": "Storage target id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Target"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a storage target",
+        "tags": [
+          "backup"
         ]
       }
     },
@@ -5794,6 +6761,108 @@
           }
         },
         "summary": "Generate the recovery kit for a new instance",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/setup/restore": {
+      "get": {
+        "operationId": "getRestore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Progress of the restore started by startRestore",
+        "tags": [
+          "instance"
+        ]
+      },
+      "post": {
+        "description": "Upload a snapshot (at most 4 GiB) and the recovery kit as multipart/form-data. The files are checked before the call returns; the data is then written in the background, see getRestore.",
+        "operationId": "startRestore",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "backup_key": {
+                    "description": "age private key, when the snapshot is encrypted to a backup public key; used for this restore only",
+                    "type": "string"
+                  },
+                  "recovery_kit": {
+                    "contentMediaType": "application/octet-stream",
+                    "description": "Recovery kit file",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "snapshot": {
+                    "contentMediaType": "application/octet-stream",
+                    "description": "Snapshot file",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snapshot",
+                  "recovery_kit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore a new instance from a snapshot",
         "tags": [
           "instance"
         ]
