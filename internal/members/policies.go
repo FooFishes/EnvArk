@@ -62,7 +62,7 @@ func (s *Service) listPolicies(ctx context.Context, in *OrgPath) (*PoliciesOutpu
 type CreatePolicyInput struct {
 	Org  string `path:"org"`
 	Body struct {
-		SubjectType string   `json:"subject_type" enum:"user,group"`
+		SubjectType string   `json:"subject_type" enum:"user,group,machine" doc:"machine: an AppRole or an OIDC trust rule"`
 		SubjectID   string   `json:"subject_id"`
 		Project     string   `json:"project" doc:"Project name"`
 		Scope       string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/* or *:/*"`
@@ -90,7 +90,7 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 	var fields []apierr.FieldError
 	subject, subjectName, ok := v.resolveSubject(in.Body.SubjectType, in.Body.SubjectID)
 	if !ok {
-		fields = append(fields, apierr.Field("body.subject_id", "subject_not_found", "no such user or user group"))
+		fields = append(fields, apierr.Field("body.subject_id", "subject_not_found", "no such user, user group or machine identity"))
 	}
 	project, envs, err := s.projectEnvs(ctx, acc.Org.ID, in.Body.Project)
 	if err != nil {

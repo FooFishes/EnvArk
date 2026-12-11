@@ -68,6 +68,8 @@ type Subject struct {
 	Type string `json:"type" enum:"user,group,machine"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Kind tells machine identities apart.
+	Kind string `json:"kind,omitempty" enum:"approle,oidc" doc:"Machine identities only: approle, or oidc for a federation trust rule"`
 }
 
 // SubjectGrant is a role binding seen from the role.
@@ -105,6 +107,7 @@ type orgView struct {
 	roleByID     map[uuid.UUID]gen.Role
 	bindings     []gen.RoleBinding
 	policies     []gen.ListOrgPathPoliciesRow
+	machineByID  map[uuid.UUID]gen.ListOrgMachineSubjectsRow
 }
 
 func loadView(ctx context.Context, q *gen.Queries, orgID uuid.UUID) (*orgView, error) {
@@ -156,6 +159,14 @@ func loadView(ctx context.Context, q *gen.Queries, orgID uuid.UUID) (*orgView, e
 	if v.policies, err = q.ListOrgPathPolicies(ctx, orgID); err != nil {
 		return nil, err
 	}
+	machines, err := q.ListOrgMachineSubjects(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	v.machineByID = make(map[uuid.UUID]gen.ListOrgMachineSubjectsRow, len(machines))
+	for _, m := range machines {
+		v.machineByID[m.ID] = m
+	}
 	return v, nil
 }
 
@@ -180,6 +191,9 @@ func (v *orgView) subject(typ string, id uuid.UUID) Subject {
 		s.Name = v.memberByID[id].Username
 	case "group":
 		s.Name = v.groupByID[id].Name
+	case "machine":
+		m := v.machineByID[id]
+		s.Name, s.Kind = m.Name, m.Kind
 	}
 	return s
 }

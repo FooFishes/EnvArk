@@ -453,7 +453,7 @@ func (s *Service) grantRole(ctx context.Context, in *GrantRoleInput) (*struct{},
 	return nil, nil
 }
 
-// resolveSubject finds a user or group of the organization by id.
+// resolveSubject finds a user, group or machine identity of the organization by id.
 func (v *orgView) resolveSubject(typ, id string) (uuid.UUID, string, bool) {
 	sid, err := uuid.Parse(id)
 	if err != nil {
@@ -466,6 +466,9 @@ func (v *orgView) resolveSubject(typ, id string) (uuid.UUID, string, bool) {
 	case "group":
 		g, ok := v.groupByID[sid]
 		return sid, g.Name, ok
+	case "machine":
+		m, ok := v.machineByID[sid]
+		return sid, m.Name, ok
 	}
 	return uuid.UUID{}, "", false
 }

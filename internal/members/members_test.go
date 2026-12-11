@@ -214,3 +214,34 @@ func TestRoleBodyValidate(t *testing.T) {
 		t.Error("a blank name was accepted")
 	}
 }
+
+func TestMachineSubjects(t *testing.T) {
+	f := newFixture()
+	jenkins, rule := uuid.NewV7(), uuid.NewV7()
+	f.v.machineByID = map[uuid.UUID]gen.ListOrgMachineSubjectsRow{
+		jenkins: {ID: jenkins, Kind: "approle", Name: "jenkins-deploy"},
+		rule:    {ID: rule, Kind: "oidc", Name: "gha-payment-api"},
+	}
+	f.v.policies = append(f.v.policies,
+		gen.ListOrgPathPoliciesRow{ID: uuid.NewV7(), ProjectName: "payment-api", SubjectType: "machine", SubjectID: jenkins, Scope: "prod:/*", Actions: []string{"list", "read"}},
+		// A user id that happens to equal a machine's must not pick up the machine's policy.
+		gen.ListOrgPathPoliciesRow{ID: uuid.NewV7(), ProjectName: "payment-api", SubjectType: "machine", SubjectID: f.bob, Scope: "prod:/*", Actions: []string{"read"}},
+	)
+	id, name, ok := f.v.resolveSubject("machine", rule.String())
+	if !ok || id != rule || name != "gha-payment-api" {
+		t.Fatalf("resolveSubject(machine) = %v %q %v", id, name, ok)
+	}
+	if _, _, ok := f.v.resolveSubject("machine", f.bob.String()); ok {
+		t.Fatal("a user resolved as a machine identity")
+	}
+	if _, _, ok := f.v.resolveSubject("user", jenkins.String()); ok {
+		t.Fatal("a machine identity resolved as a user")
+	}
+	p := f.v.policy(f.v.policies[len(f.v.policies)-2])
+	if p.Subject.Type != "machine" || p.Subject.Name != "jenkins-deploy" || p.Subject.Kind != "approle" {
+		t.Fatalf("subject = %+v", p.Subject)
+	}
+	if n := len(f.v.userPolicies(f.bob)); n != 2 {
+		t.Fatalf("bob has %d policies, want 2", n)
+	}
+}
