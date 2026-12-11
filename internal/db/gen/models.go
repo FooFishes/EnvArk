@@ -123,6 +123,15 @@ type Changeset struct {
 	CreatedAt     time.Time
 }
 
+type CliToken struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	TokenHash  []byte
+	DeviceName string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
 type Environment struct {
 	ID        uuid.UUID
 	ProjectID uuid.UUID
