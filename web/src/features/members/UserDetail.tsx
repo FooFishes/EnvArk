@@ -19,7 +19,7 @@ import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { memberError } from './errors';
-import { hasOtherLogin, LoginMethodDialog, useLoginOptions } from './LoginMethodDialog';
+import { hasOtherLogin, LoginMethodDialog, useLoginOptions, useMayChangeLogin } from './LoginMethodDialog';
 import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName, sentence } from './labels';
 import styles from './Members.module.css';
 import { visibleMenus } from './menus';
@@ -82,7 +82,9 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const canManage =
     access.users === 'edit' && !data.is_self && (!instanceAdmin || Boolean(me?.user.is_instance_admin));
   const loginOptions = useLoginOptions(canManage);
-  const canChangeLogin = canManage && hasOtherLogin(m, loginOptions);
+  // An organization administrator's login method is changed only by another one.
+  const mayChangeLogin = useMayChangeLogin(org, m, canManage);
+  const canChangeLogin = canManage && mayChangeLogin && hasOtherLogin(m, loginOptions);
 
   const roleRows = m.roles.filter((g) => source === 'all' || (source === 'self' ? !g.via : Boolean(g.via)));
   const policyRows = data.policies.filter(

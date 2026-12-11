@@ -6,10 +6,13 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import {
   changeMemberLoginMethodMutation,
+  getMemberOptions,
+  getMeOptions,
   listIdentityProvidersQueryKey,
   listLoginProvidersOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { MemberSummary } from '@/api/gen/types.gen';
+import { useReauth } from '@/features/project/Reauth';
 import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, useToast } from '@/ui';
 import { invalidateMembers } from './access';
 import { memberError, memberFieldError } from './errors';
@@ -60,6 +63,30 @@ export function hasOtherLogin(m: MemberSummary, options: { id: string }[]): bool
   return options.some((o) => o.id !== current);
 }
 
+/** Whether a user holds 组织管理员, granted to them or through one of their user groups. */
+export function holdsOrgAdmin(m: MemberSummary): boolean {
+  return m.roles.some((g) => g.role.builtin && g.role.id === 'org_admin');
+}
+
+/**
+ * Whether the caller's roles let them change this user's login method: only an organization
+ * administrator changes another one's, since whoever changes it can set a password they know.
+ * The caller's roles come from their own user detail, read only when the user is an
+ * administrator; a custom role can hold the same settings as 组织管理员, so the caller's
+ * permissions cannot tell.
+ */
+export function useMayChangeLogin(org: string, member: MemberSummary, enabled: boolean): boolean {
+  const { data: me } = useQuery(getMeOptions());
+  const admin = holdsOrgAdmin(member);
+  const self = me?.user.username;
+  const { data } = useQuery({
+    ...getMemberOptions({ path: { org, user: self ?? '' } }),
+    enabled: enabled && admin && Boolean(self),
+  });
+  if (!admin) return true;
+  return data ? holdsOrgAdmin(data.member) : false;
+}
+
 /**
  * 更换登录方式: a local account with a new initial password, or an identity
  * provider that links the user by email on their next login.
@@ -84,16 +111,8 @@ export function LoginMethodDialog({
   const method = chosen ?? options.find((o) => o.id !== current)?.id;
   const option = options.find((o) => o.id === method);
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { password: '' } });
-
-  const change = useMutation({
-    ...changeMemberLoginMethodMutation(),
-    onSuccess: () => {
-      void invalidateMembers(qc);
-      void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
-      toast(sentence('已将', member.username, '的登录方式改为', option?.name ?? ''));
-      close();
-    },
-  });
+  const change = useMutation(changeMemberLoginMethodMutation());
+  const { guard, dialog } = useReauth();
 
   function close() {
     onOpenChange(false);
@@ -106,16 +125,30 @@ export function LoginMethodDialog({
   const email = member.email?.trim();
   const noEmail = Boolean(option?.idp) && !email;
 
-  const submit = form.handleSubmit((v) => {
+  const submit = form.handleSubmit(async (v) => {
     if (!method || noEmail) return;
     if (local && [...v.password].length < MIN_PASSWORD) {
       form.setError('password', { message: `密码至少 ${MIN_PASSWORD} 位` });
       return;
     }
-    change.mutate({
-      path: { org, user: member.username },
-      body: local ? { login_method: 'local', password: v.password } : { login_method: 'sso', idp: method },
-    });
+    const user = member.username;
+    const name = option?.name ?? '';
+    const body = local
+      ? { login_method: 'local' as const, password: v.password }
+      : { login_method: 'sso' as const, idp: method };
+    try {
+      const done = await guard(sentence('更换', user, '的登录方式'), async () => {
+        await change.mutateAsync({ path: { org, user }, body });
+        void invalidateMembers(qc);
+        void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
+        toast(sentence('已将', user, '的登录方式改为', name));
+        close();
+      });
+      // While the identity is being confirmed, the dialog steps aside.
+      if (!done) close();
+    } catch {
+      // The dialog shows why the change failed.
+    }
   });
 
   const err = change.error;
@@ -124,87 +157,90 @@ export function LoginMethodDialog({
   const formError = err && !passwordError && !methodError ? loginError(err) : undefined;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="更换登录方式"
-      meta={member.username}
-      width={520}
-      onSubmit={() => void submit()}
-      actions={
-        <>
-          <CancelButton onClick={close} />
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            disabled={!method || noEmail}
-            pending={change.isPending}
-          >
-            更换
-          </Button>
-        </>
-      }
-    >
-      <div className={styles.dialogBody}>
-        {formError && (
-          <p role="alert" className={layout.errorText}>
-            {formError}
-          </p>
-        )}
-        <fieldset className={l.methods}>
-          <legend className={fieldStyles.label}>登录方式</legend>
-          <div className={l.options}>
-            {options.map((o) => (
-              <label key={o.id} className={l.option}>
-                <input
-                  type="radio"
-                  name={groupId}
-                  value={o.id}
-                  checked={o.id === method}
-                  disabled={o.id === current}
-                  onChange={() => {
-                    setChosen(o.id);
-                    change.reset();
-                    form.clearErrors();
-                  }}
-                />
-                {o.name}
-                {o.id === current && <span className={l.current}>当前</span>}
-              </label>
-            ))}
-          </div>
-          {methodError ? (
-            <p className={fieldStyles.error}>{methodError}</p>
-          ) : (
-            option?.idp &&
-            email && (
-              <p className={fieldStyles.hint}>
-                {sentence('下次通过', option.idp, '登录时按邮箱', email, '关联')}
-              </p>
-            )
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+        title="更换登录方式"
+        meta={member.username}
+        width={520}
+        onSubmit={() => void submit()}
+        actions={
+          <>
+            <CancelButton onClick={close} />
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={!method || noEmail}
+              pending={change.isPending}
+            >
+              更换
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.dialogBody}>
+          {formError && (
+            <p role="alert" className={layout.errorText}>
+              {formError}
+            </p>
           )}
-        </fieldset>
-        {local && (
-          <Field label="初始密码" hint={`至少 ${MIN_PASSWORD} 位`} error={passwordError}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                size="lg"
-                mono
-                type="password"
-                autoComplete="new-password"
-                aria-describedby={describedBy}
-                invalid={invalid}
-                {...form.register('password', { onChange: () => change.reset() })}
-              />
+          <fieldset className={l.methods}>
+            <legend className={fieldStyles.label}>登录方式</legend>
+            <div className={l.options}>
+              {options.map((o) => (
+                <label key={o.id} className={l.option}>
+                  <input
+                    type="radio"
+                    name={groupId}
+                    value={o.id}
+                    checked={o.id === method}
+                    disabled={o.id === current}
+                    onChange={() => {
+                      setChosen(o.id);
+                      change.reset();
+                      form.clearErrors();
+                    }}
+                  />
+                  {o.name}
+                  {o.id === current && <span className={l.current}>当前</span>}
+                </label>
+              ))}
+            </div>
+            {methodError ? (
+              <p className={fieldStyles.error}>{methodError}</p>
+            ) : (
+              option?.idp &&
+              email && (
+                <p className={fieldStyles.hint}>
+                  {sentence('下次通过', option.idp, '登录时按邮箱', email, '关联')}
+                </p>
+              )
             )}
-          </Field>
-        )}
-        <p className={l.effect}>
-          {sentence(member.username, '已登录的浏览器与命令行都将退出，身份、用户组与路径策略保留。')}
-        </p>
-      </div>
-    </Dialog>
+          </fieldset>
+          {local && (
+            <Field label="初始密码" hint={`至少 ${MIN_PASSWORD} 位`} error={passwordError}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  size="lg"
+                  mono
+                  type="password"
+                  autoComplete="new-password"
+                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  {...form.register('password', { onChange: () => change.reset() })}
+                />
+              )}
+            </Field>
+          )}
+          <p className={l.effect}>
+            {sentence(member.username, '已登录的浏览器与命令行都将退出，身份、用户组与路径策略保留。')}
+          </p>
+        </div>
+      </Dialog>
+      {dialog}
+    </>
   );
 }
