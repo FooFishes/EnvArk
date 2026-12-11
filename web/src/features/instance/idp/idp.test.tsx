@@ -130,6 +130,40 @@ describe('身份提供方', () => {
     expect(db.audit[0]).toMatchObject({ action: 'idp.delete', resource: 'Keycloak' });
   });
 
+  it('lists the users of a provider before removing it, each linked to their detail page', async () => {
+    const keycloak = ssoState().idps.find((p) => p.name === 'Keycloak');
+    const bob = db.users.find((u) => u.username === 'bob');
+    const carol = db.users.find((u) => u.username === 'carol');
+    if (!keycloak || !bob || !carol) throw new Error('missing fixture');
+    setLoginIdp(carol.id, keycloak.id);
+    setLoginIdp(bob.id, keycloak.id);
+    const { user, queryClient } = renderApp(page);
+
+    // Nobody logs in through Authentik: nothing to list.
+    await user.click(await screen.findByRole('button', { name: '移除 Authentik' }));
+    let confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Authentik？' });
+    expect(within(confirm).queryByRole('region')).toBeNull();
+    await user.click(within(confirm).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: '移除 Keycloak' }));
+    confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Keycloak？' });
+    expect(within(confirm).getByText(/通过 Keycloak 登录的 2 名用户将无法登录/)).toBeTruthy();
+    const users = within(confirm).getByRole('region', { name: '先在用户详情页更换这些用户的登录方式' });
+    const links = within(users).getAllByRole('link');
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['bob', `/o/${ORG}/members/users/bob`],
+      ['carol', `/o/${ORG}/members/users/carol`],
+    ]);
+    expect(within(users).getByText('Bob Li')).toBeTruthy();
+
+    await user.click(links[0] as HTMLElement);
+    expect(await screen.findByRole('button', { name: '更换登录方式' }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // The detail page's requests finish before the mock handlers reset.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
   it('is forbidden to users outside the instance administrators', async () => {
     renderApp(page, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();
