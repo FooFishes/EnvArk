@@ -7,17 +7,15 @@ scope:
   - internal/agent/**
 sections:
   modes:
-    confirmed_hash: "c26f6552790c"
-    pending: ["21b6f7860cdf", "0324fb2fd3fd", "153c01ef0fd7"]
+    confirmed_hash: "17d928d728ef"
   link:
-    confirmed_hash: "b175fb7bc13c"
-    pending: ["4aedc23831a8", "095154a26a0d", "fc33c2fb6ca5", "3c706b1cd8f7", "3e713fd359b9", "b7fa3b3f0a9e", "4bf31cf1c46e", "f30c7528afec", "c2ff691ed026", "85d2c8c25807", "f416b74b8acc", "f5e4d29bffb3", "dbecd0d18196", "ca30ca476898", "3c57fb6aa01f", "56b841aa9148", "98ebcef4d91a", "3a5ec4097354"]
+    confirmed_hash: "718852e7b8e6"
   run:
-    confirmed_hash: "aaf5a1db6231"
-    pending: ["8f6a188b99fe", "70c62e6675cf", "465f2cefa53f", "9ea68e1e6731"]
+    confirmed_hash: "c7ac41131bcf"
   activate:
-    confirmed_hash: "c7ab02438bf5"
-    pending: ["7ed772aee5a0", "b5131baaaad8"]
+    confirmed_hash: "b2d3d7d665a4"
+  login:
+    confirmed_hash: "ca15bbfcaaa1"
 ---
 # 本地接入
 

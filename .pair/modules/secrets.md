@@ -4,11 +4,9 @@ scope:
   - internal/secrets/**
 sections:
   hierarchy:
-    confirmed_hash: "95900b04e944"
-    pending: ["2eb3937c4d62", "5163a2119573"]
+    confirmed_hash: "5af5eab4a00d"
   shared:
-    confirmed_hash: "d9d4af672575"
-    pending: ["cf5d49ed8321"]
+    confirmed_hash: "2d53a6a6a0bc"
   types:
     confirmed_hash: "57c24144d99c"
   versions:

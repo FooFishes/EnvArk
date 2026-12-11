@@ -8,18 +8,15 @@ sections:
   visibility:
     confirmed_hash: "6c8b8cc94eb8"
   entry:
-    confirmed_hash: "28d533ef091f"
-    pending: ["813f66869679"]
+    confirmed_hash: "660baba5caa2"
   layout:
-    confirmed_hash: "1f43b7861496"
-    pending: ["dfb8d55d58fe", "9865fc377fd1", "b34b96cc9a1c", "081fdd9548a7"]
+    confirmed_hash: "7e5e94aaca29"
   menus:
     confirmed_hash: "10f09c705f94"
   common:
     confirmed_hash: "cec55a27c9ad"
   secrets:
-    confirmed_hash: "5e99a80d0138"
-    pending: ["63df79309a03", "408c23be2831", "cb213ddf9a9f", "a7f7a3719199", "2386c145e68d"]
+    confirmed_hash: "6b6302b218aa"
   certificates:
     confirmed_hash: "7a139070b31f"
   kms:
@@ -29,17 +26,13 @@ sections:
   approvals:
     confirmed_hash: "73a06b10c81b"
   audit:
-    confirmed_hash: "37c6c07fefe0"
-    pending: ["b3f4254d90df"]
+    confirmed_hash: "d1e573ec97f2"
   members:
-    confirmed_hash: "22d2ef40f55c"
-    pending: ["ef0184c6cf87", "144863509296", "86ed0b8b66be", "741968e48572", "da2772c9277c"]
+    confirmed_hash: "b811153c1949"
   org-settings:
-    confirmed_hash: "f99567cc7942"
-    pending: ["917d26530f7b"]
+    confirmed_hash: "60b207cdf4d0"
   instance-settings:
-    confirmed_hash: "54f781ae6a9e"
-    pending: ["3b97be771769", "8312939be572"]
+    confirmed_hash: "957c086e04cf"
 ---
 # Web 控制台
 

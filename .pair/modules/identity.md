@@ -5,16 +5,13 @@ scope:
   - internal/auth/**
 sections:
   org:
-    confirmed_hash: "1e859d99d97e"
-    pending: ["93ecd4203dc3", "799143aa6ed7", "81f35b7d3564", "e8eafe052e0f", "006110a64bcf", "ce18bd48e4a0", "ac99ca209b76"]
+    confirmed_hash: "51e2ad2e002c"
   share-link:
     confirmed_hash: "f51fda07fc65"
   human-auth:
-    confirmed_hash: "aa5eeae6dd51"
-    pending: ["0317fcfa7338", "3eeaf638ab03", "a98fc4e5aa93", "9fc973482e3f", "38d2db10c1bb", "46c7fac59f4a", "4e82b58ab472", "53d5a5d814c4", "7b1d38fc392e", "dd5e15515347", "1263f596ad0c", "22ecf9a810d8", "f44757f26241", "92b2c547a623", "92da006c9ef8"]
+    confirmed_hash: "8ab0452cb0f3"
   machine-auth:
-    confirmed_hash: "859a7f0504f4"
-    pending: ["487d5981db1a", "bb76fac3e064", "e586cd3f9760", "8454d3b4fcdb", "16737bb69c14", "e2f49fc8ad55", "711028c4abf7", "282d5ce0783c", "3c5828818412", "6b90964b497a", "2a6ccf823238", "769ca9835251"]
+    confirmed_hash: "dfca371a5317"
 ---
 # 组织与身份认证
 

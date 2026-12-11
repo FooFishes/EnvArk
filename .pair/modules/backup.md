@@ -5,14 +5,11 @@ scope:
   - internal/instance/**
 sections:
   recovery-kit:
-    confirmed_hash: "ec672233de6a"
-    pending: ["9ed138adee7d", "9ff5d359f5af"]
+    confirmed_hash: "f98d51dd0eaf"
   snapshots:
-    confirmed_hash: "613716c628f9"
-    pending: ["c97d4ce172c2", "e7f4dee82d66", "59d5f22de4f7", "986409ff5737", "a744a9c1ab76", "d161d87849b1", "fae05d7bd234", "8bcd4b8e9a0e", "ee6a17e2e7c4", "cf45c03232bf", "0b49ed5f681e"]
+    confirmed_hash: "ca76f5d8c1ff"
   restore:
-    confirmed_hash: "c17537c91d7b"
-    pending: ["f7861ac4ef8b", "c429300fd4be", "d124a97bb27e", "3da8f0425034", "abf6e9d219fc", "c4c57ce172cb", "cc51b53bb500"]
+    confirmed_hash: "df82db904e10"
 ---
 # 备份与灾难恢复
 

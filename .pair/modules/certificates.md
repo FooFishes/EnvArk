@@ -4,14 +4,11 @@ scope:
   - internal/pki/**
 sections:
   types:
-    confirmed_hash: "b98e60e3a4d7"
-    pending: ["307cd9d6fdb1", "2b8ee7608181", "58a24c538fee", "de6311b4a4d8", "3664884982dd", "bde6047d0de9"]
+    confirmed_hash: "421afee32b07"
   expiry:
-    confirmed_hash: "98463653d861"
-    pending: ["a5a4e60e381a", "a2234a5a3eec", "69bdba202d2c", "9610c337ee9b", "7056ebe6dc0d", "1ec169ca6d0f", "6635704e839d", "42a77f7714e1", "674f71c468bb", "d1dbf7f30a81", "7612601f809a", "f0f040d56ab6", "be2083777373", "5d03a7450892", "fc97dcf98f76"]
+    confirmed_hash: "0d56b1c04555"
   formats:
-    confirmed_hash: "aca12b904e5c"
-    pending: ["805cd1fed330", "127ebd74045c", "fe2a6a10821d"]
+    confirmed_hash: "85526b8fe0c2"
   private-ca:
     confirmed_hash: "73c4b42932be"
 ---

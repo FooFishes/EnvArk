@@ -14,8 +14,9 @@ sections:
   scope:
     confirmed_hash: "026186463071"
   components:
-    confirmed_hash: "5910789ad949"
-    pending: ["4fa91c5edc8c", "e12747aae17a", "8eaf439b18af", "145e52e63bcb"]
+    confirmed_hash: "fe942aea5747"
+  server-config:
+    confirmed_hash: "b8b8c420db4d"
 ---
 # 部署与产品边界
 

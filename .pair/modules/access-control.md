@@ -6,8 +6,7 @@ scope:
   - internal/members/**
 sections:
   path-policy:
-    confirmed_hash: "adf33f767488"
-    pending: ["0eff775298e3", "8a9f84c326b5", "4ca67feeb8e6", "ce3ed7950fd5", "6d7d0a02fdef", "a4029288cf52", "e859077bbaa7", "545abe24ce7a", "33e0319615b7", "06fb81206fdb", "2e45327ca78e"]
+    confirmed_hash: "c9d9f71b7077"
   actions:
     confirmed_hash: "0889a9a7b271"
   jit:
@@ -17,8 +16,7 @@ sections:
   audit:
     confirmed_hash: "6b1d06457054"
   roles:
-    confirmed_hash: "edd98084143b"
-    pending: ["b62075354d35", "c4faabf0228b"]
+    confirmed_hash: "362cf4502cb3"
 ---
 # 权限、审批与审计
 
