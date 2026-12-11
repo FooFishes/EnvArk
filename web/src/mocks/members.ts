@@ -30,6 +30,7 @@ import type {
 import { parseScope, scopeMatches, scopeString } from '@/features/members/scope';
 import { type MUser, newId } from './db';
 import { db } from './handlers';
+import { machineById } from './machines';
 import {
   account,
   activeAdmins,
@@ -124,7 +125,11 @@ function guarded(change: () => void): Response | null {
 const groupById = (id: unknown) => st().groups.find((g) => g.id === id);
 const roleById = (id: unknown) => st().roles.find((r) => r.id === id);
 
-function subjectOf(type: 'user' | 'group', id: string): Subject {
+function subjectOf(type: 'user' | 'group' | 'machine', id: string): Subject {
+  if (type === 'machine') {
+    const m = machineById(id);
+    return { type, id, name: m?.name ?? '', ...(m ? { kind: m.kind } : {}) };
+  }
   const name = type === 'user' ? (userById(id)?.username ?? '') : (groupById(id)?.name ?? '');
   return { type, id, name };
 }
@@ -272,6 +277,7 @@ function parseRole(id: string): { builtin: BuiltinGrant | null; roleId: string |
 function resolveSubject(type: string, id: string): string | null {
   if (type === 'user') return userById(id)?.username ?? null;
   if (type === 'group') return groupById(id)?.name ?? null;
+  if (type === 'machine') return machineById(id)?.name ?? null;
   return null;
 }
 

@@ -40,7 +40,7 @@ export interface MBinding {
 
 export interface MPolicy {
   id: string;
-  subjectType: 'user' | 'group';
+  subjectType: 'user' | 'group' | 'machine';
   subjectId: string;
   project: string;
   scope: string;
