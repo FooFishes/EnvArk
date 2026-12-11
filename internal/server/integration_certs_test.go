@@ -1255,9 +1255,10 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("soon deliveries = %s", got)
 	}
 
-	// Each point is sent once: scanning again sends nothing.
-	run(t0.Add(time.Minute / 2))
-	if n := len(hooks.take()) + len(smtp.take()); n != 0 {
+	// Each point is sent once: scanning again sends nothing, and the failed
+	// webhook waits its minute.
+	run(t0.Add(40 * time.Second))
+	if n := len(hooks.take()) + len(smtp.take()) + len(broken.take()); n != 0 {
 		t.Fatalf("a second scan sent %d more reminders", n)
 	}
 
@@ -1470,6 +1471,9 @@ func TestIntegrationCertsMailSettings(t *testing.T) {
 	certsExpectField(alice, 422, "body", "mail_send_failed", "POST", "/instance/mail/test", with("port", closedPort))
 	certsExpectField(alice, 422, "body", "mail_send_failed", "POST", "/instance/mail/test", with("security", "starttls"))
 	certsExpectField(alice, 422, "body", "mail_send_failed", "POST", "/instance/mail/test", with("password", "wrong password"))
+	if strings.Contains(alice.lastError, "wrong password") {
+		t.Fatalf("the failure shows the password: %s", alice.lastError)
+	}
 	// Without encryption the password is never sent in the clear: a server
 	// that offers only PLAIN and LOGIN is not even asked.
 	plainOnly := startCertsSMTP(t, "envark", password, "PLAIN", "LOGIN")
