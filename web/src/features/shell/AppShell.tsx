@@ -15,6 +15,7 @@ import {
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { onSessionExpired } from '@/api/query';
+import { visibleInstanceTabs } from '@/features/instance/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
 import { layout } from '@/ui';
 import styles from './AppShell.module.css';
@@ -120,7 +121,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/instance`,
       label: '实例设置',
       icon: Server,
-      visible: hasCapability(meta, 'instance_settings') && groupPermission(access, 'instance') !== 'none',
+      visible: visibleInstanceTabs(meta, access).length > 0,
     },
   ];
 
