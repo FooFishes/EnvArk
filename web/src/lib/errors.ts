@@ -48,6 +48,7 @@ const messages: Record<string, string> = {
   invalid_endpoint: '地址须以 http:// 或 https:// 开头',
   invalid_bucket: '存储桶名称为 3 至 63 个小写字母、数字、. 或 -',
   invalid_path: '须为绝对路径',
+  invalid_retention: '保留份数为 1 至 1000 的整数',
   target_unreachable: '无法连接存储目标',
   target_denied: '存储目标拒绝了凭据',
   target_not_found: '存储桶或目录不存在',

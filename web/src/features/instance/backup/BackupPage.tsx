@@ -28,6 +28,7 @@ import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import styles from './Backup.module.css';
 import { day, kindLabels, shortKey, snapshotTime } from './labels';
 import { PublicKeyDialog } from './PublicKeyDialog';
+import { RetentionDialog } from './RetentionDialog';
 import { TargetDialog } from './TargetDialog';
 
 /** How often the page refreshes while a snapshot is being taken. */
@@ -38,6 +39,7 @@ type Open =
   | { type: 'remove'; target: Target }
   | { type: 'key' }
   | { type: 'clearKey' }
+  | { type: 'retention' }
   | null;
 
 /** 备份与恢复: storage targets, the backup public key and schedule, and the snapshots. */
@@ -132,6 +134,7 @@ export function BackupPage({ org }: { org: string }) {
             clearKey.reset();
             setOpen({ type: 'clearKey' });
           }}
+          onRetention={() => setOpen({ type: 'retention' })}
         />
       </div>
       <Snapshots org={org} polling={data.running} />
@@ -149,6 +152,12 @@ export function BackupPage({ org }: { org: string }) {
             org={org}
             open={open?.type === 'key'}
             overview={data}
+            onOpenChange={(o) => !o && close()}
+          />
+          <RetentionDialog
+            org={org}
+            open={open?.type === 'retention'}
+            current={data.retention}
             onOpenChange={(o) => !o && close()}
           />
           <ConfirmDialog
@@ -284,11 +293,13 @@ function KeyAndSchedule({
   edit,
   onSet,
   onClear,
+  onRetention,
 }: {
   overview: Overview;
   edit: boolean;
   onSet: () => void;
   onClear: () => void;
+  onRetention: () => void;
 }) {
   const titleId = useId();
   const key = overview.public_key;
@@ -336,6 +347,15 @@ function KeyAndSchedule({
         <dd>每 {overview.interval_hours} 小时</dd>
         <dt>下一次快照</dt>
         <dd>{overview.next_at ? snapshotTime(overview.next_at) : EMPTY}</dd>
+        <dt>保留份数</dt>
+        <dd>
+          每个存储目标 {overview.retention} 份
+          {edit && (
+            <Button variant="link" size="sm" aria-label="修改保留份数" onClick={onRetention}>
+              修改
+            </Button>
+          )}
+        </dd>
       </dl>
     </section>
   );
@@ -343,7 +363,16 @@ function KeyAndSchedule({
 
 function Result({ s }: { s: Snapshot }) {
   if (s.status === 'running') return <Tag variant="quiet">进行中</Tag>;
-  if (s.status === 'success') return <Tag>成功</Tag>;
+  if (s.status === 'success' && s.pruned_at) return <Tag variant="weak">已清理</Tag>;
+  if (s.status === 'success')
+    return (
+      <span className={styles.result}>
+        <Tag>成功</Tag>
+        {s.prune_error_code && (
+          <span className={styles.reason}>旧快照未清理：{messageFor(s.prune_error_code)}</span>
+        )}
+      </span>
+    );
   return (
     <span className={styles.result}>
       <Tag variant="danger">失败</Tag>

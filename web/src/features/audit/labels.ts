@@ -42,6 +42,7 @@ const actions: Record<string, string> = {
   'backup.key_set': '设置备份公钥',
   'backup.key_clear': '清除备份公钥',
   'backup.snapshot': '生成快照',
+  'backup.retention_update': '修改快照保留份数',
   'instance.restore': '从快照恢复实例',
   'machine.create': '新建机器身份',
   'machine.update': '修改机器身份',
@@ -86,6 +87,7 @@ const resourceTypes: Record<string, string> = {
   backup: '快照',
   backup_target: '存储目标',
   backup_key: '备份公钥',
+  backup_retention: '快照保留份数',
   machine: '机器身份',
   certificate: '证书',
   idp: '身份提供方',
@@ -277,6 +279,10 @@ export function detailRows(detail: unknown): DetailRow[] {
         return { label: 'SMTP 服务器', value: plain(value), mono: true };
       case 'cleared':
         return { label: '停用', value: value ? '是' : '否' };
+      case 'retention':
+        return { label: '保留份数', value: `${plain(value)} 份` };
+      case 'previous_retention':
+        return { label: '原保留份数', value: `${plain(value)} 份` };
       default:
         return { label: key, value: plain(value), mono: true };
     }
