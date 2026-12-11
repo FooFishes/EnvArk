@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { useGlide } from '@/lib/glide';
 import { morphTitle } from '@/lib/morph';
 import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
 import { type MemberTab, memberTabs, useMembersAccess } from './access';
@@ -48,6 +49,32 @@ export function Pager({
   );
 }
 
+function Tab({
+  org,
+  to,
+  current,
+  children,
+}: {
+  org: string;
+  to: (typeof memberTabs)[number]['to'];
+  current: boolean;
+  children: ReactNode;
+}) {
+  // Every tab is its own page: the pill glides over from the tab on the last page.
+  const ref = useGlide<HTMLAnchorElement>(current, 'members-tabs');
+  return (
+    <Link
+      ref={ref}
+      to={to}
+      params={{ org }}
+      className={styles.tab}
+      aria-current={current ? 'page' : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
+
 /** The tab row of 成员与权限; tabs the caller cannot open are left out. */
 export function MembersTabs({ org, current }: { org: string; current: MemberTab }) {
   const access = useMembersAccess(org);
@@ -56,15 +83,9 @@ export function MembersTabs({ org, current }: { org: string; current: MemberTab 
       {memberTabs
         .filter((t) => access[t.key] !== 'none')
         .map((t) => (
-          <Link
-            key={t.key}
-            to={t.to}
-            params={{ org }}
-            className={styles.tab}
-            aria-current={t.key === current ? 'page' : undefined}
-          >
+          <Tab key={t.key} org={org} to={t.to} current={t.key === current}>
             {t.label}
-          </Link>
+          </Tab>
         ))}
     </nav>
   );

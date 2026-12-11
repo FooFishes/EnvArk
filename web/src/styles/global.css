@@ -159,10 +159,17 @@ table {
   animation-timing-function: var(--ease-page);
 }
 
+/* The menu is drawn live: its highlight is already gliding to the new entry. */
+::view-transition-old(nav) {
+  display: none;
+}
+
+::view-transition-new(nav) {
+  animation: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root),
-::view-transition-old(nav),
-::view-transition-new(nav),
 ::view-transition-old(topbar),
 ::view-transition-new(topbar),
 ::view-transition-old(expiry),

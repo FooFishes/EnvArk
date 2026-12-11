@@ -19,6 +19,7 @@ import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { visibleInstanceTabs } from '@/features/instance/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
+import { useGlide } from '@/lib/glide';
 import { layout } from '@/ui';
 import styles from './AppShell.module.css';
 import { canViewOrgSettings } from './access';
@@ -44,6 +45,23 @@ interface NavControl {
 
 /** Opens the menu below 1024px, where it is folded away; null outside an AppShell. */
 export const NavContext = createContext<NavControl | null>(null);
+
+/** A menu entry; the highlight glides to the entry of the page being opened. */
+function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; current: boolean }) {
+  const ref = useGlide<HTMLAnchorElement>(current, 'nav');
+  const Icon = entry.icon;
+  return (
+    <Link
+      ref={ref}
+      to={entry.to}
+      className={`${styles.item} ${gap ? styles.group : ''}`}
+      aria-current={current ? 'page' : undefined}
+    >
+      <Icon size={17} strokeWidth={1.7} aria-hidden />
+      {entry.label}
+    </Link>
+  );
+}
 
 /** The page frame: the menu island on the left, the page on the right. */
 export function AppShell({ org, children }: { org: string; children: ReactNode }) {
@@ -164,21 +182,14 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
               </span>
               EnvArk
             </Link>
-            {visible.map((e, i) => {
-              const Icon = e.icon;
-              const current = path === e.to || path.startsWith(`${e.to}/`);
-              return (
-                <Link
-                  key={e.to}
-                  to={e.to}
-                  className={`${styles.item} ${e.group && i > 0 ? styles.group : ''}`}
-                  aria-current={current ? 'page' : undefined}
-                >
-                  <Icon size={17} strokeWidth={1.7} aria-hidden />
-                  {e.label}
-                </Link>
-              );
-            })}
+            {visible.map((e, i) => (
+              <NavItem
+                key={e.to}
+                entry={e}
+                gap={Boolean(e.group && i > 0)}
+                current={path === e.to || path.startsWith(`${e.to}/`)}
+              />
+            ))}
           </nav>
           <div className={styles.main} data-page-content>
             <ExpiryNotice org={org} />

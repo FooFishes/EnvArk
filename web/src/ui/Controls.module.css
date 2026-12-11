@@ -23,10 +23,36 @@
   color: var(--ink);
 }
 
-.filter[aria-pressed="true"] {
+.filter {
+  position: relative;
+}
+
+/* A group of chips keeps the glide highlights (::before) inside it. */
+:where(*:has(> .filter)) {
+  isolation: isolate;
+}
+
+/* The pressed chip's background, which glides between chips (lib/glide.ts). */
+.filter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   background: var(--chip);
+  visibility: hidden;
+}
+
+.filter[aria-pressed="true"] {
   color: var(--ink);
   font-weight: 700;
+}
+
+.filter[aria-pressed="true"]::before {
+  visibility: visible;
 }
 
 .check {

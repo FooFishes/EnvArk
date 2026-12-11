@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Plus, Trash2 } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Folder } from '@/api/gen/types.gen';
+import { useGlide } from '@/lib/glide';
 import { IconButton } from '@/ui';
 import styles from './FolderList.module.css';
 
@@ -27,6 +28,16 @@ function label(path: string) {
   return path === '/' ? '/' : `/${path.split('/').at(-1)}`;
 }
 
+/** One row of the list; the highlight glides to the chosen folder. */
+function Item({ current, children }: { current: boolean; children: ReactNode }) {
+  const ref = useGlide<HTMLDivElement>(current, 'folders');
+  return (
+    <div ref={ref} className={clsx(styles.item, current && styles.current)}>
+      {children}
+    </div>
+  );
+}
+
 /** The folders of the environment with their key counts. */
 export function FolderList({
   org,
@@ -44,7 +55,7 @@ export function FolderList({
   return (
     <nav className={styles.folders} aria-label="文件夹" data-tab-content>
       <div className={styles.head}>文件夹</div>
-      <div className={clsx(styles.item, current === undefined && styles.current)}>
+      <Item current={current === undefined}>
         <Link
           to="/o/$org/projects/$project/e/$env"
           params={params}
@@ -55,9 +66,9 @@ export function FolderList({
           全部
           <span className={styles.count}>{total}</span>
         </Link>
-      </div>
+      </Item>
       {sorted.map((f) => (
-        <div key={f.path} className={clsx(styles.item, current === f.path && styles.current)}>
+        <Item key={f.path} current={current === f.path}>
           <Link
             to="/o/$org/projects/$project/e/$env"
             params={params}
@@ -80,7 +91,7 @@ export function FolderList({
               <Trash2 size={14} strokeWidth={2} aria-hidden />
             </IconButton>
           )}
-        </div>
+        </Item>
       ))}
       {canCreate && (
         <button type="button" className={clsx(styles.link, styles.new)} onClick={onCreate}>

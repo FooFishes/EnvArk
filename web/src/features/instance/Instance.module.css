@@ -23,6 +23,7 @@
 }
 
 .tabs {
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -46,10 +47,32 @@
   color: var(--ink);
 }
 
-.tab[aria-current="page"] {
+.tab {
+  position: relative;
+}
+
+/* The current tab's pill, which glides from the tab left behind (lib/glide.ts). */
+.tab::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   background: var(--chip);
+  visibility: hidden;
+}
+
+.tab[aria-current="page"] {
+  background: transparent;
   color: var(--ink);
   font-weight: 700;
+}
+
+.tab[aria-current="page"]::before {
+  visibility: visible;
 }
 
 /* 邮件发信 */

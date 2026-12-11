@@ -1,4 +1,6 @@
 .folders {
+  /* The glide highlights (::before, below the items) stay inside the list. */
+  isolation: isolate;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -15,6 +17,7 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -27,8 +30,26 @@
   background: var(--fill);
 }
 
-.item.current {
+/* The current folder's highlight, which glides between folders (lib/glide.ts). */
+.item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   background: var(--accent-tint);
+  visibility: hidden;
+}
+
+.item.current {
+  background: transparent;
+}
+
+.item.current::before {
+  visibility: visible;
 }
 
 .link {

@@ -2,6 +2,7 @@ import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox';
 import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { Check, Minus } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useGlide } from '@/lib/glide';
 import styles from './Controls.module.css';
 
 /** A range filter: 全部（5）. Only one in a group is pressed. */
@@ -10,8 +11,10 @@ export function FilterChip({
   children,
   ...rest
 }: { pressed: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  // The pressed chip's background glides over from the chip pressed before.
+  const ref = useGlide<HTMLButtonElement>(pressed);
   return (
-    <button type="button" className={styles.filter} aria-pressed={pressed} {...rest}>
+    <button ref={ref} type="button" className={styles.filter} aria-pressed={pressed} {...rest}>
       {children}
     </button>
   );

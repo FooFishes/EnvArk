@@ -64,3 +64,16 @@ export function originFromPress(el: HTMLElement | null) {
   const top = (window.innerHeight - el.offsetHeight) / 2;
   el.style.transformOrigin = `${Math.round(p.x - left)}px ${Math.round(p.y - top)}px`;
 }
+
+/**
+ * A spring token (`--spring-smooth`, …) as WAAPI timing. Under reduced motion
+ * the tokens are 1ms, so script-driven motion follows the same switch as CSS.
+ */
+export function springTiming(token: string): { duration: number; easing: string } {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(token)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const m = /^([\d.]+)ms (.+)$/.exec(value);
+  return m?.[2] ? { duration: Number(m[1]), easing: m[2] } : { duration: 0, easing: 'linear' };
+}
