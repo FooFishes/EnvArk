@@ -99,6 +99,30 @@ type Instance struct {
 	InitializedAt time.Time
 }
 
+type MachineIdentity struct {
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	Kind            string
+	Name            string
+	TokenGeneration int32
+	LastAuthAt      *time.Time
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	ClientID        *string
+	SecretHash      []byte
+	SecretCreatedAt *time.Time
+	IpAllowlist     []string
+	ExpiresAt       *time.Time
+	MaxRenewals     *int32
+	Renewals        int32
+	Issuer          *string
+	Audience        *string
+	Repository      *string
+	Branches        []string
+	Environment     string
+}
+
 type Org struct {
 	ID        uuid.UUID
 	Slug      string
