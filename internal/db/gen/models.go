@@ -30,23 +30,27 @@ type BackupSetting struct {
 	Singleton      bool
 	PublicKey      *string
 	PublicKeySetAt *time.Time
+	Retention      int32
 }
 
 type BackupSnapshot struct {
-	ID          uuid.UUID
-	RunID       uuid.UUID
-	Origin      string
-	TargetID    *uuid.UUID
-	TargetName  string
-	TargetKind  string
-	StartedAt   time.Time
-	FinishedAt  *time.Time
-	Status      string
-	Size        *int64
-	Object      *string
-	Encrypted   bool
-	ErrorCode   *string
-	ErrorDetail *string
+	ID               uuid.UUID
+	RunID            uuid.UUID
+	Origin           string
+	TargetID         *uuid.UUID
+	TargetName       string
+	TargetKind       string
+	StartedAt        time.Time
+	FinishedAt       *time.Time
+	Status           string
+	Size             *int64
+	Object           *string
+	Encrypted        bool
+	ErrorCode        *string
+	ErrorDetail      *string
+	PrunedAt         *time.Time
+	PruneErrorCode   *string
+	PruneErrorDetail *string
 }
 
 type BackupTarget struct {

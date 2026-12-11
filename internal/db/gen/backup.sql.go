@@ -98,18 +98,21 @@ func (q *Queries) FailRunningBackupSnapshots(ctx context.Context) (int64, error)
 
 const finishBackupSnapshot = `-- name: FinishBackupSnapshot :exec
 update backup_snapshots
-set status = $2, finished_at = $3, size = $4, object = $5, error_code = $6, error_detail = $7
+set status = $2, finished_at = $3, size = $4, object = $5, error_code = $6, error_detail = $7,
+    prune_error_code = $8, prune_error_detail = $9
 where id = $1
 `
 
 type FinishBackupSnapshotParams struct {
-	ID          uuid.UUID
-	Status      string
-	FinishedAt  *time.Time
-	Size        *int64
-	Object      *string
-	ErrorCode   *string
-	ErrorDetail *string
+	ID               uuid.UUID
+	Status           string
+	FinishedAt       *time.Time
+	Size             *int64
+	Object           *string
+	ErrorCode        *string
+	ErrorDetail      *string
+	PruneErrorCode   *string
+	PruneErrorDetail *string
 }
 
 func (q *Queries) FinishBackupSnapshot(ctx context.Context, arg FinishBackupSnapshotParams) error {
@@ -121,18 +124,25 @@ func (q *Queries) FinishBackupSnapshot(ctx context.Context, arg FinishBackupSnap
 		arg.Object,
 		arg.ErrorCode,
 		arg.ErrorDetail,
+		arg.PruneErrorCode,
+		arg.PruneErrorDetail,
 	)
 	return err
 }
 
 const getBackupSettings = `-- name: GetBackupSettings :one
-select singleton, public_key, public_key_set_at from backup_settings where singleton
+select singleton, public_key, public_key_set_at, retention from backup_settings where singleton
 `
 
 func (q *Queries) GetBackupSettings(ctx context.Context) (BackupSetting, error) {
 	row := q.db.QueryRow(ctx, getBackupSettings)
 	var i BackupSetting
-	err := row.Scan(&i.Singleton, &i.PublicKey, &i.PublicKeySetAt)
+	err := row.Scan(
+		&i.Singleton,
+		&i.PublicKey,
+		&i.PublicKeySetAt,
+		&i.Retention,
+	)
 	return i, err
 }
 
@@ -198,7 +208,7 @@ func (q *Queries) LastScheduledBackup(ctx context.Context) (time.Time, error) {
 }
 
 const latestBackupRun = `-- name: LatestBackupRun :many
-select id, run_id, origin, target_id, target_name, target_kind, started_at, finished_at, status, size, object, encrypted, error_code, error_detail
+select id, run_id, origin, target_id, target_name, target_kind, started_at, finished_at, status, size, object, encrypted, error_code, error_detail, pruned_at, prune_error_code, prune_error_detail
 from backup_snapshots
 where run_id = (
     select s.run_id from backup_snapshots s
@@ -234,6 +244,9 @@ func (q *Queries) LatestBackupRun(ctx context.Context) ([]BackupSnapshot, error)
 			&i.Encrypted,
 			&i.ErrorCode,
 			&i.ErrorDetail,
+			&i.PrunedAt,
+			&i.PruneErrorCode,
+			&i.PruneErrorDetail,
 		); err != nil {
 			return nil, err
 		}
@@ -246,7 +259,7 @@ func (q *Queries) LatestBackupRun(ctx context.Context) ([]BackupSnapshot, error)
 }
 
 const listBackupSnapshots = `-- name: ListBackupSnapshots :many
-select id, run_id, origin, target_id, target_name, target_kind, started_at, finished_at, status, size, object, encrypted, error_code, error_detail
+select id, run_id, origin, target_id, target_name, target_kind, started_at, finished_at, status, size, object, encrypted, error_code, error_detail, pruned_at, prune_error_code, prune_error_detail
 from backup_snapshots
 where ($1::timestamptz is null
        or (started_at, id) < ($1::timestamptz, $2::uuid))
@@ -284,6 +297,9 @@ func (q *Queries) ListBackupSnapshots(ctx context.Context, arg ListBackupSnapsho
 			&i.Encrypted,
 			&i.ErrorCode,
 			&i.ErrorDetail,
+			&i.PrunedAt,
+			&i.PruneErrorCode,
+			&i.PruneErrorDetail,
 		); err != nil {
 			return nil, err
 		}
@@ -328,6 +344,27 @@ func (q *Queries) ListBackupTargets(ctx context.Context) ([]BackupTarget, error)
 	return items, nil
 }
 
+const markBackupSnapshotsPruned = `-- name: MarkBackupSnapshotsPruned :execrows
+update backup_snapshots
+set pruned_at = $1
+where target_id = $2 and object = any($3::text[]) and status = 'success' and pruned_at is null
+`
+
+type MarkBackupSnapshotsPrunedParams struct {
+	PrunedAt *time.Time
+	TargetID *uuid.UUID
+	Objects  []string
+}
+
+// Retention removed these files from the target; their records stay.
+func (q *Queries) MarkBackupSnapshotsPruned(ctx context.Context, arg MarkBackupSnapshotsPrunedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBackupSnapshotsPruned, arg.PrunedAt, arg.TargetID, arg.Objects)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setBackupPublicKey = `-- name: SetBackupPublicKey :exec
 insert into backup_settings (singleton, public_key, public_key_set_at)
 values (true, $1, $2)
@@ -341,6 +378,17 @@ type SetBackupPublicKeyParams struct {
 
 func (q *Queries) SetBackupPublicKey(ctx context.Context, arg SetBackupPublicKeyParams) error {
 	_, err := q.db.Exec(ctx, setBackupPublicKey, arg.PublicKey, arg.PublicKeySetAt)
+	return err
+}
+
+const setBackupRetention = `-- name: SetBackupRetention :exec
+insert into backup_settings (singleton, retention)
+values (true, $1)
+on conflict (singleton) do update set retention = excluded.retention
+`
+
+func (q *Queries) SetBackupRetention(ctx context.Context, retention int32) error {
+	_, err := q.db.Exec(ctx, setBackupRetention, retention)
 	return err
 }
 

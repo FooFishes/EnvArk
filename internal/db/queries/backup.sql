@@ -30,14 +30,26 @@ on conflict (singleton) do update set public_key = excluded.public_key, public_k
 -- name: ClearBackupPublicKey :exec
 update backup_settings set public_key = null, public_key_set_at = null where singleton;
 
+-- name: SetBackupRetention :exec
+insert into backup_settings (singleton, retention)
+values (true, $1)
+on conflict (singleton) do update set retention = excluded.retention;
+
 -- name: InsertBackupSnapshot :exec
 insert into backup_snapshots (id, run_id, origin, target_id, target_name, target_kind, started_at, status, encrypted)
 values ($1, $2, $3, $4, $5, $6, $7, 'running', $8);
 
 -- name: FinishBackupSnapshot :exec
 update backup_snapshots
-set status = $2, finished_at = $3, size = $4, object = $5, error_code = $6, error_detail = $7
+set status = $2, finished_at = $3, size = $4, object = $5, error_code = $6, error_detail = $7,
+    prune_error_code = $8, prune_error_detail = $9
 where id = $1;
+
+-- name: MarkBackupSnapshotsPruned :execrows
+-- Retention removed these files from the target; their records stay.
+update backup_snapshots
+set pruned_at = @pruned_at
+where target_id = @target_id and object = any(@objects::text[]) and status = 'success' and pruned_at is null;
 
 -- name: FailRunningBackupSnapshots :execrows
 update backup_snapshots
