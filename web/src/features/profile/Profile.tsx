@@ -1,7 +1,9 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { getMeOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { getMeOptions, getMetaOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { hasCapability } from '@/features/session/session';
 import { EMPTY } from '@/lib/format';
 import { layout, Tag } from '@/ui';
+import { CliLogins } from './CliLogins';
 import { PasswordForm } from './PasswordForm';
 import styles from './Profile.module.css';
 import { TotpSection } from './TotpSection';
@@ -9,6 +11,7 @@ import { TotpSection } from './TotpSection';
 /** 个人设置: the account, its password and its second factor. */
 export function Profile() {
   const { data: me } = useSuspenseQuery(getMeOptions());
+  const { data: meta } = useQuery(getMetaOptions());
   const user = me.user;
   const name = user.display_name || user.username;
 
@@ -37,6 +40,7 @@ export function Profile() {
         {user.has_password && <PasswordForm />}
         <TotpSection />
       </div>
+      {hasCapability(meta, 'cli') && <CliLogins />}
     </section>
   );
 }
