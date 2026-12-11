@@ -34,6 +34,9 @@ type Config struct {
 	// e.g. the Web console container. Empty trusts nobody.
 	TrustedProxies string `env:"ENVARK_TRUSTED_PROXIES"`
 
+	// MachineTokenTTL is the lifetime of a machine identity's access token.
+	MachineTokenTTL time.Duration `env:"ENVARK_MACHINE_TOKEN_TTL" envDefault:"1h"`
+
 	LogLevel  string `env:"ENVARK_LOG_LEVEL" envDefault:"info"`
 	LogFormat string `env:"ENVARK_LOG_FORMAT" envDefault:"json"`
 }
