@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
@@ -21,9 +22,32 @@ func New(d *db.DB, rdb *redis.Client, log *slog.Logger, publicURL string) *Servi
 	s := &Service{Log: log, PublicURL: publicURL, Requests: &redisRequests{rdb: rdb}}
 	if d != nil {
 		s.Accounts = &dbAccounts{d: d}
-		s.Audit = func(ctx context.Context, e audit.Event) { audit.RecordBestEffort(ctx, d.Queries, log, e) }
+		s.Audit = func(ctx context.Context, e audit.Event) { recordInOrgs(ctx, d, log, e) }
 	}
 	return s
+}
+
+// recordInOrgs writes an event of a user's command-line login into the audit
+// log of each organization the user belongs to, where organization
+// administrators and auditors search it. A user of no organization gets one
+// record of the instance.
+func recordInOrgs(ctx context.Context, d *db.DB, log *slog.Logger, e audit.Event) {
+	var orgs []gen.ListUserOrgsRow
+	if p := auth.FromContext(ctx); p != nil {
+		rows, err := d.ListUserOrgs(ctx, p.UserID)
+		if err != nil {
+			log.WarnContext(ctx, "list the organizations of a command-line login", "err", err)
+		}
+		orgs = rows
+	}
+	if len(orgs) == 0 {
+		audit.RecordBestEffort(ctx, d.Queries, log, e)
+		return
+	}
+	for _, o := range orgs {
+		e.OrgID = &o.ID
+		audit.RecordBestEffort(ctx, d.Queries, log, e)
+	}
 }
 
 // redisRequests keeps requests in Redis:
