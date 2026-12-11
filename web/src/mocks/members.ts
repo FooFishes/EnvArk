@@ -17,6 +17,7 @@ import type {
   GroupDetailOutputBody,
   GroupMemberInputBody,
   GroupSummary,
+  LoginMethodBody,
   MemberDetailOutputBody,
   MemberSummary,
   Policy,
@@ -54,7 +55,7 @@ import {
   userById,
   userByName,
 } from './membersDb';
-import { idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
+import { clearLoginIdp, idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
 
 export { resetMembers };
 
@@ -417,6 +418,48 @@ export const memberHandlers = [
       return noContent();
     }),
   ),
+
+  // Like changeLoginMethod in internal/members/loginmethod.go.
+  http.put(`${API}/members/:user/login-method`, async ({ params, request }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const m = userByName(String(params.user));
+    if (!m) return problem(404, 'not_found');
+    if (m.id === u.id) return problem(409, 'self_not_allowed');
+    if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
+    const body = (await request.json()) as LoginMethodBody;
+    const sso = body.login_method === 'sso';
+    const idp = sso ? idpById(body.idp) : undefined;
+    const fields: FieldError[] = [];
+    if (!sso && [...(body.password ?? '')].length < 10)
+      fields.push(field('body.password', 'password_too_short'));
+    if (sso && body.password) fields.push(field('body.password', 'password_not_allowed'));
+    if (sso && !idp) fields.push(field('body.idp', 'idp_not_found'));
+    if (fields.length) return invalid(fields);
+    const before = { method: loginMethod(m), idp: loginIdp(m) };
+    const same = idp ? before.idp?.id === idp.id : before.method === 'local';
+    if (same) return problem(409, 'login_method_unchanged');
+    const email = (m.email ?? '').trim().toLowerCase();
+    if (idp && !email) return problem(409, 'email_required');
+    const waiting = (x: MUser) =>
+      ssoState().logins[x.id] === idp?.id && x.email?.trim().toLowerCase() === email;
+    if (idp && db.users.some(waiting)) return problem(409, 'email_taken');
+
+    if (idp) {
+      m.password = '';
+      setLoginIdp(m.id, idp.id);
+    } else {
+      m.password = body.password ?? '';
+      clearLoginIdp(m.id);
+    }
+    record(u.username, 'member.login_method_change', 'user', m.username, {
+      from_method: before.method,
+      ...(before.idp && { from_idp: before.idp.name }),
+      to_method: idp ? 'sso' : 'local',
+      ...(idp && { to_idp: idp.name }),
+    });
+    return HttpResponse.json(memberSummary(m));
+  }),
 
   // Groups --------------------------------------------------------------------
   http.get(`${API}/groups`, ({ params }) => {

@@ -146,6 +146,11 @@ export function setLoginIdp(userId: string, idpId: string) {
   state.logins[userId] = idpId;
 }
 
+/** Makes a user stop logging in through a provider (switching to a local account). */
+export function clearLoginIdp(userId: string) {
+  delete state.logins[userId];
+}
+
 /** Binds a Passkey directly, for tests. */
 export function addPasskey(userId: string, credentialId: string, name: string): MPasskey {
   const pk: MPasskey = { id: newId(), credentialId, name, createdAt: new Date().toISOString() };
@@ -274,14 +279,24 @@ function requestOptions(u: MUser, purpose: 'login' | 'reauth') {
   };
 }
 
-function idpView(p: MIdp): IdentityProvider {
+function idpView(p: MIdp, withUsers = false): IdentityProvider {
+  // The mock instance has one organization, which every user belongs to.
+  const users = db.users
+    .filter((u) => state.logins[u.id] === p.id)
+    .sort((a, b) => a.username.toLowerCase().localeCompare(b.username.toLowerCase()))
+    .map((u) => ({
+      username: u.username,
+      display_name: u.displayName || undefined,
+      org: { slug: db.org.slug, name: db.org.name },
+    }));
   return {
     id: p.id,
     name: p.name,
     protocol: 'oidc',
     issuer: p.issuer,
     client_id: p.clientId,
-    user_count: Object.values(state.logins).filter((id) => id === p.id).length,
+    user_count: users.length,
+    users: withUsers ? users : [],
     updated_at: p.updatedAt,
     updated_by: p.updatedBy,
   };
@@ -348,7 +363,7 @@ export const ssoHandlers = [
     if (u instanceof Response) return u;
     const providers = [...state.idps]
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-      .map(idpView);
+      .map((p) => idpView(p, true));
     const callback_url = `${globalThis.location?.origin ?? 'https://envark.example.com'}/auth/oidc/callback`;
     return HttpResponse.json<IdentityProvidersOutputBody>({ providers, callback_url });
   }),

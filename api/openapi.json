@@ -2115,6 +2115,13 @@
             "description": "Users who log in through this provider",
             "format": "int64",
             "type": "integer"
+          },
+          "users": {
+            "description": "Users who log in through this provider, once per organization they belong to; empty outside the provider list",
+            "items": {
+              "$ref": "#/components/schemas/ProviderUser"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2124,7 +2131,8 @@
           "issuer",
           "client_id",
           "user_count",
-          "updated_at"
+          "updated_at",
+          "users"
         ],
         "type": "object"
       },
@@ -2295,6 +2303,32 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "LoginMethodBody": {
+        "additionalProperties": false,
+        "properties": {
+          "idp": {
+            "description": "Identity provider id; required for sso",
+            "type": "string"
+          },
+          "login_method": {
+            "description": "local: a password the administrator sets now; sso: an identity provider",
+            "enum": [
+              "local",
+              "sso"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "description": "New initial password; required for local, not allowed for sso",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_method"
         ],
         "type": "object"
       },
@@ -3201,6 +3235,41 @@
         },
         "required": [
           "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProviderUser": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "org": {
+            "$ref": "#/components/schemas/ProviderUserOrg",
+            "description": "An organization the user belongs to; absent for a user in none"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "type": "object"
+      },
+      "ProviderUserOrg": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
           "name"
         ],
         "type": "object"
@@ -9271,6 +9340,74 @@
           }
         ],
         "summary": "Enable a disabled user",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/members/{user}/login-method": {
+      "put": {
+        "operationId": "changeMemberLoginMethod",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Username",
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "description": "Username",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginMethodBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Switch a user to a local account or an identity provider and end their logins",
         "tags": [
           "members"
         ]
