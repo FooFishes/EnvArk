@@ -8,11 +8,23 @@ import { queryClient } from './api/query';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
 
+// Moving to another page cross-fades the page area (see global.css). Filters and
+// other search-only changes stay instant; so does everything under reduced motion.
+// Browsers that cannot tell the two apart get no page transition at all.
+const pageTransition =
+  globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') === true
+    ? {
+        types: ({ pathChanged }: { pathChanged: boolean }) =>
+          pathChanged && !matchMedia('(prefers-reduced-motion: reduce)').matches ? ['page'] : false,
+      }
+    : false;
+
 const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
+  defaultViewTransition: pageTransition,
   scrollRestoration: true,
 });
 

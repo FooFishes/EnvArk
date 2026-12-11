@@ -17,6 +17,8 @@
   width: 400px;
   max-width: 100%;
   padding: var(--space-28) var(--space-28) var(--space-20);
+  /* Between steps the card reshapes instead of blinking (global.css). */
+  view-transition-name: page;
 }
 
 .wide {
@@ -78,6 +80,7 @@
   background: var(--danger-tint);
   color: var(--danger-text);
   font: var(--text-ui);
+  animation: var(--enter-drop);
 }
 
 .banner svg {
@@ -154,8 +157,8 @@
   text-align: center;
   outline: none;
   transition:
-    background-color 120ms,
-    box-shadow 120ms;
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .slot:focus,
@@ -190,8 +193,8 @@
   border-radius: var(--radius-xl);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition:
-    background-color 120ms,
-    box-shadow 120ms;
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .choice:hover {
@@ -264,6 +267,13 @@
   background: var(--chip);
   color: var(--ink-3);
   font: var(--text-count);
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.stepMark svg {
+  animation: var(--enter-pop);
 }
 
 .stepDone .stepMark,
@@ -277,14 +287,26 @@
 }
 
 .stepLine {
+  position: relative;
   flex: 1;
   min-width: var(--space-16);
   height: 1.5px;
   background: var(--line-strong);
 }
 
-.stepDone .stepLine {
+/* A finished step draws its line through to the next one. */
+.stepLine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: var(--ink);
+  scale: 0 1;
+  transform-origin: left;
+  transition: scale var(--duration-slow) var(--ease-in-out);
+}
+
+.stepDone .stepLine::after {
+  scale: 1 1;
 }
 
 /* Step body and footer */
