@@ -302,22 +302,24 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 				continue
 			}
 			touched[id] = true
+			// Permission comes before the version check, so a member who may
+			// not change the key learns nothing about its concurrent edits.
+			if c.Op == "delete" && !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionDelete) {
+				be.add(i, "", apierr.CodeForbidden, "no delete permission", false)
+				continue
+			}
+			if c.Op != "delete" && !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionWrite) {
+				be.add(i, "", apierr.CodeForbidden, "no write permission", false)
+				continue
+			}
 			if int(cur.Version) != c.ExpectedVersion {
 				be.add(i, "expected_version", apierr.CodeStale, "key changed since it was loaded", true)
 				continue
 			}
 			if c.Op == "delete" {
-				if !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionDelete) {
-					be.add(i, "", apierr.CodeForbidden, "no delete permission", false)
-					continue
-				}
 				next := cur
 				next.Deleted = true
 				plan = append(plan, planned{op: "delete", cur: &cur, next: next})
-				continue
-			}
-			if !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionWrite) {
-				be.add(i, "", apierr.CodeForbidden, "no write permission", false)
 				continue
 			}
 			next := cur
