@@ -13,7 +13,7 @@
     "dev": "vite",
     "dev:server": "pnpm gen:api && vite --mode server",
     "prebuild": "pnpm gen:api",
-    "build": "tsc --noEmit && vite build",
+    "build": "vite build && tsc --noEmit",
     "preview": "vite preview",
     "pretypecheck": "pnpm gen:api",
     "typecheck": "tsc --noEmit",
