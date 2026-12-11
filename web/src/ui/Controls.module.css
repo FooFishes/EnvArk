@@ -10,11 +10,13 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    scale var(--duration-instant) var(--ease-out);
+    scale var(--spring-bouncy);
 }
 
 .filter:active {
   scale: 0.96;
+  transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-instant);
+  transition-timing-function: var(--ease-out);
 }
 
 .filter:hover {
@@ -43,17 +45,25 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out),
-    scale var(--duration-instant) var(--ease-out);
+    scale var(--spring-bouncy);
 }
 
 .check:active:not([data-disabled]) {
-  scale: 0.9;
+  scale: 0.88;
+  transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-instant);
+  transition-timing-function: var(--ease-out);
 }
 
+/* The box fills, then the mark draws itself from end to end. */
 .indicator {
   display: inline-flex;
-  animation: var(--enter-pop);
-  animation-duration: var(--duration-fast);
+}
+
+.indicator svg * {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: var(--enter-draw);
+  animation-delay: 40ms;
 }
 
 .check[data-checked],
@@ -107,8 +117,8 @@
   background: var(--surface);
   box-shadow: 0 1px 2px rgb(30 31 34 / 0.16);
   transition:
-    translate var(--duration-slow) var(--ease-spring),
-    width var(--duration-fast) var(--ease-out);
+    translate var(--spring-bouncy),
+    width var(--spring-snappy);
 }
 
 .thumb[data-checked] {

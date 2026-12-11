@@ -12,15 +12,15 @@
   transform-origin: var(--transform-origin);
   transition:
     opacity var(--duration-base) var(--ease-out),
-    scale var(--duration-base) var(--ease-out),
-    translate var(--duration-base) var(--ease-out);
+    scale var(--spring-bouncy),
+    translate var(--spring-smooth);
 }
 
 /* Menus grow out of the button that opened them, and shrink back a little faster. */
 .popup[data-starting-style],
 .popup[data-ending-style] {
   opacity: 0;
-  scale: 0.96;
+  scale: 0.94;
 }
 
 .popup[data-starting-style][data-side="bottom"] {
@@ -32,8 +32,10 @@
 }
 
 .popup[data-ending-style] {
-  transition-duration: var(--duration-fast);
-  transition-timing-function: var(--ease-in);
+  transition:
+    opacity var(--exit),
+    scale var(--exit),
+    translate var(--exit);
 }
 
 .item {

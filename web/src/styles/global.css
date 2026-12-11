@@ -137,6 +137,12 @@ table {
   }
 }
 
+@keyframes envark-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
 /* Page changes: the page area fades and rises; the menu stays put. */
 ::view-transition-group(*) {
   animation-duration: var(--duration-slow);

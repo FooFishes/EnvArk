@@ -27,25 +27,34 @@
   border-radius: var(--radius-2xl);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--island);
+  box-shadow:
+    var(--island),
+    0 12px 40px rgb(30 31 34 / 0.08);
+  /*
+   * The popup grows out of the control that opened it: transform-origin is set
+   * on that control's position when the popup mounts (lib/motion.ts). It
+   * arrives on a spring and leaves quicker, shrinking back the same way.
+   */
   transition:
     opacity var(--duration-base) var(--ease-out),
-    scale var(--duration-slow) var(--ease-out),
-    translate var(--duration-slow) var(--ease-out),
+    scale var(--spring-bouncy),
+    translate var(--spring-smooth),
     filter var(--duration-base) var(--ease-out);
 }
 
 .popup[data-starting-style] {
   opacity: 0;
-  scale: 0.96;
-  translate: -50% calc(-50% + 8px);
+  scale: 0.9;
+  translate: -50% calc(-50% + 6px);
 }
 
 .popup[data-ending-style] {
   opacity: 0;
-  scale: 0.98;
-  transition-duration: var(--duration-fast);
-  transition-timing-function: var(--ease-in);
+  scale: 0.94;
+  transition:
+    opacity var(--exit),
+    scale var(--exit),
+    translate var(--exit);
 }
 
 /* A dialog stacked on top of this one pushes it back a step. */

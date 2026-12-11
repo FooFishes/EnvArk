@@ -22,8 +22,8 @@
   font: var(--text-ui);
   transition:
     opacity var(--duration-base) var(--ease-out),
-    translate var(--duration-slow) var(--ease-spring),
-    scale var(--duration-slow) var(--ease-spring);
+    translate var(--spring-bouncy),
+    scale var(--spring-bouncy);
 }
 
 .toast[data-starting-style] {
@@ -36,8 +36,10 @@
   opacity: 0;
   translate: 0 6px;
   scale: 0.98;
-  transition-duration: var(--duration-fast);
-  transition-timing-function: var(--ease-in);
+  transition:
+    opacity var(--exit),
+    translate var(--exit),
+    scale var(--exit);
 }
 
 .ok {

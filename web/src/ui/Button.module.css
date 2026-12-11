@@ -19,7 +19,7 @@
     box-shadow var(--duration-fast) var(--ease-out),
     text-decoration-color var(--duration-fast) var(--ease-out),
     filter var(--duration-fast) var(--ease-out),
-    scale var(--duration-instant) var(--ease-out);
+    scale var(--spring-bouncy);
 }
 
 .button:hover:not(:disabled) {
@@ -27,9 +27,13 @@
   color: var(--ink);
 }
 
-/* A pressed button gives a little. */
+/* A pressed button gives at once, and springs back when let go. */
 .button:active:not(:disabled) {
   scale: 0.97;
+  transition-duration:
+    var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast),
+    var(--duration-fast), var(--duration-instant);
+  transition-timing-function: var(--ease-out);
 }
 
 .link:active:not(:disabled) {

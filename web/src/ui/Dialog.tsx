@@ -3,6 +3,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react';
+import { originFromPress } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
 import { Field, Input } from './Field';
@@ -55,6 +56,7 @@ export function Dialog({
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={styles.backdrop} />
         <BaseDialog.Popup
+          ref={originFromPress}
           className={styles.popup}
           style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
         >
@@ -146,7 +148,7 @@ export function ConfirmDialog({
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={styles.backdrop} />
-        <AlertDialog.Popup className={clsx(styles.popup, styles.confirm)}>
+        <AlertDialog.Popup ref={originFromPress} className={clsx(styles.popup, styles.confirm)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();

@@ -123,21 +123,82 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --duration-instant: 80ms;
   --duration-fast: 140ms;
   --duration-base: 200ms;
   --duration-slow: 280ms;
 
   /*
+   * Springs: a duration and a sampled damped spring in one value, so
+   * `transition: translate var(--spring-smooth)` moves like a physical object
+   * that starts at rest and settles without a visible stop. Generated from
+   * (response, damping fraction); the tail is long but nearly still, so they
+   * feel as quick as a 250ms ease.
+   *   smooth  0.38s, 1.00: layout, panels, pages; no overshoot
+   *   bouncy  0.42s, 0.78: things that arrive (dialogs, toasts); 2% overshoot
+   *   snappy  0.26s, 0.86: small controls and indicators
+   */
+  --spring-smooth: 520ms
+    linear(
+      0,
+      0.016 2.3%,
+      0.07 5%,
+      0.197 9.5%,
+      0.465 18.3%,
+      0.605 23.8%,
+      0.72 29.5%,
+      0.812 35.8%,
+      0.884 43%,
+      0.937 52%,
+      0.974 64.5%,
+      0.995 86.5%,
+      1
+    );
+  --spring-bouncy: 530ms
+    linear(
+      0,
+      0.014 2.3%,
+      0.064 5%,
+      0.167 8.8%,
+      0.554 20.5%,
+      0.698 25.8%,
+      0.812 31%,
+      0.898 36.5%,
+      0.96 42.5%,
+      1 49.8%,
+      1.019 60%,
+      1
+    );
+  --spring-snappy: 340ms
+    linear(
+      0,
+      0.015 2.3%,
+      0.067 5%,
+      0.179 9%,
+      0.51 19.3%,
+      0.659 24.8%,
+      0.771 30%,
+      0.86 35.8%,
+      0.927 42.3%,
+      0.973 50.2%,
+      0.999 61.5%,
+      1.003 88.5%,
+      1
+    );
+  /* Leaving is quicker and accelerates away; nothing waits on it. */
+  --exit: var(--duration-fast) var(--ease-in);
+
+  /*
    * Mount animations. The keyframes live in global.css; a module reads them
    * through these variables so CSS Modules leaves the names alone.
    */
   --enter-fade: envark-fade var(--duration-base) var(--ease-out) both;
-  --enter-rise: envark-rise var(--duration-slow) var(--ease-out) both;
-  --enter-drop: envark-drop var(--duration-base) var(--ease-out) both;
-  --enter-slide: envark-slide var(--duration-slow) var(--ease-out) both;
-  --enter-pop: envark-pop var(--duration-base) var(--ease-spring) both;
+  --enter-rise: envark-rise var(--spring-smooth) both;
+  --enter-drop: envark-drop var(--spring-smooth) both;
+  --enter-slide: envark-slide var(--spring-smooth) both;
+  --enter-pop: envark-pop var(--spring-bouncy) both;
+  /* An SVG stroke draws from its start; set stroke-dasharray: 24 on the shape. */
+  --enter-draw: envark-draw var(--spring-smooth) both;
 }
 
 /*
@@ -151,5 +212,8 @@
     --duration-fast: 1ms;
     --duration-base: 1ms;
     --duration-slow: 1ms;
+    --spring-smooth: 1ms linear;
+    --spring-bouncy: 1ms linear;
+    --spring-snappy: 1ms linear;
   }
 }

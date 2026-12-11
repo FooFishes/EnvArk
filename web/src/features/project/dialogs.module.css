@@ -138,8 +138,8 @@
   background: var(--surface);
   box-shadow: var(--island);
   transition:
-    left var(--duration-slow) var(--ease-out),
-    width var(--duration-slow) var(--ease-out);
+    left var(--spring-smooth),
+    width var(--spring-smooth);
 }
 
 .tabPanel {
