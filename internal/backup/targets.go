@@ -382,11 +382,39 @@ func (w *webdavStore) classify(err error) error {
 }
 
 func (w *webdavStore) Put(ctx context.Context, name string, r io.Reader, size int64) error {
-	if err := w.client.WriteStreamWithLength("/"+name, readerWithContext(ctx, r), size, 0o600); err != nil {
+	// The client learns how the server authenticates from the answer to its
+	// first request, and sends that request again with credentials. Ask with
+	// a request without a body first, so the upload goes once and with them:
+	// a server that refuses an upload without credentials answers before
+	// reading it, and the client could not send it again in full.
+	if err := w.client.Connect(); err != nil && isNetwork(err) {
+		return w.classify(err)
+	}
+	// A seekable body is read again from the start if the request must be
+	// repeated; any other body is copied into memory while it is sent.
+	body := readerWithContext(ctx, r)
+	if rs, ok := r.(io.ReadSeeker); ok {
+		body = ctxReadSeeker{ctx, rs}
+	}
+	if err := w.client.WriteStreamWithLength("/"+name, body, size, 0o600); err != nil {
 		return w.classify(err)
 	}
 	return nil
 }
+
+type ctxReadSeeker struct {
+	ctx context.Context
+	r   io.ReadSeeker
+}
+
+func (c ctxReadSeeker) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+func (c ctxReadSeeker) Seek(offset int64, whence int) (int64, error) { return c.r.Seek(offset, whence) }
 
 func (w *webdavStore) Probe(ctx context.Context) error {
 	name := "/" + probeName()

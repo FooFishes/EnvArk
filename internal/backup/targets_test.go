@@ -1,13 +1,20 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/net/webdav"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -62,6 +69,71 @@ func TestLocalStoreStopsWhenCancelled(t *testing.T) {
 	store, _ := OpenStore(KindLocal, Location{Path: t.TempDir()}, "")
 	if err := store.Put(ctx, "x", strings.NewReader("data"), 4); err == nil {
 		t.Fatal("cancelled put succeeded")
+	}
+}
+
+// davServer is a WebDAV collection. With a password it answers requests
+// without the right credentials with 401 before reading their body, as
+// WebDAV servers do. puts counts the uploads that reached the collection.
+func davServer(t *testing.T, password string) (url string, fs webdav.FileSystem, puts *atomic.Int32) {
+	fs, puts = webdav.NewMemFS(), new(atomic.Int32)
+	h := &webdav.Handler{FileSystem: fs, LockSystem: webdav.NewMemLS()}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, _ := r.BasicAuth(); password != "" && (u != "envark" || p != password) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="dav"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPut {
+			puts.Add(1)
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/", fs, puts
+}
+
+func TestWebDAVStorePutsLargeSnapshotsOnce(t *testing.T) {
+	ctx := context.Background()
+	data := bytes.Repeat([]byte("0123456789abcdef"), 64<<10) // 1 MiB
+	for _, password := range []string{"dav-password", ""} {
+		url, fs, puts := davServer(t, password)
+		store, err := OpenStore(KindWebDAV, Location{Endpoint: url, Username: "envark"}, password)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := ObjectName(sampleTime, false)
+		if err := store.Put(ctx, name, io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), int64(len(data))); err != nil {
+			t.Fatalf("password %q: put: %v", password, err)
+		}
+		if n := puts.Load(); n != 1 {
+			t.Fatalf("password %q: the snapshot was uploaded %d times", password, n)
+		}
+		f, err := fs.OpenFile(ctx, "/"+name, os.O_RDONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := io.ReadAll(f)
+		_ = f.Close()
+		if !bytes.Equal(got, data) {
+			t.Fatalf("password %q: stored %d bytes, want %d", password, len(got), len(data))
+		}
+		names, err := store.List(ctx)
+		if err != nil || len(names) != 1 || names[0] != name {
+			t.Fatalf("list = %v, %v", names, err)
+		}
+		if err := store.Delete(ctx, name); err != nil {
+			t.Fatalf("delete: %v", err)
+		}
+		if err := store.Probe(ctx); err != nil {
+			t.Fatalf("probe: %v", err)
+		}
+	}
+
+	url, _, _ := davServer(t, "dav-password")
+	store, _ := OpenStore(KindWebDAV, Location{Endpoint: url, Username: "envark"}, "wrong")
+	if err := store.Put(ctx, ObjectName(sampleTime, false), bytes.NewReader(data), int64(len(data))); ReasonOf(err) != ReasonDenied {
+		t.Fatalf("wrong password: %v, want %s", err, ReasonDenied)
 	}
 }
 
