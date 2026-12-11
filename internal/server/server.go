@@ -91,6 +91,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Identity: ident, Log: d.Log, Public: public, CookieSecure: d.Config.CookieSecure,
 	})
 	changes := changefeed.New(d.Redis, d.DB, access, d.Log)
+	changes.Recheck = authn.Recheck
 	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Changes: changes})
 	changefeed.Register(api, changes)
 	cliLogins := devicelogin.New(d.DB, d.Redis, d.Log, public.URL)

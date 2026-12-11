@@ -18,8 +18,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -39,6 +41,10 @@ type Feed struct {
 	DB     *db.DB
 	Access *policy.Loader
 	Log    *slog.Logger
+	// Recheck authenticates the caller of a running stream again. A stream
+	// ends at the next heartbeat after its login, token or membership stops
+	// working; when nil, only the path policies are reloaded.
+	Recheck func(huma.Context) (*auth.Principal, error)
 
 	hub *hub
 }

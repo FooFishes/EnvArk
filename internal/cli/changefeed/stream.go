@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
 )
@@ -87,12 +88,26 @@ func (f *Feed) stream(ctx context.Context, in *StreamChangesInput) (*huma.Stream
 		if rw, ok := s.w.(http.ResponseWriter); ok {
 			s.rc = http.NewResponseController(rw)
 		}
-		f.serve(hctx.Context(), s, acc, filter, in.LastEventID)
+		// The caller's credentials and path policies are checked again on
+		// every heartbeat, so a revoked login or a withdrawn permission does
+		// not keep a stream going.
+		refresh := func(ctx context.Context) (*policy.Access, error) {
+			if f.Recheck != nil {
+				p, err := f.Recheck(hctx)
+				if err != nil {
+					return nil, err
+				}
+				ctx = auth.WithPrincipal(ctx, p)
+			}
+			return f.Access.ForOrg(ctx, in.Org)
+		}
+		f.serve(hctx.Context(), s, acc, filter, in.LastEventID, refresh)
 	}}, nil
 }
 
-// serve runs one client stream until it ends.
-func (f *Feed) serve(ctx context.Context, s *sse, acc *policy.Access, filter envFilter, lastID string) {
+// serve runs one client stream until it ends. refresh, when set, reloads the
+// caller's access on every heartbeat; the stream ends when it fails.
+func (f *Feed) serve(ctx context.Context, s *sse, acc *policy.Access, filter envFilter, lastID string, refresh func(context.Context) (*policy.Access, error)) {
 	sub := f.hub.subscribe(acc.Org.ID)
 	defer f.hub.unsubscribe(sub)
 	if s.retry(retryAfter) != nil {
@@ -120,6 +135,13 @@ func (f *Feed) serve(ctx context.Context, s *sse, acc *policy.Access, filter env
 		case <-sub.lost:
 			return
 		case <-tick.C:
+			if refresh != nil {
+				next, err := refresh(ctx)
+				if err != nil {
+					return
+				}
+				acc = next
+			}
 			if s.comment("ping") != nil {
 				return
 			}

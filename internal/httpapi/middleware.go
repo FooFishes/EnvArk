@@ -207,53 +207,66 @@ func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 		next(ctx)
 		return
 	}
-	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
-		if strings.HasPrefix(token, auth.CLITokenPrefix) {
-			a.bearer(ctx, op, a.CLI, token, ip, SchemeCLI, next)
-			return
-		}
-		a.bearer(ctx, op, a.Machines, token, ip, SchemeMachine, next)
+	p, prob := a.authenticate(ctx, op, ip)
+	if prob != nil {
+		WriteProblem(a.API, ctx, prob)
 		return
 	}
+	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
+}
+
+// Recheck authenticates the caller of a request that is still running, such
+// as the change stream, with the same rules as a new request: it fails once
+// the session, the access token or the command-line login no longer works.
+func (a *Authenticator) Recheck(ctx huma.Context) (*auth.Principal, error) {
+	ip := a.Proxies.ClientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
+	p, prob := a.authenticate(ctx, ctx.Operation(), ip)
+	if prob != nil {
+		return nil, prob
+	}
+	return p, nil
+}
+
+// authenticate loads the caller of an operation with a security requirement.
+func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip string) (*auth.Principal, *apierr.Problem) {
+	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
+		if strings.HasPrefix(token, auth.CLITokenPrefix) {
+			return a.bearer(ctx, op, a.CLI, token, ip, SchemeCLI)
+		}
+		return a.bearer(ctx, op, a.Machines, token, ip, SchemeMachine)
+	}
 	if !accepts(op, SchemeSession) {
-		WriteProblem(a.API, ctx, apierr.Unauthenticated())
-		return
+		return nil, apierr.Unauthenticated()
 	}
 	cookie, err := huma.ReadCookie(ctx, auth.CookieName)
 	if err != nil {
-		WriteProblem(a.API, ctx, apierr.Unauthenticated())
-		return
+		return nil, apierr.Unauthenticated()
 	}
 	sess, err := a.Sessions.Lookup(ctx.Context(), cookie.Value)
 	if err != nil {
 		if !errors.Is(err, auth.ErrNoSession) {
 			a.Log.ErrorContext(ctx.Context(), "look up session", "err", err)
-			WriteProblem(a.API, ctx, apierr.Internal(err))
-			return
+			return nil, apierr.Internal(err)
 		}
-		WriteProblem(a.API, ctx, apierr.Unauthenticated())
-		return
+		return nil, apierr.Unauthenticated()
 	}
 	if sess.MFAPending {
 		if allowed, _ := op.Metadata[MetaAllowMFAPending].(bool); !allowed {
-			WriteProblem(a.API, ctx, apierr.New(http.StatusUnauthorized, apierr.CodeMFARequired, "second factor required"))
-			return
+			return nil, apierr.New(http.StatusUnauthorized, apierr.CodeMFARequired, "second factor required")
 		}
 	}
 	user, err := a.Queries.GetUserByID(ctx.Context(), sess.UserID)
 	if err != nil || user.DisabledAt != nil {
 		_ = a.Sessions.Delete(ctx.Context(), sess)
-		WriteProblem(a.API, ctx, apierr.Unauthenticated())
-		return
+		return nil, apierr.Unauthenticated()
 	}
-	p := &auth.Principal{
+	return &auth.Principal{
 		Session:         sess,
 		UserID:          user.ID,
 		Username:        user.Username,
 		DisplayName:     user.DisplayName,
 		IsInstanceAdmin: user.IsInstanceAdmin,
-	}
-	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
+	}, nil
 }
 
 // bearerResolver is what MachineTokens and CLITokens have in common.
@@ -263,10 +276,9 @@ type bearerResolver interface {
 
 // bearer authenticates a bearer token with resolver and lets its holder
 // through only to operations that list scheme.
-func (a *Authenticator) bearer(ctx huma.Context, op *huma.Operation, resolver bearerResolver, token, ip, scheme string, next func(huma.Context)) {
+func (a *Authenticator) bearer(ctx huma.Context, op *huma.Operation, resolver bearerResolver, token, ip, scheme string) (*auth.Principal, *apierr.Problem) {
 	if resolver == nil {
-		WriteProblem(a.API, ctx, apierr.Unauthenticated())
-		return
+		return nil, apierr.Unauthenticated()
 	}
 	p, err := resolver.Resolve(ctx.Context(), token, ip)
 	if err != nil {
@@ -277,16 +289,13 @@ func (a *Authenticator) bearer(ctx huma.Context, op *huma.Operation, resolver be
 		if prob.Status >= 500 && a.Log != nil {
 			a.Log.ErrorContext(ctx.Context(), "resolve bearer token", "scheme", scheme, "err", err)
 		}
-		WriteProblem(a.API, ctx, prob)
-		return
+		return nil, prob
 	}
 	if !accepts(op, scheme) {
 		if scheme == SchemeCLI {
-			WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeCLINotAllowed, "command-line logins cannot call this operation"))
-		} else {
-			WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeMachineNotAllowed, "machine identities cannot call this operation"))
+			return nil, apierr.New(http.StatusForbidden, CodeCLINotAllowed, "command-line logins cannot call this operation")
 		}
-		return
+		return nil, apierr.New(http.StatusForbidden, CodeMachineNotAllowed, "machine identities cannot call this operation")
 	}
-	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
+	return p, nil
 }
