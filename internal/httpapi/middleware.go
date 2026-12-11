@@ -115,6 +115,10 @@ func (t TrustedProxies) ClientIP(remoteAddr string, forwardedFor string) string 
 // operation meant for logged-in users only.
 const CodeMachineNotAllowed = "machine_not_allowed"
 
+// CodeCLINotAllowed is returned when a command-line login calls an operation
+// the command-line tools do not need, such as changing settings.
+const CodeCLINotAllowed = "cli_not_allowed"
+
 // MachineTokens resolves the bearer access tokens of machine identities.
 type MachineTokens interface {
 	// Resolve returns the machine principal holding token. Unknown, expired
@@ -123,8 +127,15 @@ type MachineTokens interface {
 	Resolve(ctx context.Context, token, clientIP string) (*auth.Principal, error)
 }
 
-// Authenticator resolves sessions and machine access tokens for operations
-// that require one.
+// CLITokens resolves the bearer tokens of users' command-line logins.
+type CLITokens interface {
+	// Resolve returns the user principal holding token, with CLI set.
+	// Unknown, revoked or expired tokens fail with an *apierr.Problem (401).
+	Resolve(ctx context.Context, token, clientIP string) (*auth.Principal, error)
+}
+
+// Authenticator resolves sessions, machine access tokens and command-line
+// logins for operations that require one.
 type Authenticator struct {
 	API      huma.API
 	Sessions *auth.Sessions
@@ -133,6 +144,9 @@ type Authenticator struct {
 	Log      *slog.Logger
 	// Machines resolves bearer tokens; without it every bearer token is refused.
 	Machines MachineTokens
+	// CLI resolves bearer tokens that start with auth.CLITokenPrefix; without
+	// it they are refused.
+	CLI CLITokens
 }
 
 // BearerToken extracts the token of an "Authorization: Bearer <token>" header.
@@ -157,8 +171,9 @@ func accepts(op *huma.Operation, scheme string) bool {
 
 // Middleware is a Huma middleware that records the client address for audit
 // records and, for operations with a security requirement, loads the caller:
-// the machine identity of a bearer token, else the session and its user.
-// Operations that do not list the machine scheme refuse machine identities.
+// the user of a command-line login token or the machine identity of another
+// bearer token, else the session and its user. Operations that do not list
+// the machine or CLI scheme refuse those callers.
 func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 	ip := a.Proxies.ClientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
 	ctx = huma.WithContext(ctx, audit.WithRequest(ctx.Context(), audit.RequestInfo{IP: ip}))
@@ -169,7 +184,11 @@ func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 		return
 	}
 	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
-		a.machine(ctx, op, token, ip, next)
+		if strings.HasPrefix(token, auth.CLITokenPrefix) {
+			a.bearer(ctx, op, a.CLI, token, ip, SchemeCLI, next)
+			return
+		}
+		a.bearer(ctx, op, a.Machines, token, ip, SchemeMachine, next)
 		return
 	}
 	if !accepts(op, SchemeSession) {
@@ -213,27 +232,36 @@ func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))
 }
 
-// machine authenticates a bearer token and lets the identity through only to
-// operations that accept machine identities.
-func (a *Authenticator) machine(ctx huma.Context, op *huma.Operation, token, ip string, next func(huma.Context)) {
-	if a.Machines == nil {
+// bearerResolver is what MachineTokens and CLITokens have in common.
+type bearerResolver interface {
+	Resolve(ctx context.Context, token, clientIP string) (*auth.Principal, error)
+}
+
+// bearer authenticates a bearer token with resolver and lets its holder
+// through only to operations that list scheme.
+func (a *Authenticator) bearer(ctx huma.Context, op *huma.Operation, resolver bearerResolver, token, ip, scheme string, next func(huma.Context)) {
+	if resolver == nil {
 		WriteProblem(a.API, ctx, apierr.Unauthenticated())
 		return
 	}
-	p, err := a.Machines.Resolve(ctx.Context(), token, ip)
+	p, err := resolver.Resolve(ctx.Context(), token, ip)
 	if err != nil {
 		var prob *apierr.Problem
 		if !errors.As(err, &prob) {
 			prob = apierr.Internal(err)
 		}
 		if prob.Status >= 500 && a.Log != nil {
-			a.Log.ErrorContext(ctx.Context(), "resolve machine token", "err", err)
+			a.Log.ErrorContext(ctx.Context(), "resolve bearer token", "scheme", scheme, "err", err)
 		}
 		WriteProblem(a.API, ctx, prob)
 		return
 	}
-	if !accepts(op, SchemeMachine) {
-		WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeMachineNotAllowed, "machine identities cannot call this operation"))
+	if !accepts(op, scheme) {
+		if scheme == SchemeCLI {
+			WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeCLINotAllowed, "command-line logins cannot call this operation"))
+		} else {
+			WriteProblem(a.API, ctx, apierr.New(http.StatusForbidden, CodeMachineNotAllowed, "machine identities cannot call this operation"))
+		}
 		return
 	}
 	next(huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p)))

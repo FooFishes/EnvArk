@@ -81,6 +81,10 @@ const (
 	ActionIdpDelete               = "idp.delete"
 	ActionPasskeyCreate           = "passkey.create"
 	ActionPasskeyDelete           = "passkey.delete"
+	ActionCLILogin                = "cli.login"
+	ActionCLILoginDenied          = "cli.login_denied"
+	ActionCLILogout               = "cli.logout"
+	ActionCLIRevoke               = "cli.revoke"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -100,6 +104,7 @@ var AllActions = []string{
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
 	ActionMailUpdate,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
+	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 }
 
 // Event is one audit record.

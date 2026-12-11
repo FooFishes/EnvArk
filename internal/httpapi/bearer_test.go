@@ -117,3 +117,61 @@ func TestBearerToken(t *testing.T) {
 		}
 	}
 }
+
+// fakeCLI knows one command-line login token.
+type fakeCLI struct{ token string }
+
+func (f *fakeCLI) Resolve(_ context.Context, token, _ string) (*auth.Principal, error) {
+	if token != f.token {
+		return nil, apierr.Unauthenticated()
+	}
+	return &auth.Principal{UserID: uuid.NewV7(), Username: "alice", CLI: &auth.CLILogin{ID: uuid.NewV7(), Device: "alice-laptop"}}, nil
+}
+
+func TestCLILogins(t *testing.T) {
+	r := chi.NewRouter()
+	api := New(r, "test")
+	authn := &Authenticator{API: api, Machines: &fakeTokens{token: "evm_good"}, CLI: &fakeCLI{token: "evc_good"}}
+	api.UseMiddleware(authn.Middleware)
+	who := func(ctx context.Context, _ *struct{}) (*whoOutput, error) {
+		p := auth.FromContext(ctx)
+		out := &whoOutput{}
+		out.Body.Name, out.Body.Machine = p.Name(), p.IsMachine()
+		return out, nil
+	}
+	huma.Register(api.V1, huma.Operation{OperationID: "humanOnly", Method: http.MethodGet, Path: "/settings", Security: SessionAuth}, who)
+	huma.Register(api.V1, huma.Operation{OperationID: "either", Method: http.MethodGet, Path: "/values", Security: SessionOrMachineAuth}, who)
+	huma.Register(api.V1, huma.Operation{OperationID: "machineOnly", Method: http.MethodPost, Path: "/renew", Security: MachineAuth}, who)
+	huma.Register(api.V1, huma.Operation{OperationID: "cliOnly", Method: http.MethodDelete, Path: "/cli", Security: CLIAuth}, who)
+
+	status, body := call(t, r, http.MethodGet, "/values", "evc_good")
+	if status != http.StatusOK || body["name"] != "alice" || body["machine"] != false {
+		t.Fatalf("CLI token on a reading operation: %d %v", status, body)
+	}
+	if status, _ := call(t, r, http.MethodDelete, "/cli", "evc_good"); status != http.StatusOK {
+		t.Fatalf("CLI token on a CLI-only operation: %d", status)
+	}
+	for _, c := range []struct{ method, path string }{{http.MethodGet, "/settings"}, {http.MethodPost, "/renew"}} {
+		status, body := call(t, r, c.method, c.path, "evc_good")
+		if status != http.StatusForbidden || body["code"] != CodeCLINotAllowed {
+			t.Fatalf("CLI token on %s: %d %v", c.path, status, body)
+		}
+	}
+	// An unknown or revoked CLI token is not authenticated, and never tried as a machine token.
+	status, body = call(t, r, http.MethodGet, "/values", "evc_revoked")
+	if status != http.StatusUnauthorized || body["code"] != apierr.CodeUnauthenticated {
+		t.Fatalf("unknown CLI token: %d %v", status, body)
+	}
+	// Machine tokens cannot call CLI-only operations.
+	status, body = call(t, r, http.MethodDelete, "/cli", "evm_good")
+	if status != http.StatusForbidden || body["code"] != CodeMachineNotAllowed {
+		t.Fatalf("machine token on a CLI-only operation: %d %v", status, body)
+	}
+}
+
+func TestCLITokensWithoutResolver(t *testing.T) {
+	h, _ := bearerAPI(t)
+	if status, _ := call(t, h, http.MethodGet, "/values", "evc_any"); status != http.StatusUnauthorized {
+		t.Fatalf("CLI token without a resolver: %d", status)
+	}
+}

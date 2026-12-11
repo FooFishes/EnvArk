@@ -8,7 +8,8 @@ import (
 
 // Principal is the authenticated caller of a request: a logged-in user, or a
 // machine identity holding an access token (then Machine is set and the user
-// fields are empty).
+// fields are empty). A user calling through a command-line login has CLI set
+// and no Session.
 type Principal struct {
 	Session         *Session
 	UserID          uuid.UUID
@@ -16,6 +17,18 @@ type Principal struct {
 	DisplayName     string
 	IsInstanceAdmin bool
 	Machine         *Machine
+	CLI             *CLILogin
+}
+
+// CLITokenPrefix starts every command-line login token, so the API tells them
+// from machine access tokens and secret scanners can recognize them.
+const CLITokenPrefix = "evc_"
+
+// CLILogin is the command-line login (envark login on one device) a user's
+// request came with.
+type CLILogin struct {
+	ID     uuid.UUID
+	Device string
 }
 
 // Machine identity kinds.
@@ -37,6 +50,9 @@ type Machine struct {
 
 // IsMachine reports whether the caller is a machine identity.
 func (p *Principal) IsMachine() bool { return p != nil && p.Machine != nil }
+
+// IsCLI reports whether the caller is a user acting through a command-line login.
+func (p *Principal) IsCLI() bool { return p != nil && p.CLI != nil }
 
 // Name is how the principal appears in audit logs and history.
 func (p *Principal) Name() string {
