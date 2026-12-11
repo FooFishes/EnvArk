@@ -12,7 +12,7 @@ import {
   Stamp,
   Users,
 } from 'lucide-react';
-import { createContext, type ReactNode, useEffect } from 'react';
+import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { onSessionExpired } from '@/api/query';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
@@ -32,12 +32,44 @@ interface NavEntry {
 /** True below an AppShell; error pages use it to avoid drawing a second frame. */
 export const ShellContext = createContext(false);
 
+interface NavControl {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** The top bar's menu button, which gets focus back when the menu closes. */
+  toggleRef: RefObject<HTMLButtonElement | null>;
+}
+
+/** Opens the menu below 1024px, where it is folded away; null outside an AppShell. */
+export const NavContext = createContext<NavControl | null>(null);
+
 /** The page frame: the menu island on the left, the page on the right. */
 export function AppShell({ org, children }: { org: string; children: ReactNode }) {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  const [navOpen, setNavOpen] = useState(false);
+  const [navPath, setNavPath] = useState(path);
+  const navRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  // Opening another page folds the menu away again.
+  if (navPath !== path) {
+    setNavPath(path);
+    setNavOpen(false);
+  }
+
+  useEffect(() => {
+    if (!navOpen) return;
+    navRef.current?.querySelector<HTMLElement>('a')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setNavOpen(false);
+      toggleRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navOpen]);
 
   useEffect(
     () =>
@@ -104,32 +136,49 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
 
   return (
     <ShellContext value={true}>
-      <div className={styles.shell}>
-        <nav className={`${styles.nav} ${layout.island}`} aria-label="菜单">
-          <Link to="/" className={styles.brand}>
-            <span className={styles.mark} aria-hidden>
-              E
-            </span>
-            EnvArk
-          </Link>
-          {visible.map((e, i) => {
-            const Icon = e.icon;
-            const current = path === e.to || path.startsWith(`${e.to}/`);
-            return (
-              <Link
-                key={e.to}
-                to={e.to}
-                className={`${styles.item} ${e.group && i > 0 ? styles.group : ''}`}
-                aria-current={current ? 'page' : undefined}
-              >
-                <Icon size={17} strokeWidth={1.7} aria-hidden />
-                {e.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className={styles.main}>{children}</div>
-      </div>
+      <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
+        <div className={styles.shell}>
+          {navOpen && (
+            <button
+              type="button"
+              className={styles.scrim}
+              tabIndex={-1}
+              aria-label="收起菜单"
+              onClick={() => setNavOpen(false)}
+            />
+          )}
+          <nav
+            ref={navRef}
+            id="app-nav"
+            className={`${styles.nav} ${layout.island}`}
+            data-open={navOpen || undefined}
+            aria-label="菜单"
+          >
+            <Link to="/" className={styles.brand}>
+              <span className={styles.mark} aria-hidden>
+                E
+              </span>
+              EnvArk
+            </Link>
+            {visible.map((e, i) => {
+              const Icon = e.icon;
+              const current = path === e.to || path.startsWith(`${e.to}/`);
+              return (
+                <Link
+                  key={e.to}
+                  to={e.to}
+                  className={`${styles.item} ${e.group && i > 0 ? styles.group : ''}`}
+                  aria-current={current ? 'page' : undefined}
+                >
+                  <Icon size={17} strokeWidth={1.7} aria-hidden />
+                  {e.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className={styles.main}>{children}</div>
+        </div>
+      </NavContext>
     </ShellContext>
   );
 }

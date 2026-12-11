@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, Search, WifiOff } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { ChevronDown, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
+import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/ui';
+import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
 import { useOffline } from './offline';
 import { SearchDialog } from './SearchDialog';
@@ -24,7 +25,17 @@ export function TopBar({ org, title }: TopBarProps) {
   const offline = useOffline();
   const { data: me } = useQuery(getMeOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
-  const [searchOpen, setSearchOpen] = useState(false);
+  const nav = use(NavContext);
+  const setNavOpen = nav?.setOpen;
+  const [searchOpen, setSearch] = useState(false);
+  // The search dialog would open under the unfolded menu.
+  const setSearchOpen = useCallback(
+    (open: boolean) => {
+      if (open) setNavOpen?.(false);
+      setSearch(open);
+    },
+    [setNavOpen],
+  );
   const logout = useMutation({
     ...logoutMutation(),
     onSettled: () => {
@@ -42,7 +53,7 @@ export function TopBar({ org, title }: TopBarProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSearchOpen]);
 
   const user = me?.user;
   const name = user?.display_name || user?.username || '';
@@ -52,6 +63,19 @@ export function TopBar({ org, title }: TopBarProps) {
   return (
     <>
       <header className={styles.topbar}>
+        {nav && (
+          <button
+            ref={nav.toggleRef}
+            type="button"
+            className={styles.menuButton}
+            aria-label="菜单"
+            aria-expanded={nav.open}
+            aria-controls="app-nav"
+            onClick={() => nav.setOpen(!nav.open)}
+          >
+            <MenuIcon size={18} strokeWidth={2} aria-hidden />
+          </button>
+        )}
         <Menu
           trigger={
             <button type="button" className={styles.crumb} aria-label={`${orgName}，切换组织`}>

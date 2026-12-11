@@ -190,3 +190,69 @@
   font: var(--text-body-sm);
   font-weight: 700;
 }
+
+/* The top bar's menu button and the scrim exist only while the menu is folded away. */
+.menuButton {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: calc(-1 * var(--space-6));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--island-edge);
+  color: var(--ink);
+}
+
+.scrim {
+  display: none;
+}
+
+@media (width < 1024px) {
+  .menuButton {
+    display: inline-grid;
+  }
+
+  .nav {
+    position: fixed;
+    top: var(--space-8);
+    bottom: var(--space-8);
+    left: var(--space-8);
+    z-index: 50;
+    height: auto;
+    overflow-y: auto;
+    translate: calc(-100% - 2 * var(--space-8)) 0;
+    visibility: hidden;
+    transition:
+      translate 200ms ease,
+      visibility 200ms;
+  }
+
+  .nav[data-open] {
+    translate: 0 0;
+    visibility: visible;
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: var(--scrim);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav {
+    transition: none;
+  }
+}

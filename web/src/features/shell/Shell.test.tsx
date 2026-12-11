@@ -60,6 +60,27 @@ describe('shell', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('unfolds the menu from the top bar and folds it on Escape or a new page', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    const toggle = await screen.findByRole('button', { name: '菜单' });
+    const nav = screen.getByRole('navigation', { name: '菜单' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    await user.click(toggle);
+    expect(nav.hasAttribute('data-open')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.closest('nav')).toBe(nav);
+
+    await user.keyboard('{Escape}');
+    expect(nav.hasAttribute('data-open')).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+
+    await user.click(toggle);
+    await user.click(within(nav).getByRole('link', { name: '审计日志' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/audit`));
+    expect(screen.getByRole('navigation', { name: '菜单' }).hasAttribute('data-open')).toBe(false);
+  });
+
   it('leaves an error page when another menu is opened', async () => {
     const { user } = renderApp(`/o/${ORG}/projects/legacy-api`);
     expect(await screen.findByText('资源不存在')).toBeTruthy();
