@@ -14,6 +14,14 @@ import { visibleOrgSettings } from '@/features/shell/access';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { bytes } from '@/lib/format';
 import { Button, ConfirmDialog, EnvAddChip, Input, layout, Tag, useToast } from '@/ui';
+import {
+  draftHooks,
+  ExpiryWebhooks,
+  hasHookError,
+  hooksBody,
+  hooksDirty,
+  type WebhookDraft,
+} from './ExpiryWebhooks';
 import styles from './OrgSettings.module.css';
 
 const MiB = 1024 * 1024;
@@ -28,6 +36,7 @@ interface Draft {
   fileReset: boolean;
   reminders: number[];
   remindersReset: boolean;
+  hooks: WebhookDraft[];
 }
 
 /** MiB with up to four decimals, without trailing zeros. */
@@ -39,6 +48,7 @@ function draftOf(s: OrgSettingsOutputBody): Draft {
     fileReset: false,
     reminders: s.expiry_reminders?.value ?? [],
     remindersReset: false,
+    hooks: draftHooks(s.expiry_webhooks),
   };
 }
 
@@ -73,6 +83,7 @@ export function OrgSettings({ org }: { org: string }) {
   const visible = visibleOrgSettings(meta, access);
   const file = visible.has('file_size_limit') ? data.file_size_limit : undefined;
   const reminders = visible.has('expiry_reminders') ? data.expiry_reminders : undefined;
+  const webhooks = visible.has('expiry_reminders') ? data.expiry_webhooks : undefined;
 
   const [draft, setDraft] = useState<Draft>(() => draftOf(data));
   const save = useMutation({
@@ -92,10 +103,14 @@ export function OrgSettings({ org }: { org: string }) {
     Boolean(reminders?.editable) &&
     (draft.remindersReset || !sameDays(draft.reminders, reminders?.value ?? []));
   const remindersError = fieldMessage(save.error, 'body.expiry_reminders');
-  const changes = Number(fileDirty) + Number(remindersDirty);
-  const editable = Boolean(file?.editable || reminders?.editable);
+  const webhooksDirty = Boolean(webhooks?.editable) && hooksDirty(draft.hooks, webhooks);
+  const changes = Number(fileDirty) + Number(remindersDirty) + Number(webhooksDirty);
+  const editable = Boolean(file?.editable || reminders?.editable || webhooks?.editable);
   const formError =
-    save.error && !fieldMessage(save.error, 'body.file_size_limit') && !remindersError
+    save.error &&
+    !fieldMessage(save.error, 'body.file_size_limit') &&
+    !remindersError &&
+    !hasHookError(save.error)
       ? errorMessage(save.error)
       : undefined;
 
@@ -122,6 +137,7 @@ export function OrgSettings({ org }: { org: string }) {
       if (draft.remindersReset) reset.push('expiry_reminders');
       else body.expiry_reminders = sortDays(draft.reminders);
     }
+    if (webhooksDirty) body.expiry_webhooks = hooksBody(draft.hooks);
     if (reset.length) body.reset = reset;
     const count = changes;
     save.mutate({ path: { org }, body }, { onSuccess: () => toast(`已保存 ${count} 项改动`) });
@@ -204,6 +220,15 @@ export function OrgSettings({ org }: { org: string }) {
                 />
               )}
             </Item>
+            {webhooks && (
+              <ExpiryWebhooks
+                org={org}
+                setting={webhooks}
+                draft={draft.hooks}
+                saveError={save.error}
+                onChange={(hooks) => edit({ hooks })}
+              />
+            )}
           </Group>
         )}
       </div>

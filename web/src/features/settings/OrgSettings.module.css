@@ -121,3 +121,38 @@
   width: 72px;
   height: 24px;
 }
+
+/* 接收提醒的 Webhook: a full-width block below the reminder points. */
+
+.hooks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-14) 0;
+  border-top: 1px solid var(--line);
+}
+
+.hookItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.hookRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.hookRow .hookUrl {
+  flex: 1;
+  min-width: 0;
+}
+
+.hookRow .hookSecret {
+  width: 200px;
+}
+
+.none {
+  color: var(--ink-3);
+}
