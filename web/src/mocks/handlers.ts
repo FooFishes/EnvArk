@@ -438,6 +438,22 @@ export const handlers = [
     u.password = body.new;
     return new HttpResponse(null, { status: 204 });
   }),
+  // Like changeEmail in internal/identity/email.go.
+  http.put(`${API}/me/email`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (loginIdp(u)) return problem(409, 'email_managed_by_idp');
+    const email = ((await request.json()) as { email: string }).email.trim();
+    if (email && !isEmail(email))
+      return problem(422, 'validation_failed', [{ location: 'body.email', code: 'invalid_email' }]);
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const before = u.email ?? '';
+    if (email === before) return new HttpResponse(null, { status: 204 });
+    u.email = email || null;
+    audit(u.username, 'member.email_change', 'user', u.username, { from_email: before, to_email: email });
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post(`${API}/me/totp`, () =>
     HttpResponse.json({
       secret: 'JBSWY3DPEHPK3PXP',
