@@ -7,6 +7,7 @@ import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MetaOutputBody } from '@/api/gen/types.gen';
 import { db, resetDB } from '@/mocks/handlers';
+import { ssoState } from '@/mocks/sso';
 import { routeTree } from '@/routeTree.gen';
 import { server } from '@/test/setup';
 import { ToastProvider } from '@/ui';
@@ -106,6 +107,7 @@ describe('login', () => {
   });
 
   it('hides the single sign-on divider when there are no identity providers', async () => {
+    ssoState().idps = [];
     renderAt('/login');
     await screen.findByRole('button', { name: '登录' });
     expect(screen.queryByText('或')).toBeNull();

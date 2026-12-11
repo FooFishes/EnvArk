@@ -60,23 +60,23 @@ func localPath(p string) string {
 	return p
 }
 
-// StartInput selects the provider and where to land after login.
-type StartInput struct {
+// SSOStartInput selects the provider and where to land after login.
+type SSOStartInput struct {
 	Provider string `path:"provider" format:"uuid"`
 	Body     struct {
 		Redirect string `json:"redirect,omitempty" maxLength:"2048" doc:"Console path to open after login"`
 	}
 }
 
-// StartOutput sends the browser to the provider.
-type StartOutput struct {
+// SSOStartOutput sends the browser to the provider.
+type SSOStartOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 	Body      struct {
 		AuthorizationURL string `json:"authorization_url" doc:"Open this URL in the browser"`
 	}
 }
 
-func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, error) {
+func (s *Service) start(ctx context.Context, in *SSOStartInput) (*SSOStartOutput, error) {
 	if err := s.requireSSO(); err != nil {
 		return nil, err
 	}
@@ -94,19 +94,19 @@ func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, erro
 	return s.begin(ctx, cfg, in.Body.Redirect, nil)
 }
 
-func (s *Service) begin(ctx context.Context, cfg providerConfig, redirect string, reauth *uuid.UUID) (*StartOutput, error) {
+func (s *Service) begin(ctx context.Context, cfg providerConfig, redirect string, reauth *uuid.UUID) (*SSOStartOutput, error) {
 	authURL, binding, err := s.flow.begin(ctx, cfg, localPath(redirect), reauth)
 	if err != nil {
 		s.Log.WarnContext(ctx, "start single sign-on", "provider", cfg.Name, "err", err)
 		return nil, apierr.New(http.StatusBadGateway, CodeSSOFailed, "the identity provider cannot be reached")
 	}
-	out := &StartOutput{SetCookie: s.bindingCookie(binding, int(loginTTL.Seconds()))}
+	out := &SSOStartOutput{SetCookie: s.bindingCookie(binding, int(loginTTL.Seconds()))}
 	out.Body.AuthorizationURL = authURL
 	return out, nil
 }
 
-// ReauthStartInput says where to return after the provider confirmed the user.
-type ReauthStartInput struct {
+// SSOReauthInput says where to return after the provider confirmed the user.
+type SSOReauthInput struct {
 	Body struct {
 		Redirect string `json:"redirect,omitempty" maxLength:"2048" doc:"Console path to open afterwards"`
 	}
@@ -115,7 +115,7 @@ type ReauthStartInput struct {
 // startReauth sends a user who logs in through an identity provider back to
 // it to confirm their identity, for operations that need a recent
 // verification. The provider is asked to authenticate them again.
-func (s *Service) startReauth(ctx context.Context, in *ReauthStartInput) (*StartOutput, error) {
+func (s *Service) startReauth(ctx context.Context, in *SSOReauthInput) (*SSOStartOutput, error) {
 	if err := s.requireSSO(); err != nil {
 		return nil, err
 	}
@@ -134,8 +134,8 @@ func (s *Service) startReauth(ctx context.Context, in *ReauthStartInput) (*Start
 	return s.begin(ctx, cfg, in.Body.Redirect, &user.ID)
 }
 
-// CallbackInput is what the provider passed back through the browser.
-type CallbackInput struct {
+// SSOCallbackInput is what the provider passed back through the browser.
+type SSOCallbackInput struct {
 	Binding string `cookie:"envark_sso" doc:"Set by startSSOLogin"`
 	Session string `cookie:"envark_session" doc:"The session to confirm, after startSSOReauth"`
 	Body    struct {
@@ -144,8 +144,8 @@ type CallbackInput struct {
 	}
 }
 
-// CallbackOutput completes the login like a password login does.
-type CallbackOutput struct {
+// SSOCallbackOutput completes the login like a password login does.
+type SSOCallbackOutput struct {
 	SetCookie []http.Cookie `header:"Set-Cookie"`
 	Body      struct {
 		identity.LoginResult
@@ -159,7 +159,7 @@ type CallbackOutput struct {
 // person for a re-verification to count.
 const reauthMaxAge = 5 * time.Minute
 
-func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOutput, error) {
+func (s *Service) callback(ctx context.Context, in *SSOCallbackInput) (*SSOCallbackOutput, error) {
 	if err := s.requireSSO(); err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOut
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &CallbackOutput{SetCookie: []http.Cookie{cookie, clear}}
+	out := &SSOCallbackOutput{SetCookie: []http.Cookie{cookie, clear}}
 	out.Body.LoginResult = res
 	out.Body.Username = user.Username
 	out.Body.Redirect = pending.Redirect
@@ -203,7 +203,7 @@ func (s *Service) callback(ctx context.Context, in *CallbackInput) (*CallbackOut
 
 // finishReauth marks the session as recently verified when the provider
 // authenticated the same person again just now.
-func (s *Service) finishReauth(ctx context.Context, token string, pending pendingLogin, cfg providerConfig, id Identity, clear http.Cookie) (*CallbackOutput, error) {
+func (s *Service) finishReauth(ctx context.Context, token string, pending pendingLogin, cfg providerConfig, id Identity, clear http.Cookie) (*SSOCallbackOutput, error) {
 	sess, err := s.Identity.Sessions.Lookup(ctx, token)
 	switch {
 	case errors.Is(err, auth.ErrNoSession):
@@ -231,7 +231,7 @@ func (s *Service) finishReauth(ctx context.Context, token string, pending pendin
 	if err := s.Identity.Sessions.Update(ctx, sess); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &CallbackOutput{SetCookie: []http.Cookie{clear}}
+	out := &SSOCallbackOutput{SetCookie: []http.Cookie{clear}}
 	out.Body.Username = user.Username
 	out.Body.Redirect = pending.Redirect
 	out.Body.Reauth = true

@@ -1151,6 +1151,7 @@
             "type": "string"
           },
           "email": {
+            "description": "Required for sso: the first login through the provider must present this verified email",
             "maxLength": 254,
             "type": "string"
           },
@@ -1161,10 +1162,21 @@
             },
             "type": "array"
           },
+          "idp": {
+            "description": "Identity provider id; required for sso",
+            "type": "string"
+          },
+          "login_method": {
+            "description": "local (default) or sso",
+            "enum": [
+              "local",
+              "sso"
+            ],
+            "type": "string"
+          },
           "password": {
-            "description": "Initial password",
+            "description": "Initial password; required for local accounts, not allowed for sso",
             "maxLength": 256,
-            "minLength": 1,
             "type": "string"
           },
           "roles": {
@@ -1181,8 +1193,26 @@
           }
         },
         "required": [
-          "username",
-          "password"
+          "username"
+        ],
+        "type": "object"
+      },
+      "CreatePasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "RegistrationResponseJSON from navigator.credentials.create"
+          },
+          "name": {
+            "description": "Shown in the list, e.g. MacBook Pro",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "credential"
         ],
         "type": "object"
       },
@@ -1878,6 +1908,103 @@
         ],
         "type": "object"
       },
+      "IdentityProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "oidc"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "user_count": {
+            "description": "Users who log in through this provider",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "protocol",
+          "issuer",
+          "client_id",
+          "user_count",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "IdentityProviderBody": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "client_secret": {
+            "description": "Required when connecting; left empty when changing, the stored secret stays",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "Issuer URL; its /.well-known/openid-configuration must be reachable",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "issuer",
+          "client_id"
+        ],
+        "type": "object"
+      },
+      "IdentityProvidersOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "callback_url": {
+            "description": "Redirect URI to register with each provider; absent while ENVARK_PUBLIC_URL is not set",
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityProvider"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "type": "object"
+      },
       "IntListSetting": {
         "additionalProperties": false,
         "properties": {
@@ -1996,7 +2123,7 @@
         ],
         "type": "object"
       },
-      "LoginOutputBody": {
+      "LoginResult": {
         "additionalProperties": false,
         "properties": {
           "mfa_methods": {
@@ -2316,12 +2443,25 @@
           "id": {
             "type": "string"
           },
+          "idp": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The identity provider of an sso user"
+          },
           "joined_at": {
             "format": "date-time",
             "type": "string"
           },
           "last_login_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "login_method": {
+            "description": "local: username and password; sso: an identity provider; none: neither is left, e.g. after the provider was removed",
+            "enum": [
+              "local",
+              "sso",
+              "none"
+            ],
             "type": "string"
           },
           "mfa": {
@@ -2348,6 +2488,7 @@
           "roles",
           "groups",
           "mfa",
+          "login_method",
           "disabled",
           "joined_at"
         ],
@@ -2552,6 +2693,70 @@
           "targets",
           "interval_hours",
           "running"
+        ],
+        "type": "object"
+      },
+      "PasskeyAssertionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "AuthenticationResponseJSON from navigator.credentials.get"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyOptionsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "description": "PublicKeyCredentialCreationOptionsJSON or PublicKeyCredentialRequestOptionsJSON"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "type": "object"
+      },
+      "PasskeyView": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PasskeysOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "passkeys": {
+            "items": {
+              "$ref": "#/components/schemas/PasskeyView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "passkeys"
         ],
         "type": "object"
       },
@@ -2823,7 +3028,7 @@
         "additionalProperties": false,
         "properties": {
           "passkey": {
-            "description": "Passkey login is available",
+            "description": "Passkeys can be bound and used as a second factor",
             "type": "boolean"
           },
           "password": {
@@ -2928,6 +3133,9 @@
             "description": "Authenticator code, instead of the password",
             "pattern": "^[0-9]{6}$",
             "type": "string"
+          },
+          "passkey": {
+            "description": "AuthenticationResponseJSON answering startPasskeyReauth, instead of the password"
           },
           "password": {
             "maxLength": 256,
@@ -3448,6 +3656,99 @@
         "required": [
           "version",
           "expected_version"
+        ],
+        "type": "object"
+      },
+      "SSOCallbackInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "type": "object"
+      },
+      "SSOCallbackOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mfa_methods": {
+            "description": "Second factors the user has set up",
+            "items": {
+              "enum": [
+                "totp",
+                "passkey"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mfa_required": {
+            "description": "A second factor must be completed before the session is usable",
+            "type": "boolean"
+          },
+          "reauth": {
+            "description": "The current session was confirmed again; no new session was created",
+            "type": "boolean"
+          },
+          "redirect": {
+            "description": "Console path to open, as passed to startSSOLogin",
+            "type": "string"
+          },
+          "username": {
+            "description": "The EnvArk user the identity logged in as",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "mfa_required",
+          "mfa_methods"
+        ],
+        "type": "object"
+      },
+      "SSOReauthInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "redirect": {
+            "description": "Console path to open afterwards",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SSOStartInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "redirect": {
+            "description": "Console path to open after login",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SSOStartOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "authorization_url": {
+            "description": "Open this URL in the browser",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
         ],
         "type": "object"
       },
@@ -4406,7 +4707,15 @@
             "format": "uuid",
             "type": "string"
           },
+          "idp": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "The identity provider the user logs in with; absent for local accounts"
+          },
           "is_instance_admin": {
+            "type": "boolean"
+          },
+          "passkey_enabled": {
+            "description": "At least one Passkey is bound",
             "type": "boolean"
           },
           "totp_enabled": {
@@ -4423,6 +4732,7 @@
           "email",
           "is_instance_admin",
           "totp_enabled",
+          "passkey_enabled",
           "has_password"
         ],
         "type": "object"
@@ -4641,7 +4951,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginOutputBody"
+                  "$ref": "#/components/schemas/LoginResult"
                 }
               }
             },
@@ -4666,6 +4976,88 @@
           }
         },
         "summary": "Log in with username and password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/login/passkey": {
+      "post": {
+        "operationId": "loginPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAssertionInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Complete login with a Passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/login/passkey/start": {
+      "post": {
+        "operationId": "startPasskeyLogin",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start the Passkey step of a login",
         "tags": [
           "auth"
         ]
@@ -4937,6 +5329,188 @@
         ]
       }
     },
+    "/api/v1/auth/oidc/callback": {
+      "post": {
+        "operationId": "finishSSOLogin",
+        "parameters": [
+          {
+            "description": "Set by startSSOLogin",
+            "in": "cookie",
+            "name": "envark_sso",
+            "schema": {
+              "description": "Set by startSSOLogin",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The session to confirm, after startSSOReauth",
+            "in": "cookie",
+            "name": "envark_session",
+            "schema": {
+              "description": "The session to confirm, after startSSOReauth",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSOCallbackInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSOCallbackOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish logging in (or confirming identity) through an identity provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/reauth": {
+      "post": {
+        "description": "For users without a password: the provider authenticates them again and finishSSOLogin then counts as a recent verification of the current session.",
+        "operationId": "startSSOReauth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSOReauthInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSOStartOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Confirm identity again through the user's identity provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/{provider}/start": {
+      "post": {
+        "description": "Returns the provider's authorization URL for the browser to open. The provider sends the browser back to the Web console's /auth/oidc/callback, which passes state and code to finishSSOLogin.",
+        "operationId": "startSSOLogin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSOStartInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSOStartOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start logging in through an identity provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/providers": {
       "get": {
         "operationId": "listLoginProviders",
@@ -5004,6 +5578,218 @@
         "summary": "Confirm identity before a dangerous operation",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/reauth/passkey/start": {
+      "post": {
+        "description": "Pass the answer as passkey to reauth.",
+        "operationId": "startPasskeyReauth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start confirming identity with a Passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/instance/idps": {
+      "get": {
+        "operationId": "listIdentityProviders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvidersOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the OIDC identity providers",
+        "tags": [
+          "instance"
+        ]
+      },
+      "post": {
+        "operationId": "createIdentityProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvider"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Connect an OIDC identity provider after checking it can be reached",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/idps/{id}": {
+      "delete": {
+        "operationId": "deleteIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove an OIDC identity provider",
+        "tags": [
+          "instance"
+        ]
+      },
+      "put": {
+        "operationId": "updateIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvider"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change an OIDC identity provider after checking it can be reached",
+        "tags": [
+          "instance"
         ]
       }
     },
@@ -5184,6 +5970,162 @@
           }
         ],
         "summary": "The logged-in user and their organizations",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys": {
+      "get": {
+        "operationId": "listPasskeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeysOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the bound Passkeys",
+        "tags": [
+          "me"
+        ]
+      },
+      "post": {
+        "operationId": "createPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Finish binding a Passkey",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys/start": {
+      "post": {
+        "operationId": "startPasskeyRegistration",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start binding a Passkey",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys/{id}": {
+      "delete": {
+        "operationId": "deletePasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a Passkey",
         "tags": [
           "me"
         ]
@@ -7382,7 +8324,7 @@
             "session": []
           }
         ],
-        "summary": "Add a local user to an organization",
+        "summary": "Add a user to an organization",
         "tags": [
           "members"
         ]

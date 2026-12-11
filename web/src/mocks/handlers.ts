@@ -42,6 +42,7 @@ import {
   updateKey,
 } from './db';
 import { account } from './membersDb';
+import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
 
 const API = '/api/v1';
 const SESSION_KEY = 'envark.mock.session';
@@ -60,8 +61,13 @@ export function resetDB(initialized = true) {
 let verifiedAt = 0;
 const REAUTH_WINDOW = 10 * 60_000;
 
-function requireRecentAuth(): Response | null {
+export function requireRecentAuth(): Response | null {
   return Date.now() - verifiedAt > REAUTH_WINDOW ? problem(403, 'reauth_required') : null;
+}
+
+/** Records that the user just proved their identity (login, second factor or reauth). */
+export function markVerified() {
+  verifiedAt = Date.now();
 }
 
 const ALL_SETTINGS = [
@@ -253,6 +259,7 @@ export const handlers = [
         'machine_identities',
         'certificates',
         'mail',
+        'sso',
       ],
     }),
   ),
@@ -285,22 +292,28 @@ export const handlers = [
 
   // Auth -------------------------------------------------------------------
   http.get(`${API}/auth/providers`, () =>
-    HttpResponse.json({ password: true, passkey: false, providers: [] }),
+    HttpResponse.json({
+      password: true,
+      passkey: ssoState().passkey,
+      providers: ssoState().idps.map((p) => ({ id: p.id, name: p.name })),
+    }),
   ),
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(250);
     const body = (await request.json()) as LoginInputBody;
     const u = db.users.find((x) => x.username === body.username.trim());
-    if (!u || u.password !== body.password || account(u).disabled) {
+    // Users of an identity provider have no password.
+    if (!u?.password || u.password !== body.password || account(u).disabled) {
       audit(body.username, 'auth.login_failed', 'user', body.username);
       return problem(401, 'invalid_credentials');
     }
-    localStorage.setItem(SESSION_KEY, u.totp ? `pending:${u.username}` : u.username);
-    if (!u.totp) {
+    const methods = mfaMethods(u);
+    localStorage.setItem(SESSION_KEY, methods.length ? `pending:${u.username}` : u.username);
+    if (!methods.length) {
       verifiedAt = Date.now();
       audit(u.username, 'auth.login', 'user', u.username);
     }
-    return HttpResponse.json({ mfa_required: u.totp, mfa_methods: u.totp ? ['totp' as const] : [] });
+    return HttpResponse.json({ mfa_required: methods.length > 0, mfa_methods: methods });
   }),
   http.post(`${API}/auth/login/totp`, async ({ request }) => {
     const s = session();
@@ -320,8 +333,15 @@ export const handlers = [
   http.post(`${API}/auth/reauth`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    const body = (await request.json()) as { password?: string; code?: string };
-    if (body.password !== u.password && body.code !== '123456') return problem(401, 'invalid_credentials');
+    const body = (await request.json()) as { password?: string; code?: string; passkey?: unknown };
+    if (body.passkey) {
+      const refused = checkPasskeyAnswer(u, 'reauth', body.passkey);
+      if (refused) return refused;
+    } else {
+      const byPassword = Boolean(u.password) && body.password === u.password;
+      const byCode = u.totp && body.code === '123456';
+      if (!byPassword && !byCode) return problem(401, 'invalid_credentials');
+    }
     verifiedAt = Date.now();
     return new HttpResponse(null, { status: 204 });
   }),
@@ -336,7 +356,9 @@ export const handlers = [
         email: u.email,
         is_instance_admin: u.instanceAdmin,
         totp_enabled: u.totp,
-        has_password: true,
+        passkey_enabled: mfaMethods(u).includes('passkey'),
+        has_password: Boolean(u.password),
+        idp: loginIdp(u),
       },
       orgs: [{ slug: db.org.slug, name: db.org.name }],
     });

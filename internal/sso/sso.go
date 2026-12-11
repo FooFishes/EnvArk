@@ -161,8 +161,8 @@ type IdentityProvider struct {
 	UpdatedBy string    `json:"updated_by,omitempty"`
 }
 
-// ProvidersOutput lists identity providers.
-type ProvidersOutput struct {
+// IdentityProvidersOutput lists identity providers.
+type IdentityProvidersOutput struct {
 	Body struct {
 		Providers []IdentityProvider `json:"providers"`
 		// CallbackURL is absent while the server has no public address.
@@ -170,7 +170,7 @@ type ProvidersOutput struct {
 	}
 }
 
-func (s *Service) list(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
+func (s *Service) list(ctx context.Context, _ *struct{}) (*IdentityProvidersOutput, error) {
 	if _, err := requireAdmin(ctx); err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*ProvidersOutput, erro
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ProvidersOutput{}
+	out := &IdentityProvidersOutput{}
 	out.Body.CallbackURL = s.CallbackURL()
 	out.Body.Providers = make([]IdentityProvider, 0, len(rows))
 	for _, r := range rows {
@@ -190,8 +190,8 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*ProvidersOutput, erro
 	return out, nil
 }
 
-// ProviderBody is the form of a provider.
-type ProviderBody struct {
+// IdentityProviderBody is the form of a provider.
+type IdentityProviderBody struct {
 	Name         string `json:"name" minLength:"1" maxLength:"64" doc:"Shown on the login page as 使用 <name> 登录"`
 	Issuer       string `json:"issuer" minLength:"1" maxLength:"512" doc:"Issuer URL; its /.well-known/openid-configuration must be reachable"`
 	ClientID     string `json:"client_id" minLength:"1" maxLength:"256"`
@@ -200,7 +200,7 @@ type ProviderBody struct {
 
 // CreateProviderInput connects a provider.
 type CreateProviderInput struct {
-	Body ProviderBody
+	Body IdentityProviderBody
 }
 
 // ProviderPath selects a provider.
@@ -211,7 +211,7 @@ type ProviderPath struct {
 // UpdateProviderInput changes a provider.
 type UpdateProviderInput struct {
 	ID   string `path:"id" format:"uuid"`
-	Body ProviderBody
+	Body IdentityProviderBody
 }
 
 // ProviderOutput returns one provider.
@@ -220,7 +220,7 @@ type ProviderOutput struct {
 }
 
 // validate trims the form and checks it without contacting the provider.
-func (b *ProviderBody) validate(creating bool) []apierr.FieldError {
+func (b *IdentityProviderBody) validate(creating bool) []apierr.FieldError {
 	b.Name = strings.TrimSpace(b.Name)
 	b.Issuer = strings.TrimSpace(b.Issuer)
 	b.ClientID = strings.TrimSpace(b.ClientID)

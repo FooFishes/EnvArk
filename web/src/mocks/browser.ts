@@ -4,11 +4,13 @@ import { certsHandlers } from './certs';
 import { handlers } from './handlers';
 import { machineHandlers } from './machines';
 import { memberHandlers } from './members';
+import { ssoHandlers } from './sso';
 
 export const worker = setupWorker(
   ...memberHandlers,
   ...backupHandlers,
   ...machineHandlers,
   ...certsHandlers,
+  ...ssoHandlers,
   ...handlers,
 );

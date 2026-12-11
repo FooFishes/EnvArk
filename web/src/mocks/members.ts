@@ -54,6 +54,7 @@ import {
   userById,
   userByName,
 } from './membersDb';
+import { idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
 
 export { resetMembers };
 
@@ -166,7 +167,9 @@ function memberSummary(u: MUser): MemberSummary {
     email: u.email ?? undefined,
     roles: userGrants(u),
     groups: groupsOf(u.id).map((g) => ({ id: g.id, name: g.name })),
-    mfa: u.totp ? ['totp'] : [],
+    mfa: mfaMethods(u),
+    login_method: loginMethod(u),
+    idp: loginIdp(u),
     disabled: acc.disabled,
     last_login_at: acc.lastLoginAt ?? undefined,
     joined_at: acc.joinedAt,
@@ -320,7 +323,16 @@ export const memberHandlers = [
     if (!usernamePattern.test(username)) fields.push(field('body.username', 'invalid_username'));
     if (email && (!email.includes('@') || /\s/.test(email)))
       fields.push(field('body.email', 'invalid_email'));
-    if ([...body.password].length < 10) fields.push(field('body.password', 'password_too_short'));
+    const sso = body.login_method === 'sso';
+    const idp = sso ? idpById(body.idp) : undefined;
+    if (!sso && [...(body.password ?? '')].length < 10)
+      fields.push(field('body.password', 'password_too_short'));
+    if (sso && body.password) fields.push(field('body.password', 'password_not_allowed'));
+    if (sso && !idp) fields.push(field('body.idp', 'idp_not_found'));
+    if (sso && !email) fields.push(field('body.email', 'email_required'));
+    const waiting = (x: MUser) =>
+      ssoState().logins[x.id] === idp?.id && x.email?.toLowerCase() === email.toLowerCase();
+    if (idp && email && db.users.some(waiting)) fields.push(field('body.email', 'email_taken'));
     const roles: { builtin: BuiltinGrant | null; roleId: string | null }[] = [];
     (body.roles ?? []).forEach((id, i) => {
       if (id === 'member') return;
@@ -342,18 +354,25 @@ export const memberHandlers = [
       username,
       displayName: (body.display_name ?? '').trim(),
       email: email || null,
-      password: body.password,
+      password: sso ? '' : (body.password ?? ''),
       totp: false,
       instanceAdmin: false,
       role: 'member',
     };
     db.users.push(created);
     account(created);
+    if (idp) setLoginIdp(created.id, idp.id);
     for (const r of roles) addBinding(r, 'user', created.id);
     const now = new Date().toISOString();
     for (const g of groups) g.members.push({ userId: created.id, addedAt: now });
     syncRoles();
-    record(u.username, 'member.create', 'user', username);
+    record(
+      u.username,
+      'member.create',
+      'user',
+      username,
+      idp ? { login_method: 'sso', idp: idp.name } : { login_method: 'local' },
+    );
     return HttpResponse.json(memberSummary(created), { status: 201 });
   }),
 
