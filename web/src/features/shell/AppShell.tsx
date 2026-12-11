@@ -160,15 +160,16 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     <ShellContext value={true}>
       <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
         <div className={styles.shell}>
-          {navOpen && (
-            <button
-              type="button"
-              className={styles.scrim}
-              tabIndex={-1}
-              aria-label="收起菜单"
-              onClick={() => setNavOpen(false)}
-            />
-          )}
+          {/* Always there below 1024px, so it can fade out as the menu slides away. */}
+          <button
+            type="button"
+            className={styles.scrim}
+            data-open={navOpen || undefined}
+            tabIndex={-1}
+            aria-hidden={!navOpen}
+            aria-label="收起菜单"
+            onClick={() => setNavOpen(false)}
+          />
           <nav
             ref={navRef}
             id="app-nav"

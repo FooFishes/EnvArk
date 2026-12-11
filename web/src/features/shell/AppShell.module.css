@@ -266,14 +266,18 @@
     overflow-y: auto;
     translate: calc(-100% - 2 * var(--space-8)) 0;
     visibility: hidden;
+    /* Slides back out quicker than it came, accelerating away. */
     transition:
-      translate var(--duration-slow) var(--ease-out),
-      visibility var(--duration-slow);
+      translate var(--duration-base) var(--ease-in),
+      visibility var(--duration-base);
   }
 
   .nav[data-open] {
     translate: 0 0;
     visibility: visible;
+    transition:
+      translate var(--spring-smooth),
+      visibility 0s;
   }
 
   .scrim {
@@ -284,12 +288,25 @@
     padding: 0;
     border: 0;
     background: var(--scrim);
-    animation: var(--enter-fade);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      visibility var(--duration-base);
+  }
+
+  .scrim[data-open] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      visibility 0s;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav {
+  .nav,
+  .nav[data-open] {
     transition: none;
   }
 }
