@@ -1,0 +1,118 @@
+package creds
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/FooFishes/EnvArk/internal/agent/api"
+)
+
+// Variables of machine mode. Every variable EnvArk reads starts with ENVARK_.
+const (
+	EnvServer       = "ENVARK_SERVER"
+	EnvToken        = "ENVARK_TOKEN"
+	EnvClientID     = "ENVARK_CLIENT_ID"
+	EnvClientSecret = "ENVARK_CLIENT_SECRET"
+	EnvOIDCAudience = "ENVARK_OIDC_AUDIENCE"
+	EnvOIDCRule     = "ENVARK_OIDC_RULE"
+	EnvOrg          = "ENVARK_ORG"
+
+	// Set by GitHub Actions when the job has `permissions: id-token: write`.
+	envGitHubRequestURL   = "ACTIONS_ID_TOKEN_REQUEST_URL"
+	envGitHubRequestToken = "ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+
+	// DefaultAudience is the audience the server's trust rules expect by default.
+	DefaultAudience = "envark"
+)
+
+// Secret variables that must not reach the programs envark starts.
+var SecretVariables = []string{EnvToken, EnvClientSecret}
+
+// Kind names where credentials came from, for `envark status`.
+type Kind string
+
+const (
+	KindToken   Kind = "ENVARK_TOKEN"
+	KindAppRole Kind = "AppRole"
+	KindGitHub  Kind = "GitHub Actions OIDC"
+	KindLogin   Kind = "命令行登录"
+)
+
+// Machine picks machine-mode credentials from the environment, in this
+// order: ENVARK_TOKEN, then ENVARK_CLIENT_ID with ENVARK_CLIENT_SECRET,
+// then the GitHub Actions OIDC request variables. ok is false when none is
+// set, and the caller falls back to the keychain login.
+func Machine(getenv func(string) string, client *api.Client, org string) (src api.TokenSource, kind Kind, ok bool, err error) {
+	if t := getenv(EnvToken); t != "" {
+		return api.StaticToken(t), KindToken, true, nil
+	}
+	id, secret := getenv(EnvClientID), getenv(EnvClientSecret)
+	if id != "" || secret != "" {
+		if id == "" || secret == "" {
+			return nil, "", false, errors.New(EnvClientID + " and " + EnvClientSecret + " must be set together")
+		}
+		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
+			return client.LoginAppRole(ctx, id, secret)
+		}}, KindAppRole, true, nil
+	}
+	reqURL, reqToken := getenv(envGitHubRequestURL), getenv(envGitHubRequestToken)
+	if reqURL != "" && reqToken != "" {
+		if o := getenv(EnvOrg); o != "" {
+			org = o
+		}
+		if org == "" {
+			return nil, "", false, errors.New("GitHub Actions OIDC needs the organization: set " + EnvOrg + " or commit .envark.yaml")
+		}
+		audience := getenv(EnvOIDCAudience)
+		if audience == "" {
+			audience = DefaultAudience
+		}
+		rule := getenv(EnvOIDCRule)
+		hc := client.HTTP
+		if hc == nil {
+			hc = http.DefaultClient
+		}
+		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
+			jwt, err := api.GitHubOIDCToken(ctx, hc, reqURL, reqToken, audience)
+			if err != nil {
+				return nil, err
+			}
+			return client.LoginOIDC(ctx, org, jwt, rule)
+		}}, KindGitHub, true, nil
+	}
+	return nil, "", false, nil
+}
+
+// expiring caches a machine access token and logs in again shortly before
+// it expires or after the server refused it.
+type expiring struct {
+	login func(context.Context) (*api.MachineToken, error)
+
+	mu  sync.Mutex
+	tok *api.MachineToken
+}
+
+// renewBefore is how long before expiry a token is replaced.
+const renewBefore = time.Minute
+
+func (e *expiring) Token(ctx context.Context) (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.tok == nil || time.Until(e.tok.ExpiresAt) < renewBefore {
+		tok, err := e.login(ctx)
+		if err != nil {
+			return "", err
+		}
+		e.tok = tok
+	}
+	return e.tok.AccessToken, nil
+}
+
+func (e *expiring) Forget() {
+	e.mu.Lock()
+	e.tok = nil
+	e.mu.Unlock()
+}
