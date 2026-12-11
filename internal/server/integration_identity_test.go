@@ -1377,6 +1377,56 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	}
 	put(alice, "bob", toLocal("third horse battery"))
 	newClient(t, env.srv).passwordStep("bob", "third horse battery", "totp")
+
+	// Only an organization administrator changes an organization
+	// administrator's login method, held directly (olga) or through a user
+	// group (gus). hugo edits users through a custom role and could otherwise
+	// set a password he knows on their accounts.
+	var role struct {
+		ID string `json:"id"`
+	}
+	alice.must("POST", o+"/roles", map[string]any{"name": "user admins", "permissions": map[string]any{
+		"groups": map[string]string{}, "items": map[string]string{"members.users": "edit"},
+	}}, &role)
+	alice.must("POST", o+"/members", map[string]any{"username": "hugo", "password": identityPW, "roles": []string{role.ID}}, nil)
+	alice.must("POST", o+"/members", map[string]any{"username": "gus", "password": identityPW, "email": "gus@example.com"}, nil)
+	var admins struct {
+		Group struct {
+			ID string `json:"id"`
+		} `json:"group"`
+	}
+	alice.must("POST", o+"/groups", map[string]any{"name": "admins", "members": []string{"gus"}}, &admins)
+	alice.must("POST", o+"/role-bindings", map[string]string{"role": "org_admin", "subject_type": "group", "subject_id": admins.Group.ID}, nil)
+	hugo := env.browser(t, "hugo", identityPW)
+	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "olga"), toLocal("hugo knows this one"))
+	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
+	if m := alice.member(o, "gus"); m.LoginMethod != "local" {
+		t.Fatalf("gus after hugo's refused change = %+v", m)
+	}
+	// He still changes users who are not organization administrators.
+	if m := put(hugo, "bob", toSSO(a)); m.LoginMethod != "sso" || m.IdP == nil || m.IdP.Name != "Authentik" {
+		t.Fatalf("bob after hugo's change = %+v", m)
+	}
+
+	// A change needs a verification within the last ten minutes. A refused
+	// caller is refused before being asked to verify.
+	env.staleVerification(hugo)
+	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
+	hugo.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "bob"), toLocal("fourth horse battery"))
+	if m := alice.member(o, "bob"); m.LoginMethod != "sso" {
+		t.Fatalf("bob after hugo's change without a recent verification = %+v", m)
+	}
+	env.staleVerification(olga)
+	olga.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
+	if m := alice.member(o, "gus"); m.LoginMethod != "local" {
+		t.Fatalf("gus before olga verified again = %+v", m)
+	}
+	olga.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth", map[string]string{"password": "wrong horse battery"})
+	olga.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
+	olga.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
+	if m := put(olga, "gus", toSSO(a)); m.LoginMethod != "sso" || m.IdP == nil || m.IdP.Name != "Authentik" {
+		t.Fatalf("gus after olga's change = %+v", m)
+	}
 }
 
 func TestIntegrationIdentityTOTP(t *testing.T) {
