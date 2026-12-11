@@ -35,7 +35,8 @@ func testServer(t *testing.T) *httptest.Server {
 		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
 	}
 	ctx := context.Background()
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	// Warnings and errors go to the test log, shown when a test fails or with -v.
+	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
 
 	wipe, err := db.Open(ctx, dbURL)
 	if err != nil {
@@ -74,6 +75,8 @@ type client struct {
 	t    *testing.T
 	base string
 	http *http.Client
+	// lastError is the body of the last failed response, for failure messages.
+	lastError string
 }
 
 func newClient(t *testing.T, srv *httptest.Server) *client {
@@ -107,6 +110,7 @@ func (c *client) do(method, path string, body, out any) (int, string) {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
+		c.lastError = string(raw)
 		var p struct {
 			Code string `json:"code"`
 		}
@@ -125,7 +129,7 @@ func (c *client) do(method, path string, body, out any) (int, string) {
 func (c *client) must(method, path string, body, out any) {
 	c.t.Helper()
 	if status, code := c.do(method, path, body, out); status >= 400 {
-		c.t.Fatalf("%s %s: %d %s", method, path, status, code)
+		c.t.Fatalf("%s %s: %d %s\n%s", method, path, status, code, c.lastError)
 	}
 }
 
@@ -133,7 +137,7 @@ func (c *client) expect(wantStatus int, wantCode, method, path string, body any)
 	c.t.Helper()
 	status, code := c.do(method, path, body, nil)
 	if status != wantStatus || code != wantCode {
-		c.t.Fatalf("%s %s: got %d %q, want %d %q", method, path, status, code, wantStatus, wantCode)
+		c.t.Fatalf("%s %s: got %d %q, want %d %q\n%s", method, path, status, code, wantStatus, wantCode, c.lastError)
 	}
 }
 
@@ -230,11 +234,13 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 	alice.must("POST", o+"/projects", map[string]any{"name": "shared", "environments": envs[1:]}, nil)
 
 	dev := o + "/projects/payment-api/environments/dev"
+	alice.must("POST", dev+"/folders", map[string]string{"parent": "/", "name": "db"}, nil)
 	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
 		{"op": "create", "folder": "/db", "key": "DATABASE_URL", "value_type": "text", "value": "postgres://v1"},
 		{"op": "create", "folder": "/", "key": "PORT", "value_type": "text", "value": "8080"},
 	}}, nil)
-	alice.expect(http.StatusConflict, "key_exists", "POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+	// A batch reports a conflict overall and key_exists on the change itself.
+	alice.expect(http.StatusConflict, "conflict", "POST", dev+"/changes", map[string]any{"changes": []map[string]any{
 		{"op": "create", "folder": "/", "key": "PORT", "value_type": "text", "value": "9090"},
 	}})
 
@@ -257,7 +263,8 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 		{"op": "update", "secret_id": dbID, "expected_version": 1, "value_type": "text", "value": "postgres://v2"},
 	}}
 	alice.must("POST", dev+"/changes", update, nil)
-	alice.expect(http.StatusConflict, "stale", "POST", dev+"/changes", update)
+	// A batch reports a conflict overall and stale on the change itself.
+	alice.expect(http.StatusConflict, "conflict", "POST", dev+"/changes", update)
 	if got := alice.reveal(org, dbID); got != "postgres://v2" {
 		t.Fatalf("DATABASE_URL after update = %q", got)
 	}
@@ -450,6 +457,7 @@ func TestIntegrationMachineIdentities(t *testing.T) {
 	o := "/orgs/" + org
 	alice.must("POST", o+"/projects", map[string]any{"name": "payment-api", "environments": []map[string]string{{"name": "prod", "color": "indigo"}}}, nil)
 	prod := o + "/projects/payment-api/environments/prod"
+	alice.must("POST", prod+"/folders", map[string]string{"parent": "/", "name": "db"}, nil)
 	alice.must("POST", prod+"/changes", map[string]any{"changes": []map[string]any{
 		{"op": "create", "folder": "/", "key": "PORT", "value_type": "text", "value": "8080"},
 		{"op": "create", "folder": "/db", "key": "DATABASE_URL", "value_type": "text", "value": "postgres://prod"},
@@ -543,10 +551,15 @@ func TestIntegrationMachineIdentities(t *testing.T) {
 	// Deleting the AppRole takes its policies with it.
 	alice.must("DELETE", o+"/approles/"+created.AppRole.ID, nil, nil)
 	var policies struct {
-		Policies []any `json:"policies"`
+		Policies []struct {
+			SubjectType string `json:"subject_type"`
+		} `json:"policies"`
 	}
 	alice.must("GET", o+"/policies", nil, &policies)
-	if len(policies.Policies) != 0 {
-		t.Fatalf("%d policies outlived their AppRole", len(policies.Policies))
+	for _, p := range policies.Policies {
+		// Alice keeps the policy she got for creating the project.
+		if p.SubjectType == "machine" {
+			t.Fatal("a policy outlived its AppRole")
+		}
 	}
 }
