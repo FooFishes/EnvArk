@@ -174,7 +174,7 @@ func (s *MailService) get(ctx context.Context, _ *struct{}) (*MailSettingsOutput
 // MailSettingsBody sets the SMTP server.
 type MailSettingsBody struct {
 	Host     string `json:"host" minLength:"1" maxLength:"253"`
-	Port     int    `json:"port" minimum:"1" maximum:"65535"`
+	Port     int    `json:"port" doc:"1 to 65535; others fail with invalid_port"`
 	Security string `json:"security" enum:"starttls,tls,none"`
 	Username string `json:"username,omitempty" maxLength:"256"`
 	// Password nil keeps the stored one; "" removes it.
@@ -186,6 +186,9 @@ func (b MailSettingsBody) validate() error {
 	var fields []apierr.FieldError
 	if strings.ContainsAny(b.Host, " /:") {
 		fields = append(fields, apierr.Field("body.host", "invalid_host", "a host name or IP address"))
+	}
+	if b.Port < 1 || b.Port > 65535 {
+		fields = append(fields, apierr.Field("body.port", "invalid_port", "1 to 65535"))
 	}
 	if _, err := mail.ParseAddress(b.From); err != nil {
 		fields = append(fields, apierr.Field("body.from", "invalid_email", "not an email address"))

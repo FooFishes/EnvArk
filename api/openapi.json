@@ -2547,9 +2547,8 @@
             "type": "string"
           },
           "port": {
+            "description": "1 to 65535; others fail with invalid_port",
             "format": "int64",
-            "maximum": 65535,
-            "minimum": 1,
             "type": "integer"
           },
           "security": {
