@@ -290,7 +290,15 @@ func (s *Service) deleteProject(ctx context.Context, in *ProjectParams) (*struct
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
+	var envs []string
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		rows, err := q.ListEnvironments(ctx, sc.project.ID)
+		if err != nil {
+			return err
+		}
+		for _, e := range rows {
+			envs = append(envs, e.Name)
+		}
 		if err := q.DeleteProject(ctx, sc.project.ID); err != nil {
 			return err
 		}
@@ -299,6 +307,7 @@ func (s *Service) deleteProject(ctx context.Context, in *ProjectParams) (*struct
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyDeleted(ctx, sc, envs...)
 	return nil, nil
 }
 

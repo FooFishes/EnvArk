@@ -44,6 +44,8 @@ type Service struct {
 	Keys   *seal.Keyring
 	Access *policy.Loader
 	Log    *slog.Logger
+	// Changes, when set, hears about every committed change to keys.
+	Changes ChangeNotifier
 }
 
 // Register adds every operation of the package to api.
@@ -117,6 +119,8 @@ type scope struct {
 	acc     *policy.Access
 	project gen.Project
 	env     gen.Environment
+	// changes collects the keys the request changes, for Service.Changes.
+	changes *changeLog
 }
 
 func (s *Service) loadProject(ctx context.Context, in ProjectParams) (*scope, error) {

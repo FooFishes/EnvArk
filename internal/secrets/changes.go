@@ -119,6 +119,7 @@ func (w *writer) write(op string, cur *keyState, next keyState) error {
 		return err
 	}
 	w.count++
+	w.sc.touch(w.env, cur, next)
 	if !w.auditEach {
 		return nil
 	}
@@ -221,6 +222,7 @@ func (s *Service) applyChanges(ctx context.Context, in *ApplyChangesInput) (*App
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyChanges(ctx, sc)
 	return out, nil
 }
 

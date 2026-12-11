@@ -145,6 +145,7 @@ func (s *Service) deleteEnvironment(ctx context.Context, in *EnvParams) (*struct
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyDeleted(ctx, sc, sc.env.Name)
 	return nil, nil
 }
 
@@ -463,5 +464,6 @@ func (s *Service) deleteFolder(ctx context.Context, in *DeleteFolderInput) (*Del
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyChanges(ctx, sc)
 	return out, nil
 }

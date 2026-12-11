@@ -261,5 +261,6 @@ func (s *Service) rollbackEnvironment(ctx context.Context, in *RollbackEnvironme
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyChanges(ctx, sc)
 	return out, nil
 }

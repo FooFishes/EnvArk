@@ -261,6 +261,7 @@ func (s *Service) rollbackSecret(ctx context.Context, in *RollbackSecretInput) (
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.notifyChanges(ctx, sc)
 	return out, nil
 }
 
