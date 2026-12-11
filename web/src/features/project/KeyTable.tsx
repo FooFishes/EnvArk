@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Undo2, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type MouseEvent, useRef, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
+import { useFlipRows } from '@/lib/flip';
 import { bytes, EMPTY, relativeTime } from '@/lib/format';
 import { Button, type ChangeMark, ChangeTag, IconButton, Input, layout, Tag, Textarea } from '@/ui';
 import { Dots, RefLink, Stamp, typeName } from './bits';
@@ -50,6 +51,7 @@ export function KeyTable({
 }: KeyTableProps) {
   // The row whose value box should take focus when it appears.
   const [focusId, setFocusId] = useState<string>();
+  const body = useFlipRows<HTMLTableSectionElement>();
   return (
     <table className={clsx(layout.table, styles.table)}>
       <colgroup>
@@ -66,7 +68,7 @@ export function KeyTable({
           <th scope="col">最后修改</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody ref={body}>
         {rows.map((row) => (
           <KeyRow
             key={row.id}
@@ -143,6 +145,8 @@ function KeyRow({
       className={clsx(styles.row, s && styles.clickable, selected && styles.selected)}
       onClick={select}
       aria-selected={s ? selected : undefined}
+      data-flip={row.id}
+      data-fresh={isNew ? '' : undefined}
     >
       <th scope="row" className={styles.keyCell}>
         {editing && d ? (
@@ -160,7 +164,11 @@ function KeyRow({
                 onChange={(e) => edit({ key: e.target.value })}
                 onBlur={() => setKeyLeft(true)}
               />
-              {mark && <ChangeTag mark={mark} />}
+              {mark && (
+                <span className={styles.markIn}>
+                  <ChangeTag mark={mark} />
+                </span>
+              )}
             </div>
             {keyIssue && <span className={layout.errorText}>{keyIssue.message}</span>}
           </div>
@@ -178,7 +186,11 @@ function KeyRow({
             ) : (
               <span className={styles.key}>{key}</span>
             )}
-            {mark && <ChangeTag mark={mark} />}
+            {mark && (
+              <span className={styles.markIn}>
+                <ChangeTag mark={mark} />
+              </span>
+            )}
             {s?.ref?.broken && <Tag variant="danger">来源已删除</Tag>}
           </div>
         )}

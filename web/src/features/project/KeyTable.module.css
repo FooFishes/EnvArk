@@ -100,9 +100,26 @@
   border-radius: var(--radius-xs);
 }
 
+/* A key marked for deletion: the line is drawn through it from the start. */
 .removed {
   color: var(--ink-3);
-  text-decoration: line-through;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 55%;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  animation: strike var(--spring-smooth) both;
+}
+
+@keyframes strike {
+  from {
+    background-size: 0% 1px;
+  }
+}
+
+/* A change tag appears with a small pop when the row is changed. */
+.markIn {
+  display: inline-flex;
+  animation: var(--enter-pop);
 }
 
 .folder {
