@@ -1,0 +1,13 @@
+.git
+.pair
+.tools
+bin
+dist
+**/node_modules
+web/dist
+web/src/api/gen
+web/src/routeTree.gen.ts
+web/test-results
+web/playwright-report
+.env
+.env.*

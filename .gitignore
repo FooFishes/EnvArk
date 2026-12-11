@@ -1,0 +1,27 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Local tools and environment
+/.tools/
+.env
+.env.*
+!.env.example
+
+# Web console
+web/node_modules/
+web/dist/
+web/src/api/gen/
+web/src/routeTree.gen.ts
+web/test-results/
+web/playwright-report/
+web/.vite/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

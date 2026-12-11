@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+api/openapi.json linguist-generated=true
+internal/db/gen/** linguist-generated=true
