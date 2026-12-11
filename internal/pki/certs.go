@@ -169,6 +169,13 @@ func (s *Service) detail(ctx context.Context, q *gen.Queries, org gen.Org, c gen
 			m[int(r.Days)] = r.SentAt
 		}
 		out.Body.Reminders = ReminderStates(pts, *cur.NotAfter, at, m)
+		counts, err := q.CountReminderDeliveries(ctx, cur.ID)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		for i := range out.Body.Reminders {
+			out.Body.Reminders[i].Deliveries = deliveriesOf(counts, out.Body.Reminders[i].Days)
+		}
 	}
 	out.Body.Formats = Available(len(d.Certificates) > 0)
 	return out, nil

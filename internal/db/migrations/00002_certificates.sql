@@ -49,7 +49,30 @@ create table certificate_reminders (
     primary key (version_id, days)
 );
 
+-- One delivery of a sent reminder to one channel target: the console, a
+-- webhook (target is its id) or an email address. Failed deliveries are
+-- retried with backoff until they succeed or run out of attempts.
+create table certificate_reminder_deliveries (
+    id              uuid primary key,
+    org_id          uuid        not null references orgs (id) on delete cascade,
+    version_id      uuid        not null references certificate_versions (id) on delete cascade,
+    days            int         not null,
+    channel         text        not null check (channel in ('console', 'webhook', 'email')),
+    target          text        not null,
+    payload         jsonb       not null,
+    status          text        not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+    attempts        int         not null default 0,
+    last_error      text,
+    next_attempt_at timestamptz not null default now(),
+    delivered_at    timestamptz,
+    created_at      timestamptz not null default now(),
+    foreign key (version_id, days) references certificate_reminders (version_id, days) on delete cascade
+);
+create index certificate_reminder_deliveries_due_idx on certificate_reminder_deliveries (next_attempt_at) where status = 'pending';
+create index certificate_reminder_deliveries_version_idx on certificate_reminder_deliveries (version_id);
+
 -- +goose Down
+drop table certificate_reminder_deliveries;
 drop table certificate_reminders;
 drop table certificate_versions;
 drop table certificates;

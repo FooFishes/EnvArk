@@ -76,6 +76,22 @@ type CertificateReminder struct {
 	SentAt    time.Time
 }
 
+type CertificateReminderDelivery struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	VersionID     uuid.UUID
+	Days          int32
+	Channel       string
+	Target        string
+	Payload       json.RawMessage
+	Status        string
+	Attempts      int32
+	LastError     *string
+	NextAttemptAt time.Time
+	DeliveredAt   *time.Time
+	CreatedAt     time.Time
+}
+
 type CertificateVersion struct {
 	ID             uuid.UUID
 	CertificateID  uuid.UUID

@@ -30,6 +30,45 @@ func (q *Queries) ClaimReminder(ctx context.Context, arg ClaimReminderParams) (i
 	return result.RowsAffected(), nil
 }
 
+const countReminderDeliveries = `-- name: CountReminderDeliveries :many
+select days, channel, status, count(*)::int as n
+from certificate_reminder_deliveries
+where version_id = $1
+group by days, channel, status
+`
+
+type CountReminderDeliveriesRow struct {
+	Days    int32
+	Channel string
+	Status  string
+	N       int32
+}
+
+func (q *Queries) CountReminderDeliveries(ctx context.Context, versionID uuid.UUID) ([]CountReminderDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, countReminderDeliveries, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountReminderDeliveriesRow{}
+	for rows.Next() {
+		var i CountReminderDeliveriesRow
+		if err := rows.Scan(
+			&i.Days,
+			&i.Channel,
+			&i.Status,
+			&i.N,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createCertificate = `-- name: CreateCertificate :exec
 insert into certificates (id, org_id, name, category, current_version) values ($1, $2, $3, $4, 1)
 `
@@ -66,6 +105,31 @@ func (q *Queries) DeleteCertificate(ctx context.Context, arg DeleteCertificatePa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const finishReminderDelivery = `-- name: FinishReminderDelivery :exec
+update certificate_reminder_deliveries
+set status = $2, last_error = $3, delivered_at = $4, next_attempt_at = $5
+where id = $1
+`
+
+type FinishReminderDeliveryParams struct {
+	ID            uuid.UUID
+	Status        string
+	LastError     *string
+	DeliveredAt   *time.Time
+	NextAttemptAt time.Time
+}
+
+func (q *Queries) FinishReminderDelivery(ctx context.Context, arg FinishReminderDeliveryParams) error {
+	_, err := q.db.Exec(ctx, finishReminderDelivery,
+		arg.ID,
+		arg.Status,
+		arg.LastError,
+		arg.DeliveredAt,
+		arg.NextAttemptAt,
+	)
+	return err
 }
 
 const getCertificateByName = `-- name: GetCertificateByName :one
@@ -174,6 +238,89 @@ func (q *Queries) InsertCertificateVersion(ctx context.Context, arg InsertCertif
 		arg.UploadedByName,
 	)
 	return err
+}
+
+const insertReminderDelivery = `-- name: InsertReminderDelivery :exec
+insert into certificate_reminder_deliveries (id, org_id, version_id, days, channel, target, payload)
+values ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertReminderDeliveryParams struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	VersionID uuid.UUID
+	Days      int32
+	Channel   string
+	Target    string
+	Payload   json.RawMessage
+}
+
+func (q *Queries) InsertReminderDelivery(ctx context.Context, arg InsertReminderDeliveryParams) error {
+	_, err := q.db.Exec(ctx, insertReminderDelivery,
+		arg.ID,
+		arg.OrgID,
+		arg.VersionID,
+		arg.Days,
+		arg.Channel,
+		arg.Target,
+		arg.Payload,
+	)
+	return err
+}
+
+const leaseReminderDeliveries = `-- name: LeaseReminderDeliveries :many
+update certificate_reminder_deliveries
+set attempts = attempts + 1, next_attempt_at = $1::timestamptz
+where id in (
+    select d.id from certificate_reminder_deliveries d
+    where d.status = 'pending' and d.next_attempt_at <= $2::timestamptz
+    order by d.next_attempt_at
+    limit $3::int
+    for update skip locked
+)
+returning id, org_id, version_id, days, channel, target, payload, status, attempts, last_error, next_attempt_at, delivered_at, created_at
+`
+
+type LeaseReminderDeliveriesParams struct {
+	LeaseUntil time.Time
+	Now        time.Time
+	MaxRows    int32
+}
+
+// Takes due deliveries and pushes their next attempt to the lease end, so
+// that another server process does not send them at the same time.
+func (q *Queries) LeaseReminderDeliveries(ctx context.Context, arg LeaseReminderDeliveriesParams) ([]CertificateReminderDelivery, error) {
+	rows, err := q.db.Query(ctx, leaseReminderDeliveries, arg.LeaseUntil, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CertificateReminderDelivery{}
+	for rows.Next() {
+		var i CertificateReminderDelivery
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.VersionID,
+			&i.Days,
+			&i.Channel,
+			&i.Target,
+			&i.Payload,
+			&i.Status,
+			&i.Attempts,
+			&i.LastError,
+			&i.NextAttemptAt,
+			&i.DeliveredAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCertificateReminders = `-- name: ListCertificateReminders :many
@@ -319,8 +466,8 @@ func (q *Queries) ListCertificates(ctx context.Context, orgID uuid.UUID) ([]List
 }
 
 const listReminderCandidates = `-- name: ListReminderCandidates :many
-select c.id as certificate_id, c.org_id, c.name, v.id as version_id, v.version, v.not_after,
-       o.settings as org_settings,
+select c.id as certificate_id, c.org_id, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
+       o.slug as org_slug, o.name as org_name, o.settings as org_settings,
        coalesce((select array_agg(r.days order by r.days) from certificate_reminders r where r.version_id = v.id), '{}')::int[] as sent
 from certificates c
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
@@ -337,9 +484,13 @@ type ListReminderCandidatesRow struct {
 	CertificateID uuid.UUID
 	OrgID         uuid.UUID
 	Name          string
+	Category      string
 	VersionID     uuid.UUID
 	Version       int32
 	NotAfter      *time.Time
+	Subject       string
+	OrgSlug       string
+	OrgName       string
 	OrgSettings   json.RawMessage
 	Sent          []int32
 }
@@ -359,9 +510,13 @@ func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCa
 			&i.CertificateID,
 			&i.OrgID,
 			&i.Name,
+			&i.Category,
 			&i.VersionID,
 			&i.Version,
 			&i.NotAfter,
+			&i.Subject,
+			&i.OrgSlug,
+			&i.OrgName,
 			&i.OrgSettings,
 			&i.Sent,
 		); err != nil {

@@ -45,8 +45,8 @@ select days, sent_at from certificate_reminders where version_id = $1 order by d
 -- name: ListReminderCandidates :many
 -- Current versions that expire after now and within the horizon, with the
 -- reminder points already sent for them.
-select c.id as certificate_id, c.org_id, c.name, v.id as version_id, v.version, v.not_after,
-       o.settings as org_settings,
+select c.id as certificate_id, c.org_id, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
+       o.slug as org_slug, o.name as org_name, o.settings as org_settings,
        coalesce((select array_agg(r.days order by r.days) from certificate_reminders r where r.version_id = v.id), '{}')::int[] as sent
 from certificates c
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
@@ -55,3 +55,32 @@ where v.not_after is not null and v.not_after > sqlc.arg(now)::timestamptz and v
 
 -- name: ClaimReminder :execrows
 insert into certificate_reminders (version_id, days) values ($1, $2) on conflict do nothing;
+
+-- name: InsertReminderDelivery :exec
+insert into certificate_reminder_deliveries (id, org_id, version_id, days, channel, target, payload)
+values ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: LeaseReminderDeliveries :many
+-- Takes due deliveries and pushes their next attempt to the lease end, so
+-- that another server process does not send them at the same time.
+update certificate_reminder_deliveries
+set attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
+where id in (
+    select d.id from certificate_reminder_deliveries d
+    where d.status = 'pending' and d.next_attempt_at <= sqlc.arg(now)::timestamptz
+    order by d.next_attempt_at
+    limit sqlc.arg(max_rows)::int
+    for update skip locked
+)
+returning *;
+
+-- name: FinishReminderDelivery :exec
+update certificate_reminder_deliveries
+set status = $2, last_error = $3, delivered_at = $4, next_attempt_at = $5
+where id = $1;
+
+-- name: CountReminderDeliveries :many
+select days, channel, status, count(*)::int as n
+from certificate_reminder_deliveries
+where version_id = $1
+group by days, channel, status;

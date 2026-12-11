@@ -99,6 +99,16 @@ type CertReminder struct {
 	DueAt  time.Time  `json:"due_at" doc:"When the point is reached"`
 	State  string     `json:"state" enum:"sent,pending,skipped,scheduled" doc:"sent; pending: reached and about to be sent; skipped: passed without sending because a later point was reached first; scheduled: not reached yet"`
 	SentAt *time.Time `json:"sent_at,omitempty"`
+	// Deliveries are the results per channel of a sent reminder.
+	Deliveries []ReminderDelivery `json:"deliveries"`
+}
+
+// ReminderDelivery counts the deliveries of a sent reminder through one channel by state.
+type ReminderDelivery struct {
+	Channel string `json:"channel" enum:"console,webhook,email"`
+	Sent    int    `json:"sent"`
+	Pending int    `json:"pending" doc:"Not delivered yet, including failed attempts that will be retried"`
+	Failed  int    `json:"failed" doc:"Given up after the last retry"`
 }
 
 // ReminderStates lists every reminder point of a version, largest first,
@@ -116,7 +126,7 @@ func ReminderStates(points []int, notAfter, now time.Time, sent map[int]time.Tim
 	pending, isPending := DueReminder(points, notAfter, now, sentDays)
 	out := make([]CertReminder, 0, len(all))
 	for _, d := range all {
-		r := CertReminder{Days: d, DueAt: notAfter.Add(-time.Duration(d) * day).UTC()}
+		r := CertReminder{Days: d, DueAt: notAfter.Add(-time.Duration(d) * day).UTC(), Deliveries: []ReminderDelivery{}}
 		switch at, ok := sent[d]; {
 		case ok:
 			at = at.UTC()

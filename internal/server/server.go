@@ -158,6 +158,7 @@ func Serve(ctx context.Context, d Deps) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 1)
+	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
 	go func() {
 		d.Log.Info("listening", "addr", srv.Addr, "version", Version)
 		errc <- srv.ListenAndServe()
