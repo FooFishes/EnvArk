@@ -406,26 +406,30 @@ function EnvPage({
               />
             </div>
           </section>
-          {selectedSecret && (
-            <Inspector
-              org={org}
-              env={env}
-              secret={selectedSecret}
-              draft={staged.drafts[selectedSecret.id]}
-              colorOf={colorOf}
-              onClose={() => go({ folder })}
-              onDelete={() => setDialog({ type: 'deleteKey', secret: selectedSecret })}
-              onUndoDelete={() =>
-                dispatch({ type: 'undelete', id: selectedSecret.id, secret: selectedSecret })
-              }
-              onReplaceSource={() =>
-                setDialog({ type: 'refs', mode: { kind: 'replace', secret: selectedSecret } })
-              }
-              onLocalize={() => setDialog({ type: 'localize', secret: selectedSecret })}
-              onHistory={() => setDialog({ type: 'history', secret: selectedSecret })}
-              onRollback={(version) => setDialog({ type: 'rollback', secret: selectedSecret, version })}
-            />
-          )}
+          {/* The inspector slides in beside the panel, which narrows to make room. */}
+          <Reveal show={Boolean(selectedSecret)} sideways gap={8}>
+            {selectedSecret && (
+              <Inspector
+                key={selectedSecret.id}
+                org={org}
+                env={env}
+                secret={selectedSecret}
+                draft={staged.drafts[selectedSecret.id]}
+                colorOf={colorOf}
+                onClose={() => go({ folder })}
+                onDelete={() => setDialog({ type: 'deleteKey', secret: selectedSecret })}
+                onUndoDelete={() =>
+                  dispatch({ type: 'undelete', id: selectedSecret.id, secret: selectedSecret })
+                }
+                onReplaceSource={() =>
+                  setDialog({ type: 'refs', mode: { kind: 'replace', secret: selectedSecret } })
+                }
+                onLocalize={() => setDialog({ type: 'localize', secret: selectedSecret })}
+                onHistory={() => setDialog({ type: 'history', secret: selectedSecret })}
+                onRollback={(version) => setDialog({ type: 'rollback', secret: selectedSecret, version })}
+              />
+            )}
+          </Reveal>
         </div>
       </div>
 

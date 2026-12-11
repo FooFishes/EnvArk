@@ -130,6 +130,13 @@ table {
   }
 }
 
+@keyframes envark-swap {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
 @keyframes envark-pop {
   from {
     opacity: 0;

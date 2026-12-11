@@ -16,6 +16,11 @@ interface RevealProps {
   gap?: number;
   /** Anchors the content to the bottom, as for a bar that rises into place. */
   fromBottom?: boolean;
+  /**
+   * Opens by width instead, for a panel beside the page: the panel slides in
+   * from the right while the page beside it narrows.
+   */
+  sideways?: boolean;
 }
 
 /**
@@ -25,7 +30,7 @@ interface RevealProps {
  * there when the page is drawn is shown at once, so opening a page does not
  * replay it; while closing, the content keeps its last look.
  */
-export function Reveal({ show, children, className, onClosed, gap, fromBottom }: RevealProps) {
+export function Reveal({ show, children, className, onClosed, gap, fromBottom, sideways }: RevealProps) {
   const [mounted, setMounted] = useState(show);
   const [settled, setSettled] = useState(show);
   // Present from the first draw: no entrance.
@@ -53,14 +58,14 @@ export function Reveal({ show, children, className, onClosed, gap, fromBottom }:
   // A fallback for when no transition runs (the element hidden, motion off).
   useEffect(() => {
     if (!mounted || (show && settled)) return;
-    const t = setTimeout(() => doneRef.current(), 700);
+    const t = setTimeout(() => doneRef.current(), 900);
     return () => clearTimeout(t);
   }, [show, mounted, settled]);
 
   if (!mounted) return null;
   return (
     <div
-      className={clsx(styles.reveal, fromBottom && styles.bottom, className)}
+      className={clsx(styles.reveal, fromBottom && styles.bottom, sideways && styles.sideways, className)}
       style={gap ? ({ '--reveal-gap': `${gap}px` } as CSSProperties) : undefined}
       data-closing={show ? undefined : ''}
       data-instant={instant.current ? '' : undefined}
@@ -69,7 +74,8 @@ export function Reveal({ show, children, className, onClosed, gap, fromBottom }:
       aria-hidden={show ? undefined : true}
       inert={!show}
       onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows') done();
+        if (e.target !== e.currentTarget) return;
+        if (e.propertyName === (sideways ? 'grid-template-columns' : 'grid-template-rows')) done();
       }}
     >
       <div className={styles.inner}>

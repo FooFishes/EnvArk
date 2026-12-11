@@ -40,6 +40,44 @@
   padding-top: var(--reveal-gap, 0px);
 }
 
+/* Sideways: the same by width, the gap on the left, the content held to the right. */
+.reveal.sideways {
+  grid-template-rows: none;
+  grid-template-columns: 1fr;
+  margin-top: 0;
+  margin-left: calc(-1 * var(--reveal-gap, 0px));
+  transition:
+    grid-template-columns var(--spring-smooth),
+    opacity var(--duration-base) var(--ease-out) 60ms;
+}
+
+@starting-style {
+  .reveal.sideways:not([data-instant]) {
+    grid-template-columns: 0fr;
+    grid-template-rows: none;
+  }
+}
+
+.reveal.sideways[data-closing] {
+  grid-template-rows: none;
+  grid-template-columns: 0fr;
+  transition:
+    grid-template-columns var(--duration-slow) var(--ease-in-out),
+    opacity var(--duration-base) var(--ease-in) 60ms;
+}
+
+.sideways > .inner {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.sideways > .inner > .content {
+  display: flex;
+  padding-top: 0;
+  padding-left: var(--reveal-gap, 0px);
+}
+
 .bottom > .inner {
   display: flex;
   flex-direction: column;

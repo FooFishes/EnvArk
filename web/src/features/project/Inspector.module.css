@@ -6,7 +6,8 @@
   width: var(--size-inspector);
   padding: var(--space-16);
   overflow-y: auto;
-  animation: var(--enter-slide);
+  /* Another key: the details settle in place; the panel itself slides in (ui/Reveal). */
+  animation: var(--enter-swap);
 }
 
 .head {
