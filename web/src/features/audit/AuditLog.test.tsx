@@ -11,18 +11,22 @@ describe('audit log', () => {
     const { user, router } = renderApp(`/o/${ORG}/audit`);
     const table = await screen.findByRole('table');
     await waitFor(() => expect(within(table).getAllByText('读取密钥').length).toBeGreaterThan(0));
-    expect(within(table).getByText('登录失败')).toBeTruthy();
+    // Instance-level operations are listed in 实例审计 instead.
+    expect(within(table).queryByText('登录失败')).toBeNull();
+    expect(within(table).queryByText('修改邮件发信设置')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /^操作类型/ }));
-    await user.click(await screen.findByRole('menuitem', { name: '登录失败' }));
+    expect(screen.queryByRole('menuitem', { name: '生成快照' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: '回滚环境' }));
 
     await waitFor(() => expect(bodyRows(table)).toHaveLength(1));
     const [row] = bodyRows(table);
     if (!row) throw new Error('no row');
-    expect(within(row).getAllByText('dave')).toHaveLength(2);
-    expect(within(row).getByText('失败')).toBeTruthy();
-    expect(router.state.location.search).toMatchObject({ action: 'auth.login_failed' });
-    expect(screen.getByRole('button', { name: '操作类型：登录失败' })).toBeTruthy();
+    expect(within(row).getByText('bob')).toBeTruthy();
+    expect(within(row).getByText('payment-api/staging')).toBeTruthy();
+    expect(within(row).getByText('成功')).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ action: 'environment.rollback' });
+    expect(screen.getByRole('button', { name: '操作类型：回滚环境' })).toBeTruthy();
 
     // A row opens to show its details.
     await user.click(within(row).getByRole('button', { name: '展开详情' }));
@@ -65,6 +69,33 @@ describe('audit labels', () => {
       { label: '设置项', value: '单个文件的大小上限' },
     ]);
     expect(detailRows(null)).toEqual([]);
+  });
+
+  it('names the fields of snapshots, storage targets and restores', () => {
+    expect(
+      detailRows(
+        { origin: 'manual', pushed: ['local'], failed: [], pruned: { local: 2 }, prune_failed: ['dav'] },
+        'backup.snapshot',
+      ),
+    ).toEqual([
+      { label: '触发方式', value: '立即备份' },
+      { label: '推送成功', value: 'local' },
+      { label: '推送失败', value: '—' },
+      { label: '清理旧快照', value: 'local 2 份' },
+      { label: '旧快照未清理', value: 'dav' },
+    ]);
+    // kind is the storage type of a target, the authentication of a machine identity.
+    expect(detailRows({ kind: 'webdav', secret_changed: false }, 'backup.target_update')).toEqual([
+      { label: '存储类型', value: 'WebDAV' },
+      { label: '更换密钥', value: '否' },
+    ]);
+    expect(detailRows({ kind: 'approle' }, 'machine.create')).toEqual([
+      { label: '认证方式', value: 'AppRole' },
+    ]);
+    expect(detailRows({ rows: 120, source_version: 'v1.2.0' }, 'instance.restore')).toEqual([
+      { label: '恢复的行数', value: '120 行' },
+      { label: '快照来源版本', value: 'v1.2.0', mono: true },
+    ]);
   });
 
   it('summarizes the default range as days', () => {

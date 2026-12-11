@@ -114,6 +114,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.idp',
       'instance.limits',
       'instance.mail',
+      'instance.audit',
     ])
       out[k] = 'edit';
   return out;
@@ -261,6 +262,7 @@ export const handlers = [
         'mail',
         'sso',
         'cli',
+        'instance_audit',
       ],
     }),
   ),
@@ -447,31 +449,30 @@ export const handlers = [
     const u = requireUser();
     if (u instanceof Response) return u;
     if (!permissions(u)['audit.logs']) return problem(403, 'forbidden');
-    const q = new URL(request.url).searchParams;
-    const limit = Number(q.get('limit') ?? 50);
-    const offset = Number(q.get('cursor') ?? 0);
-    const rows = filterAudit(q);
-    const page = rows.slice(offset, offset + limit);
-    return HttpResponse.json({
-      events: page.map(eventView),
-      next_cursor: offset + limit < rows.length ? String(offset + limit) : null,
-      actions: [...new Set(db.audit.map((a) => a.action))],
-    });
+    const rows = db.audit.filter(inOrgLog);
+    return auditPage(new URL(request.url).searchParams, rows, [...new Set(rows.map((a) => a.action))]);
   }),
   http.get(`${API}/orgs/:org/audit/export`, ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    const rows = filterAudit(new URL(request.url).searchParams);
-    const csv = [
-      'time,actor,action,resource,result',
-      ...rows.map((r) => [r.at, r.actor, r.action, r.resource, r.result].join(',')),
-    ].join('\n');
-    return new HttpResponse(`﻿${csv}`, {
-      headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="envark-audit.csv"',
-      },
-    });
+    return auditExport(new URL(request.url).searchParams, db.audit.filter(inOrgLog), 'envark-audit.csv');
+  }),
+  // 实例审计: instance administrators only.
+  http.get(`${API}/instance/audit`, ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!permissions(u)['instance.audit']) return problem(403, 'forbidden');
+    return auditPage(new URL(request.url).searchParams, db.audit.filter(inInstanceLog), INSTANCE_ACTIONS);
+  }),
+  http.get(`${API}/instance/audit/export`, ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!permissions(u)['instance.audit']) return problem(403, 'forbidden');
+    return auditExport(
+      new URL(request.url).searchParams,
+      db.audit.filter(inInstanceLog),
+      'envark-instance-audit.csv',
+    );
   }),
 
   // Projects ---------------------------------------------------------------
@@ -950,13 +951,84 @@ function settingsBody(u: MUser): OrgSettingsOutputBody {
   };
 }
 
-function filterAudit(q: URLSearchParams) {
+type MAuditEvent = MockDB['audit'][number];
+
+/**
+ * Actions the server records without an organization, in the order 实例审计
+ * offers them. They show in 实例审计 and not in the organization's log; a
+ * restore shows in both.
+ */
+const INSTANCE_ACTIONS = [
+  'backup.snapshot',
+  'instance.restore',
+  'backup.target_create',
+  'backup.target_update',
+  'backup.target_delete',
+  'backup.key_set',
+  'backup.key_clear',
+  'backup.retention_update',
+  'mail.update',
+  'idp.create',
+  'idp.update',
+  'idp.delete',
+  'auth.login',
+  'auth.login_failed',
+  'auth.logout',
+  'passkey.create',
+  'passkey.delete',
+  'cli.login',
+  'cli.login_denied',
+  'cli.logout',
+  'cli.revoke',
+  'machine.login_failed',
+];
+
+/**
+ * Of those, the ones that go to the user's organizations when there are any.
+ * Every mock user belongs to the organization, so the mock keeps them there.
+ */
+const ORG_WHEN_MEMBER = ['cli.login', 'cli.login_denied', 'cli.logout', 'cli.revoke', 'machine.login_failed'];
+
+function inInstanceLog(a: MAuditEvent) {
+  return INSTANCE_ACTIONS.includes(a.action) && !ORG_WHEN_MEMBER.includes(a.action);
+}
+
+function inOrgLog(a: MAuditEvent) {
+  return a.action === 'instance.restore' || !inInstanceLog(a);
+}
+
+function auditPage(q: URLSearchParams, events: MAuditEvent[], actions: string[]) {
+  const limit = Number(q.get('limit') ?? 50);
+  const offset = Number(q.get('cursor') ?? 0);
+  const rows = filterAudit(q, events);
+  const page = rows.slice(offset, offset + limit);
+  return HttpResponse.json({
+    events: page.map(eventView),
+    next_cursor: offset + limit < rows.length ? String(offset + limit) : null,
+    actions,
+  });
+}
+
+function auditExport(q: URLSearchParams, events: MAuditEvent[], fileName: string) {
+  const csv = [
+    'time,actor,action,resource,result',
+    ...filterAudit(q, events).map((r) => [r.at, r.actor, r.action, r.resource, r.result].join(',')),
+  ].join('\n');
+  return new HttpResponse(`﻿${csv}`, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${fileName}"`,
+    },
+  });
+}
+
+function filterAudit(q: URLSearchParams, events: MAuditEvent[]) {
   const actor = q.get('actor')?.toLowerCase();
   const resource = q.get('resource')?.toLowerCase();
   const action = q.get('action');
   const from = q.get('from') ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
   const to = q.get('to');
-  return db.audit.filter(
+  return events.filter(
     (a) =>
       (!actor || a.actor.toLowerCase().includes(actor)) &&
       (!resource || a.resource.toLowerCase().includes(resource)) &&

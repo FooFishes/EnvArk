@@ -401,6 +401,33 @@ export function createDB(initialized = true): MockDB {
       detail: action === 'secret.read' ? { purpose: 'show', version: 1 } : {},
     });
   }
+  // Instance-level operations, which 实例审计 lists.
+  db.audit.push(
+    {
+      id: newId(),
+      at: ago(1, 4),
+      actorType: 'system',
+      actor: 'system',
+      action: 'backup.snapshot',
+      resourceType: 'backup',
+      resource: 'envark-snapshot-20261210-030000.snap',
+      result: 'success',
+      ip: null,
+      detail: { origin: 'schedule', pushed: ['local'], failed: [] },
+    },
+    {
+      id: newId(),
+      at: ago(4, 1),
+      actorType: 'user',
+      actor: 'alice',
+      action: 'mail.update',
+      resourceType: 'instance',
+      resource: 'mail',
+      result: 'success',
+      ip: '10.0.3.21',
+      detail: { host: 'smtp.example.com' },
+    },
+  );
   db.audit.sort((a, b) => b.at.localeCompare(a.at));
   return db;
 }

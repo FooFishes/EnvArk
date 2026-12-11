@@ -32,6 +32,13 @@ export const instanceTabs = [
     to: '/o/$org/instance/limits',
   },
   { key: 'mail', label: '邮件发信', capability: 'mail', item: 'instance.mail', to: '/o/$org/instance/mail' },
+  {
+    key: 'audit',
+    label: '实例审计',
+    capability: 'instance_audit',
+    item: 'instance.audit',
+    to: '/o/$org/instance/audit',
+  },
 ] as const;
 
 export type InstanceTab = (typeof instanceTabs)[number];
