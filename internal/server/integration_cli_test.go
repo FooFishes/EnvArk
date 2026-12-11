@@ -194,23 +194,24 @@ func (k *cliKit) cliTokens(userID string) int {
 
 type auditRow struct{ Action, Actor, Resource, Result string }
 
-// auditCLI lists the cli.* audit records, oldest first. They belong to no
-// organization, so the API's organization audit log does not list them.
-func (k *cliKit) auditCLI() []auditRow {
-	k.t.Helper()
-	rows, err := k.db.Pool.Query(context.Background(),
-		"select action, actor_name, resource, result from audit_events where action like 'cli.%' order by occurred_at, id")
-	if err != nil {
-		k.t.Fatal(err)
+// auditCLI lists the cli.* records of the organization's audit log, as its
+// administrator searches it, oldest first.
+func auditCLI(admin *client, org string) []auditRow {
+	admin.t.Helper()
+	var page struct {
+		Events []struct {
+			Action   string `json:"action"`
+			Actor    string `json:"actor"`
+			Resource string `json:"resource"`
+			Result   string `json:"result"`
+		} `json:"events"`
 	}
-	defer rows.Close()
+	admin.must("GET", "/orgs/"+org+"/audit?limit=200", nil, &page)
 	var out []auditRow
-	for rows.Next() {
-		var r auditRow
-		if err := rows.Scan(&r.Action, &r.Actor, &r.Resource, &r.Result); err != nil {
-			k.t.Fatal(err)
+	for _, e := range slices.Backward(page.Events) {
+		if strings.HasPrefix(e.Action, "cli.") {
+			out = append(out, auditRow{e.Action, e.Actor, e.Resource, e.Result})
 		}
-		out = append(out, r)
 	}
 	return out
 }
@@ -384,7 +385,7 @@ func TestIntegrationCLIDeviceLogin(t *testing.T) {
 		{"cli.login_denied", "alice", "build-box", "denied"},
 		{"cli.logout", "alice", "alice-laptop", "success"},
 	}
-	if got := k.auditCLI(); !slices.Equal(got, want) {
+	if got := auditCLI(alice, org); !slices.Equal(got, want) {
 		t.Fatalf("audit = %+v, want %+v", got, want)
 	}
 
@@ -748,7 +749,7 @@ func TestIntegrationCLITokenEnds(t *testing.T) {
 	machineClient(t, f.srv, tok.AccessToken).expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/cli/whoami", nil)
 
 	var revokes int
-	for _, r := range f.k.auditCLI() {
+	for _, r := range auditCLI(f.alice, f.org) {
 		if r.Action == "cli.revoke" {
 			revokes++
 			if r.Actor != "bob" || r.Resource != "desktop" {
