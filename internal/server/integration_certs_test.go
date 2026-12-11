@@ -14,6 +14,7 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -815,6 +816,14 @@ func (h *certsHooks) answer(status int) {
 	h.mu.Unlock()
 }
 
+// certsSigned checks a signature header the way a receiver would, without
+// the server's own code: "sha256=" and the hex HMAC-SHA256 of the body.
+func certsSigned(secret string, body []byte, header string) bool {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return header == "sha256="+hex.EncodeToString(mac.Sum(nil))
+}
+
 type certsMail struct {
 	From string
 	To   []string
@@ -1162,7 +1171,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	// The test button signs with the saved secret, or with one being edited.
 	alice.must("POST", o+"/settings/expiry-webhooks/test", map[string]any{"url": hooks.URL + "/envark", "id": hookID}, nil)
 	calls := hooks.take()
-	if len(calls) != 1 || calls[0].Event != "test" || calls[0].Delivery == "" || !notify.Verify("s3cret-hook", calls[0].Body, calls[0].Signature) {
+	if len(calls) != 1 || calls[0].Event != "test" || calls[0].Delivery == "" || !certsSigned("s3cret-hook", calls[0].Body, calls[0].Signature) {
 		t.Fatalf("test delivery = %+v", calls)
 	}
 	var testEvent struct {
@@ -1176,7 +1185,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("test event = %s", calls[0].Body)
 	}
 	alice.must("POST", o+"/settings/expiry-webhooks/test", map[string]any{"url": hooks.URL + "/envark", "id": hookID, "secret": "edited"}, nil)
-	if calls := hooks.take(); len(calls) != 1 || !notify.Verify("edited", calls[0].Body, calls[0].Signature) {
+	if calls := hooks.take(); len(calls) != 1 || !certsSigned("edited", calls[0].Body, calls[0].Signature) {
 		t.Fatalf("test with an edited secret = %+v", calls)
 	}
 	alice.must("POST", o+"/settings/expiry-webhooks/test", map[string]any{"url": hooks.URL + "/new"}, nil)
@@ -1221,7 +1230,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail = certsCall[certDetailView](alice, "GET", o+"/certs/soon", nil)
-	if c.Event != "certificate.expiring" || !notify.Verify("s3cret-hook", c.Body, c.Signature) || c.Delivery != detail.Certificate.ID+":v1:14" ||
+	if c.Event != "certificate.expiring" || !certsSigned("s3cret-hook", c.Body, c.Signature) || c.Delivery != detail.Certificate.ID+":v1:14" ||
 		ev.Event != "certificate.expiring" || ev.Org.Slug != org || ev.Certificate.Name != "soon" || ev.Certificate.ID != detail.Certificate.ID ||
 		ev.Certificate.Version != 1 || ev.DaysLeft != 10 || ev.ReminderDays != 14 || ev.Certificate.Subject != "CN=soon.example.com, O=Acme" ||
 		ev.URL != "https://envark.example.com/o/"+org+"/certs/soon" || !ev.ExpiresAt.Equal(soonCert.NotAfter) {
@@ -1343,11 +1352,37 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("%d settings.update events", len(events.Events))
 	}
 
+	// The scheduler as the server starts it: default channels, a scan right
+	// away, stopped with its context.
+	runCert, runKey := p.leaf("run.example.com", days(3))
+	alice.must("POST", o+"/certs", map[string]any{"name": "run", "category": "web", "file": certsPEM(t, []*x509.Certificate{runCert}, runKey)}, nil)
+	stop, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		(&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log}).Run(stop)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scheduler did not stop with its context")
+	}
+	if err := sched.Deliver(ctx, time.Now().Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	detail = certsCall[certDetailView](alice, "GET", o+"/certs/run", nil)
+	if got := detail.delivered(7); got != "console=1/0/0 webhook=2/0/0" {
+		t.Fatalf("run deliveries = %s (%s)", got, detail.states())
+	}
+	hooks.take()
+	broken.take()
+
 	// A certificate with sent reminders deletes with them.
 	alice.must("DELETE", o+"/certs/soon", nil, nil)
 	var leftover int
-	if err := d.DB.Pool.QueryRow(ctx, "select (select count(*) from certificate_reminders) + (select count(*) from certificate_reminder_deliveries d join certificate_versions v on v.id = d.version_id join certificates c on c.id = v.certificate_id where c.name = 'soon')").Scan(&leftover); err != nil || leftover != 1 {
-		t.Fatalf("%d reminders left, want mid's only: %v", leftover, err)
+	if err := d.DB.Pool.QueryRow(ctx, "select (select count(*) from certificate_reminders) + (select count(*) from certificate_reminder_deliveries d join certificate_versions v on v.id = d.version_id join certificates c on c.id = v.certificate_id where c.name = 'soon')").Scan(&leftover); err != nil || leftover != 2 {
+		t.Fatalf("%d reminders left, want those of mid and run: %v", leftover, err)
 	}
 }
 
