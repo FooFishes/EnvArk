@@ -106,6 +106,7 @@ func New(router chi.Router, version string) *API {
 		SchemeMachine: {Type: "http", Scheme: "bearer", Description: "Access token of a machine identity, from AppRole login or OIDC federation. Send it as Authorization: Bearer <token>."},
 		SchemeCLI:     {Type: "http", Scheme: "bearer", Description: "Token of a user's command-line login from the device login flow (envark login). It starts with evc_. Send it as Authorization: Bearer <token>."},
 	}
+	cfg.Transformers = append(cfg.Transformers, recordCause)
 	api := humachi.New(router, cfg)
 	return &API{API: api, V1: huma.NewGroup(api, Prefix)}
 }

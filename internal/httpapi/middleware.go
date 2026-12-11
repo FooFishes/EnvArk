@@ -18,22 +18,46 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 )
 
-// RequestLogger logs one line per request.
+// RequestLogger logs one line per request. A request that failed with an
+// internal error also logs the error behind it, which the response hides.
 func RequestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-			next.ServeHTTP(rw, r)
+			cause := &causeSlot{}
+			next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), causeKey{}, cause)))
 			level := slog.LevelInfo
 			if rw.status >= 500 {
 				level = slog.LevelError
 			}
-			log.Log(r.Context(), level, "request",
-				"method", r.Method, "path", r.URL.Path, "status", rw.status,
-				"duration_ms", time.Since(start).Milliseconds())
+			attrs := []any{"method", r.Method, "path", r.URL.Path, "status", rw.status,
+				"duration_ms", time.Since(start).Milliseconds()}
+			if cause.err != nil {
+				attrs = append(attrs, "err", cause.err)
+			}
+			log.Log(r.Context(), level, "request", attrs...)
 		})
 	}
+}
+
+// causeSlot carries the internal error of a failed request from the response
+// transformer back to RequestLogger.
+type causeSlot struct{ err error }
+
+type causeKey struct{}
+
+// recordCause is a response transformer: it keeps the internal error behind
+// an error response, so the request log names it. The body is unchanged.
+func recordCause(ctx huma.Context, _ string, v any) (any, error) {
+	if p, ok := v.(*apierr.Problem); ok {
+		if err := apierr.Cause(p); err != nil {
+			if slot, ok := ctx.Context().Value(causeKey{}).(*causeSlot); ok {
+				slot.err = err
+			}
+		}
+	}
+	return v, nil
 }
 
 type statusWriter struct {
