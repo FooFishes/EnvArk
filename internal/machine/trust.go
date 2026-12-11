@@ -263,7 +263,7 @@ func (s *Service) updateTrustRule(ctx context.Context, in *UpdateTrustRuleInput)
 			}
 			detail := ruleDetail(b)
 			if b.Name != cur.Name {
-				detail["renamed_from"] = cur.Name
+				detail["previous_name"] = cur.Name
 			}
 			return audit.Record(ctx, q, audit.Event{
 				OrgID: &acc.Org.ID, Action: audit.ActionMachineUpdate, ResourceType: "machine", Resource: b.Name, Detail: detail,

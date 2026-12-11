@@ -270,9 +270,9 @@ func (s *Service) updateAppRole(ctx context.Context, in *UpdateAppRoleInput) (*A
 			}); err != nil {
 				return err
 			}
-			detail := map[string]any{"kind": auth.MachineAppRole, "changed": changed}
+			detail := map[string]any{"kind": auth.MachineAppRole, "fields": changed}
 			if b.Name != cur.Name {
-				detail["renamed_from"] = cur.Name
+				detail["previous_name"] = cur.Name
 			}
 			return audit.Record(ctx, q, audit.Event{
 				OrgID: &acc.Org.ID, Action: audit.ActionMachineUpdate, ResourceType: "machine", Resource: b.Name, Detail: detail,
