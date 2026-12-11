@@ -50,6 +50,12 @@ const actions: Record<string, string> = {
   'machine.login': '机器身份认证',
   'machine.login_failed': '机器身份认证失败',
   'machine.renew': '续期访问令牌',
+  'cert.create': '上传证书',
+  'cert.version': '上传证书新版本',
+  'cert.delete': '删除证书',
+  'cert.export': '下载证书',
+  'cert.expiry_reminder': '发送证书到期提醒',
+  'mail.update': '修改邮件发信设置',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -72,6 +78,7 @@ const resourceTypes: Record<string, string> = {
   backup_target: '存储目标',
   backup_key: '备份公钥',
   machine: '机器身份',
+  certificate: '证书',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
@@ -93,6 +100,23 @@ export const resultLabels: Record<EventView['result'], string> = {
 const settingNames: Record<string, string> = {
   file_size_limit: '单个文件的大小上限',
   expiry_reminders: '证书到期提醒的时间点',
+  expiry_webhooks: '接收证书到期提醒的 Webhook',
+};
+
+const certCategories: Record<string, string> = {
+  web: 'Web 服务器',
+  mobile: '移动与推送',
+  payment: '支付',
+  client: '客户端身份',
+};
+
+const certFormats: Record<string, string> = {
+  pem: 'PEM',
+  der: 'DER',
+  pkcs12: 'PKCS#12',
+  jks: 'JKS',
+  pkcs8: 'PKCS#8 私钥',
+  base64: 'Base64 字符串',
 };
 
 const purposes: Record<string, string> = { show: '显示', copy: '复制', download: '下载', export: '批量读取' };
@@ -195,9 +219,19 @@ export function detailRows(detail: unknown): DetailRow[] {
         return { label: '改动', value: list(value, machineFields) };
       case 'ip_allowlist':
         return { label: 'IP 白名单', value: list(value), mono: true };
+      case 'category':
+        return { label: '证书类别', value: certCategories[String(value)] ?? plain(value) };
+      case 'format':
+        return { label: '格式', value: certFormats[String(value)] ?? plain(value) };
+      case 'private_key':
+        return { label: '私钥', value: value ? '包含' : '不包含' };
+      case 'versions':
+        return { label: '版本数', value: plain(value) };
+      case 'days':
+        return { label: '提醒时间点', value: `距到期 ${plain(value)} 天` };
       case 'expires_at':
         return {
-          label: '有效期至',
+          label: '到期时间',
           value:
             typeof value === 'string' && !Number.isNaN(Date.parse(value))
               ? dateTimeSeconds(value)
@@ -226,6 +260,10 @@ export function detailRows(detail: unknown): DetailRow[] {
         return { label: '引用', value: plain(value), mono: true };
       case 'environment':
         return { label: '环境', value: plain(value), mono: true };
+      case 'host':
+        return { label: 'SMTP 服务器', value: plain(value), mono: true };
+      case 'cleared':
+        return { label: '停用', value: value ? '是' : '否' };
       default:
         return { label: key, value: plain(value), mono: true };
     }

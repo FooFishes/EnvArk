@@ -42,3 +42,57 @@
   color: var(--ink);
   font-weight: 700;
 }
+
+/* 邮件发信 */
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
+  font: var(--text-ui);
+}
+
+.caption {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  max-width: 640px;
+  padding-top: var(--space-6);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.fieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.label {
+  color: var(--ink-2);
+  font: var(--text-label);
+  font-weight: 600;
+}
+
+.select {
+  width: 200px;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--control);
+  color: var(--ink);
+  font: var(--text-ui);
+}

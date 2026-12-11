@@ -1,0 +1,308 @@
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { ApiError } from '@/api/client';
+import {
+  deleteMailSettingsMutation,
+  getMailSettingsOptions,
+  getMailSettingsQueryKey,
+  getMeOptions,
+  getOrgAccessOptions,
+  testMailSettingsMutation,
+  updateMailSettingsMutation,
+} from '@/api/gen/@tanstack/react-query.gen';
+import type { MailSettings as Mail, MailSettingsBody } from '@/api/gen/types.gen';
+import { permission } from '@/features/session/session';
+import { errorMessage } from '@/lib/errors';
+import { dateTime } from '@/lib/format';
+import { Button, ConfirmDialog, Field, Input, layout, Tag, useToast } from '@/ui';
+import styles from './Instance.module.css';
+import { InstanceFrame } from './InstanceFrame';
+
+type Security = MailSettingsBody['security'];
+
+const securities: { value: Security; label: string; port: number }[] = [
+  { value: 'starttls', label: 'STARTTLS', port: 587 },
+  { value: 'tls', label: 'TLS', port: 465 },
+  { value: 'none', label: '不加密', port: 25 },
+];
+
+const portOf = (s: Security) => securities.find((x) => x.value === s)?.port ?? 587;
+
+interface Draft {
+  host: string;
+  port: string;
+  security: Security;
+  username: string;
+  /** A new password; empty keeps the stored one unless clearPassword. */
+  password: string;
+  clearPassword: boolean;
+  from: string;
+}
+
+function draftOf(m: Mail): Draft {
+  return {
+    host: m.host,
+    port: String(m.port),
+    security: m.security,
+    username: m.username,
+    password: '',
+    clearPassword: false,
+    from: m.from,
+  };
+}
+
+const fieldMessages: Record<string, string> = {
+  invalid_host: '仅限主机名或 IP 地址',
+  invalid_port: '端口为 1 至 65535',
+  invalid_email: '邮箱格式不正确',
+  no_email: '当前账号没有邮箱，无法接收测试邮件',
+};
+
+function fieldError(err: unknown, location: string): string | undefined {
+  if (!(err instanceof ApiError)) return undefined;
+  const f = err.field(location);
+  if (!f) return undefined;
+  if (f.code === 'mail_send_failed') return `发送失败：${f.message ?? ''}`;
+  return fieldMessages[f.code] ?? errorMessage(err);
+}
+
+/** 实例设置 / 邮件发信: the SMTP server that sends notification email, such as certificate expiry reminders. */
+export function MailSettings({ org }: { org: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const securityId = useId();
+  const { data } = useSuspenseQuery(getMailSettingsOptions());
+  const { data: me } = useQuery(getMeOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  const editable = permission(access, 'instance.mail') === 'edit';
+  const [draft, setDraft] = useState<Draft>(() => draftOf(data));
+  const [clearing, setClearing] = useState(false);
+  const saved = (next: Mail) => {
+    qc.setQueryData(getMailSettingsQueryKey(), next);
+    setDraft(draftOf(next));
+  };
+  const save = useMutation({ ...updateMailSettingsMutation(), onSuccess: saved });
+  const test = useMutation(testMailSettingsMutation());
+  const clear = useMutation({
+    ...deleteMailSettingsMutation(),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: getMailSettingsQueryKey() });
+      const next = qc.getQueryData<Mail>(getMailSettingsQueryKey());
+      if (next) setDraft(draftOf(next));
+      setClearing(false);
+      toast('已停用邮件发信');
+    },
+  });
+
+  const port = Number(draft.port);
+  const portProblem =
+    /^\d+$/.test(draft.port) && port >= 1 && port <= 65535 ? undefined : '端口为 1 至 65535';
+  const body: MailSettingsBody = {
+    host: draft.host.trim(),
+    port,
+    security: draft.security,
+    username: draft.username.trim() || undefined,
+    password: draft.password ? draft.password : draft.clearPassword ? '' : undefined,
+    from: draft.from.trim(),
+  };
+  const complete = Boolean(body.host && body.from && !portProblem);
+  const err = save.error ?? test.error;
+  const shown = ['body.host', 'body.port', 'body.from', 'body'];
+  const formError =
+    err && !(err instanceof ApiError && err.fields.some((f) => shown.includes(f.location)))
+      ? errorMessage(err)
+      : undefined;
+  const keepsPassword = data.has_password && !draft.clearPassword;
+
+  const edit = (next: Partial<Draft>) => {
+    save.reset();
+    test.reset();
+    setDraft((d) => ({ ...d, ...next }));
+  };
+
+  const disabled = !editable;
+  return (
+    <InstanceFrame org={org} current="mail" action={!editable && <Tag variant="weak">只读</Tag>}>
+      <div className={styles.status}>
+        {data.configured ? (
+          <>
+            <Tag>已配置</Tag>
+            <span className={styles.caption}>
+              {data.updated_at ? `${dateTime(data.updated_at)} 更新` : ''}
+            </span>
+          </>
+        ) : (
+          <>
+            <Tag variant="outline">未配置</Tag>
+            <span>证书到期提醒只发往控制台与 Webhook，不发送邮件</span>
+          </>
+        )}
+      </div>
+
+      <form
+        className={styles.form}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (editable && complete) save.mutate({ body }, { onSuccess: () => toast('已保存邮件发信设置') });
+        }}
+      >
+        <div className={styles.pair}>
+          <Field label="SMTP 服务器" error={fieldError(save.error ?? test.error, 'body.host')}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                mono
+                size="lg"
+                placeholder="smtp.example.com"
+                autoComplete="off"
+                disabled={disabled}
+                value={draft.host}
+                invalid={invalid}
+                aria-describedby={describedBy}
+                onChange={(e) => edit({ host: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="端口" error={draft.port ? portProblem : undefined}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                mono
+                size="lg"
+                inputMode="numeric"
+                disabled={disabled}
+                value={draft.port}
+                invalid={invalid}
+                aria-describedby={describedBy}
+                onChange={(e) => edit({ port: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <div className={styles.fieldBlock}>
+          <label className={styles.label} htmlFor={securityId}>
+            加密方式
+          </label>
+          <select
+            id={securityId}
+            className={styles.select}
+            disabled={disabled}
+            value={draft.security}
+            onChange={(e) => {
+              const next = e.target.value as Security;
+              // A port left at the usual value follows the mode.
+              const port = draft.port === String(portOf(draft.security)) ? String(portOf(next)) : draft.port;
+              edit({ security: next, port });
+            }}
+          >
+            {securities.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.pair}>
+          <Field label="用户名" hint="服务器不要求登录时留空">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                size="lg"
+                autoComplete="off"
+                disabled={disabled}
+                value={draft.username}
+                aria-describedby={describedBy}
+                onChange={(e) => edit({ username: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="密码" hint="用系统密钥加密保存，保存后不再显示">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                size="lg"
+                type="password"
+                autoComplete="new-password"
+                placeholder={keepsPassword ? '已设置，留空保持不变' : undefined}
+                disabled={disabled}
+                value={draft.password}
+                aria-describedby={describedBy}
+                onChange={(e) => edit({ password: e.target.value, clearPassword: false })}
+              />
+            )}
+          </Field>
+        </div>
+        {editable && keepsPassword && !draft.password && (
+          <span>
+            <Button size="sm" variant="link" onClick={() => edit({ clearPassword: true })}>
+              清除密码
+            </Button>
+          </span>
+        )}
+        <Field
+          label="发件地址"
+          hint="例如 EnvArk <envark@example.com>"
+          error={fieldError(save.error ?? test.error, 'body.from')}
+        >
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              autoComplete="off"
+              disabled={disabled}
+              value={draft.from}
+              invalid={invalid}
+              aria-describedby={describedBy}
+              onChange={(e) => edit({ from: e.target.value })}
+            />
+          )}
+        </Field>
+
+        {editable && (
+          <div className={layout.toolbar}>
+            {fieldError(test.error, 'body') && (
+              <p role="alert" className={layout.errorText}>
+                {fieldError(test.error, 'body')}
+              </p>
+            )}
+            {test.isSuccess && <p className={styles.caption}>测试邮件已发往 {me?.user.email}</p>}
+            {formError && (
+              <p role="alert" className={layout.errorText}>
+                {formError}
+              </p>
+            )}
+            <span className={layout.spacer} />
+            {data.configured && (
+              <Button variant="dangerText" onClick={() => setClearing(true)}>
+                停用
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={!complete}
+              pending={test.isPending}
+              onClick={() => test.mutate({ body })}
+            >
+              发送测试邮件
+            </Button>
+            <Button type="submit" variant="primary" disabled={!complete} pending={save.isPending}>
+              保存
+            </Button>
+          </div>
+        )}
+      </form>
+
+      <ConfirmDialog
+        open={clearing}
+        onOpenChange={setClearing}
+        title="停用邮件发信？"
+        description="停用后证书到期提醒只发往控制台与 Webhook，保存的 SMTP 设置与密码一并删除。"
+        confirmLabel="停用"
+        danger
+        pending={clear.isPending}
+        error={clear.error ? errorMessage(clear.error) : undefined}
+        onConfirm={() => clear.mutate({})}
+      />
+    </InstanceFrame>
+  );
+}
