@@ -51,6 +51,9 @@ const (
 	ReasonInterrupted    = "interrupted"
 )
 
+// interruptedDetail is the detail of a snapshot that the server stopping cut short.
+const interruptedDetail = "server stopped before the snapshot finished"
+
 var (
 	errRunning  = errors.New("backup: a snapshot is being taken")
 	errNoTarget = errors.New("backup: no storage target")
@@ -256,7 +259,12 @@ func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
 		p.FinishedAt = &now
 		if e := results[i].err; e != nil {
 			code, detail := ReasonOf(e), e.Error()
-			if err != nil {
+			switch {
+			case ctx.Err() != nil:
+				// The server is stopping; the same reason as a run found
+				// unfinished at the next start.
+				code, detail = ReasonInterrupted, interruptedDetail
+			case err != nil:
 				code = ReasonSnapshotFailed
 			}
 			p.Status, p.ErrorCode, p.ErrorDetail = StatusFailure, &code, &detail
