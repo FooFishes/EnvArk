@@ -349,7 +349,7 @@ function KeyAndSchedule({
         <dd>{overview.next_at ? snapshotTime(overview.next_at) : EMPTY}</dd>
         <dt>保留份数</dt>
         <dd>
-          每个存储目标 {overview.retention} 份
+          <span>每个存储目标 {overview.retention} 份</span>
           {edit && (
             <Button variant="link" size="sm" aria-label="修改保留份数" onClick={onRetention}>
               修改
