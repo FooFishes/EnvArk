@@ -2853,6 +2853,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "retention": {
+            "description": "Snapshots each storage target keeps; after a successful push the older ones there are removed",
+            "format": "int64",
+            "type": "integer"
+          },
           "running": {
             "description": "Whether a snapshot is being taken",
             "type": "boolean"
@@ -2867,7 +2872,8 @@
         "required": [
           "targets",
           "interval_hours",
-          "running"
+          "running",
+          "retention"
         ],
         "type": "object"
       },
@@ -3548,6 +3554,33 @@
         ],
         "type": "object"
       },
+      "RetentionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "retention": {
+            "description": "1 to 1000",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retention"
+        ],
+        "type": "object"
+      },
+      "RetentionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "retention": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retention"
+        ],
+        "type": "object"
+      },
       "RevealInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4174,6 +4207,15 @@
               "schedule",
               "manual"
             ],
+            "type": "string"
+          },
+          "prune_error_code": {
+            "description": "Why removing the target's older snapshots after this push failed: target_unreachable, target_denied, target_not_found or target_write_failed. The push itself succeeded",
+            "type": "string"
+          },
+          "pruned_at": {
+            "description": "When retention removed the file from the target; the record stays",
+            "format": "date-time",
             "type": "string"
           },
           "run_id": {
@@ -8483,6 +8525,64 @@
           }
         ],
         "summary": "Set or replace the backup public key",
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/instance/backup/retention": {
+      "put": {
+        "operationId": "setBackupRetention",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change how many snapshots each storage target keeps",
         "tags": [
           "backup"
         ]
