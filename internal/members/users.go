@@ -42,6 +42,7 @@ func Register(api *httpapi.API, s *Service) {
 	registerGroups(api, reg, s)
 	registerRoles(api, reg, s)
 	registerPolicies(api, reg, s)
+	registerEmail(api, reg, s)
 }
 
 // OrgPath selects an organization.
