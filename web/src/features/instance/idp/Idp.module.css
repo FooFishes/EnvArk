@@ -1,0 +1,121 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  padding-top: var(--space-4);
+}
+
+.filter {
+  width: var(--size-search);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  table-layout: fixed;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.w20 {
+  width: 20%;
+}
+
+.w8 {
+  width: 8%;
+}
+
+.w30 {
+  width: 30%;
+}
+
+.w16 {
+  width: 16%;
+}
+
+.w14 {
+  width: 14%;
+}
+
+.w12 {
+  width: 12%;
+}
+
+.name {
+  display: block;
+  font-weight: 500;
+}
+
+.meta {
+  display: block;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.mono {
+  overflow: hidden;
+  font: var(--text-value-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The server cannot run single sign-on: the whole notice is tinted. */
+.notice {
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-ui);
+}
+
+/* Provider form */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-ui);
+}
+
+.alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.alertText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.callback {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.callback > input {
+  flex: 1;
+  min-width: 0;
+}

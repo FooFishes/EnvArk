@@ -69,6 +69,7 @@ const messages: Record<string, string> = {
   restore_failed: '恢复失败，服务端出错',
   account_disabled: '账号已停用',
   sso_unavailable: '服务端未设置公开地址，单点登录不可用',
+  idp_check_failed: '无法连接身份提供方，未保存',
   sso_state_invalid: '登录请求已过期，或不是在此浏览器发起的',
   sso_failed: '身份提供方未完成登录',
   sso_no_account: '没有与此身份对应的 EnvArk 用户',
