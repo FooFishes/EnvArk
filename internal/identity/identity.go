@@ -503,6 +503,10 @@ func (s *Service) confirmTOTP(ctx context.Context, in *TOTPInput) (*struct{}, er
 	if !totp.Validate(in.Body.Code, secret) {
 		return nil, apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code"))
 	}
+	// The code that confirms the setup is used up, like one given at login.
+	if _, err := s.useTOTPCode(ctx, p.UserID.String(), in.Body.Code); err != nil {
+		return nil, apierr.Internal(err)
+	}
 	sys, err := s.systemKey(ctx)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -552,8 +556,14 @@ func (s *Service) checkTOTP(ctx context.Context, user gen.User, code string) (bo
 	if !totp.Validate(code, string(secret)) {
 		return false, nil
 	}
-	// Each code is accepted once.
-	return s.Redis.SetNX(ctx, "envark:totp-used:"+user.ID.String()+":"+code, 1, 2*time.Minute).Result()
+	return s.useTOTPCode(ctx, user.ID.String(), code)
+}
+
+// useTOTPCode records that a user gave a valid code. It reports false when
+// the code was given before: each code is accepted once. Codes stay valid
+// for at most three 30-second steps, so two minutes cover them.
+func (s *Service) useTOTPCode(ctx context.Context, uid, code string) (bool, error) {
+	return s.Redis.SetNX(ctx, "envark:totp-used:"+uid+":"+code, 1, 2*time.Minute).Result()
 }
 
 // OrgAccessOutput describes an organization from the caller's point of view.
