@@ -108,6 +108,8 @@ type orgView struct {
 	bindings     []gen.RoleBinding
 	policies     []gen.ListOrgPathPoliciesRow
 	machineByID  map[uuid.UUID]gen.ListOrgMachineSubjectsRow
+	// logins says how each member logs in and which Passkeys they hold.
+	logins map[uuid.UUID]gen.ListOrgMemberLoginsRow
 }
 
 func loadView(ctx context.Context, q *gen.Queries, orgID uuid.UUID) (*orgView, error) {
@@ -117,6 +119,7 @@ func loadView(ctx context.Context, q *gen.Queries, orgID uuid.UUID) (*orgView, e
 		groupMembers: map[uuid.UUID][]gen.UserGroupMember{},
 		userGroups:   map[uuid.UUID][]uuid.UUID{},
 		roleByID:     map[uuid.UUID]gen.Role{},
+		logins:       map[uuid.UUID]gen.ListOrgMemberLoginsRow{},
 	}
 	var err error
 	if v.members, err = q.ListOrgMembers(ctx, orgID); err != nil {
@@ -166,6 +169,13 @@ func loadView(ctx context.Context, q *gen.Queries, orgID uuid.UUID) (*orgView, e
 	v.machineByID = make(map[uuid.UUID]gen.ListOrgMachineSubjectsRow, len(machines))
 	for _, m := range machines {
 		v.machineByID[m.ID] = m
+	}
+	logins, err := q.ListOrgMemberLogins(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range logins {
+		v.logins[l.ID] = l
 	}
 	return v, nil
 }
