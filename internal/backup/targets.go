@@ -70,7 +70,16 @@ type Store interface {
 	Put(ctx context.Context, name string, r io.Reader, size int64) error
 	// Probe proves the target accepts writes by writing and removing a small file.
 	Probe(ctx context.Context) error
+	// List returns the names of the snapshot files at the target, those
+	// matching the names EnvArk gives them; other files are left out.
+	List(ctx context.Context) ([]string, error)
+	// Delete removes one snapshot file. Other names are refused, and a file
+	// that is already gone is not an error.
+	Delete(ctx context.Context, name string) error
 }
+
+// errNotSnapshot refuses to delete a file EnvArk did not name.
+var errNotSnapshot = errors.New("not a snapshot file name")
 
 // Reasons a target fails; each maps to an API code and a message in the console.
 const (
@@ -189,6 +198,43 @@ func (l localStore) Probe(ctx context.Context) error {
 	return nil
 }
 
+func (l localStore) List(ctx context.Context) ([]string, error) {
+	if err := l.check(); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(l.dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, fail(ReasonDenied, err)
+		}
+		return nil, fail(ReasonWriteFailed, err)
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && IsSnapshotName(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	return names, ctx.Err()
+}
+
+func (l localStore) Delete(ctx context.Context, name string) error {
+	if !IsSnapshotName(name) {
+		return fail(ReasonWriteFailed, errNotSnapshot)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(ReasonWriteFailed, err)
+	}
+	err := os.Remove(filepath.Join(l.dir, name))
+	switch {
+	case err == nil, errors.Is(err, fs.ErrNotExist):
+		return nil
+	case errors.Is(err, fs.ErrPermission):
+		return fail(ReasonDenied, err)
+	}
+	return fail(ReasonWriteFailed, err)
+}
+
 type ctxReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -282,6 +328,36 @@ func (s *s3Store) Probe(ctx context.Context) error {
 	return nil
 }
 
+func (s *s3Store) List(ctx context.Context) ([]string, error) {
+	dir := ""
+	if s.prefix != "" {
+		dir = s.prefix + "/"
+	}
+	var names []string
+	// Without Recursive the listing stops at "/", so files below the prefix's
+	// subfolders stay out.
+	for obj := range s.client.ListObjectsIter(ctx, s.bucket, minio.ListObjectsOptions{Prefix: dir + snapshotPrefix}) {
+		if obj.Err != nil {
+			return nil, s.classify(obj.Err)
+		}
+		if name, ok := strings.CutPrefix(obj.Key, dir); ok && IsSnapshotName(name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func (s *s3Store) Delete(ctx context.Context, name string) error {
+	if !IsSnapshotName(name) {
+		return fail(ReasonWriteFailed, errNotSnapshot)
+	}
+	// Removing a missing object succeeds.
+	if err := s.client.RemoveObject(ctx, s.bucket, s.key(name), minio.RemoveObjectOptions{}); err != nil {
+		return s.classify(err)
+	}
+	return nil
+}
+
 // webdavStore writes to a WebDAV collection.
 type webdavStore struct{ client *gowebdav.Client }
 
@@ -318,6 +394,37 @@ func (w *webdavStore) Probe(ctx context.Context) error {
 		return err
 	}
 	if err := w.client.Remove(name); err != nil {
+		return w.classify(err)
+	}
+	return nil
+}
+
+func (w *webdavStore) List(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fail(ReasonWriteFailed, err)
+	}
+	files, err := w.client.ReadDir("/")
+	if err != nil {
+		return nil, w.classify(err)
+	}
+	var names []string
+	for _, f := range files {
+		if !f.IsDir() && IsSnapshotName(f.Name()) {
+			names = append(names, f.Name())
+		}
+	}
+	return names, nil
+}
+
+func (w *webdavStore) Delete(ctx context.Context, name string) error {
+	if !IsSnapshotName(name) {
+		return fail(ReasonWriteFailed, errNotSnapshot)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(ReasonWriteFailed, err)
+	}
+	// A missing file counts as removed.
+	if err := w.client.Remove("/" + name); err != nil {
 		return w.classify(err)
 	}
 	return nil

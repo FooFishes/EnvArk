@@ -166,6 +166,8 @@ type run struct {
 	origin    string
 	started   time.Time
 	publicKey string
+	// retention is how many snapshots each target keeps.
+	retention int
 	targets   []gen.BackupTarget
 	rows      []uuid.UUID
 	conn      *pgxpool.Conn
@@ -197,6 +199,7 @@ func (s *Service) begin(ctx context.Context, origin string) (*run, error) {
 	if st.PublicKey != nil {
 		r.publicKey = *st.PublicKey
 	}
+	r.retention = retentionOf(st.Retention)
 	for _, t := range r.targets {
 		id := uuid.NewV7()
 		tid := t.ID
@@ -214,16 +217,11 @@ func (s *Service) begin(ctx context.Context, origin string) (*run, error) {
 
 // ObjectName is the file name of a snapshot taken at t.
 func ObjectName(t time.Time, encrypted bool) string {
-	name := "envark-snapshot-" + t.UTC().Format("20060102-150405") + ".snap"
+	name := snapshotPrefix + t.UTC().Format(stampLayout) + ".snap"
 	if encrypted {
 		name += ".age"
 	}
 	return name
-}
-
-type outcome struct {
-	err  error
-	size int64
 }
 
 // execute writes the snapshot once, pushes it to every target and records
@@ -231,7 +229,7 @@ type outcome struct {
 func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
 	defer unlock(r.conn)
 	name := ObjectName(r.started, r.publicKey != "")
-	results := make([]outcome, len(r.targets))
+	results := make([]delivery, len(r.targets))
 	f, size, err := s.writeSnapshot(ctx, r)
 	if f != nil {
 		defer func() {
@@ -246,11 +244,12 @@ func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
 		}
 	} else {
 		for i, t := range r.targets {
-			results[i] = outcome{err: s.push(ctx, t, name, f, size), size: size}
+			results[i] = s.push(ctx, t, name, f, size, r.retention)
 		}
 	}
 
-	var failed, pushed []string
+	var failed, pushed, pruneFailed []string
+	pruned := map[string]int{}
 	for i, t := range r.targets {
 		p := gen.FinishBackupSnapshotParams{ID: r.rows[i], Status: StatusSuccess, Object: &name}
 		now := s.now()
@@ -267,14 +266,31 @@ func (s *Service) execute(ctx context.Context, r *run, org *uuid.UUID) {
 			sz := results[i].size
 			p.Size = &sz
 			pushed = append(pushed, t.Name)
+			if e := results[i].pruneErr; e != nil {
+				code, detail := ReasonOf(e), e.Error()
+				p.PruneErrorCode, p.PruneErrorDetail = &code, &detail
+				pruneFailed = append(pruneFailed, t.Name)
+				s.Log.WarnContext(ctx, "remove older snapshots", "target", t.Name, "reason", code, "err", e)
+			}
+			if rm := results[i].removed; len(rm) > 0 {
+				pruned[t.Name] = len(rm)
+				s.markPruned(ctx, t, rm)
+			}
 		}
 		if err := s.DB.FinishBackupSnapshot(context.WithoutCancel(ctx), p); err != nil {
 			s.Log.ErrorContext(ctx, "record snapshot", "err", err)
 		}
 	}
+	detail := map[string]any{"origin": r.origin, "pushed": pushed, "failed": failed}
+	if len(pruned) > 0 {
+		detail["pruned"] = pruned
+	}
+	if len(pruneFailed) > 0 {
+		detail["prune_failed"] = pruneFailed
+	}
 	ev := audit.Event{
 		OrgID: org, Action: audit.ActionBackupSnapshot, ResourceType: "backup", Resource: name,
-		Detail: map[string]any{"origin": r.origin, "pushed": pushed, "failed": failed},
+		Detail: detail,
 	}
 	if len(failed) > 0 {
 		ev.Result = audit.ResultFailure
@@ -323,16 +339,28 @@ func (s *Service) writeSnapshot(ctx context.Context, r *run) (*os.File, int64, e
 	return f, fi.Size(), nil
 }
 
-func (s *Service) push(ctx context.Context, t gen.BackupTarget, name string, f *os.File, size int64) error {
+// push sends the snapshot to one target, then removes the target's
+// snapshots beyond keep.
+func (s *Service) push(ctx context.Context, t gen.BackupTarget, name string, f *os.File, size int64, keep int) delivery {
 	loc, secret, err := s.openTarget(ctx, t)
 	if err != nil {
-		return fail(ReasonWriteFailed, fmt.Errorf("read credential: %w", err))
+		return delivery{err: fail(ReasonWriteFailed, fmt.Errorf("read credential: %w", err))}
 	}
 	store, err := OpenStore(t.Kind, loc, secret)
 	if err != nil {
-		return fail(ReasonWriteFailed, err)
+		return delivery{err: fail(ReasonWriteFailed, err)}
 	}
-	pctx, cancel := context.WithTimeout(ctx, pushTimeout)
-	defer cancel()
-	return store.Put(pctx, name, io.NewSectionReader(f, 0, size), size)
+	return deliver(ctx, store, name, f, size, keep)
+}
+
+// markPruned records that retention removed these files from a target. The
+// snapshot records stay.
+func (s *Service) markPruned(ctx context.Context, t gen.BackupTarget, removed []string) {
+	now := s.now()
+	tid := t.ID
+	if _, err := s.DB.MarkBackupSnapshotsPruned(context.WithoutCancel(ctx), gen.MarkBackupSnapshotsPrunedParams{
+		PrunedAt: &now, TargetID: &tid, Objects: removed,
+	}); err != nil {
+		s.Log.ErrorContext(ctx, "record removed snapshots", "target", t.Name, "err", err)
+	}
 }
