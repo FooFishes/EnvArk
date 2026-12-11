@@ -87,6 +87,7 @@ const (
 	ActionCLILoginDenied          = "cli.login_denied"
 	ActionCLILogout               = "cli.logout"
 	ActionCLIRevoke               = "cli.revoke"
+	ActionMemberEmailChange       = "member.email_change"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -108,6 +109,7 @@ var AllActions = []string{
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
+	ActionMemberEmailChange,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

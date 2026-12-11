@@ -107,6 +107,7 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.orgAccess)
 	registerOrgSettings(api, s)
 	registerPasskeys(api, s)
+	registerEmail(api, s)
 }
 
 // SessionCookieOutput sets or clears the session cookie.
