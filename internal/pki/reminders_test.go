@@ -80,12 +80,13 @@ func TestDeliveriesOf(t *testing.T) {
 
 func TestWebhookChannel(t *testing.T) {
 	var got struct {
-		body []byte
-		sig  string
+		body          []byte
+		sig, delivery string
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got.body, _ = io.ReadAll(r.Body)
 		got.sig = r.Header.Get(notify.HeaderSignature)
+		got.delivery = r.Header.Get(notify.HeaderDelivery)
 	}))
 	defer srv.Close()
 
@@ -103,6 +104,15 @@ func TestWebhookChannel(t *testing.T) {
 	}
 	if !strings.Contains(string(got.body), `"days_left":10`) || got.sig != "" {
 		t.Fatalf("body %s sig %q", got.body, got.sig)
+	}
+	// The delivery id stays the same on retries and changes with the version.
+	if got.delivery != ev.Certificate.ID+":v3:14" {
+		t.Fatalf("delivery %q", got.delivery)
+	}
+	next := ev
+	next.Certificate.Version = 4
+	if DeliveryID(next) == DeliveryID(ev) {
+		t.Fatal("a new version repeats the delivery id")
 	}
 	// A webhook removed after the reminder was claimed is not retried.
 	if err := ch.Deliver(context.Background(), org, "gone", ev); err == nil || !strings.Contains(err.Error(), "removed") {

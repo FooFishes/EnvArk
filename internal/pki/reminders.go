@@ -354,7 +354,13 @@ func (c *WebhookChannel) Deliver(ctx context.Context, org gen.Org, target string
 	if err != nil {
 		return fmt.Errorf("%w: %v", errPermanent, err)
 	}
-	return c.Client.Post(ctx, notify.Webhook{URL: hooks[i].URL, Secret: secret}, ev.Event, ev.Certificate.ID+":"+fmt.Sprint(ev.ReminderDays), body)
+	return c.Client.Post(ctx, notify.Webhook{URL: hooks[i].URL, Secret: secret}, ev.Event, DeliveryID(ev), body)
+}
+
+// DeliveryID names one reminder for receivers that drop repeats: the same
+// on every retry, different for each certificate version and reminder point.
+func DeliveryID(ev ReminderEvent) string {
+	return fmt.Sprintf("%s:v%d:%d", ev.Certificate.ID, ev.Certificate.Version, ev.ReminderDays)
 }
 
 // EmailChannel mails reminders to the members who may change certificates,
