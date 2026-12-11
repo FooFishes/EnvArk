@@ -1,0 +1,325 @@
+// Package instance serves the instance status and the first-run setup that
+// creates the instance administrator, the first organization and the
+// recovery kit.
+package instance
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/seal"
+)
+
+// Capabilities delivered in this release. The Web console hides the menus and
+// pages of capabilities that are not listed.
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members"}
+
+// Service implements the instance endpoints.
+type Service struct {
+	DB      *db.DB
+	Keys    *seal.Keyring
+	Redis   *redis.Client
+	Log     *slog.Logger
+	Version string
+}
+
+const setupTTL = time.Hour
+
+func setupKey(id string) string { return "envark:setup:" + id }
+
+// Register adds the operations to api.
+func Register(api *httpapi.API, s *Service) {
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "getMeta",
+		Method:      http.MethodGet,
+		Path:        "/meta",
+		Summary:     "Instance status and capabilities",
+		Tags:        []string{"instance"},
+	}, s.meta)
+
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "createRecoveryKit",
+		Method:      http.MethodPost,
+		Path:        "/setup/recovery-kit",
+		Summary:     "Generate the recovery kit for a new instance",
+		Description: "Generates the recovery code. The code is kept for one hour and used by completeSetup.",
+		Tags:        []string{"instance"},
+	}, s.recoveryKit)
+
+	huma.Register(api.V1, huma.Operation{
+		OperationID:   "completeSetup",
+		Method:        http.MethodPost,
+		Path:          "/setup",
+		Summary:       "Initialize a new instance",
+		Tags:          []string{"instance"},
+		DefaultStatus: http.StatusNoContent,
+	}, s.complete)
+}
+
+// MetaOutput describes the instance to clients before login.
+type MetaOutput struct {
+	Body struct {
+		Version      string   `json:"version" doc:"Server version"`
+		APIVersion   int      `json:"api_version" doc:"Version of the REST contract; the Web console refuses to work with a different one"`
+		Initialized  bool     `json:"initialized" doc:"Whether first-run setup has completed"`
+		Sealed       bool     `json:"sealed" doc:"Whether the root key is not loaded"`
+		Capabilities []string `json:"capabilities" doc:"Capabilities delivered by this server"`
+	}
+}
+
+func (s *Service) meta(ctx context.Context, _ *struct{}) (*MetaOutput, error) {
+	out := &MetaOutput{}
+	out.Body.Version = s.Version
+	out.Body.APIVersion = httpapi.APIVersion
+	out.Body.Capabilities = Capabilities
+	_, err := s.DB.GetInstance(ctx)
+	switch {
+	case err == nil:
+		out.Body.Initialized = true
+	case db.IsNotFound(err):
+	default:
+		return nil, apierr.Internal(err)
+	}
+	_, err = s.Keys.Root()
+	out.Body.Sealed = err != nil
+	return out, nil
+}
+
+// RecoveryKitOutput is the generated recovery kit.
+type RecoveryKitOutput struct {
+	Body struct {
+		SetupID     string `json:"setup_id" doc:"Pass to completeSetup"`
+		Fingerprint string `json:"fingerprint" doc:"Instance fingerprint, e.g. SHA256:9c41 7ad2 03fe 6b18"`
+		FileName    string `json:"file_name"`
+		Content     string `json:"content" doc:"Text of the recovery kit file"`
+	}
+}
+
+func (s *Service) recoveryKit(ctx context.Context, _ *struct{}) (*RecoveryKitOutput, error) {
+	if err := s.requireUninitialized(ctx); err != nil {
+		return nil, err
+	}
+	root, err := s.Keys.Root()
+	if err != nil {
+		return nil, apierr.New(http.StatusServiceUnavailable, apierr.CodeSealed, "root key not loaded")
+	}
+	recovery := crypto.NewKey()
+	id := uuid.NewV4().String()
+	if err := s.Redis.Set(ctx, setupKey(id), recovery.Base64(), setupTTL).Err(); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	fp := crypto.Fingerprint(root)
+	out := &RecoveryKitOutput{}
+	out.Body.SetupID = id
+	out.Body.Fingerprint = fp
+	out.Body.FileName = "envark-recovery-kit.txt"
+	out.Body.Content = RecoveryKitText(fp, recovery, time.Now())
+	return out, nil
+}
+
+// RecoveryKitText renders the recovery kit file.
+func RecoveryKitText(fingerprint string, recovery crypto.Key, at time.Time) string {
+	code := FormatRecoveryCode(recovery)
+	return strings.Join([]string{
+		"EnvArk 急救恢复卡",
+		"",
+		"实例指纹      " + fingerprint,
+		"根密钥恢复码  " + code,
+		"生成时间      " + at.UTC().Format(time.RFC3339),
+		"",
+		"在新实例的初始化页面选择「从快照恢复」时，上传快照包与本文件。",
+		"",
+	}, "\n")
+}
+
+var recoveryEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// FormatRecoveryCode renders a recovery key as groups of four characters.
+func FormatRecoveryCode(k crypto.Key) string {
+	s := recoveryEncoding.EncodeToString(k[:])
+	var b strings.Builder
+	for i := 0; i < len(s); i += 4 {
+		if i > 0 {
+			b.WriteByte('-')
+		}
+		b.WriteString(s[i:min(i+4, len(s))])
+	}
+	return b.String()
+}
+
+// ParseRecoveryCode reverses FormatRecoveryCode.
+func ParseRecoveryCode(code string) (crypto.Key, error) {
+	clean := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
+	b, err := recoveryEncoding.DecodeString(clean)
+	if err != nil {
+		return crypto.Key{}, fmt.Errorf("invalid recovery code: %w", err)
+	}
+	return crypto.KeyFromBytes(b)
+}
+
+// EscrowAAD binds the root key escrow to its purpose.
+var EscrowAAD = []byte("envark/root-key-escrow/v1")
+
+// SetupInput creates the instance.
+type SetupInput struct {
+	Body struct {
+		SetupID string     `json:"setup_id" minLength:"1"`
+		Admin   SetupAdmin `json:"admin"`
+		OrgName string     `json:"org_name" minLength:"1" maxLength:"64"`
+	}
+}
+
+// SetupAdmin is the first instance administrator.
+type SetupAdmin struct {
+	Username string `json:"username" minLength:"1" maxLength:"64"`
+	Password string `json:"password" minLength:"1" maxLength:"256"`
+}
+
+func (s *Service) complete(ctx context.Context, in *SetupInput) (*struct{}, error) {
+	if err := s.requireUninitialized(ctx); err != nil {
+		return nil, err
+	}
+	var fields []apierr.FieldError
+	username := strings.TrimSpace(in.Body.Admin.Username)
+	if !ValidUsername(username) {
+		fields = append(fields, apierr.Field("body.admin.username", "invalid_username", "letters, digits, '.', '_' and '-' only"))
+	}
+	if utf8.RuneCountInString(in.Body.Admin.Password) < auth.MinPasswordLength {
+		fields = append(fields, apierr.Field("body.admin.password", "password_too_short", fmt.Sprintf("at least %d characters", auth.MinPasswordLength)))
+	}
+	orgName := strings.TrimSpace(in.Body.OrgName)
+	if orgName == "" {
+		fields = append(fields, apierr.Field("body.org_name", "required", "organization name is required"))
+	}
+	if len(fields) > 0 {
+		return nil, apierr.Invalid(fields...)
+	}
+	encoded, err := s.Redis.Get(ctx, setupKey(in.Body.SetupID)).Result()
+	if err == redis.Nil {
+		return nil, apierr.Conflict(apierr.CodeSetupExpired, "recovery kit expired; generate a new one")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	recovery, err := crypto.ParseKey(encoded)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	root, err := s.Keys.Root()
+	if err != nil {
+		return nil, apierr.New(http.StatusServiceUnavailable, apierr.CodeSealed, "root key not loaded")
+	}
+	hash, err := auth.HashPassword(in.Body.Admin.Password)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	systemKey, err := s.Keys.WrapSystemKey(crypto.NewKey())
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	userID, orgID := uuid.NewV7(), uuid.NewV7()
+	orgKey, err := s.Keys.WrapOrgKey(orgID, crypto.NewKey())
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := q.CreateInstance(ctx, gen.CreateInstanceParams{
+			Fingerprint:   crypto.Fingerprint(root),
+			RootKeyCheck:  seal.CheckValue(root),
+			RootKeyEscrow: crypto.Seal(recovery, root[:], EscrowAAD),
+			SystemKey:     systemKey,
+			Settings:      json.RawMessage(`{}`),
+		}); err != nil {
+			return err
+		}
+		if err := q.CreateUser(ctx, gen.CreateUserParams{
+			ID: userID, Username: username, DisplayName: username, PasswordHash: &hash, IsInstanceAdmin: true,
+		}); err != nil {
+			return err
+		}
+		if err := q.CreateOrg(ctx, gen.CreateOrgParams{
+			ID: orgID, Slug: NewOrgSlug(), Name: orgName, MasterKey: orgKey, Settings: json.RawMessage(`{}`),
+		}); err != nil {
+			return err
+		}
+		if err := q.AddOrgMember(ctx, gen.AddOrgMemberParams{OrgID: orgID, UserID: userID}); err != nil {
+			return err
+		}
+		role := policy.RoleOrgAdmin
+		if err := q.CreateRoleBinding(ctx, gen.CreateRoleBindingParams{
+			ID: uuid.NewV7(), OrgID: orgID, BuiltinRole: &role, SubjectType: "user", SubjectID: userID,
+		}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: &orgID, Action: audit.ActionInstanceInit, ResourceType: "instance", Resource: orgName, ActorName: username,
+		})
+	})
+	if db.IsUniqueViolation(err, "instance_pkey") {
+		return nil, apierr.Conflict(apierr.CodeAlreadyInitialized, "instance already initialized")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	s.Redis.Del(ctx, setupKey(in.Body.SetupID))
+	s.Log.InfoContext(ctx, "instance initialized", "admin", username)
+	return nil, nil
+}
+
+func (s *Service) requireUninitialized(ctx context.Context) error {
+	_, err := s.DB.GetInstance(ctx)
+	if err == nil {
+		return apierr.Conflict(apierr.CodeAlreadyInitialized, "instance already initialized")
+	}
+	if !db.IsNotFound(err) {
+		return apierr.Internal(err)
+	}
+	return nil
+}
+
+// ValidUsername accepts 1–64 letters, digits, '.', '_' and '-'.
+func ValidUsername(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// NewOrgSlug returns a short random identifier used in organization URLs.
+func NewOrgSlug() string {
+	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
+}

@@ -1,0 +1,510 @@
+// Package identity serves login, logout, second factors and the caller's own
+// account.
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/pquerna/otp/totp"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/seal"
+)
+
+// ReauthWindow is how long a login or reauthentication counts as recent for
+// operations that require proof of identity.
+const ReauthWindow = 10 * time.Minute
+
+// Login throttling.
+const (
+	maxLoginFailures = 10
+	loginFailWindow  = 15 * time.Minute
+)
+
+// Service implements the identity endpoints.
+type Service struct {
+	DB           *db.DB
+	Keys         *seal.Keyring
+	Sessions     *auth.Sessions
+	Redis        *redis.Client
+	Access       *policy.Loader
+	Log          *slog.Logger
+	CookieSecure bool
+}
+
+// Register adds the operations to api.
+func Register(api *httpapi.API, s *Service) {
+	tags := []string{"auth"}
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "login", Method: http.MethodPost, Path: "/auth/login",
+		Summary: "Log in with username and password", Tags: tags,
+	}, s.login)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "loginTOTP", Method: http.MethodPost, Path: "/auth/login/totp",
+		Summary: "Complete login with an authenticator code", Tags: tags,
+		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+	}, s.loginTOTP)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "logout", Method: http.MethodPost, Path: "/auth/logout",
+		Summary: "Log out", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+	}, s.logout)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "reauth", Method: http.MethodPost, Path: "/auth/reauth",
+		Summary: "Confirm identity before a dangerous operation", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Security: httpapi.SessionAuth,
+	}, s.reauth)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "listLoginProviders", Method: http.MethodGet, Path: "/auth/providers",
+		Summary: "Identity providers offered on the login page", Tags: tags,
+	}, s.providers)
+
+	me := []string{"me"}
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "getMe", Method: http.MethodGet, Path: "/me",
+		Summary: "The logged-in user and their organizations", Tags: me, Security: httpapi.SessionAuth,
+	}, s.me)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "changePassword", Method: http.MethodPost, Path: "/me/password",
+		Summary: "Change the password", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+	}, s.changePassword)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "startTOTP", Method: http.MethodPost, Path: "/me/totp",
+		Summary: "Start setting up an authenticator app", Tags: me, Security: httpapi.SessionAuth,
+	}, s.startTOTP)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "confirmTOTP", Method: http.MethodPost, Path: "/me/totp/confirm",
+		Summary: "Finish setting up an authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+	}, s.confirmTOTP)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "disableTOTP", Method: http.MethodDelete, Path: "/me/totp",
+		Summary: "Remove the authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+	}, s.disableTOTP)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "getOrgAccess", Method: http.MethodGet, Path: "/orgs/{org}",
+		Summary: "The organization and the caller's permissions in it", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
+	}, s.orgAccess)
+	registerOrgSettings(api, s)
+}
+
+// SessionCookieOutput sets or clears the session cookie.
+type SessionCookieOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+}
+
+// LoginInput is the password step.
+type LoginInput struct {
+	Body struct {
+		Username string `json:"username" minLength:"1" maxLength:"64"`
+		Password string `json:"password" minLength:"1" maxLength:"256"`
+	}
+}
+
+// LoginOutput tells the client whether a second factor is due.
+type LoginOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      struct {
+		MFARequired bool     `json:"mfa_required" doc:"A second factor must be completed before the session is usable"`
+		MFAMethods  []string `json:"mfa_methods" doc:"Second factors the user has set up" enum:"totp,passkey"`
+	}
+}
+
+func failKey(username string) string { return "envark:login-fail:" + strings.ToLower(username) }
+
+func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, error) {
+	username := strings.TrimSpace(in.Body.Username)
+	fails, _ := s.Redis.Get(ctx, failKey(username)).Int()
+	if fails >= maxLoginFailures {
+		return nil, apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many failed attempts")
+	}
+	user, err := s.DB.GetUserByUsername(ctx, username)
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	ok := false
+	if err == nil && user.PasswordHash != nil && user.DisabledAt == nil {
+		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+	} else {
+		_, _ = auth.VerifyPassword(auth.DummyHash(), in.Body.Password)
+	}
+	if !ok {
+		s.recordFailure(ctx, username)
+		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong username or password")
+	}
+	s.Redis.Del(ctx, failKey(username))
+	mfa := user.TotpEnabledAt != nil
+	token, _, err := s.Sessions.Create(ctx, user.ID, mfa)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &LoginOutput{SetCookie: httpapi.SessionCookie(token, s.CookieSecure, 0)}
+	out.Body.MFARequired = mfa
+	out.Body.MFAMethods = []string{}
+	if mfa {
+		out.Body.MFAMethods = append(out.Body.MFAMethods, "totp")
+	} else {
+		s.recordLogin(auth.WithPrincipal(ctx, &auth.Principal{UserID: user.ID, Username: user.Username}), user)
+	}
+	return out, nil
+}
+
+func (s *Service) recordFailure(ctx context.Context, username string) {
+	pipe := s.Redis.TxPipeline()
+	pipe.Incr(ctx, failKey(username))
+	pipe.Expire(ctx, failKey(username), loginFailWindow)
+	_, _ = pipe.Exec(ctx)
+	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure, ActorName: username,
+	})
+}
+
+func (s *Service) recordLogin(ctx context.Context, user gen.User) {
+	if err := s.DB.SetUserLastLogin(ctx, user.ID); err != nil {
+		s.Log.WarnContext(ctx, "record last login", "err", err)
+	}
+	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+		Action: audit.ActionLogin, ResourceType: "user", Resource: user.Username,
+	})
+}
+
+// TOTPInput carries a six-digit code.
+type TOTPInput struct {
+	Body struct {
+		Code string `json:"code" pattern:"^[0-9]{6}$"`
+	}
+}
+
+func (s *Service) loginTOTP(ctx context.Context, in *TOTPInput) (*SessionCookieOutput, error) {
+	p := auth.FromContext(ctx)
+	if !p.Session.MFAPending {
+		return nil, apierr.New(http.StatusConflict, apierr.CodeConflict, "no second factor pending")
+	}
+	user, err := s.DB.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	fk := failKey(user.Username)
+	if fails, _ := s.Redis.Get(ctx, fk).Int(); fails >= maxLoginFailures {
+		_ = s.Sessions.Delete(ctx, p.Session)
+		return nil, apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many failed attempts")
+	}
+	ok, err := s.checkTOTP(ctx, user, in.Body.Code)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if !ok {
+		s.recordFailure(ctx, user.Username)
+		return nil, apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code"))
+	}
+	s.Redis.Del(ctx, fk)
+	// Issue a fresh token so the pre-MFA token cannot be reused.
+	_ = s.Sessions.Delete(ctx, p.Session)
+	token, _, err := s.Sessions.Create(ctx, user.ID, false)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	s.recordLogin(ctx, user)
+	return &SessionCookieOutput{SetCookie: httpapi.SessionCookie(token, s.CookieSecure, 0)}, nil
+}
+
+func (s *Service) logout(ctx context.Context, _ *struct{}) (*SessionCookieOutput, error) {
+	p := auth.FromContext(ctx)
+	if err := s.Sessions.Delete(ctx, p.Session); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if !p.Session.MFAPending {
+		audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{Action: audit.ActionLogout, ResourceType: "user", Resource: p.Username})
+	}
+	return &SessionCookieOutput{SetCookie: httpapi.SessionCookie("", s.CookieSecure, -1)}, nil
+}
+
+// ReauthInput proves identity again with the password or a second factor.
+type ReauthInput struct {
+	Body struct {
+		Password string `json:"password,omitempty" maxLength:"256"`
+		Code     string `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"Authenticator code, instead of the password"`
+	}
+}
+
+func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error) {
+	p := auth.FromContext(ctx)
+	user, err := s.DB.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	ok := false
+	switch {
+	case in.Body.Password != "" && user.PasswordHash != nil:
+		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
+	case in.Body.Code != "" && user.TotpEnabledAt != nil:
+		ok, err = s.checkTOTP(ctx, user, in.Body.Code)
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if !ok {
+		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong password or code")
+	}
+	p.Session.VerifiedAt = time.Now()
+	if err := s.Sessions.Update(ctx, p.Session); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return nil, nil
+}
+
+// RequireRecentAuth returns reauth_required unless the caller proved their
+// identity within ReauthWindow.
+func RequireRecentAuth(ctx context.Context) error {
+	p := auth.FromContext(ctx)
+	if p == nil {
+		return apierr.Unauthenticated()
+	}
+	if !p.RecentlyVerified(time.Now(), ReauthWindow) {
+		return apierr.New(http.StatusForbidden, apierr.CodeReauthRequired, "confirm your identity first")
+	}
+	return nil
+}
+
+// ProvidersOutput lists login options.
+type ProvidersOutput struct {
+	Body struct {
+		Password  bool       `json:"password" doc:"Username and password login is available"`
+		Passkey   bool       `json:"passkey" doc:"Passkey login is available"`
+		Providers []Provider `json:"providers"`
+	}
+}
+
+// Provider is an external identity provider (OIDC).
+type Provider struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Service) providers(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
+	out := &ProvidersOutput{}
+	out.Body.Password = true
+	out.Body.Providers = []Provider{}
+	return out, nil
+}
+
+// MeOutput describes the caller.
+type MeOutput struct {
+	Body struct {
+		User User     `json:"user"`
+		Orgs []OrgRef `json:"orgs"`
+	}
+}
+
+// User is the caller's account.
+type User struct {
+	ID              string  `json:"id" format:"uuid"`
+	Username        string  `json:"username"`
+	DisplayName     string  `json:"display_name"`
+	Email           *string `json:"email"`
+	IsInstanceAdmin bool    `json:"is_instance_admin"`
+	TOTPEnabled     bool    `json:"totp_enabled"`
+	HasPassword     bool    `json:"has_password"`
+}
+
+// OrgRef names an organization.
+type OrgRef struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
+	p := auth.FromContext(ctx)
+	user, err := s.DB.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	orgs, err := s.DB.ListUserOrgs(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &MeOutput{}
+	out.Body.User = User{
+		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
+		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, HasPassword: user.PasswordHash != nil,
+	}
+	out.Body.Orgs = make([]OrgRef, 0, len(orgs))
+	for _, o := range orgs {
+		out.Body.Orgs = append(out.Body.Orgs, OrgRef{Slug: o.Slug, Name: o.Name})
+	}
+	return out, nil
+}
+
+// ChangePasswordInput replaces the password.
+type ChangePasswordInput struct {
+	Body struct {
+		Current string `json:"current" maxLength:"256"`
+		New     string `json:"new" minLength:"1" maxLength:"256"`
+	}
+}
+
+func (s *Service) changePassword(ctx context.Context, in *ChangePasswordInput) (*struct{}, error) {
+	p := auth.FromContext(ctx)
+	user, err := s.DB.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if user.PasswordHash != nil {
+		ok, err := auth.VerifyPassword(*user.PasswordHash, in.Body.Current)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		if !ok {
+			return nil, apierr.Invalid(apierr.Field("body.current", apierr.CodeInvalidCredentials, "wrong password"))
+		}
+	}
+	if utf8.RuneCountInString(in.Body.New) < auth.MinPasswordLength {
+		return nil, apierr.Invalid(apierr.Field("body.new", "password_too_short", fmt.Sprintf("at least %d characters", auth.MinPasswordLength)))
+	}
+	hash, err := auth.HashPassword(in.Body.New)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if err := s.DB.SetUserPassword(ctx, gen.SetUserPasswordParams{ID: user.ID, PasswordHash: &hash}); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	// Log out every other browser that knew the old password.
+	if err := s.Sessions.DeleteAllForUser(ctx, user.ID, p.Session.ID); err != nil {
+		s.Log.ErrorContext(ctx, "end other sessions", "err", err)
+	}
+	return nil, nil
+}
+
+// StartTOTPOutput is a new, unconfirmed authenticator secret.
+type StartTOTPOutput struct {
+	Body struct {
+		Secret string `json:"secret" doc:"Base32 secret for manual entry"`
+		URI    string `json:"uri" doc:"otpauth:// URI for the QR code"`
+	}
+}
+
+func pendingTOTPKey(uid string) string { return "envark:totp-pending:" + uid }
+
+func (s *Service) startTOTP(ctx context.Context, _ *struct{}) (*StartTOTPOutput, error) {
+	p := auth.FromContext(ctx)
+	key, err := totp.Generate(totp.GenerateOpts{Issuer: "EnvArk", AccountName: p.Username})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if err := s.Redis.Set(ctx, pendingTOTPKey(p.UserID.String()), key.Secret(), 10*time.Minute).Err(); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &StartTOTPOutput{}
+	out.Body.Secret = key.Secret()
+	out.Body.URI = key.URL()
+	return out, nil
+}
+
+func (s *Service) confirmTOTP(ctx context.Context, in *TOTPInput) (*struct{}, error) {
+	p := auth.FromContext(ctx)
+	secret, err := s.Redis.Get(ctx, pendingTOTPKey(p.UserID.String())).Result()
+	if errors.Is(err, redis.Nil) {
+		return nil, apierr.Conflict(apierr.CodeSetupExpired, "start setup again")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if !totp.Validate(in.Body.Code, secret) {
+		return nil, apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code"))
+	}
+	sys, err := s.systemKey(ctx)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	now := time.Now()
+	sealed := crypto.Seal(sys, []byte(secret), totpAAD(p.UserID.String()))
+	if err := s.DB.SetUserTOTP(ctx, gen.SetUserTOTPParams{ID: p.UserID, TotpSecret: sealed, TotpEnabledAt: &now}); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	s.Redis.Del(ctx, pendingTOTPKey(p.UserID.String()))
+	return nil, nil
+}
+
+func (s *Service) disableTOTP(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	if err := RequireRecentAuth(ctx); err != nil {
+		return nil, err
+	}
+	p := auth.FromContext(ctx)
+	if err := s.DB.SetUserTOTP(ctx, gen.SetUserTOTPParams{ID: p.UserID}); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return nil, nil
+}
+
+func totpAAD(uid string) []byte { return []byte("envark/totp/v1:" + uid) }
+
+func (s *Service) systemKey(ctx context.Context) (crypto.Key, error) {
+	inst, err := s.DB.GetInstance(ctx)
+	if err != nil {
+		return crypto.Key{}, err
+	}
+	return s.Keys.UnwrapSystemKey(inst.SystemKey)
+}
+
+func (s *Service) checkTOTP(ctx context.Context, user gen.User, code string) (bool, error) {
+	if user.TotpEnabledAt == nil || len(user.TotpSecret) == 0 {
+		return false, nil
+	}
+	sys, err := s.systemKey(ctx)
+	if err != nil {
+		return false, err
+	}
+	secret, err := crypto.Open(sys, user.TotpSecret, totpAAD(user.ID.String()))
+	if err != nil {
+		return false, err
+	}
+	if !totp.Validate(code, string(secret)) {
+		return false, nil
+	}
+	// Each code is accepted once.
+	return s.Redis.SetNX(ctx, "envark:totp-used:"+user.ID.String()+":"+code, 1, 2*time.Minute).Result()
+}
+
+// OrgAccessOutput describes an organization from the caller's point of view.
+type OrgAccessOutput struct {
+	Body struct {
+		Slug        string            `json:"slug"`
+		Name        string            `json:"name"`
+		Permissions map[string]string `json:"permissions" doc:"Settings items the caller can view or edit, keyed group.item"`
+	}
+}
+
+// OrgPath identifies an organization.
+type OrgPath struct {
+	Org string `path:"org" doc:"Organization slug"`
+}
+
+func (s *Service) orgAccess(ctx context.Context, in *OrgPath) (*OrgAccessOutput, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, err
+	}
+	out := &OrgAccessOutput{}
+	out.Body.Slug = acc.Org.Slug
+	out.Body.Name = acc.Org.Name
+	out.Body.Permissions = acc.Settings.Snapshot()
+	return out, nil
+}

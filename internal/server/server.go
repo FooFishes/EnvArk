@@ -1,0 +1,164 @@
+// Package server assembles envark-server: dependencies, routes and the HTTP server.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/FooFishes/EnvArk/internal/audit/auditapi"
+	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/config"
+	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/instance"
+	"github.com/FooFishes/EnvArk/internal/members"
+	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/secrets"
+)
+
+// Version is set at build time with -ldflags "-X .../internal/server.Version=v1.2.3".
+var Version = "dev"
+
+// Deps are the shared dependencies of every module.
+type Deps struct {
+	Config   config.Config
+	DB       *db.DB
+	Redis    *redis.Client
+	Keys     *seal.Keyring
+	Sessions *auth.Sessions
+	Log      *slog.Logger
+	Proxies  httpapi.TrustedProxies
+}
+
+// Routes builds the HTTP handler. With zero Deps it still builds the complete
+// API description, which is how the openapi command exports the contract.
+func Routes(d Deps) (http.Handler, *httpapi.API) {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	if d.Log != nil {
+		r.Use(httpapi.RequestLogger(d.Log))
+	}
+	r.Use(httpapi.CrossOrigin())
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
+		if d.DB == nil || d.DB.Pool.Ping(req.Context()) != nil || d.Redis.Ping(req.Context()).Err() != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	api := httpapi.New(r, Version)
+	authn := &httpapi.Authenticator{API: api, Sessions: d.Sessions, Proxies: d.Proxies, Log: d.Log}
+	if d.DB != nil {
+		authn.Queries = d.DB.Queries
+	}
+	api.UseMiddleware(authn.Middleware)
+
+	access := &policy.Loader{DB: d.DB}
+	instance.Register(api, &instance.Service{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version})
+	identity.Register(api, &identity.Service{
+		DB: d.DB, Keys: d.Keys, Sessions: d.Sessions, Redis: d.Redis, Access: access, Log: d.Log, CookieSecure: d.Config.CookieSecure,
+	})
+	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
+	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
+	members.Register(api, &members.Service{DB: d.DB, Sessions: d.Sessions, Access: access, Log: d.Log})
+	return r, api
+}
+
+// Open connects to PostgreSQL and Redis and loads the root key.
+func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(), error) {
+	d := Deps{Config: cfg, Log: log}
+	root, err := seal.LoadRootKey(cfg.MasterKey, cfg.MasterKeyFile)
+	if err != nil {
+		return d, nil, err
+	}
+	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return d, nil, fmt.Errorf("ENVARK_TRUSTED_PROXIES: %w", err)
+	}
+	d.Proxies = proxies
+	d.DB, err = db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return d, nil, err
+	}
+	opt, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		d.DB.Close()
+		return d, nil, fmt.Errorf("ENVARK_REDIS_URL: %w", err)
+	}
+	d.Redis = redis.NewClient(opt)
+	if err := d.Redis.Ping(ctx).Err(); err != nil {
+		d.DB.Close()
+		return d, nil, fmt.Errorf("connect to redis: %w", err)
+	}
+	if err := checkRootKey(ctx, d.DB, root); err != nil {
+		d.DB.Close()
+		_ = d.Redis.Close()
+		return d, nil, err
+	}
+	d.Keys = seal.NewKeyring(root)
+	d.Sessions = auth.NewSessions(d.Redis, cfg.SessionIdle, cfg.SessionMaxAge)
+	closeAll := func() {
+		_ = d.Redis.Close()
+		d.DB.Close()
+	}
+	return d, closeAll, nil
+}
+
+// checkRootKey refuses to start with a root key other than the one the
+// instance was initialized with.
+func checkRootKey(ctx context.Context, d *db.DB, root crypto.Key) error {
+	inst, err := d.GetInstance(ctx)
+	if db.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read instance: %w", err)
+	}
+	if !seal.VerifyCheckValue(root, inst.RootKeyCheck) {
+		return fmt.Errorf("%w: expected instance fingerprint %s", seal.ErrWrongRootKey, inst.Fingerprint)
+	}
+	return nil
+}
+
+// Serve runs the HTTP server until ctx ends.
+func Serve(ctx context.Context, d Deps) error {
+	handler, _ := Routes(d)
+	srv := &http.Server{
+		Addr:              d.Config.HTTPAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+	}
+	errc := make(chan error, 1)
+	go func() {
+		d.Log.Info("listening", "addr", srv.Addr, "version", Version)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

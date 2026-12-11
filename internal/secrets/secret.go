@@ -1,0 +1,302 @@
+package secrets
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/policy"
+)
+
+// loadSecret resolves a key by id and checks that the caller can list it.
+func (s *Service) loadSecret(ctx context.Context, in SecretParams) (*scope, gen.GetSecretRow, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, gen.GetSecretRow{}, err
+	}
+	notFound := apierr.NotFound("key")
+	loc, err := s.DB.ResolveSecretLocation(ctx, in.Secret)
+	if db.IsNotFound(err) || (err == nil && loc.OrgID != acc.Org.ID) {
+		return nil, gen.GetSecretRow{}, notFound
+	}
+	if err != nil {
+		return nil, gen.GetSecretRow{}, apierr.Internal(err)
+	}
+	if !acc.Paths.Can(loc.ProjectID, loc.EnvironmentName, loc.FolderPath, loc.Key, policy.ActionList) {
+		return nil, gen.GetSecretRow{}, notFound
+	}
+	proj, err := s.DB.GetProjectByID(ctx, loc.ProjectID)
+	if err != nil {
+		return nil, gen.GetSecretRow{}, apierr.Internal(err)
+	}
+	env, err := s.DB.GetEnvironmentByID(ctx, loc.EnvironmentID)
+	if err != nil {
+		return nil, gen.GetSecretRow{}, apierr.Internal(err)
+	}
+	row, err := s.DB.GetSecret(ctx, in.Secret)
+	if err != nil {
+		return nil, gen.GetSecretRow{}, apierr.Internal(err)
+	}
+	return &scope{acc: acc, project: proj, env: env}, row, nil
+}
+
+// Version is one version of a key.
+type Version struct {
+	Version   int       `json:"version"`
+	Op        string    `json:"op" enum:"create,update,delete,rollback"`
+	Key       string    `json:"key" doc:"Key name at this version"`
+	ValueType string    `json:"value_type" enum:"text,multiline,file"`
+	FileName  *string   `json:"file_name"`
+	Size      int       `json:"size"`
+	RefLabel  *string   `json:"ref_label" doc:"Set when the value at this version was a reference"`
+	At        time.Time `json:"at"`
+	By        string    `json:"by"`
+}
+
+// Referrer is a key that references another key.
+type Referrer struct {
+	SecretID    string `json:"secret_id" format:"uuid"`
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+	Folder      string `json:"folder"`
+	Key         string `json:"key"`
+}
+
+// SecretDetail is a key with its history and referrers.
+type SecretDetail struct {
+	Body struct {
+		Project     string     `json:"project"`
+		Environment string     `json:"environment"`
+		Deleted     bool       `json:"deleted"`
+		Secret      Secret     `json:"secret"`
+		Versions    []Version  `json:"versions"`
+		Referrers   []Referrer `json:"referrers"`
+	}
+}
+
+func (s *Service) getSecret(ctx context.Context, in *SecretParams) (*SecretDetail, error) {
+	sc, row, err := s.loadSecret(ctx, *in)
+	if err != nil {
+		return nil, err
+	}
+	described, err := s.describeSecrets(ctx, sc, []secretRow{secretRow(row)})
+	if err != nil {
+		return nil, err
+	}
+	versions, err := s.DB.ListSecretVersions(ctx, row.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	refs, err := s.DB.ListReferrers(ctx, []uuid.UUID{row.ID})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &SecretDetail{}
+	out.Body.Project, out.Body.Environment = sc.project.Name, sc.env.Name
+	out.Body.Deleted = row.DeletedAt != nil
+	out.Body.Secret = described[0]
+	out.Body.Versions = make([]Version, 0, len(versions))
+	for _, v := range versions {
+		out.Body.Versions = append(out.Body.Versions, Version{
+			Version: int(v.Version), Op: v.Op, Key: v.Key, ValueType: v.ValueType, FileName: v.FileName, Size: int(v.Size),
+			RefLabel: v.RefLabel, At: v.CreatedAt, By: v.ActorName,
+		})
+	}
+	out.Body.Referrers = make([]Referrer, 0, len(refs))
+	for _, r := range refs {
+		out.Body.Referrers = append(out.Body.Referrers, Referrer{SecretID: r.ID.String(), Project: r.ProjectName, Environment: r.EnvironmentName, Folder: r.FolderPath, Key: r.Key})
+	}
+	return out, nil
+}
+
+// RevealInput asks for a value.
+type RevealInput struct {
+	SecretParams
+	Body struct {
+		Version int    `json:"version,omitempty" doc:"Version to read; omit for the current value"`
+		Purpose string `json:"purpose" enum:"show,copy,download" doc:"Recorded in the audit log"`
+	}
+}
+
+// RevealOutput carries a value.
+type RevealOutput struct {
+	Body struct {
+		Version   int     `json:"version"`
+		ValueType string  `json:"value_type" enum:"text,multiline,file"`
+		Value     *string `json:"value" doc:"Text value"`
+		File      []byte  `json:"file,omitempty" doc:"File content"`
+		FileName  *string `json:"file_name"`
+		RefLabel  *string `json:"ref_label" doc:"Set when the value was read through a reference"`
+	}
+}
+
+func (s *Service) reveal(ctx context.Context, in *RevealInput) (*RevealOutput, error) {
+	sc, row, err := s.loadSecret(ctx, in.SecretParams)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, row.FolderPath, row.Key, policy.ActionRead) {
+		return nil, apierr.Forbidden()
+	}
+	version := row.Version
+	if in.Body.Version > 0 {
+		version = int32(in.Body.Version)
+	}
+	v, err := s.DB.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: row.ID, Version: version})
+	if db.IsNotFound(err) {
+		return nil, apierr.NotFound("version")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if v.Op == "delete" {
+		return nil, apierr.Conflict(apierr.CodeConflict, "the key was deleted at this version")
+	}
+	var val plainValue
+	if v.RefLabel != nil {
+		val, err = s.readSource(ctx, s.DB.Queries, sc.acc.Org.ID, v.RefSecretID)
+	} else {
+		val, err = s.decryptVersion(ctx, s.DB.Queries, sc.project.ID, row.ID, version)
+	}
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if err := audit.Record(ctx, s.DB.Queries, audit.Event{
+		OrgID: &sc.acc.Org.ID, Action: audit.ActionSecretRead, ResourceType: "secret",
+		Resource: resourceName(sc.project.Name, sc.env.Name, row.FolderPath, row.Key),
+		Detail:   map[string]any{"version": version, "purpose": in.Body.Purpose},
+	}); err != nil {
+		// A value is never returned without its audit record.
+		return nil, apierr.Internal(err)
+	}
+	out := &RevealOutput{}
+	out.Body.Version = int(version)
+	out.Body.ValueType = val.valueType
+	out.Body.FileName = val.fileName
+	out.Body.RefLabel = v.RefLabel
+	if val.valueType == TypeFile {
+		out.Body.File = val.plain
+	} else {
+		out.Body.Value = ptr(string(val.plain))
+	}
+	return out, nil
+}
+
+// RollbackSecretInput restores one key.
+type RollbackSecretInput struct {
+	SecretParams
+	Body struct {
+		Version         int `json:"version" minimum:"1" doc:"Version to restore"`
+		ExpectedVersion int `json:"expected_version" doc:"Current version the client last saw"`
+	}
+}
+
+// RollbackOutput reports the new version.
+type RollbackOutput struct {
+	Body struct {
+		Version int `json:"version"`
+	}
+}
+
+func (s *Service) rollbackSecret(ctx context.Context, in *RollbackSecretInput) (*RollbackOutput, error) {
+	sc, row, err := s.loadSecret(ctx, in.SecretParams)
+	if err != nil {
+		return nil, err
+	}
+	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, row.FolderPath, row.Key, policy.ActionRollback) {
+		return nil, apierr.Forbidden()
+	}
+	out := &RollbackOutput{}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := q.LockEnvironment(ctx, sc.env.ID.String()); err != nil {
+			return err
+		}
+		cur, err := q.GetSecret(ctx, row.ID)
+		if err != nil {
+			return err
+		}
+		if int(cur.Version) != in.Body.ExpectedVersion {
+			return apierr.Conflict(apierr.CodeStale, "key changed since it was loaded")
+		}
+		target, err := q.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: row.ID, Version: int32(in.Body.Version)})
+		if db.IsNotFound(err) {
+			return apierr.NotFound("version")
+		}
+		if err != nil {
+			return err
+		}
+		if target.Op == "delete" {
+			return apierr.Invalid(apierr.Field("body.version", "invalid_version", "cannot restore a deleted state; roll back to an earlier version"))
+		}
+		curState := stateFromRow(secretRow(cur))
+		next, err := restoreState(ctx, q, sc, curState, target)
+		if err != nil {
+			return err
+		}
+		w := newWriter(ctx, q, sc, sc.env, "secret_rollback", nil)
+		if err := w.write("rollback", &curState, next); err != nil {
+			return err
+		}
+		out.Body.Version = int(next.Version)
+		return nil
+	})
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
+	if db.IsUniqueViolation(err, "secrets_live_key") {
+		return nil, apierr.Conflict(apierr.CodeKeyExists, "another key now uses this name")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return out, nil
+}
+
+// restoreState builds the state that brings a key back to version v,
+// reviving its folder when that folder was deleted since.
+func restoreState(ctx context.Context, q *gen.Queries, sc *scope, cur keyState, v gen.SecretVersion) (keyState, error) {
+	next := cur
+	next.Deleted = false
+	next.Key, next.ValueType, next.FileName, next.Size = v.Key, v.ValueType, v.FileName, v.Size
+	next.RefSecretID, next.RefLabel = v.RefSecretID, v.RefLabel
+	next.Ciphertext, next.DataKey = v.Ciphertext, v.DataKey
+	if cur.Deleted {
+		// Revive the folder and its parents.
+		for _, p := range ancestry(cur.Folder) {
+			id, err := q.EnsureFolder(ctx, gen.EnsureFolderParams{ID: uuid.NewV7(), EnvironmentID: sc.env.ID, Path: p})
+			if err != nil {
+				return next, err
+			}
+			if p == cur.Folder {
+				next.FolderID = id
+			}
+		}
+	}
+	return next, nil
+}
+
+// ancestry returns "/", then each parent down to path itself.
+func ancestry(path string) []string {
+	out := []string{"/"}
+	if path == "/" {
+		return out
+	}
+	for i := 1; i < len(path); i++ {
+		if path[i] == '/' {
+			out = append(out, path[:i])
+		}
+	}
+	return append(out, path)
+}

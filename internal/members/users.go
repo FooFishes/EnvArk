@@ -1,0 +1,349 @@
+package members
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/instance"
+	"github.com/FooFishes/EnvArk/internal/policy"
+)
+
+// Register adds every operation of the package to api.
+func Register(api *httpapi.API, s *Service) {
+	reg := func(op huma.Operation) huma.Operation {
+		op.Security = httpapi.SessionAuth
+		if len(op.Tags) == 0 {
+			op.Tags = []string{"members"}
+		}
+		return op
+	}
+	const o = "/orgs/{org}"
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "listMembers", Method: http.MethodGet, Path: o + "/members", Summary: "List the users of an organization"}), s.listMembers)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "createMember", Method: http.MethodPost, Path: o + "/members", Summary: "Add a local user to an organization", DefaultStatus: http.StatusCreated}), s.createMember)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "getMember", Method: http.MethodGet, Path: o + "/members/{user}", Summary: "Get a user with roles, groups and effective permissions"}), s.getMember)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "disableMember", Method: http.MethodPost, Path: o + "/members/{user}/disable", Summary: "Disable a user and end their sessions", DefaultStatus: http.StatusNoContent}), s.disableMember)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "enableMember", Method: http.MethodPost, Path: o + "/members/{user}/enable", Summary: "Enable a disabled user", DefaultStatus: http.StatusNoContent}), s.enableMember)
+	registerGroups(api, reg, s)
+	registerRoles(api, reg, s)
+	registerPolicies(api, reg, s)
+}
+
+// OrgPath selects an organization.
+type OrgPath struct {
+	Org string `path:"org" doc:"Organization slug"`
+}
+
+// MemberPath selects a user of an organization.
+type MemberPath struct {
+	Org  string `path:"org" doc:"Organization slug"`
+	User string `path:"user" doc:"Username"`
+}
+
+// MemberSummary is one row of the user list.
+type MemberSummary struct {
+	ID          string     `json:"id"`
+	Username    string     `json:"username"`
+	DisplayName string     `json:"display_name"`
+	Email       string     `json:"email,omitempty"`
+	Roles       []Grant    `json:"roles"`
+	Groups      []Ref      `json:"groups"`
+	MFA         []string   `json:"mfa" doc:"Bound second factors, e.g. totp"`
+	Disabled    bool       `json:"disabled"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	JoinedAt    time.Time  `json:"joined_at"`
+}
+
+func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
+	out := MemberSummary{
+		ID: m.ID.String(), Username: m.Username, DisplayName: m.DisplayName,
+		Roles: v.userGrants(m.ID), Groups: []Ref{}, MFA: []string{},
+		Disabled: m.DisabledAt != nil, LastLoginAt: m.LastLoginAt, JoinedAt: m.JoinedAt,
+	}
+	if m.Email != nil {
+		out.Email = *m.Email
+	}
+	for _, g := range v.userGroups[m.ID] {
+		out.Groups = append(out.Groups, *v.groupRef(g))
+	}
+	if m.TotpEnabledAt != nil {
+		out.MFA = append(out.MFA, "totp")
+	}
+	return out
+}
+
+// MembersOutput lists users.
+type MembersOutput struct {
+	Body struct {
+		Members []MemberSummary `json:"members"`
+	}
+}
+
+func (s *Service) listMembers(ctx context.Context, in *OrgPath) (*MembersOutput, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := acc.Require("members.users", policy.View); err != nil {
+		return nil, err
+	}
+	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &MembersOutput{}
+	out.Body.Members = make([]MemberSummary, 0, len(v.members))
+	for _, m := range v.members {
+		out.Body.Members = append(out.Body.Members, v.memberSummary(m))
+	}
+	return out, nil
+}
+
+// CreateMemberInput adds a local account.
+type CreateMemberInput struct {
+	Org  string `path:"org"`
+	Body struct {
+		Username    string   `json:"username" minLength:"1" maxLength:"64"`
+		Email       string   `json:"email,omitempty" maxLength:"254"`
+		DisplayName string   `json:"display_name,omitempty" maxLength:"64"`
+		Password    string   `json:"password" minLength:"1" maxLength:"256" doc:"Initial password"`
+		Roles       []string `json:"roles,omitempty" doc:"org_admin, auditor or custom role ids; member is implied"`
+		Groups      []string `json:"groups,omitempty" doc:"User group ids"`
+	}
+}
+
+// MemberOutput returns one user.
+type MemberOutput struct {
+	Body MemberSummary
+}
+
+func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*MemberOutput, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := acc.Require("members.users", policy.Edit); err != nil {
+		return nil, err
+	}
+	if len(in.Body.Roles) > 0 {
+		if err := acc.Require("members.roles", policy.Edit); err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Body.Groups) > 0 {
+		if err := acc.Require("members.groups", policy.Edit); err != nil {
+			return nil, err
+		}
+	}
+	b := in.Body
+	username := strings.TrimSpace(b.Username)
+	email := strings.TrimSpace(b.Email)
+	var fields []apierr.FieldError
+	if !instance.ValidUsername(username) {
+		fields = append(fields, apierr.Field("body.username", "invalid_username", "letters, digits, '.', '_' and '-'"))
+	}
+	if email != "" && (!strings.Contains(email, "@") || strings.ContainsAny(email, " \t\r\n")) {
+		fields = append(fields, apierr.Field("body.email", "invalid_email", "not an email address"))
+	}
+	if utf8.RuneCountInString(b.Password) < auth.MinPasswordLength {
+		fields = append(fields, apierr.Field("body.password", "password_too_short", fmt.Sprintf("at least %d characters", auth.MinPasswordLength)))
+	}
+	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	roles, roleFields := v.parseRoles(b.Roles, "body.roles")
+	fields = append(fields, roleFields...)
+	var groups []uuid.UUID
+	for i, g := range b.Groups {
+		id, err := uuid.Parse(g)
+		if _, ok := v.groupByID[id]; err != nil || !ok {
+			fields = append(fields, apierr.Field("body.groups["+strconv.Itoa(i)+"]", "group_not_found", "no such user group"))
+			continue
+		}
+		groups = append(groups, id)
+	}
+	if len(fields) > 0 {
+		return nil, apierr.Invalid(fields...)
+	}
+	hash, err := auth.HashPassword(b.Password)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	uid := uuid.NewV7()
+	var emailPtr *string
+	if email != "" {
+		emailPtr = &email
+	}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := q.CreateUser(ctx, gen.CreateUserParams{
+			ID: uid, Username: username, Email: emailPtr, DisplayName: strings.TrimSpace(b.DisplayName), PasswordHash: &hash,
+		}); err != nil {
+			return err
+		}
+		if err := q.AddOrgMember(ctx, gen.AddOrgMemberParams{OrgID: acc.Org.ID, UserID: uid}); err != nil {
+			return err
+		}
+		for _, r := range roles {
+			if err := q.CreateRoleBinding(ctx, r.binding(acc.Org.ID, "user", uid)); err != nil {
+				return err
+			}
+		}
+		for _, g := range groups {
+			if err := q.AddGroupMember(ctx, gen.AddGroupMemberParams{GroupID: g, UserID: uid}); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: audit.ActionMemberCreate, ResourceType: "user", Resource: username})
+	})
+	if db.IsUniqueViolation(err, "") {
+		return nil, apierr.Conflict(apierr.CodeNameTaken, "username taken", apierr.Field("body.username", apierr.CodeNameTaken, "username taken"))
+	}
+	if err != nil {
+		return nil, fail(err)
+	}
+	v, err = loadView(ctx, s.DB.Queries, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &MemberOutput{Body: v.memberSummary(v.memberByID[uid])}, nil
+}
+
+// GroupSummary is one row of the user group list.
+type GroupSummary struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	MemberCount int    `json:"member_count"`
+	RoleCount   int    `json:"role_count"`
+	PolicyCount int    `json:"policy_count"`
+}
+
+func (v *orgView) groupSummary(g gen.UserGroup) GroupSummary {
+	return GroupSummary{
+		ID: g.ID.String(), Name: g.Name, Description: g.Description,
+		MemberCount: len(v.groupMembers[g.ID]),
+		RoleCount:   len(v.subjectGrants("group", g.ID)),
+		PolicyCount: len(v.subjectPolicies("group", g.ID)),
+	}
+}
+
+// MemberDetailOutput is the user detail page.
+type MemberDetailOutput struct {
+	Body struct {
+		Member      MemberSummary     `json:"member"`
+		Groups      []GroupSummary    `json:"groups"`
+		Policies    []PolicyGrant     `json:"policies" doc:"Path policies that apply, with the group they come from"`
+		Permissions map[string]string `json:"permissions" doc:"Effective settings permission per item (group.item → view or edit)"`
+		IsSelf      bool              `json:"is_self"`
+	}
+}
+
+func (s *Service) getMember(ctx context.Context, in *MemberPath) (*MemberDetailOutput, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := acc.Require("members.users", policy.View); err != nil {
+		return nil, err
+	}
+	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	m, ok := v.memberByName(in.User)
+	if !ok {
+		return nil, apierr.NotFound("user")
+	}
+	out := &MemberDetailOutput{}
+	out.Body.Member = v.memberSummary(m)
+	out.Body.Groups = []GroupSummary{}
+	for _, g := range v.userGroups[m.ID] {
+		out.Body.Groups = append(out.Body.Groups, v.groupSummary(v.groupByID[g]))
+	}
+	out.Body.Policies = v.userPolicies(m.ID)
+	out.Body.Permissions = v.userSettings(m.ID).Snapshot()
+	out.Body.IsSelf = m.ID == acc.Principal.UserID
+	return out, nil
+}
+
+func (s *Service) disableMember(ctx context.Context, in *MemberPath) (*struct{}, error) {
+	return nil, s.setDisabled(ctx, in, true)
+}
+
+func (s *Service) enableMember(ctx context.Context, in *MemberPath) (*struct{}, error) {
+	return nil, s.setDisabled(ctx, in, false)
+}
+
+func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool) error {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return err
+	}
+	if err := acc.Require("members.users", policy.Edit); err != nil {
+		return err
+	}
+	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
+	if err != nil {
+		return apierr.Internal(err)
+	}
+	m, ok := v.memberByName(in.User)
+	if !ok {
+		return apierr.NotFound("user")
+	}
+	if m.ID == acc.Principal.UserID {
+		return apierr.Conflict(CodeSelf, "cannot disable yourself")
+	}
+	// Instance administrators answer to the instance, not to one organization.
+	if m.IsInstanceAdmin && !acc.Principal.IsInstanceAdmin {
+		return apierr.Forbidden()
+	}
+	if (m.DisabledAt != nil) == disable {
+		return nil
+	}
+	var at *time.Time
+	action := audit.ActionMemberEnable
+	if disable {
+		now := time.Now()
+		at = &now
+		action = audit.ActionMemberDisable
+	}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := q.SetUserDisabled(ctx, gen.SetUserDisabledParams{ID: m.ID, DisabledAt: at}); err != nil {
+			return err
+		}
+		if disable {
+			if err := checkAdmins(ctx, q, acc.Org.ID); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: action, ResourceType: "user", Resource: m.Username})
+	})
+	if err != nil {
+		return fail(err)
+	}
+	if disable {
+		if err := s.Sessions.DeleteAllForUser(ctx, m.ID, ""); err != nil {
+			s.Log.ErrorContext(ctx, "end sessions of disabled user", "user", m.Username, "err", err)
+		}
+	}
+	return nil
+}
+
+func equalFold(a, b string) bool { return strings.EqualFold(a, b) }
+
+func compareFold(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }

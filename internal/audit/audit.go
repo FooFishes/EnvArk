@@ -1,0 +1,155 @@
+// Package audit records security-relevant operations and serves the audit log.
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"time"
+	"uuid"
+
+	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+)
+
+// Result of an audited operation.
+const (
+	ResultSuccess = "success"
+	ResultDenied  = "denied"
+	ResultFailure = "failure"
+)
+
+// Actions recorded in the log. The Web console labels each one.
+const (
+	ActionLogin          = "auth.login"
+	ActionLoginFailed    = "auth.login_failed"
+	ActionLogout         = "auth.logout"
+	ActionInstanceInit   = "instance.init"
+	ActionProjectCreate  = "project.create"
+	ActionProjectDelete  = "project.delete"
+	ActionProjectUpdate  = "project.update"
+	ActionEnvCreate      = "environment.create"
+	ActionEnvDelete      = "environment.delete"
+	ActionFolderCreate   = "folder.create"
+	ActionFolderDelete   = "folder.delete"
+	ActionSecretRead     = "secret.read"
+	ActionSecretCreate   = "secret.create"
+	ActionSecretUpdate   = "secret.update"
+	ActionSecretDelete   = "secret.delete"
+	ActionSecretRollback = "secret.rollback"
+	ActionEnvRollback    = "environment.rollback"
+	ActionSettingsUpdate = "settings.update"
+
+	ActionMemberCreate      = "member.create"
+	ActionMemberDisable     = "member.disable"
+	ActionMemberEnable      = "member.enable"
+	ActionGroupCreate       = "group.create"
+	ActionGroupUpdate       = "group.update"
+	ActionGroupDelete       = "group.delete"
+	ActionGroupMemberAdd    = "group.member_add"
+	ActionGroupMemberRemove = "group.member_remove"
+	ActionRoleCreate        = "role.create"
+	ActionRoleUpdate        = "role.update"
+	ActionRoleDelete        = "role.delete"
+	ActionRoleGrant         = "role.grant"
+	ActionRoleRevoke        = "role.revoke"
+	ActionPolicyCreate      = "policy.create"
+	ActionPolicyDelete      = "policy.delete"
+)
+
+// AllActions lists every action, in the order the console offers them as a filter.
+var AllActions = []string{
+	ActionSecretRead, ActionSecretCreate, ActionSecretUpdate, ActionSecretDelete, ActionSecretRollback,
+	ActionEnvRollback, ActionProjectCreate, ActionProjectUpdate, ActionProjectDelete,
+	ActionEnvCreate, ActionEnvDelete, ActionFolderCreate, ActionFolderDelete,
+	ActionSettingsUpdate, ActionLogin, ActionLoginFailed, ActionLogout, ActionInstanceInit,
+	ActionMemberCreate, ActionMemberDisable, ActionMemberEnable,
+	ActionGroupCreate, ActionGroupUpdate, ActionGroupDelete, ActionGroupMemberAdd, ActionGroupMemberRemove,
+	ActionRoleCreate, ActionRoleUpdate, ActionRoleDelete, ActionRoleGrant, ActionRoleRevoke,
+	ActionPolicyCreate, ActionPolicyDelete,
+}
+
+// Event is one audit record.
+type Event struct {
+	OrgID        *uuid.UUID
+	Action       string
+	ResourceType string
+	Resource     string
+	Result       string
+	Detail       map[string]any
+	// ActorName overrides the principal, e.g. for failed logins.
+	ActorName string
+}
+
+type requestKey struct{}
+
+// RequestInfo describes the client of a request.
+type RequestInfo struct{ IP string }
+
+// WithRequest stores request information for later audit records.
+func WithRequest(ctx context.Context, info RequestInfo) context.Context {
+	return context.WithValue(ctx, requestKey{}, info)
+}
+
+func requestFrom(ctx context.Context) RequestInfo {
+	info, _ := ctx.Value(requestKey{}).(RequestInfo)
+	return info
+}
+
+// Record writes an event using q, which may be bound to the caller's
+// transaction so that the record commits together with the change.
+func Record(ctx context.Context, q *gen.Queries, e Event) error {
+	actorType, actorName := "system", e.ActorName
+	var actorID *uuid.UUID
+	if p := auth.FromContext(ctx); p != nil {
+		actorType = "user"
+		id := p.UserID
+		actorID = &id
+		if actorName == "" {
+			actorName = p.Name()
+		}
+	} else if actorName != "" {
+		actorType = "user"
+	}
+	if actorName == "" {
+		actorName = "system"
+	}
+	if e.Result == "" {
+		e.Result = ResultSuccess
+	}
+	detail := json.RawMessage(`{}`)
+	if len(e.Detail) > 0 {
+		b, err := json.Marshal(e.Detail)
+		if err != nil {
+			return err
+		}
+		detail = b
+	}
+	var ip *string
+	if info := requestFrom(ctx); info.IP != "" {
+		ip = &info.IP
+	}
+	return q.InsertAuditEvent(ctx, gen.InsertAuditEventParams{
+		ID:           uuid.NewV7(),
+		OrgID:        e.OrgID,
+		OccurredAt:   time.Now(),
+		ActorType:    actorType,
+		ActorID:      actorID,
+		ActorName:    actorName,
+		Action:       e.Action,
+		ResourceType: e.ResourceType,
+		Resource:     e.Resource,
+		Result:       e.Result,
+		Ip:           ip,
+		Detail:       detail,
+	})
+}
+
+// RecordBestEffort writes an event outside a transaction and logs failures
+// instead of returning them. Use it only where the operation itself must not
+// fail because of the audit log, such as recording a failed login.
+func RecordBestEffort(ctx context.Context, q *gen.Queries, log *slog.Logger, e Event) {
+	if err := Record(ctx, q, e); err != nil {
+		log.ErrorContext(ctx, "write audit event", "action", e.Action, "err", err)
+	}
+}
