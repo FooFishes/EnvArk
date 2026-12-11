@@ -1,0 +1,134 @@
+package pki
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/FooFishes/EnvArk/internal/identity"
+)
+
+const day = 24 * time.Hour
+
+// Expiry states shown in lists.
+const (
+	StatusExpired  = "expired"
+	StatusExpiring = "expiring"
+	StatusValid    = "valid"
+	// StatusNone is an upload without an X.509 certificate.
+	StatusNone = "none"
+)
+
+// DaysLeft is the number of days until notAfter, counting a started day as a
+// whole one: 6 days and 2 hours is 7 days. It is 0 once expired.
+func DaysLeft(notAfter, now time.Time) int {
+	left := notAfter.Sub(now)
+	if left <= 0 {
+		return 0
+	}
+	return int((left + day - 1) / day)
+}
+
+// ReminderPoints reads the organization's reminder points, largest first.
+func ReminderPoints(orgSettings json.RawMessage) []int {
+	pts := identity.ParseOrgSettings(orgSettings).ExpiryReminders
+	if len(pts) == 0 {
+		pts = identity.DefaultExpiryReminders
+	}
+	pts = slices.Clone(pts)
+	slices.Sort(pts)
+	slices.Reverse(pts)
+	return slices.Compact(pts)
+}
+
+// Status tells how close a certificate is to expiry. A certificate is
+// expiring once its days left reach the earliest (largest) reminder point.
+func Status(notAfter *time.Time, now time.Time, points []int) (string, int) {
+	if notAfter == nil {
+		return StatusNone, 0
+	}
+	if !now.Before(*notAfter) {
+		return StatusExpired, 0
+	}
+	left := DaysLeft(*notAfter, now)
+	if len(points) > 0 && left <= slices.Max(points) {
+		return StatusExpiring, left
+	}
+	return StatusValid, left
+}
+
+// DueReminder returns the reminder point to send now, if any. A point is
+// reached when the days left are at most the point. Only the most recent
+// reached point is sent: points passed while the server was down, or before
+// the certificate was uploaded, are skipped rather than sent all at once.
+// sent lists the points already sent for this version.
+func DueReminder(points []int, notAfter, now time.Time, sent []int) (int, bool) {
+	if !now.Before(notAfter) {
+		return 0, false
+	}
+	left := DaysLeft(notAfter, now)
+	due := -1
+	for _, p := range points {
+		if p >= left && (due < 0 || p < due) {
+			due = p
+		}
+	}
+	if due < 0 {
+		return 0, false
+	}
+	for _, s := range sent {
+		if s <= due {
+			return 0, false
+		}
+	}
+	return due, true
+}
+
+// Reminder states on the detail page.
+const (
+	ReminderSent      = "sent"
+	ReminderPending   = "pending"
+	ReminderSkipped   = "skipped"
+	ReminderScheduled = "scheduled"
+)
+
+// ReminderState is one reminder point of a certificate version.
+type ReminderState struct {
+	Days   int        `json:"days"`
+	DueAt  time.Time  `json:"due_at" doc:"When the point is reached"`
+	State  string     `json:"state" enum:"sent,pending,skipped,scheduled" doc:"sent; pending: reached and about to be sent; skipped: passed without sending because a later point was reached first; scheduled: not reached yet"`
+	SentAt *time.Time `json:"sent_at,omitempty"`
+}
+
+// ReminderStates lists every reminder point of a version, largest first,
+// including points sent before the organization changed its settings.
+func ReminderStates(points []int, notAfter, now time.Time, sent map[int]time.Time) []ReminderState {
+	all := slices.Clone(points)
+	for d := range maps.Keys(sent) {
+		if !slices.Contains(all, d) {
+			all = append(all, d)
+		}
+	}
+	slices.Sort(all)
+	slices.Reverse(all)
+	sentDays := slices.Collect(maps.Keys(sent))
+	pending, isPending := DueReminder(points, notAfter, now, sentDays)
+	out := make([]ReminderState, 0, len(all))
+	for _, d := range all {
+		r := ReminderState{Days: d, DueAt: notAfter.Add(-time.Duration(d) * day).UTC()}
+		switch at, ok := sent[d]; {
+		case ok:
+			at = at.UTC()
+			r.State, r.SentAt = ReminderSent, &at
+		case isPending && d == pending:
+			r.State = ReminderPending
+		case now.Before(r.DueAt):
+			r.State = ReminderScheduled
+		default:
+			r.State = ReminderSkipped
+		}
+		out = append(out, r)
+	}
+	return out
+}
