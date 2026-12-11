@@ -852,6 +852,46 @@ func TestIntegrationBackupRetention(t *testing.T) {
 	if events := a.audit("backup.retention_update"); len(events) != 2 {
 		t.Fatalf("%d retention events", len(events))
 	}
+
+	// A target that takes snapshots but refuses to delete them: the push
+	// stands, the record shows why older snapshots stayed.
+	dav, davFS := noDeleteDAV(t)
+	c.must("POST", a.b+"/targets", map[string]any{"name": "nodelete", "kind": "webdav", "endpoint": dav.URL + "/"}, nil)
+	d1 := a.snapshot()["nodelete"]
+	d2 := a.snapshot()["nodelete"]
+	if d1.Status != backup.StatusSuccess || d2.Status != backup.StatusSuccess || d2.PruneErrorCode != backup.ReasonDenied {
+		t.Fatalf("snapshots of a target that refuses deletes = %+v %+v", d1, d2)
+	}
+	if rows := byID(a.snapshots()); rows[d1.ID].PrunedAt != nil {
+		t.Fatalf("a snapshot that was not removed shows as removed: %+v", rows[d1.ID])
+	}
+	for _, s := range []backupSnapshot{d1, d2} {
+		if _, err := davFS.Stat(context.Background(), "/"+s.Object); err != nil {
+			t.Fatalf("%s: %v", s.Object, err)
+		}
+	}
+	e := a.audit("backup.snapshot")[0]
+	if e.Result != "success" || fmt.Sprint(e.Detail["prune_failed"]) != "[nodelete]" || fmt.Sprint(e.Detail["pruned"]) != "map[local:1]" {
+		t.Fatalf("snapshot event = %+v", e)
+	}
+	if st := a.status(); st.Failed {
+		t.Fatalf("a failed clean-up raised the failure notice: %+v", st)
+	}
+}
+
+// noDeleteDAV is a WebDAV collection that refuses to delete snapshot files.
+func noDeleteDAV(t *testing.T) (*httptest.Server, webdav.FileSystem) {
+	fs := webdav.NewMemFS()
+	h := &webdav.Handler{FileSystem: fs, LockSystem: webdav.NewMemLS()}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && backup.IsSnapshotName(strings.TrimPrefix(r.URL.Path, "/")) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, fs
 }
 
 func byID(rows []backupSnapshot) map[string]backupSnapshot {
