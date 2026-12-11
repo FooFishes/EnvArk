@@ -68,6 +68,8 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
   };
 
   const name = user?.username ?? '';
+  // A space only where a Latin name meets 前: 删除项目 payment-api 前, 更换 bob 的登录方式前.
+  const gap = /[A-Za-z0-9_./*:@-]$/.test(reason) ? ' ' : '';
   return (
     <Dialog
       open={open}
@@ -77,7 +79,10 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
       onSubmit={() => void submit()}
       actions={<CancelButton onClick={() => close(false)} />}
     >
-      <p className={styles.lead}>距上次验证已超过 10 分钟，{reason} 前需重新验证。</p>
+      <p className={styles.lead}>
+        距上次验证已超过 10 分钟，{reason}
+        {gap}前需重新验证。
+      </p>
       <div className={styles.who}>
         <span className={styles.avatar} aria-hidden>
           {(user?.display_name || name || '?').slice(0, 1).toUpperCase()}
