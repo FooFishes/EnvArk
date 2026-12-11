@@ -85,8 +85,13 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 | `ENVARK_SESSION_IDLE` | 用户多久没有操作时登录失效 | {30} 分钟 |
 | `ENVARK_SESSION_MAX_AGE` | 用户登录多久后登录失效 | {24} 小时 |
 | `ENVARK_TRUSTED_PROXIES` | 可信反向代理的网段；审计日志只采信这些代理转发的来源 IP | 不采信任何转发的来源 IP |
+| `ENVARK_PUBLIC_URL` | 用户打开 Web 控制台的地址，例如 `https://envark.example.com`；单点登录的回调地址、Passkey 的来源与提醒中的链接都由它生成 | 单点登录与 Passkey 不可用，提醒中不带链接 |
+| `ENVARK_WEBAUTHN_RP_ID` | Passkey 绑定的域名 | `ENVARK_PUBLIC_URL` 的主机名 |
+| `ENVARK_WEBAUTHN_ORIGINS` | 允许发起 Passkey 验证的来源，多个来源用逗号分隔 | `ENVARK_PUBLIC_URL` 的来源 |
+| `ENVARK_MACHINE_TOKEN_TTL` | 机器身份访问令牌的有效期 | {1} 小时 |
 | `ENVARK_LOG_LEVEL`、`ENVARK_LOG_FORMAT` | 日志级别与格式（`json` 或 `text`） | `info`、`json` |
 
 - 服务端启动时，自动把数据库结构升级到当前版本。
 - 服务端启动时读取到的根密钥与实例初始化时的根密钥不一致时，服务端拒绝启动。
 - 运维人员在本机通过 HTTP 访问 EnvArk 时，把 `ENVARK_COOKIE_SECURE` 设为 `false`。
+- `ENVARK_PUBLIC_URL` 不是以 http 或 https 开头的完整地址时，服务端拒绝启动。
