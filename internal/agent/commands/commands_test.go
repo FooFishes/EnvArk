@@ -112,6 +112,45 @@ func TestRunUsesTheBinding(t *testing.T) {
 	}
 }
 
+// A command-line login in one organization needs no --org; in several, the
+// error lists them.
+func TestRunTakesTheOnlyOrganizationOfTheLogin(t *testing.T) {
+	orgs := `[{"slug":"acme","name":"Acme"}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("Authorization") != "Bearer evc_user":
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"status":401,"code":"unauthenticated","title":"no"}`))
+		case r.URL.Path == "/api/v1/auth/cli/whoami":
+			w.Write([]byte(`{"user":{"username":"alice"},"orgs":` + orgs + `,"device":{"id":"d1","name":"laptop"}}`))
+		case r.URL.Path == "/api/v1/orgs/acme/projects/web/environments/dev/values":
+			json.NewEncoder(w).Encode(api.Values{Project: "web", Environment: "dev", Folder: "/", Values: []api.Value{
+				{Folder: "/", Key: "ENVARK_TEST_HELPER", ValueType: "text", Value: str("1")},
+				{Folder: "/", Key: "ENVARK_TEST_EXIT", ValueType: "text", Value: str("7")},
+			}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"status":404,"code":"not_found","title":"no"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if err := creds.Save(srv.URL, creds.Saved{Token: "evc_user", Username: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = creds.Delete(srv.URL) })
+	self, _ := os.Executable()
+	args := []string{"envark", "run", "--server", srv.URL, "-p", "web", "-e", "dev", "--", self}
+	e, _, errOut := testEnv(t, t.TempDir(), nil)
+	if code := e.execute(context.Background(), args); code != 7 {
+		t.Fatalf("exit code %d, stderr %s", code, errOut)
+	}
+	orgs = `[{"slug":"acme","name":"Acme"},{"slug":"beta","name":"Beta"}]`
+	e, _, errOut = testEnv(t, t.TempDir(), nil)
+	if code := e.execute(context.Background(), args); code != 1 || !strings.Contains(errOut.String(), "用 --org 指定组织：acme（Acme）、beta（Beta）") {
+		t.Fatalf("several orgs: code %d, stderr %q", code, errOut)
+	}
+}
+
 func TestRunRefusals(t *testing.T) {
 	srv := ciServer(t)
 	cases := []struct {

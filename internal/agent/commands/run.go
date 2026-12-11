@@ -22,7 +22,7 @@ type targetFlags struct {
 }
 
 func (t *targetFlags) register(cmd *cobra.Command, withEnv bool) {
-	cmd.Flags().StringVar(&t.org, "org", "", "组织标识（默认取 .envark.yaml 或 ENVARK_ORG）")
+	cmd.Flags().StringVar(&t.org, "org", "", "组织标识（默认取 .envark.yaml 或 ENVARK_ORG；命令行登录只属于一个组织时可省略）")
 	cmd.Flags().StringVarP(&t.project, "project", "p", "", "项目名称（默认取 .envark.yaml）")
 	if withEnv {
 		cmd.Flags().StringVarP(&t.env, "env", "e", "", "环境（默认取 .envark.yaml 的默认环境）")
@@ -55,17 +55,33 @@ func (e *env) target(f *rootFlags, t *targetFlags) (*project.Config, error) {
 		return nil, err
 	}
 	switch {
-	case cfg.Org == "":
-		return nil, errors.New("没有组织：在已绑定的项目目录中执行，或用 --org 指定")
 	case cfg.Project == "":
 		return nil, errors.New("没有项目：在已绑定的项目目录中执行，或用 --project 指定")
 	case cfg.Environment == "":
 		return nil, errors.New("没有环境：用 --env 指定")
 	}
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
 	return cfg, nil
+}
+
+// orgFor fills in the organization when none was given: a command-line
+// login that belongs to exactly one organization uses it, as envark link
+// does. Machine credentials always name their organization.
+func (e *env) orgFor(ctx context.Context, cfg *project.Config, c *api.Client, kind creds.Kind) error {
+	if cfg.Org != "" {
+		return nil
+	}
+	if kind != creds.KindLogin {
+		return errors.New("没有组织：在已绑定的项目目录中执行，或用 --org 指定")
+	}
+	who, err := c.Whoami(ctx)
+	if err != nil {
+		return explain(err, nil)
+	}
+	if len(who.Orgs) != 1 {
+		return fmt.Errorf("用 --org 指定组织：%s", orgList(who.Orgs))
+	}
+	cfg.Org = who.Orgs[0].Slug
+	return nil
 }
 
 // prepared is the variables of an environment, with its file values
@@ -87,8 +103,14 @@ func (e *env) prepare(ctx context.Context, f *rootFlags, t *targetFlags) (*prepa
 	if err != nil {
 		return nil, err
 	}
-	c, _, err := e.signedClient(cfg.Server, cfg.Org)
+	c, kind, err := e.signedClient(cfg.Server, cfg.Org)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.orgFor(ctx, cfg, c, kind); err != nil {
+		return nil, err
+	}
+	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	values, err := c.ReadValues(ctx, cfg.Org, cfg.Project, cfg.Environment, cfg.FolderOrRoot())

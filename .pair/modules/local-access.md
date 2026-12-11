@@ -14,7 +14,7 @@ sections:
     pending: ["4aedc23831a8", "095154a26a0d", "fc33c2fb6ca5", "3c706b1cd8f7", "3e713fd359b9", "b7fa3b3f0a9e", "4bf31cf1c46e", "f30c7528afec", "c2ff691ed026", "85d2c8c25807", "f416b74b8acc", "f5e4d29bffb3", "dbecd0d18196", "ca30ca476898", "3c57fb6aa01f", "56b841aa9148", "98ebcef4d91a", "3a5ec4097354"]
   run:
     confirmed_hash: "aaf5a1db6231"
-    pending: ["8f6a188b99fe", "70c62e6675cf", "465f2cefa53f"]
+    pending: ["8f6a188b99fe", "70c62e6675cf", "465f2cefa53f", "9ea68e1e6731"]
   activate:
     confirmed_hash: "c7ab02438bf5"
     pending: ["7ed772aee5a0", "b5131baaaad8"]
@@ -121,6 +121,9 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - `<cmd>` 被信号结束时，`envark run` 返回 128 加信号编号。
 - 找不到 `<cmd>` 时，`envark run` 返回 127。
 - 在 CI 中，`envark run` 依次使用 `ENVARK_TOKEN`、AppRole 的 `ENVARK_CLIENT_ID` 与 `ENVARK_CLIENT_SECRET`、GitHub Actions 的 OIDC 令牌认证，都没有时使用钥匙串中的命令行登录。
+- 开发者没有用 `--org` 指定组织、当前目录也没有 `.envark.yaml` 时，`envark run` 与 `envark activate` 使用命令行登录账号所属的组织。
+  - 账号属于多个组织时，终端列出这些组织，要求开发者用 `--org` 指定。
+  - 使用机器身份时，开发者都要指定组织。
 
 ## 命令行登录 {#login}
 
