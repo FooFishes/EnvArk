@@ -4,6 +4,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -36,9 +38,17 @@ type Config struct {
 
 	// MachineTokenTTL is the lifetime of a machine identity's access token.
 	MachineTokenTTL time.Duration `env:"ENVARK_MACHINE_TOKEN_TTL" envDefault:"1h"`
-	// PublicURL is where users open the Web console, e.g. https://envark.example.com.
-	// Notifications link to it; empty leaves links out.
+	// PublicURL is the address users open the Web console at, e.g.
+	// https://envark.example.com. Notifications link to it, single sign-on
+	// registers <PublicURL>/auth/oidc/callback with identity providers, and
+	// Passkeys are bound to its origin. Without it, links are left out and
+	// neither single sign-on nor Passkeys are offered.
 	PublicURL string `env:"ENVARK_PUBLIC_URL"`
+	// WebAuthnRPID is the Passkey relying party ID; defaults to the host of PublicURL.
+	WebAuthnRPID string `env:"ENVARK_WEBAUTHN_RP_ID"`
+	// WebAuthnOrigins lists the origins Passkey ceremonies may come from,
+	// comma-separated; defaults to the origin of PublicURL.
+	WebAuthnOrigins string `env:"ENVARK_WEBAUTHN_ORIGINS"`
 
 	LogLevel  string `env:"ENVARK_LOG_LEVEL" envDefault:"info"`
 	LogFormat string `env:"ENVARK_LOG_FORMAT" envDefault:"json"`
@@ -71,5 +81,45 @@ func (c Config) ValidateForServe() error {
 	if c.SessionIdle <= 0 || c.SessionMaxAge <= 0 {
 		errs = append(errs, errors.New("session durations must be positive"))
 	}
+	if _, err := c.Public(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
+}
+
+// Public is the derived external address of the Web console.
+type Public struct {
+	// URL is PublicURL without a trailing slash, or empty when not configured.
+	URL string
+	// Origin is scheme://host[:port] of URL.
+	Origin string
+	// RPID and Origins configure Passkeys.
+	RPID    string
+	Origins []string
+}
+
+// Public parses PublicURL and the Passkey settings. With PublicURL unset it
+// returns a zero Public: single sign-on and Passkeys stay off.
+func (c Config) Public() (Public, error) {
+	raw := strings.TrimRight(strings.TrimSpace(c.PublicURL), "/")
+	if raw == "" {
+		return Public{}, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return Public{}, fmt.Errorf("ENVARK_PUBLIC_URL must be an absolute http(s) URL, got %q", c.PublicURL)
+	}
+	p := Public{URL: raw, Origin: u.Scheme + "://" + u.Host, RPID: u.Hostname()}
+	if id := strings.TrimSpace(c.WebAuthnRPID); id != "" {
+		p.RPID = id
+	}
+	for o := range strings.SplitSeq(c.WebAuthnOrigins, ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
+			p.Origins = append(p.Origins, o)
+		}
+	}
+	if len(p.Origins) == 0 {
+		p.Origins = []string{p.Origin}
+	}
+	return p, nil
 }

@@ -141,6 +141,19 @@ type Folder struct {
 	DeletedAt     *time.Time
 }
 
+type IdentityProvider struct {
+	ID              uuid.UUID
+	Name            string
+	Issuer          string
+	ClientID        string
+	ClientSecret    []byte
+	ClientSecretKey []byte
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	UpdatedBy       *uuid.UUID
+	UpdatedByName   string
+}
+
 type Instance struct {
 	Singleton     bool
 	Fingerprint   string
@@ -189,6 +202,18 @@ type OrgMember struct {
 	UserID     uuid.UUID
 	DisabledAt *time.Time
 	JoinedAt   time.Time
+}
+
+type Passkey struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	RpID         string
+	CredentialID []byte
+	Credential   json.RawMessage
+	SignCount    int64
+	Name         string
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
 }
 
 type PathPolicy struct {
@@ -285,6 +310,8 @@ type User struct {
 	LastLoginAt       *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	IdpID             *uuid.UUID
+	IdpSubject        *string
 }
 
 type UserGroup struct {
