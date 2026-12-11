@@ -43,6 +43,13 @@ const actions: Record<string, string> = {
   'backup.key_clear': '清除备份公钥',
   'backup.snapshot': '生成快照',
   'instance.restore': '从快照恢复实例',
+  'machine.create': '新建机器身份',
+  'machine.update': '修改机器身份',
+  'machine.delete': '删除机器身份',
+  'machine.secret_regenerate': '重新生成 Secret',
+  'machine.login': '机器身份认证',
+  'machine.login_failed': '机器身份认证失败',
+  'machine.renew': '续期访问令牌',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -64,6 +71,7 @@ const resourceTypes: Record<string, string> = {
   backup: '快照',
   backup_target: '存储目标',
   backup_key: '备份公钥',
+  machine: '机器身份',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
@@ -87,7 +95,27 @@ const settingNames: Record<string, string> = {
   expiry_reminders: '证书到期提醒的时间点',
 };
 
-const purposes: Record<string, string> = { show: '显示', copy: '复制', download: '下载' };
+const purposes: Record<string, string> = { show: '显示', copy: '复制', download: '下载', export: '批量读取' };
+
+const machineKinds: Record<string, string> = { approle: 'AppRole', oidc: 'OIDC 联邦认证' };
+
+const machineFields: Record<string, string> = {
+  name: '名称',
+  ip_allowlist: 'IP 白名单',
+  expires_at: '有效期',
+  max_renewals: '最大续期次数',
+};
+
+const machineReasons: Record<string, string> = {
+  invalid_credentials: 'Client ID 或 Secret 不正确',
+  ip_not_allowed: '来源不在 IP 白名单内',
+  approle_expired: 'AppRole 已过期',
+  renewal_limit_reached: '已达到最大续期次数',
+  oidc_claims_mismatch: '令牌的仓库、分支或环境不符合信任规则',
+};
+
+const list = (value: unknown, names: Record<string, string> = {}) =>
+  Array.isArray(value) ? value.map((v) => names[String(v)] ?? String(v)).join('、') : plain(value);
 
 const subjectTypes: Record<string, string> = { user: '用户', group: '用户组', machine: '机器身份' };
 
@@ -160,6 +188,44 @@ export function detailRows(detail: unknown): DetailRow[] {
         };
       case 'previous_name':
         return { label: '原名称', value: plain(value) };
+      case 'kind':
+      case 'method':
+        return { label: '认证方式', value: machineKinds[String(value)] ?? plain(value) };
+      case 'fields':
+        return { label: '改动', value: list(value, machineFields) };
+      case 'ip_allowlist':
+        return { label: 'IP 白名单', value: list(value), mono: true };
+      case 'expires_at':
+        return {
+          label: '有效期至',
+          value:
+            typeof value === 'string' && !Number.isNaN(Date.parse(value))
+              ? dateTimeSeconds(value)
+              : plain(value),
+          mono: true,
+        };
+      case 'max_renewals':
+        return { label: '最大续期次数', value: `${plain(value)} 次` };
+      case 'renewals':
+        return { label: '已续期', value: `${plain(value)} 次` };
+      case 'renewal':
+        return { label: '发生于', value: value ? '续期' : '登录' };
+      case 'policies':
+        return { label: '一并删除的路径策略', value: `${plain(value)} 条` };
+      case 'reason':
+        return { label: '原因', value: machineReasons[String(value)] ?? plain(value) };
+      case 'issuer':
+        return { label: 'Issuer', value: plain(value), mono: true };
+      case 'audience':
+        return { label: '受众', value: plain(value), mono: true };
+      case 'repository':
+        return { label: '仓库', value: plain(value), mono: true };
+      case 'branches':
+        return { label: '分支', value: list(value), mono: true };
+      case 'ref':
+        return { label: '引用', value: plain(value), mono: true };
+      case 'environment':
+        return { label: '环境', value: plain(value), mono: true };
       default:
         return { label: key, value: plain(value), mono: true };
     }
