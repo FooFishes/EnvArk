@@ -26,6 +26,40 @@ type AuditEvent struct {
 	Detail       json.RawMessage
 }
 
+type BackupSetting struct {
+	Singleton      bool
+	PublicKey      *string
+	PublicKeySetAt *time.Time
+}
+
+type BackupSnapshot struct {
+	ID          uuid.UUID
+	RunID       uuid.UUID
+	Origin      string
+	TargetID    *uuid.UUID
+	TargetName  string
+	TargetKind  string
+	StartedAt   time.Time
+	FinishedAt  *time.Time
+	Status      string
+	Size        *int64
+	Object      *string
+	Encrypted   bool
+	ErrorCode   *string
+	ErrorDetail *string
+}
+
+type BackupTarget struct {
+	ID        uuid.UUID
+	Name      string
+	Kind      string
+	Config    json.RawMessage
+	Secret    []byte
+	DataKey   []byte
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Changeset struct {
 	ID            uuid.UUID
 	EnvironmentID uuid.UUID
