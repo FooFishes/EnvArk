@@ -28,6 +28,7 @@ import type {
   SetupInputBody,
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
+import { isEmail } from '@/lib/email';
 import { applyWebhooks, webhookSetting } from './certs';
 import {
   ancestors,
@@ -285,10 +286,16 @@ export const handlers = [
       return problem(422, 'validation_failed', [
         { location: 'body.admin.password', code: 'password_too_short' },
       ]);
+    const email = (body.admin.email ?? '').trim();
+    if (email && !isEmail(email))
+      return problem(422, 'validation_failed', [{ location: 'body.admin.email', code: 'invalid_email' }]);
     db = createDB(true);
     globalThis.localStorage?.setItem(MODE_KEY, 'ready');
     const admin = db.users[0];
-    if (admin) admin.username = body.admin.username;
+    if (admin) {
+      admin.username = body.admin.username;
+      admin.email = email || null;
+    }
     db.org.name = body.org_name;
     return new HttpResponse(null, { status: 204 });
   }),

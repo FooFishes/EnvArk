@@ -213,5 +213,33 @@ describe('setup', () => {
     await user.click(finish);
     await waitFor(() => expect(pathname(router)).toBe('/login'));
     expect(db.initialized).toBe(true);
+    expect(db.users[0]?.email).toBeNull();
+  });
+
+  it('takes an optional email for the administrator', async () => {
+    resetDB(false);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recovery-kit');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const { router, user } = renderAt('/setup/new');
+
+    await user.type(await screen.findByLabelText('账号'), 'root');
+    await user.type(screen.getByLabelText('密码'), 'correct-horse');
+    expect(screen.getByText('选填')).toBeTruthy();
+    await user.type(screen.getByLabelText('邮箱'), 'root at example.com');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    expect(await screen.findByText('邮箱格式不正确')).toBeTruthy();
+    await user.clear(screen.getByLabelText('邮箱'));
+    await user.type(screen.getByLabelText('邮箱'), ' root@example.com ');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+
+    await user.type(await screen.findByLabelText('组织名称'), '示例组织');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    expect(await screen.findByText('SHA256:9c41 7ad2 03fe 6b18')).toBeTruthy();
+    expect(screen.getByText('root@example.com')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '下载急救恢复卡' }));
+    await user.click(screen.getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(pathname(router)).toBe('/login'));
+    expect(db.users[0]?.email).toBe('root@example.com');
   });
 });

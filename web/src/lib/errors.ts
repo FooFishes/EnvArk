@@ -90,6 +90,10 @@ const messages: Record<string, string> = {
   cli_code_expired: '短码已过期',
   cli_code_used: '此短码已被确认过',
   cli_not_allowed: '命令行登录不能执行此操作',
+  // 邮箱与重新验证身份
+  invalid_email: '邮箱格式不正确',
+  email_managed_by_idp: '通过身份提供方登录的用户不能修改自己的邮箱',
+  account_locked: '验证失败次数过多，已退出登录，15 分钟内不能登录',
 };
 
 /** The message for an error code. */

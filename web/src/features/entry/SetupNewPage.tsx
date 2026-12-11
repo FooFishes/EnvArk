@@ -11,6 +11,7 @@ import {
   createRecoveryKitMutation,
   getMetaQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { optionalEmail } from '@/lib/email';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import { Button, Field, Input, layout, Tag, useToast } from '@/ui';
@@ -28,6 +29,7 @@ const schema = z.object({
     .min(1, '账号不能为空')
     .regex(/^[A-Za-z0-9._-]+$/, messageFor('invalid_username')),
   password: z.string().min(MIN_PASSWORD, messageFor('password_too_short')),
+  email: optionalEmail(),
   orgName: z.string().trim().min(1, '组织名称不能为空'),
 });
 
@@ -37,10 +39,11 @@ type Name = keyof z.input<typeof schema>;
 const FIELDS: { name: Name; step: number; location: string }[] = [
   { name: 'username', step: 0, location: 'body.admin.username' },
   { name: 'password', step: 0, location: 'body.admin.password' },
+  { name: 'email', step: 0, location: 'body.admin.email' },
   { name: 'orgName', step: 1, location: 'body.org_name' },
 ];
 
-const STEP_FIELDS: Name[][] = [['username', 'password'], ['orgName']];
+const STEP_FIELDS: Name[][] = [['username', 'password', 'email'], ['orgName']];
 
 function isFieldError(err: unknown): boolean {
   return err instanceof ApiError && err.fields.some((f) => FIELDS.some((x) => x.location === f.location));
@@ -57,7 +60,7 @@ export function SetupNewPage() {
   const [downloaded, setDownloaded] = useState(false);
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { username: '', password: '', orgName: '' },
+    defaultValues: { username: '', password: '', email: '', orgName: '' },
   });
   const {
     register,
@@ -118,7 +121,7 @@ export function SetupNewPage() {
     setup.mutate({
       body: {
         setup_id: kit.data.setup_id,
-        admin: { username: v.username, password: v.password },
+        admin: { username: v.username, password: v.password, ...(v.email && { email: v.email }) },
         org_name: v.orgName,
       },
     });
@@ -180,6 +183,20 @@ export function SetupNewPage() {
                     aria-describedby={describedBy}
                     invalid={invalid}
                     {...register('password')}
+                  />
+                )}
+              </Field>
+              <Field label="邮箱" hint="选填" error={errors.email?.message}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    size="lg"
+                    type="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    {...register('email')}
                   />
                 )}
               </Field>
@@ -249,6 +266,8 @@ export function SetupNewPage() {
               <dl className={styles.props}>
                 <dt>实例管理员</dt>
                 <dd className={styles.mono}>{values.username.trim()}</dd>
+                <dt>邮箱</dt>
+                <dd>{values.email.trim() || EMPTY}</dd>
                 <dt>第一个组织</dt>
                 <dd>{values.orgName.trim()}</dd>
               </dl>
