@@ -55,7 +55,31 @@ export let db: MockDB = createDB(globalThis.localStorage?.getItem(MODE_KEY) !== 
 export function resetDB(initialized = true) {
   db = createDB(initialized);
   verifiedAt = 0;
+  loginFailures = {};
   globalThis.localStorage?.removeItem(SESSION_KEY);
+}
+
+/**
+ * Failed logins and re-verifications per account, like the server's counter
+ * (which also forgets them 15 minutes after the last one). 10 lock the account.
+ */
+let loginFailures: Record<string, number> = {};
+const MAX_LOGIN_FAILURES = 10;
+
+const isLocked = (username: string) => (loginFailures[username.toLowerCase()] ?? 0) >= MAX_LOGIN_FAILURES;
+
+/** Counts a failure and returns the new count. */
+function countFailure(username: string): number {
+  const k = username.toLowerCase();
+  loginFailures[k] = (loginFailures[k] ?? 0) + 1;
+  return loginFailures[k];
+}
+
+const clearFailures = (username: string) => delete loginFailures[username.toLowerCase()];
+
+/** Sets an account's failure count, for tests and demos of the lockout. */
+export function setLoginFailures(username: string, count: number) {
+  loginFailures[username.toLowerCase()] = count;
 }
 
 /** When the user last proved their identity (login or reauth); deletes of projects and environments need it within 10 minutes. */
@@ -311,15 +335,18 @@ export const handlers = [
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(250);
     const body = (await request.json()) as LoginInputBody;
+    if (isLocked(body.username.trim())) return problem(429, 'rate_limited');
     const u = db.users.find((x) => x.username === body.username.trim());
     // Users of an identity provider have no password.
     if (!u?.password || u.password !== body.password || account(u).disabled) {
+      countFailure(body.username.trim());
       audit(body.username, 'auth.login_failed', 'user', body.username);
       return problem(401, 'invalid_credentials');
     }
     const methods = mfaMethods(u);
     localStorage.setItem(SESSION_KEY, methods.length ? `pending:${u.username}` : u.username);
     if (!methods.length) {
+      clearFailures(u.username);
       verifiedAt = Date.now();
       audit(u.username, 'auth.login', 'user', u.username);
     }
@@ -328,9 +355,16 @@ export const handlers = [
   http.post(`${API}/auth/login/totp`, async ({ request }) => {
     const s = session();
     if (!s) return problem(401, 'unauthenticated');
+    if (isLocked(s.user.username)) {
+      localStorage.removeItem(SESSION_KEY);
+      return problem(429, 'rate_limited');
+    }
     const { code } = (await request.json()) as { code: string };
-    if (code !== '123456')
+    if (code !== '123456') {
+      countFailure(s.user.username);
       return problem(422, 'validation_failed', [{ location: 'body.code', code: 'invalid_mfa_code' }]);
+    }
+    clearFailures(s.user.username);
     localStorage.setItem(SESSION_KEY, s.user.username);
     verifiedAt = Date.now();
     audit(s.user.username, 'auth.login', 'user', s.user.username);
@@ -343,15 +377,35 @@ export const handlers = [
   http.post(`${API}/auth/reauth`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
+    // Like the server: wrong answers count with failed logins; the one that
+    // reaches the limit ends this session.
+    if (isLocked(u.username)) return problem(429, 'rate_limited');
     const body = (await request.json()) as { password?: string; code?: string; passkey?: unknown };
+    let wrong = false;
     if (body.passkey) {
       const refused = checkPasskeyAnswer(u, 'reauth', body.passkey);
-      if (refused) return refused;
+      // An expired challenge is not a wrong Passkey.
+      if (refused && refused.status !== 401) return refused;
+      wrong = refused !== null;
     } else {
       const byPassword = Boolean(u.password) && body.password === u.password;
       const byCode = u.totp && body.code === '123456';
-      if (!byPassword && !byCode) return problem(401, 'invalid_credentials');
+      wrong = !byPassword && !byCode;
     }
+    if (wrong) {
+      const locked = countFailure(u.username) >= MAX_LOGIN_FAILURES;
+      audit(
+        u.username,
+        'auth.login_failed',
+        'user',
+        u.username,
+        locked ? { reauth: true, locked } : { reauth: true },
+      );
+      if (!locked) return problem(401, 'invalid_credentials');
+      localStorage.removeItem(SESSION_KEY);
+      return problem(429, 'account_locked');
+    }
+    clearFailures(u.username);
     verifiedAt = Date.now();
     return new HttpResponse(null, { status: 204 });
   }),
