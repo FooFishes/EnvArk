@@ -14,7 +14,7 @@ import {
   removeGroupMemberMutation,
   revokeRoleMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
-import type { Grant, PolicyGrant, RolesOutputBody } from '@/api/gen/types.gen';
+import type { Grant, MemberSummary, PolicyGrant, RolesOutputBody } from '@/api/gen/types.gen';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
@@ -102,7 +102,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
 
         <dl className={d.attrs}>
           <dt>登录方式</dt>
-          <dd>本地账号</dd>
+          <dd className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</dd>
           <dt>两步验证</dt>
           <dd className={m.mfa.length ? undefined : styles.none}>{mfaText(m.mfa) ?? '未绑定'}</dd>
           <dt>加入时间</dt>
@@ -536,4 +536,11 @@ function PolicyRow({
       </td>
     </tr>
   );
+}
+
+/** How a user logs in: 本地账号, Authentik 单点登录, or nothing left after the provider was removed. */
+function loginMethodText(m: MemberSummary): string {
+  if (m.login_method === 'sso') return `${m.idp?.name ?? ''} 单点登录`;
+  if (m.login_method === 'none') return '无（身份提供方已移除）';
+  return '本地账号';
 }

@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import {
   createMemberMutation,
   listGroupsOptions,
+  listLoginProvidersOptions,
   listRolesOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import {
@@ -14,6 +15,7 @@ import {
   CancelButton,
   Dialog,
   Field,
+  FilterChip,
   fieldStyles,
   Input,
   layout,
@@ -29,20 +31,31 @@ import { Chip } from './ui';
 
 const USERNAME_RULE = '仅限字母、数字与 . _ -';
 
-const schema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, '用户名不能为空')
-    .max(64, '用户名最多 64 个字符')
-    .regex(/^[A-Za-z0-9._-]+$/, USERNAME_RULE),
-  email: z
-    .string()
-    .trim()
-    .max(254, '邮箱最多 254 个字符')
-    .refine((v) => v === '' || (v.includes('@') && !/\s/.test(v)), '邮箱格式不正确'),
-  password: z.string().min(10, '密码至少 10 位').max(256, '密码最多 256 位'),
-});
+/** The login method: 本地账号, or the id of an identity provider. */
+const LOCAL = 'local';
+
+const schema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .min(1, '用户名不能为空')
+      .max(64, '用户名最多 64 个字符')
+      .regex(/^[A-Za-z0-9._-]+$/, USERNAME_RULE),
+    email: z
+      .string()
+      .trim()
+      .max(254, '邮箱最多 254 个字符')
+      .refine((v) => v === '' || (v.includes('@') && !/\s/.test(v)), '邮箱格式不正确'),
+    method: z.string(),
+    password: z.string().max(256, '密码最多 256 位'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.method === LOCAL && v.password.length < 10)
+      ctx.addIssue({ code: 'custom', path: ['password'], message: '密码至少 10 位' });
+    if (v.method !== LOCAL && !v.email.trim())
+      ctx.addIssue({ code: 'custom', path: ['email'], message: '单点登录用户需填写邮箱' });
+  });
 
 type FormValues = z.input<typeof schema>;
 
@@ -51,7 +64,10 @@ interface Choice {
   name: string;
 }
 
-/** 添加用户: a local account with an initial password, its roles and groups. */
+/**
+ * 添加用户: a local account with an initial password, or a user who logs in
+ * through an identity provider; then roles and groups.
+ */
 export function AddUserDialog({
   org,
   open,
@@ -68,10 +84,14 @@ export function AddUserDialog({
   const canGroups = access.groups === 'edit';
   const { data: roles } = useQuery({ ...listRolesOptions({ path: { org } }), enabled: open && canRoles });
   const { data: groups } = useQuery({ ...listGroupsOptions({ path: { org } }), enabled: open && canGroups });
+  const { data: login } = useQuery({ ...listLoginProvidersOptions(), enabled: open });
+  const idps = login?.providers ?? [];
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { username: '', email: '', password: '' },
+    defaultValues: { username: '', email: '', method: LOCAL, password: '' },
   });
+  const method = form.watch('method');
+  const sso = method !== LOCAL;
   const [chosenRoles, setChosenRoles] = useState<Choice[]>([]);
   const [chosenGroups, setChosenGroups] = useState<Choice[]>([]);
 
@@ -108,7 +128,7 @@ export function AddUserDialog({
       body: {
         username: v.username.trim(),
         email: v.email?.trim() || undefined,
-        password: v.password,
+        ...(v.method === LOCAL ? { password: v.password } : { login_method: 'sso' as const, idp: v.method }),
         roles: chosenRoles.length ? chosenRoles.map((r) => r.id) : undefined,
         groups: chosenGroups.length ? chosenGroups.map((g) => g.id) : undefined,
       },
@@ -123,9 +143,11 @@ export function AddUserDialog({
       : memberFieldError(err, 'body.username'));
   const emailError = form.formState.errors.email?.message ?? memberFieldError(err, 'body.email');
   const passwordError = form.formState.errors.password?.message ?? memberFieldError(err, 'body.password');
+  const methodError = memberFieldError(err, 'body.idp');
   const rolesError = memberFieldError(err, 'body.roles');
   const groupsError = memberFieldError(err, 'body.groups');
-  const shownUnderFields = usernameError || emailError || passwordError || rolesError || groupsError;
+  const shownUnderFields =
+    usernameError || emailError || passwordError || methodError || rolesError || groupsError;
   const formError = err && !shownUnderFields ? memberError(err) : undefined;
 
   return (
@@ -150,6 +172,30 @@ export function AddUserDialog({
             {formError}
           </p>
         )}
+        {idps.length > 0 && (
+          <fieldset className={styles.fieldset}>
+            <legend className={fieldStyles.label}>登录方式</legend>
+            <div className={styles.chips}>
+              {[
+                { id: LOCAL, name: '本地账号' },
+                ...idps.map((p) => ({ id: p.id, name: `${p.name} 单点登录` })),
+              ].map((c) => (
+                <FilterChip
+                  key={c.id}
+                  pressed={method === c.id}
+                  onClick={() => {
+                    create.reset();
+                    form.setValue('method', c.id);
+                    form.clearErrors(['password', 'email']);
+                  }}
+                >
+                  {c.name}
+                </FilterChip>
+              ))}
+            </div>
+            {methodError && <p className={fieldStyles.error}>{methodError}</p>}
+          </fieldset>
+        )}
         <div className={styles.pair}>
           <Field label="用户名" hint={USERNAME_RULE} error={usernameError}>
             {({ id, describedBy, invalid }) => (
@@ -164,7 +210,11 @@ export function AddUserDialog({
               />
             )}
           </Field>
-          <Field label="邮箱" error={emailError}>
+          <Field
+            label="邮箱"
+            hint={sso ? '首次登录时用身份提供方核实过的邮箱对应此用户' : undefined}
+            error={emailError}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -178,20 +228,22 @@ export function AddUserDialog({
             )}
           </Field>
         </div>
-        <Field label="初始密码" hint="至少 10 位" error={passwordError}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              size="lg"
-              mono
-              type="password"
-              autoComplete="new-password"
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('password', { onChange: () => create.reset() })}
-            />
-          )}
-        </Field>
+        {!sso && (
+          <Field label="初始密码" hint="至少 10 位" error={passwordError}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                size="lg"
+                mono
+                type="password"
+                autoComplete="new-password"
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('password', { onChange: () => create.reset() })}
+              />
+            )}
+          </Field>
+        )}
         {canRoles && (
           <ChoiceField
             label="身份"
