@@ -1145,23 +1145,6 @@ func selfSigned(t *testing.T) (pemFile []byte, key *ecdsa.PrivateKey) {
 	return append(pemFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk})...), key
 }
 
-// cliLogin logs a device in with envark login, allowed by user, and returns its token.
-func cliLogin(t *testing.T, srv *httptest.Server, user *client) string {
-	t.Helper()
-	device := newClient(t, srv)
-	var start struct {
-		DeviceCode string `json:"device_code"`
-		UserCode   string `json:"user_code"`
-	}
-	device.must("POST", "/auth/cli/device", map[string]string{"device_name": "laptop"}, &start)
-	user.must("POST", "/auth/cli/requests/"+start.UserCode+"/allow", nil, nil)
-	var tok struct {
-		AccessToken string `json:"access_token"`
-	}
-	device.must("POST", "/auth/cli/token", map[string]string{"device_code": start.DeviceCode}, &tok)
-	return tok.AccessToken
-}
-
 func TestIntegrationBackupRestore(t *testing.T) {
 	src := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
 	a := setupBackupAdmin(t, src.Server)
