@@ -3,11 +3,19 @@ id: deployment
 scope:
   - deploy/**
   - docker-compose*.yml
+  - cmd/**
+  - api/**
+  - internal/server/**
+  - internal/httpapi/**
+  - internal/apierr/**
+  - internal/config/**
+  - internal/db/**
 sections:
   scope:
     confirmed_hash: "026186463071"
   components:
     confirmed_hash: "5910789ad949"
+    pending: ["4fa91c5edc8c", "e12747aae17a", "8eaf439b18af", "145e52e63bcb"]
 ---
 # 部署与产品边界
 
@@ -51,3 +59,34 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 - 服务端、`envark` 与 `envarkd` 都使用 Go 编写，维护在同一个代码仓库中。
 - EnvArk 读取的所有环境变量都以 `ENVARK_` 开头。
 - 项目级配置文件固定为项目根目录下的 `.envark.yaml`。
+- Web 控制台使用 React 与 TypeScript 编写，源码在仓库的 `web/` 目录，是独立的前端工程。
+  - Web 控制台不嵌入服务端的二进制文件。
+  - 开发者构建或开发 Web 控制台时，不需要安装 Go，也不需要运行服务端。
+  - 开发者执行 `pnpm dev` 时，Web 控制台用模拟数据响应全部接口。
+  - 开发者执行 `pnpm dev:server` 时，Web 控制台把 `/api/` 下的请求转发到 `ENVARK_SERVER_URL` 指定的服务端，没有设置时转发到 `http://localhost:8080`。
+- Web 控制台容器把 `/api/` 下的请求转发到环境变量 `ENVARK_SERVER_URL` 指定的服务端。
+- 服务端在 Go 代码中声明 REST API，并把接口契约导出为仓库中的 `api/openapi.json`。
+  - Web 控制台的接口类型与请求函数都从 `api/openapi.json` 生成。
+  - 服务端新增或修改接口时，开发者执行 `go generate ./api` 重新导出 `api/openapi.json`，并与代码一起提交。
+- 开发者在仓库根目录执行 `docker compose up --build` 时，本机启动 PostgreSQL、Redis、服务端与 Web 控制台，浏览器访问 `http://localhost:8080`。
+  - 开发者第一次启动前，把 `envark-server keygen` 输出的根密钥写入仓库根目录 `.env` 文件的 `ENVARK_MASTER_KEY`。
+
+## 服务端配置 {#server-config}
+
+服务端的配置都来自环境变量。运维人员部署服务端时，按下表设置。
+
+| 环境变量 | 作用 | 没有设置时 |
+|---|---|---|
+| `ENVARK_DATABASE_URL` | PostgreSQL 连接地址 | 服务端无法启动 |
+| `ENVARK_REDIS_URL` | Redis 连接地址 | 服务端无法启动 |
+| `ENVARK_MASTER_KEY` 或 `ENVARK_MASTER_KEY_FILE` | 根密钥，或保存根密钥的文件路径，见 @encryption#unseal | 服务端无法启动 |
+| `ENVARK_HTTP_ADDR` | 监听地址 | `:8080` |
+| `ENVARK_COOKIE_SECURE` | 登录凭据只通过 HTTPS 发送 | `true` |
+| `ENVARK_SESSION_IDLE` | 用户多久没有操作时登录失效 | {30} 分钟 |
+| `ENVARK_SESSION_MAX_AGE` | 用户登录多久后登录失效 | {24} 小时 |
+| `ENVARK_TRUSTED_PROXIES` | 可信反向代理的网段；审计日志只采信这些代理转发的来源 IP | 不采信任何转发的来源 IP |
+| `ENVARK_LOG_LEVEL`、`ENVARK_LOG_FORMAT` | 日志级别与格式（`json` 或 `text`） | `info`、`json` |
+
+- 服务端启动时，自动把数据库结构升级到当前版本。
+- 服务端启动时读取到的根密钥与实例初始化时的根密钥不一致时，服务端拒绝启动。
+- 运维人员在本机通过 HTTP 访问 EnvArk 时，把 `ENVARK_COOKIE_SECURE` 设为 `false`。

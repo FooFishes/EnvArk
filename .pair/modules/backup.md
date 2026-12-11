@@ -2,9 +2,11 @@
 id: backup
 scope:
   - internal/backup/**
+  - internal/instance/**
 sections:
   recovery-kit:
     confirmed_hash: "ec672233de6a"
+    pending: ["9ed138adee7d", "9ff5d359f5af"]
   snapshots:
     confirmed_hash: "613716c628f9"
   restore:
@@ -21,6 +23,8 @@ EnvArk 通过急救恢复卡与加密定时快照，防止「数据库备份还�
 - 实例管理员首次初始化 EnvArk 时，初始化页面要求下载急救恢复卡。
 - 实例管理员下载急救恢复卡之前，初始化不能完成。
 - 急救恢复卡包含根密钥恢复码与实例指纹。
+- 急救恢复卡生成 {1} 小时后仍没有完成初始化时，这张急救恢复卡作废，初始化页面重新生成一张。
+- 根密钥恢复码按每组 {4} 个字符分组显示，输入时不区分大小写，可以省略分隔符。
 
 ## 定时快照 {#snapshots}
 
