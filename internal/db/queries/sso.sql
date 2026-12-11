@@ -19,9 +19,11 @@ where id = $1;
 -- name: DeleteIdentityProvider :execrows
 delete from identity_providers where id = $1;
 
--- name: ClearIdentityProviderSubjects :exec
--- Unbinds the users of a provider before it is removed; they keep their account.
-update users set idp_subject = null, updated_at = now() where idp_id = $1;
+-- name: ClearIdentityProviderSubjects :many
+-- Unbinds the users of a provider before it is removed; they keep their
+-- account. Returns them, so their logins can be ended.
+update users set idp_subject = null, updated_at = now() where idp_id = $1
+returning id;
 
 -- name: GetUserByIdentity :one
 select * from users where idp_id = @idp_id and idp_subject = @subject::text;

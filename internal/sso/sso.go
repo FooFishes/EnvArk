@@ -399,7 +399,8 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 }
 
 // remove deletes a provider. Its users keep their accounts but can no longer
-// log in until an administrator gives them another login method.
+// log in until an administrator gives them another login method; the logins
+// they have end, as on a login method change.
 func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, error) {
 	if _, err := requireAdmin(ctx); err != nil {
 		return nil, err
@@ -418,9 +419,18 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	var users []uuid.UUID
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		if err := q.ClearIdentityProviderSubjects(ctx, &id); err != nil {
+		var err error
+		if users, err = q.ClearIdentityProviderSubjects(ctx, &id); err != nil {
 			return err
+		}
+		// Their password does not change, so the trigger that ends
+		// command-line logins does not fire: end them here.
+		for _, u := range users {
+			if err := q.DeleteAllUserCLITokens(ctx, u); err != nil {
+				return err
+			}
 		}
 		if _, err := q.DeleteIdentityProvider(ctx, id); err != nil {
 			return err
@@ -431,5 +441,10 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 		return nil, apierr.Internal(err)
 	}
 	s.flow.forget(id)
+	for _, u := range users {
+		if err := s.Identity.Sessions.DeleteAllForUser(ctx, u, ""); err != nil {
+			s.Log.ErrorContext(ctx, "end the sessions of a provider user", "user", u, "err", err)
+		}
+	}
 	return nil, nil
 }

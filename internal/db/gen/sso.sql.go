@@ -32,14 +32,31 @@ func (q *Queries) BindUserIdentity(ctx context.Context, arg BindUserIdentityPara
 	return result.RowsAffected(), nil
 }
 
-const clearIdentityProviderSubjects = `-- name: ClearIdentityProviderSubjects :exec
+const clearIdentityProviderSubjects = `-- name: ClearIdentityProviderSubjects :many
 update users set idp_subject = null, updated_at = now() where idp_id = $1
+returning id
 `
 
-// Unbinds the users of a provider before it is removed; they keep their account.
-func (q *Queries) ClearIdentityProviderSubjects(ctx context.Context, idpID *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, clearIdentityProviderSubjects, idpID)
-	return err
+// Unbinds the users of a provider before it is removed; they keep their
+// account. Returns them, so their logins can be ended.
+func (q *Queries) ClearIdentityProviderSubjects(ctx context.Context, idpID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, clearIdentityProviderSubjects, idpID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const countUnboundProviderUsersByEmail = `-- name: CountUnboundProviderUsersByEmail :one
