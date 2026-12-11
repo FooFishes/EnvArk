@@ -3,9 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MetaOutputBody } from '@/api/gen/types.gen';
 import { db, resetDB } from '@/mocks/handlers';
 import { routeTree } from '@/routeTree.gen';
+import { server } from '@/test/setup';
 import { ToastProvider } from '@/ui';
 
 function renderAt(path: string) {
@@ -25,6 +28,22 @@ function renderAt(path: string) {
     </QueryClientProvider>,
   );
   return { router, user: userEvent.setup() };
+}
+
+/** A fresh instance whose server does not deliver backup. */
+function freshWithoutBackup() {
+  resetDB(false);
+  server.use(
+    http.get('/api/v1/meta', () =>
+      HttpResponse.json<MetaOutputBody>({
+        version: 'dev (mock)',
+        api_version: 1,
+        initialized: false,
+        sealed: false,
+        capabilities: ['secrets', 'audit'],
+      }),
+    ),
+  );
 }
 
 const pathname = (router: ReturnType<typeof renderAt>['router']) => router.state.location.pathname;
@@ -133,14 +152,14 @@ describe('two-step verification', () => {
 
 describe('setup', () => {
   it('offers only a new instance while backup is not delivered', async () => {
-    resetDB(false);
+    freshWithoutBackup();
     renderAt('/setup');
     expect(await screen.findByRole('link', { name: /新建实例/ })).toBeTruthy();
     expect(screen.queryByText('从快照恢复')).toBeNull();
   });
 
   it('keeps restore closed while backup is not delivered', async () => {
-    resetDB(false);
+    freshWithoutBackup();
     const { router } = renderAt('/setup/restore');
     await waitFor(() => expect(pathname(router)).toBe('/setup'));
   });
