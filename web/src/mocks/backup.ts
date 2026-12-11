@@ -2,10 +2,12 @@
  * Mock API of 备份与恢复: storage targets, the backup public key, snapshots
  * and the restore of a fresh instance. Follows the server's rules
  * (internal/backup): instance administrators only, unique target names,
- * per-kind fields, one snapshot at a time, and the same error codes.
+ * per-kind fields, one snapshot at a time, the retention count, and the same
+ * error codes.
  *
  * A target whose fields contain "unreachable", "denied" or "missing" fails
- * the connection test and its snapshots with the matching reason.
+ * the connection test and its snapshots with the matching reason. One whose
+ * fields contain "nodelete" takes snapshots but cannot remove older ones.
  */
 import { delay, HttpResponse, http } from 'msw';
 import type {
@@ -14,6 +16,7 @@ import type {
   Problem,
   PublicKeyInputBody,
   RestoreStatus,
+  RetentionInputBody,
   Snapshot,
   Target,
   TargetBody,
@@ -28,6 +31,8 @@ const SESSION_KEY = 'envark.mock.session';
 const MODE_KEY = 'envark.mock.mode';
 const ITEM = 'instance.backup';
 const INTERVAL_HOURS = 24;
+const DEFAULT_RETENTION = 30;
+const MAX_RETENTION = 1000;
 const PAGE = 50;
 const HOUR = 3_600_000;
 
@@ -39,6 +44,9 @@ interface BackupState {
   targets: MTarget[];
   publicKey: string | null;
   publicKeySetAt: string | null;
+  /** Snapshots each target keeps. */
+  retention: number;
+  /** Newest first, like the server's list. */
   snapshots: Snapshot[];
   timers: ReturnType<typeof setTimeout>[];
   restore: RestoreStatus & { startedAt?: number };
@@ -100,6 +108,7 @@ function seed(): BackupState {
     targets,
     publicKey: 'age1qz8xj7v3n9k2m5w8r4t6y0p2s7d9f3g5h8j1k4l6z0x2c5v8b1n4m7k3vx',
     publicKeySetAt: new Date(Date.now() - 10 * 24 * HOUR).toISOString(),
+    retention: DEFAULT_RETENTION,
     snapshots,
     timers: [],
     restore: { state: 'idle', rows_written: 0, rows_total: 0, upgrade: false },
@@ -157,17 +166,50 @@ function overview(): Overview {
     interval_hours: INTERVAL_HOURS,
     next_at: nextAt(),
     running: running(),
+    retention: state.retention,
   };
 }
 
+/** The time stamp in the name of a snapshot file; undefined for other files. */
+const stampOf = (name = '') => /^envark-snapshot-(\d{8}-\d{6})\.snap(\.age)?$/.exec(name)?.[1];
+
+/**
+ * After a push to a target succeeded, marks the target's snapshots beyond
+ * the retention count as removed, newest kept by the time in the file name;
+ * the one just pushed always stays. Returns how many were removed.
+ */
+function prune(pushed: Snapshot): number {
+  const held = state.snapshots
+    .filter(
+      (s) =>
+        s.target_name === pushed.target_name &&
+        s.status === 'success' &&
+        !s.pruned_at &&
+        s.id !== pushed.id &&
+        stampOf(s.object) !== undefined,
+    )
+    .sort((a, b) => (stampOf(b.object) ?? '').localeCompare(stampOf(a.object) ?? ''));
+  const removed = held.slice(state.retention - 1);
+  const now = new Date().toISOString();
+  for (const s of removed) s.pruned_at = now;
+  return removed.length;
+}
+
 /** The reason a target fails, from the keywords in its fields. */
-function failure(t: Pick<TargetBody, 'endpoint' | 'bucket' | 'path' | 'access_key_id' | 'username'>) {
-  const text = [t.endpoint, t.bucket, t.path, t.access_key_id, t.username].join(' ');
+type Fields = Pick<TargetBody, 'endpoint' | 'bucket' | 'path' | 'access_key_id' | 'username'>;
+
+const fieldText = (t: Fields) => [t.endpoint, t.bucket, t.path, t.access_key_id, t.username].join(' ');
+
+function failure(t: Fields) {
+  const text = fieldText(t);
   if (text.includes('unreachable')) return 'target_unreachable';
   if (text.includes('denied')) return 'target_denied';
   if (text.includes('missing')) return 'target_not_found';
   return undefined;
 }
+
+/** The reason removing older snapshots from a target fails. */
+const pruneFailure = (t: Fields) => (fieldText(t).includes('nodelete') ? 'target_denied' : undefined);
 
 const namePattern = /^[A-Za-z0-9._-]{1,64}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -396,6 +438,24 @@ export const backupHandlers = [
     return noContent();
   }),
 
+  http.put(`${API}/retention`, async ({ params, request }) => {
+    const u = allow(params.org, 'edit');
+    if (u instanceof Response) return u;
+    const n = ((await request.json()) as Partial<RetentionInputBody>).retention;
+    if (typeof n !== 'number' || !Number.isInteger(n))
+      return problem(422, 'validation_failed', [field('body.retention', 'invalid')]);
+    if (n < 1 || n > MAX_RETENTION)
+      return problem(422, 'validation_failed', [field('body.retention', 'invalid_retention')]);
+    if (n !== state.retention) {
+      record(u.username, 'backup.retention_update', 'backup_retention', String(n), {
+        previous_retention: state.retention,
+        retention: n,
+      });
+      state.retention = n;
+    }
+    return HttpResponse.json({ retention: n });
+  }),
+
   http.get(`${API}/snapshots`, ({ params, request }) => {
     const u = allow(params.org, 'view');
     if (u instanceof Response) return u;
@@ -431,6 +491,8 @@ export const backupHandlers = [
     state.timers.push(
       setTimeout(() => {
         const failed: string[] = [];
+        const pruneFailed: string[] = [];
+        const pruned: Record<string, number> = {};
         for (const [i, row] of rows.entries()) {
           const t = targets[i];
           const reason = t ? failure(t) : 'target_write_failed';
@@ -443,11 +505,21 @@ export const backupHandlers = [
           } else {
             row.status = 'success';
             row.size = 49_402_102;
+            const pruneReason = t && pruneFailure(t);
+            if (pruneReason) {
+              row.prune_error_code = pruneReason;
+              pruneFailed.push(row.target_name);
+            } else {
+              const n = prune(row);
+              if (n > 0) pruned[row.target_name] = n;
+            }
           }
         }
         record(u.username, 'backup.snapshot', 'backup', objectName(at, encrypted), {
           origin: 'manual',
           failed,
+          ...(Object.keys(pruned).length > 0 && { pruned }),
+          ...(pruneFailed.length > 0 && { prune_failed: pruneFailed }),
         });
       }, 1200),
     );
@@ -530,4 +602,10 @@ export function emptyBackup() {
   state.snapshots = [];
   state.publicKey = null;
   state.publicKeySetAt = null;
+}
+
+/** For tests: lets the next snapshots of a target take but fail to remove older ones. */
+export function failPruning(target = 'local') {
+  const t = state.targets.find((x) => x.name === target);
+  if (t) t.path = `${t.path ?? ''}/nodelete`;
 }
