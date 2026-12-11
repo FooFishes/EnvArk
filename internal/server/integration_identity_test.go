@@ -1285,6 +1285,14 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	idpB.logIn(oidcPerson{Sub: "kc-dave", Email: "carol@example.com", EmailVerified: true})
 	newClient(t, env.srv).ssoLoginFails(idpB, b, http.StatusForbidden, "account_disabled")
 	put(alice, "bob", toSSO(b))
+	// frank is logged in through Keycloak in a browser and on the command line.
+	alice.must("POST", o+"/members", map[string]any{"username": "frank", "email": "frank@example.com", "login_method": "sso", "idp": b}, nil)
+	idpB.logIn(oidcPerson{Sub: "kc-frank", Email: "frank@example.com", EmailVerified: true})
+	frank := newClient(t, env.srv)
+	frank.ssoLogin(idpB, b)
+	frankCLI := newClient(t, env.srv)
+	frankCLI.http.Transport = bearer{token: cliLogin(t, env.srv, frank)}
+	frankCLI.must("GET", "/auth/cli/whoami", nil, nil)
 
 	// Removing a provider lists its users first, and needs a recent verification.
 	got := alice.providers()["Keycloak"]
@@ -1295,7 +1303,7 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 			t.Fatalf("Keycloak user %s without the organization: %+v", u.Username, u)
 		}
 	}
-	if got.UserCount != 2 || !slices.Equal(users, []string{"bob", "dave"}) {
+	if got.UserCount != 3 || !slices.Equal(users, []string{"bob", "dave", "frank"}) {
 		t.Fatalf("Keycloak lists %v (%d users)", users, got.UserCount)
 	}
 	env.staleVerification(alice)
@@ -1303,10 +1311,14 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	alice.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
 	alice.must("DELETE", "/instance/idps/"+b, nil, nil)
 
-	// Its users keep their accounts but cannot log in until they get another login method.
+	// Its users keep their accounts but cannot log in until they get another
+	// login method; logins they still have end, as on a login method change.
 	if m := alice.member(o, "bob"); m.LoginMethod != "none" || m.IdP != nil {
 		t.Fatalf("bob after removing Keycloak = %+v", m)
 	}
+	frank.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
+	frankCLI.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/cli/whoami", nil)
+	alice.me() // the administrator who removed it stays logged in
 	newClient(t, env.srv).expect(http.StatusNotFound, "not_found", "POST", "/auth/oidc/"+b+"/start", map[string]string{})
 	if _, ok := alice.providers()["Keycloak"]; ok {
 		t.Fatal("Keycloak is still listed")
