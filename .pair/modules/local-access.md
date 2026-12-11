@@ -10,6 +10,7 @@ sections:
     confirmed_hash: "c26f6552790c"
   link:
     confirmed_hash: "b175fb7bc13c"
+    pending: ["4aedc23831a8"]
   run:
     confirmed_hash: "aaf5a1db6231"
   activate:
@@ -41,6 +42,8 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 每个项目目录只需执行一次 `envark link` 完成绑定，并防止 `.env` 被误提交到 Git 仓库。
 
 - 开发者在项目目录执行 `envark link` 时，`envark` 把当前目录绑定到指定的项目与环境，并写入 `.envark.yaml`。
+- `.envark.yaml` 提交进项目的 Git 仓库，团队成员克隆项目后执行一次 `envark link` 即可使用同一份绑定。
+  - `.envark.yaml` 记录服务端地址、组织、项目、默认环境、文件夹路径、`.env` 的位置与证书的导出路径，不记录任何密钥值。
 - `envark link` 自动把 `.env` 写入 `.git/info/exclude`。
   - 项目原有的 `.gitignore` 保持不变。
   - Git 不把 `.env` 列为未跟踪文件，防止开发者误提交 `.env`。
