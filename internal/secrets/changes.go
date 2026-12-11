@@ -536,15 +536,20 @@ func (s *Service) readSource(ctx context.Context, q *gen.Queries, org uuid.UUID,
 }
 
 func (s *Service) decryptVersion(ctx context.Context, q *gen.Queries, projectID, id uuid.UUID, version int32) (plainValue, error) {
-	v, err := q.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: id, Version: version})
-	if err != nil {
-		return plainValue{}, err
-	}
 	proj, err := q.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return plainValue{}, err
 	}
 	pk, err := s.projectKey(proj)
+	if err != nil {
+		return plainValue{}, err
+	}
+	return decryptWith(ctx, q, pk, id, version)
+}
+
+// decryptWith decrypts a version of a key of the project whose key is pk.
+func decryptWith(ctx context.Context, q *gen.Queries, pk crypto.Key, id uuid.UUID, version int32) (plainValue, error) {
+	v, err := q.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: id, Version: version})
 	if err != nil {
 		return plainValue{}, err
 	}

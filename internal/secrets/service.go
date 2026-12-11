@@ -55,18 +55,28 @@ func Register(api *httpapi.API, s *Service) {
 		}
 		return op
 	}
+	// Reading operations machine identities may call as well, within their path policies.
+	machines := func(op huma.Operation) huma.Operation {
+		op = reg(op)
+		op.Security = httpapi.SessionOrMachineAuth
+		return op
+	}
 	p := "/orgs/{org}/projects"
 	e := p + "/{project}/environments/{env}"
 
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "listProjects", Method: http.MethodGet, Path: p, Summary: "List projects", Tags: []string{"projects"}}), s.listProjects)
+	huma.Register(api.V1, machines(huma.Operation{OperationID: "listProjects", Method: http.MethodGet, Path: p, Summary: "List projects", Tags: []string{"projects"}}), s.listProjects)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createProject", Method: http.MethodPost, Path: p, Summary: "Create a project", Tags: []string{"projects"}, DefaultStatus: http.StatusCreated}), s.createProject)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "getProject", Method: http.MethodGet, Path: p + "/{project}", Summary: "Get a project and its environments", Tags: []string{"projects"}}), s.getProject)
+	huma.Register(api.V1, machines(huma.Operation{OperationID: "getProject", Method: http.MethodGet, Path: p + "/{project}", Summary: "Get a project and its environments", Tags: []string{"projects"}}), s.getProject)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateProject", Method: http.MethodPatch, Path: p + "/{project}", Summary: "Update a project", Tags: []string{"projects"}}), s.updateProject)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteProject", Method: http.MethodDelete, Path: p + "/{project}", Summary: "Delete a project", Tags: []string{"projects"}, DefaultStatus: http.StatusNoContent}), s.deleteProject)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "compareEnvironments", Method: http.MethodGet, Path: p + "/{project}/compare", Summary: "Key names of every environment side by side", Tags: []string{"projects"}}), s.compare)
 
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createEnvironment", Method: http.MethodPost, Path: p + "/{project}/environments", Summary: "Create an environment", Tags: []string{"environments"}, DefaultStatus: http.StatusCreated}), s.createEnvironment)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "getEnvironment", Method: http.MethodGet, Path: e, Summary: "Folders and keys of an environment, without values", Tags: []string{"environments"}}), s.getEnvironment)
+	huma.Register(api.V1, machines(huma.Operation{OperationID: "getEnvironment", Method: http.MethodGet, Path: e, Summary: "Folders and keys of an environment, without values", Tags: []string{"environments"}}), s.getEnvironment)
+	huma.Register(api.V1, machines(huma.Operation{
+		OperationID: "readEnvironmentValues", Method: http.MethodPost, Path: e + "/values", Summary: "Values of every readable key of an environment or folder", Tags: []string{"environments"},
+		Description: "For envark run and envarkd. Keys the caller may list but not read come back under unreadable. Every value returned is recorded in the audit log.",
+	}), s.readValues)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteEnvironment", Method: http.MethodDelete, Path: e, Summary: "Delete an environment", Tags: []string{"environments"}, DefaultStatus: http.StatusNoContent}), s.deleteEnvironment)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createFolder", Method: http.MethodPost, Path: e + "/folders", Summary: "Create a folder", Tags: []string{"environments"}, DefaultStatus: http.StatusCreated}), s.createFolder)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteFolder", Method: http.MethodDelete, Path: e + "/folders", Summary: "Delete a folder, its subfolders and keys", Tags: []string{"environments"}}), s.deleteFolder)
@@ -77,7 +87,7 @@ func Register(api *httpapi.API, s *Service) {
 
 	k := "/orgs/{org}/secrets/{secret}"
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getSecret", Method: http.MethodGet, Path: k, Summary: "Get a key, its versions and the keys that reference it"}), s.getSecret)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "revealSecret", Method: http.MethodPost, Path: k + "/reveal", Summary: "Read the value of a key or of one of its versions"}), s.reveal)
+	huma.Register(api.V1, machines(huma.Operation{OperationID: "revealSecret", Method: http.MethodPost, Path: k + "/reveal", Summary: "Read the value of a key or of one of its versions"}), s.reveal)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "rollbackSecret", Method: http.MethodPost, Path: k + "/rollback", Summary: "Restore a key to an earlier version", Tags: []string{"history"}}), s.rollbackSecret)
 }
 
