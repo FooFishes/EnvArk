@@ -27,6 +27,8 @@ var DefaultExpiryReminders = []int{30, 14, 7, 1}
 type OrgSettings struct {
 	FileSizeLimit   *int  `json:"file_size_limit,omitempty"`
 	ExpiryReminders []int `json:"expiry_reminders,omitempty"`
+	// ExpiryWebhooks receive certificate expiry reminders.
+	ExpiryWebhooks []StoredWebhook `json:"expiry_webhooks,omitempty"`
 }
 
 // ParseOrgSettings reads the stored settings.
@@ -45,6 +47,7 @@ func registerOrgSettings(api *httpapi.API, s *Service) {
 		OperationID: "updateOrgSettings", Method: http.MethodPatch, Path: "/orgs/{org}/settings",
 		Summary: "Change organization limits and defaults", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
 	}, s.updateOrgSettings)
+	registerWebhookTest(api, s)
 }
 
 // IntSetting is a numeric setting with its default.
@@ -64,8 +67,9 @@ type IntListSetting struct {
 // OrgSettingsOutput lists the settings the caller can view; others are null.
 type OrgSettingsOutput struct {
 	Body struct {
-		FileSizeLimit   *IntSetting     `json:"file_size_limit,omitempty" doc:"Largest file value in bytes (secrets group)"`
-		ExpiryReminders *IntListSetting `json:"expiry_reminders,omitempty" doc:"Days before certificate expiry to send reminders (certificates group)"`
+		FileSizeLimit   *IntSetting         `json:"file_size_limit,omitempty" doc:"Largest file value in bytes (secrets group)"`
+		ExpiryReminders *IntListSetting     `json:"expiry_reminders,omitempty" doc:"Days before certificate expiry to send reminders (certificates group)"`
+		ExpiryWebhooks  *WebhookListSetting `json:"expiry_webhooks,omitempty" doc:"Webhooks that receive certificate expiry reminders (certificates group, same item as expiry_reminders)"`
 	}
 }
 
@@ -85,6 +89,7 @@ func (s *Service) settingsOutput(acc *policy.Access) *OrgSettingsOutput {
 			v = st.ExpiryReminders
 		}
 		out.Body.ExpiryReminders = &IntListSetting{Value: v, Default: DefaultExpiryReminders, Editable: acc.Settings.Can("certificates.expiry_reminders", policy.Edit)}
+		out.Body.ExpiryWebhooks = webhookSetting(st, acc.Settings.Can("certificates.expiry_reminders", policy.Edit))
 	}
 	return out
 }
@@ -101,9 +106,10 @@ func (s *Service) getOrgSettings(ctx context.Context, in *OrgPath) (*OrgSettings
 type UpdateOrgSettingsInput struct {
 	OrgPath
 	Body struct {
-		FileSizeLimit   *int     `json:"file_size_limit,omitempty" minimum:"1024" maximum:"104857600"`
-		ExpiryReminders []int    `json:"expiry_reminders,omitempty" maxItems:"10"`
-		Reset           []string `json:"reset,omitempty" enum:"file_size_limit,expiry_reminders"`
+		FileSizeLimit   *int           `json:"file_size_limit,omitempty" minimum:"1024" maximum:"104857600"`
+		ExpiryReminders []int          `json:"expiry_reminders,omitempty" maxItems:"10"`
+		ExpiryWebhooks  []WebhookInput `json:"expiry_webhooks,omitempty" maxItems:"10" doc:"Replaces every webhook; send an empty list to remove all"`
+		Reset           []string       `json:"reset,omitempty" enum:"file_size_limit,expiry_reminders,expiry_webhooks"`
 	}
 }
 
@@ -141,6 +147,20 @@ func (s *Service) updateOrgSettings(ctx context.Context, in *UpdateOrgSettingsIn
 			st.ExpiryReminders = nil
 		}
 		changed = append(changed, "expiry_reminders")
+	}
+	if in.Body.ExpiryWebhooks != nil || slices.Contains(in.Body.Reset, "expiry_webhooks") {
+		if err := acc.Require("certificates.expiry_reminders", policy.Edit); err != nil {
+			return nil, err
+		}
+		hooks, err := s.applyWebhooks(acc.Org, st.ExpiryWebhooks, in.Body.ExpiryWebhooks)
+		if err != nil {
+			return nil, err
+		}
+		st.ExpiryWebhooks = hooks
+		if slices.Contains(in.Body.Reset, "expiry_webhooks") {
+			st.ExpiryWebhooks = nil
+		}
+		changed = append(changed, "expiry_webhooks")
 	}
 	raw, err := json.Marshal(st)
 	if err != nil {
