@@ -1005,22 +1005,22 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 	// The ID token must carry this login's nonce, be issued to EnvArk by the
 	// provider, be signed with its key and be unexpired.
 	idp.logIn(carolAtIdP)
-	for name, knob := range map[string]func(f *fakeOIDC){
-		"nonce":    func(f *fakeOIDC) { f.tamper = func(c map[string]any) { c["nonce"] = "another login" } },
-		"audience": func(f *fakeOIDC) { f.tamper = func(c map[string]any) { c["aud"] = "another-client" } },
-		"issuer":   func(f *fakeOIDC) { f.tamper = func(c map[string]any) { c["iss"] = "https://evil.example" } },
-		"expiry":   func(f *fakeOIDC) { f.tamper = func(c map[string]any) { c["exp"] = time.Now().Add(-time.Minute).Unix() } },
-		"at_hash":  func(f *fakeOIDC) { f.tamper = func(c map[string]any) { c["at_hash"] = "AAAAAAAAAAAAAAAAAAAAAA" } },
-		"key":      func(f *fakeOIDC) { f.wrongKey = true },
+	for name, tamper := range map[string]func(claims map[string]any){
+		"nonce":    func(c map[string]any) { c["nonce"] = "another login" },
+		"audience": func(c map[string]any) { c["aud"] = "another-client" },
+		"issuer":   func(c map[string]any) { c["iss"] = "https://evil.example" },
+		"expiry":   func(c map[string]any) { c["exp"] = time.Now().Add(-time.Minute).Unix() },
+		"at_hash":  func(c map[string]any) { c["at_hash"] = "AAAAAAAAAAAAAAAAAAAAAA" },
+		"key":      nil, // the claims are right, the signature is by another key
 	} {
-		idp.set(knob)
+		idp.set(func(f *fakeOIDC) { f.tamper, f.wrongKey = tamper, tamper == nil })
 		c := newClient(t, env.srv)
 		state, code := idp.approve(c.ssoStart(id, ""))
 		if _, status, problem := c.ssoFinish(state, code); status != http.StatusUnauthorized || problem != "sso_failed" {
 			t.Fatalf("ID token with a wrong %s: %d %s", name, status, problem)
 		}
-		idp.set(func(f *fakeOIDC) { f.tamper, f.wrongKey = nil, false })
 	}
+	idp.set(func(f *fakeOIDC) { f.tamper, f.wrongKey = nil, false })
 
 	// The state must be one this browser started.
 	state, code := idp.approve(browser.ssoStart(id, "/o/acme/projects"))
