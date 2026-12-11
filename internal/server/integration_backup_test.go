@@ -626,6 +626,41 @@ values (gen_random_uuid(), gen_random_uuid(), 'manual', $1, 'local', 'local', no
 		bob.expect(http.StatusForbidden, "forbidden", r.method, r.path, r.body)
 	}
 
+	// The list pages through runs whose snapshots share a start time.
+	if _, err := s.DB.Pool.Exec(ctx, `
+insert into backup_snapshots (id, run_id, origin, target_name, target_kind, started_at, finished_at, status, object)
+select gen_random_uuid(), r.id, 'schedule', 't' || t, 'local', r.at, r.at, 'success', 'old'
+from (select gen_random_uuid() as id, now() - make_interval(days => n) as at from generate_series(1, 40) n) r,
+     generate_series(1, 3) t`); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	var last time.Time
+	cursor := ""
+	for pages := 0; ; pages++ {
+		var page struct {
+			Snapshots  []backupSnapshot `json:"snapshots"`
+			NextCursor string           `json:"next_cursor"`
+		}
+		c.must("GET", a.b+"/snapshots?cursor="+url.QueryEscape(cursor), nil, &page)
+		if len(page.Snapshots) > backup.SnapshotPageSize || pages > 5 {
+			t.Fatalf("page of %d snapshots", len(page.Snapshots))
+		}
+		for _, s := range page.Snapshots {
+			if seen[s.ID] || (!last.IsZero() && s.StartedAt.After(last)) {
+				t.Fatalf("snapshot %s repeated or out of order", s.ID)
+			}
+			seen[s.ID], last = true, s.StartedAt
+		}
+		if cursor = page.NextCursor; cursor == "" {
+			break
+		}
+	}
+	if len(seen) != 8+120 {
+		t.Fatalf("paged through %d snapshots, want %d", len(seen), 8+120)
+	}
+	c.expect(http.StatusUnprocessableEntity, "validation_failed", "GET", a.b+"/snapshots?cursor=bogus", nil)
+
 	// Audit entries of every change, with alice as the actor.
 	for action, want := range map[string]int{
 		"backup.target_create": 2, "backup.target_delete": 1, "backup.key_set": 1, "backup.key_clear": 1,
@@ -1148,7 +1183,19 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	dav := webdavServer(t, "envark", "dav-password")
 	davTarget := map[string]any{"name": "dav", "kind": "webdav", "endpoint": dav.URL + "/", "username": "envark", "secret": "dav-password"}
 	c.expect(http.StatusNoContent, "", "POST", a.b+"/targets/test", davTarget)
-	c.must("POST", a.b+"/targets", davTarget, nil)
+	var davSaved backupTarget
+	c.must("POST", a.b+"/targets", davTarget, &davSaved)
+	// Changing it with the password left blank keeps the stored one; a wrong one is refused.
+	davEdit := map[string]any{"name": "dav", "kind": "webdav", "endpoint": dav.URL + "/", "username": "envark"}
+	c.must("PUT", a.b+"/targets/"+davSaved.ID, davEdit, &davSaved)
+	if !davSaved.HasSecret {
+		t.Fatalf("target after a change without a password = %+v", davSaved)
+	}
+	c.expect(http.StatusNoContent, "", "POST", a.b+"/targets/test", map[string]any{"id": davSaved.ID, "name": "dav", "kind": "webdav", "endpoint": dav.URL + "/", "username": "envark"})
+	c.expect(http.StatusUnprocessableEntity, backup.ReasonDenied, "POST", a.b+"/targets/test", map[string]any{"name": "dav", "kind": "webdav", "endpoint": dav.URL + "/", "username": "envark", "secret": "wrong"})
+	if e := a.audit("backup.target_update"); len(e) != 1 || e[0].Detail["secret_changed"] != false {
+		t.Fatalf("target update events = %+v", e)
+	}
 	dir := t.TempDir()
 	c.must("POST", a.b+"/targets", map[string]any{"name": "local", "kind": "local", "path": dir}, nil)
 	c.must("PUT", a.b+"/retention", map[string]int{"retention": 7}, nil)
