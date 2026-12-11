@@ -403,3 +403,142 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 		}
 	}
 }
+
+// machineClient calls the API with a machine access token instead of cookies.
+func machineClient(t *testing.T, srv *httptest.Server, token string) *client {
+	c := newClient(t, srv)
+	c.http.Transport = bearer{token: token}
+	return c
+}
+
+type bearer struct{ token string }
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestIntegrationMachineIdentities(t *testing.T) {
+	srv := testServer(t)
+	const pw = "correct horse battery"
+	alice := newClient(t, srv)
+	var kit struct {
+		SetupID string `json:"setup_id"`
+	}
+	alice.must("POST", "/setup/recovery-kit", nil, &kit)
+	alice.must("POST", "/setup", map[string]any{
+		"setup_id": kit.SetupID, "org_name": "Acme",
+		"admin": map[string]string{"username": "alice", "password": pw},
+	}, nil)
+	alice.login("alice", pw)
+	var me struct {
+		Orgs []struct {
+			Slug string `json:"slug"`
+		} `json:"orgs"`
+	}
+	alice.must("GET", "/me", nil, &me)
+	org := me.Orgs[0].Slug
+	o := "/orgs/" + org
+	alice.must("POST", o+"/projects", map[string]any{"name": "payment-api", "environments": []map[string]string{{"name": "prod", "color": "indigo"}}}, nil)
+	prod := o + "/projects/payment-api/environments/prod"
+	alice.must("POST", prod+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "PORT", "value_type": "text", "value": "8080"},
+		{"op": "create", "folder": "/db", "key": "DATABASE_URL", "value_type": "text", "value": "postgres://prod"},
+	}}, nil)
+
+	// An AppRole reachable from this test only, with one renewal.
+	type appRole struct {
+		ID       string `json:"id"`
+		ClientID string `json:"client_id"`
+		Renewals int    `json:"renewals"`
+	}
+	var created struct {
+		AppRole appRole `json:"approle"`
+		Secret  string  `json:"secret"`
+	}
+	settings := map[string]any{"name": "jenkins-deploy", "ip_allowlist": []string{"127.0.0.1"}, "expires_at": time.Now().Add(24 * time.Hour), "max_renewals": 1}
+	alice.must("POST", o+"/approles", settings, &created)
+	alice.expect(http.StatusConflict, "name_taken", "POST", o+"/approles", settings)
+	if created.Secret == "" || created.AppRole.ClientID == "" {
+		t.Fatalf("created = %+v", created)
+	}
+	var detail struct {
+		AppRole map[string]any `json:"approle"`
+	}
+	alice.must("GET", o+"/approles/"+created.AppRole.ID, nil, &detail)
+	if _, leaked := detail.AppRole["secret"]; leaked {
+		t.Fatal("the Secret came back after creation")
+	}
+
+	anon := newClient(t, srv)
+	creds := map[string]string{"client_id": created.AppRole.ClientID, "secret": created.Secret}
+	anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/machine/approle", map[string]string{"client_id": created.AppRole.ClientID, "secret": "ars_wrong"})
+	var tok struct {
+		AccessToken string `json:"access_token"`
+		Org         string `json:"org"`
+		Renewable   bool   `json:"renewable"`
+	}
+	anon.must("POST", "/auth/machine/approle", creds, &tok)
+	if tok.AccessToken == "" || tok.Org != org || !tok.Renewable {
+		t.Fatalf("token = %+v", tok)
+	}
+	bot := machineClient(t, srv, tok.AccessToken)
+
+	// Without a path policy the machine sees nothing; human-only operations refuse it.
+	var projects struct {
+		Projects []any `json:"projects"`
+	}
+	bot.must("GET", o+"/projects", nil, &projects)
+	if len(projects.Projects) != 0 {
+		t.Fatalf("the machine sees %d projects without a policy", len(projects.Projects))
+	}
+	bot.expect(http.StatusForbidden, "machine_not_allowed", "GET", "/me", nil)
+	bot.expect(http.StatusForbidden, "machine_not_allowed", "POST", prod+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "X", "value_type": "text", "value": "y"},
+	}})
+	bot.expect(http.StatusForbidden, "machine_not_allowed", "GET", o+"/machines", nil)
+
+	alice.must("POST", o+"/policies", map[string]any{
+		"subject_type": "machine", "subject_id": created.AppRole.ID, "project": "payment-api", "scope": "prod:/db/*", "actions": []string{"list", "read"},
+	}, nil)
+	var values struct {
+		Values []struct {
+			Key   string  `json:"key"`
+			Value *string `json:"value"`
+		} `json:"values"`
+	}
+	bot.must("POST", prod+"/values", map[string]any{}, &values)
+	if len(values.Values) != 1 || values.Values[0].Key != "DATABASE_URL" || values.Values[0].Value == nil || *values.Values[0].Value != "postgres://prod" {
+		t.Fatalf("values = %+v", values)
+	}
+
+	// One renewal, then the limit refuses both renewals and logins.
+	bot.must("POST", "/auth/machine/renew", nil, nil)
+	bot.expect(http.StatusForbidden, "renewal_limit_reached", "POST", "/auth/machine/renew", nil)
+	anon.expect(http.StatusForbidden, "renewal_limit_reached", "POST", "/auth/machine/approle", creds)
+	bot.must("GET", "/auth/machine/token", nil, nil)
+
+	// A new Secret ends the old one and its tokens and starts the count over.
+	var regenerated struct {
+		Secret string `json:"secret"`
+	}
+	alice.must("POST", o+"/approles/"+created.AppRole.ID+"/secret", nil, &regenerated)
+	bot.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/machine/token", nil)
+	anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/machine/approle", creds)
+	anon.must("POST", "/auth/machine/approle", map[string]string{"client_id": created.AppRole.ClientID, "secret": regenerated.Secret}, &tok)
+
+	// Outside the allowlist the token stops working.
+	alice.must("PATCH", o+"/approles/"+created.AppRole.ID, map[string]any{"ip_allowlist": []string{"192.0.2.0/24"}}, nil)
+	machineClient(t, srv, tok.AccessToken).expect(http.StatusForbidden, "ip_not_allowed", "GET", "/auth/machine/token", nil)
+
+	// Deleting the AppRole takes its policies with it.
+	alice.must("DELETE", o+"/approles/"+created.AppRole.ID, nil, nil)
+	var policies struct {
+		Policies []any `json:"policies"`
+	}
+	alice.must("GET", o+"/policies", nil, &policies)
+	if len(policies.Policies) != 0 {
+		t.Fatalf("%d policies outlived their AppRole", len(policies.Policies))
+	}
+}

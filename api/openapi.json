@@ -1,6 +1,172 @@
 {
   "components": {
     "schemas": {
+      "AppRole": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Logins and tokens stop working at this time",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip_allowlist": {
+            "description": "CIDRs requests must come from",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_auth_at": {
+            "description": "Last login or renewal",
+            "format": "date-time",
+            "type": "string"
+          },
+          "max_renewals": {
+            "description": "Token renewals allowed before logins fail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "renewals": {
+            "description": "Token renewals used since the Secret was generated",
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret_created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "expired: past expires_at; exhausted: no renewals left",
+            "enum": [
+              "active",
+              "expired",
+              "exhausted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_id",
+          "ip_allowlist",
+          "expires_at",
+          "max_renewals",
+          "renewals",
+          "status",
+          "secret_created_at",
+          "policy_count",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AppRoleDetailOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approle": {
+            "$ref": "#/components/schemas/AppRole"
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/MachinePolicy"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approle",
+          "policies"
+        ],
+        "type": "object"
+      },
+      "AppRoleLoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "AppRoleSecretOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approle": {
+            "$ref": "#/components/schemas/AppRole"
+          },
+          "secret": {
+            "description": "Shown once; only its hash is stored",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approle",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "AppRoleSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "Must be in the future",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ip_allowlist": {
+            "description": "CIDRs or single addresses; at least one",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "max_renewals": {
+            "description": "1 to 100000",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ip_allowlist",
+          "expires_at",
+          "max_renewals"
+        ],
+        "type": "object"
+      },
       "ApplyChangesInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -350,9 +516,11 @@
             "type": "string"
           },
           "subject_type": {
+            "description": "machine: an AppRole or an OIDC trust rule",
             "enum": [
               "user",
-              "group"
+              "group",
+              "machine"
             ],
             "type": "string"
           }
@@ -1109,6 +1277,130 @@
         ],
         "type": "object"
       },
+      "MachinePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "scope": {
+            "description": "环境:路径, e.g. prod:/ai/*",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "scope",
+          "actions",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "MachineRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "approle",
+              "oidc"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "MachineToken": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "description": "Send as Authorization: Bearer \u003ctoken\u003e",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds until the token expires",
+            "format": "int64",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/MachineRef"
+          },
+          "org": {
+            "description": "Slug of the organization the identity belongs to",
+            "type": "string"
+          },
+          "renewable": {
+            "description": "Whether machineRenewToken can extend it (AppRole tokens)",
+            "type": "boolean"
+          },
+          "token_type": {
+            "enum": [
+              "Bearer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_at",
+          "expires_in",
+          "org",
+          "identity",
+          "renewable"
+        ],
+        "type": "object"
+      },
+      "MachinesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approles": {
+            "items": {
+              "$ref": "#/components/schemas/AppRole"
+            },
+            "type": "array"
+          },
+          "trust_rules": {
+            "items": {
+              "$ref": "#/components/schemas/TrustRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approles",
+          "trust_rules"
+        ],
+        "type": "object"
+      },
       "MeOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1300,6 +1592,33 @@
         "required": [
           "name",
           "color"
+        ],
+        "type": "object"
+      },
+      "OIDCLoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Slug of the organization whose trust rules apply",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rule": {
+            "description": "Name of the trust rule to use; needed only when several rules match",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "token": {
+            "description": "The JWT issued by the CI platform",
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "org",
+          "token"
         ],
         "type": "object"
       },
@@ -1717,6 +2036,51 @@
         ],
         "type": "object"
       },
+      "ReadValuesInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Folder to read, with its subfolders; omit for the whole environment",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReadValuesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadableKey"
+            },
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/Value"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "folder",
+          "values",
+          "unreadable"
+        ],
+        "type": "object"
+      },
       "ReauthInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1843,6 +2207,36 @@
           "environment",
           "folder",
           "key"
+        ],
+        "type": "object"
+      },
+      "RenewOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds until the token expires",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_renewals": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "renewals": {
+            "description": "Renewals used, including this one",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expires_at",
+          "expires_in",
+          "renewals",
+          "max_renewals"
         ],
         "type": "object"
       },
@@ -2551,6 +2945,14 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "description": "Machine identities only: approle, or oidc for a federation trust rule",
+            "enum": [
+              "approle",
+              "oidc"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -2774,6 +3176,223 @@
         ],
         "type": "object"
       },
+      "TokenInfoOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/MachineRef"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "max_renewals": {
+            "description": "AppRole only",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "type": "string"
+          },
+          "renewable": {
+            "type": "boolean"
+          },
+          "renewals": {
+            "description": "AppRole only: renewals used",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "identity",
+          "org",
+          "issued_at",
+          "expires_at",
+          "renewable"
+        ],
+        "type": "object"
+      },
+      "TrustRule": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "description": "The token's aud claim must contain it",
+            "type": "string"
+          },
+          "branches": {
+            "description": "Branches the token may come from; a trailing * matches a prefix",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "environment": {
+            "description": "Deployment environment the token must name; empty means any",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "last_auth_at": {
+            "description": "Last token exchange",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "description": "github when the issuer is GitHub Actions",
+            "enum": [
+              "github",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "description": "owner/repo the token must come from",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "issuer",
+          "audience",
+          "repository",
+          "branches",
+          "environment",
+          "policy_count",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "TrustRuleDetailOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/MachinePolicy"
+            },
+            "type": "array"
+          },
+          "trust_rule": {
+            "$ref": "#/components/schemas/TrustRule"
+          }
+        },
+        "required": [
+          "trust_rule",
+          "policies"
+        ],
+        "type": "object"
+      },
+      "TrustRuleSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "description": "Audience the pipeline requests its token for, e.g. envark",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "branches": {
+            "description": "At least one; a trailing * matches every branch with that prefix",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "environment": {
+            "description": "Empty: the environment is not checked",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "https URL of the OIDC issuer, e.g. https://token.actions.githubusercontent.com",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "repository": {
+            "description": "owner/repo",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "issuer",
+          "audience",
+          "repository",
+          "branches"
+        ],
+        "type": "object"
+      },
+      "UnreadableKey": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "forbidden without the read action; otherwise the error code of a broken reference, e.g. ref_invalid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "key",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "UpdateAppRoleInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ip_allowlist": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "max_renewals": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateGroupInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2829,6 +3448,40 @@
         },
         "type": "object"
       },
+      "UpdateTrustRuleInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "branches": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "environment": {
+            "description": "Empty string removes the condition",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "issuer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "repository": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -2866,6 +3519,52 @@
           "is_instance_admin",
           "totp_enabled",
           "has_password"
+        ],
+        "type": "object"
+      },
+      "Value": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "contentEncoding": "base64",
+            "description": "File content",
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "ref_label": {
+            "description": "Set when the value was read through a reference",
+            "type": "string"
+          },
+          "value": {
+            "description": "Text value",
+            "type": "string"
+          },
+          "value_type": {
+            "enum": [
+              "text",
+              "multiline",
+              "file"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folder",
+          "key",
+          "version",
+          "value_type"
         ],
         "type": "object"
       },
@@ -2937,6 +3636,11 @@
       }
     },
     "securitySchemes": {
+      "machine": {
+        "description": "Access token of a machine identity, from AppRole login or OIDC federation. Send it as Authorization: Bearer \u003ctoken\u003e.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "session": {
         "description": "Browser session created by logging in.",
         "in": "cookie",
@@ -3079,6 +3783,190 @@
         "summary": "Log out",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/machine/approle": {
+      "post": {
+        "description": "Returns a short-lived access token. Send it as Authorization: Bearer \u003ctoken\u003e to the operations that accept machine identities. Fails when the client address is outside the IP allowlist, the AppRole has expired, or it has used up its renewals.",
+        "operationId": "machineLoginAppRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppRoleLoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineToken"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Log in with an AppRole's Client ID and Secret",
+        "tags": [
+          "machine-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/machine/oidc": {
+      "post": {
+        "description": "Verifies the token's signature against the issuer's keys, its issuer, audience and expiry, and matches its repository, branch and environment against the organization's trust rules.",
+        "operationId": "machineLoginOIDC",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OIDCLoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineToken"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Exchange a CI pipeline's OIDC token for an access token",
+        "tags": [
+          "machine-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/machine/renew": {
+      "post": {
+        "description": "AppRole tokens only. Each renewal counts against the AppRole's renewal limit.",
+        "operationId": "machineRenewToken",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "machine": []
+          }
+        ],
+        "summary": "Extend the caller's access token",
+        "tags": [
+          "machine-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/machine/token": {
+      "delete": {
+        "operationId": "machineRevokeToken",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "machine": []
+          }
+        ],
+        "summary": "End the caller's access token",
+        "tags": [
+          "machine-auth"
+        ]
+      },
+      "get": {
+        "operationId": "machineGetToken",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenInfoOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "machine": []
+          }
+        ],
+        "summary": "Describe the caller's access token",
+        "tags": [
+          "machine-auth"
         ]
       }
     },
@@ -3405,6 +4293,295 @@
         "summary": "The organization and the caller's permissions in it",
         "tags": [
           "orgs"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approles": {
+      "post": {
+        "description": "Returns the Secret once; only its hash is stored.",
+        "operationId": "createAppRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppRoleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRoleSecretOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create an AppRole",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approles/{approle}": {
+      "delete": {
+        "operationId": "deleteAppRole",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "AppRole id",
+            "in": "path",
+            "name": "approle",
+            "required": true,
+            "schema": {
+              "description": "AppRole id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete an AppRole and its path policies",
+        "tags": [
+          "machines"
+        ]
+      },
+      "get": {
+        "operationId": "getAppRole",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "AppRole id",
+            "in": "path",
+            "name": "approle",
+            "required": true,
+            "schema": {
+              "description": "AppRole id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRoleDetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get an AppRole with its path policies",
+        "tags": [
+          "machines"
+        ]
+      },
+      "patch": {
+        "operationId": "updateAppRole",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "AppRole id",
+            "in": "path",
+            "name": "approle",
+            "required": true,
+            "schema": {
+              "description": "AppRole id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppRoleInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change an AppRole's name, IP allowlist, expiry or renewal limit",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approles/{approle}/secret": {
+      "post": {
+        "description": "The old Secret and every access token issued with it stop working, and the renewal count starts over. Returns the new Secret once.",
+        "operationId": "regenerateAppRoleSecret",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "AppRole id",
+            "in": "path",
+            "name": "approle",
+            "required": true,
+            "schema": {
+              "description": "AppRole id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRoleSecretOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace an AppRole's Secret",
+        "tags": [
+          "machines"
         ]
       }
     },
@@ -4543,6 +5720,54 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/machines": {
+      "get": {
+        "operationId": "listMachineIdentities",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List AppRoles and OIDC trust rules",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/members": {
       "get": {
         "operationId": "listMembers",
@@ -4996,6 +6221,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           }
         ],
         "summary": "List projects",
@@ -5159,6 +6387,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           }
         ],
         "summary": "Get a project and its environments",
@@ -5478,6 +6709,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           }
         ],
         "summary": "Folders and keys of an environment, without values",
@@ -5963,6 +7197,88 @@
         "summary": "Restore an environment to a point in time",
         "tags": [
           "history"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/environments/{env}/values": {
+      "post": {
+        "description": "For envark run and envarkd. Keys the caller may list but not read come back under unreadable. Every value returned is recorded in the audit log.",
+        "operationId": "readEnvironmentValues",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Environment name",
+            "in": "path",
+            "name": "env",
+            "required": true,
+            "schema": {
+              "description": "Environment name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadValuesInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadValuesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          }
+        ],
+        "summary": "Values of every readable key of an environment or folder",
+        "tags": [
+          "environments"
         ]
       }
     },
@@ -6519,6 +7835,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           }
         ],
         "summary": "Read the value of a key or of one of its versions",
@@ -6697,6 +8016,236 @@
         "summary": "Change organization limits and defaults",
         "tags": [
           "orgs"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/trust-rules": {
+      "post": {
+        "operationId": "createTrustRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustRuleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustRule"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add an OIDC federation trust rule",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/trust-rules/{rule}": {
+      "delete": {
+        "operationId": "deleteTrustRule",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trust rule id",
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "description": "Trust rule id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a trust rule and its path policies",
+        "tags": [
+          "machines"
+        ]
+      },
+      "get": {
+        "operationId": "getTrustRule",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trust rule id",
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "description": "Trust rule id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustRuleDetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get a trust rule with its path policies",
+        "tags": [
+          "machines"
+        ]
+      },
+      "patch": {
+        "description": "Changing the issuer, audience or a condition ends the access tokens issued under the rule.",
+        "operationId": "updateTrustRule",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trust rule id",
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "description": "Trust rule id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTrustRuleInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a trust rule",
+        "tags": [
+          "machines"
         ]
       }
     },
