@@ -6799,15 +6799,6 @@
       "post": {
         "description": "Upload a snapshot (at most 4 GiB) and the recovery kit as multipart/form-data. The files are checked before the call returns; the data is then written in the background, see getRestore.",
         "operationId": "startRestore",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Content-Type",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {

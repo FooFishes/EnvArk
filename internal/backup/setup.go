@@ -167,8 +167,7 @@ func registerRestore(api *httpapi.API, s *Service) {
 
 // RestoreInput gives the handler the raw request so the snapshot is streamed.
 type RestoreInput struct {
-	ContentType string `header:"Content-Type"`
-	hctx        huma.Context
+	hctx huma.Context
 }
 
 // Resolve implements huma.Resolver.
@@ -306,7 +305,7 @@ func (u *upload) discard() {
 }
 
 func (s *Service) receive(in *RestoreInput) (*upload, error) {
-	mt, params, err := mime.ParseMediaType(in.ContentType)
+	mt, params, err := mime.ParseMediaType(in.hctx.Header("Content-Type"))
 	if err != nil || mt != "multipart/form-data" || params["boundary"] == "" {
 		return nil, apierr.New(http.StatusUnsupportedMediaType, apierr.CodeBadRequest, "expected multipart/form-data")
 	}
