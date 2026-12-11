@@ -30,7 +30,7 @@ import type {
 } from '@/api/gen/types.gen';
 import { parseScope, scopeMatches, scopeString } from '@/features/members/scope';
 import { type MUser, newId } from './db';
-import { db } from './handlers';
+import { db, requireRecentAuth } from './handlers';
 import { machineById } from './machines';
 import {
   account,
@@ -40,6 +40,7 @@ import {
   can,
   GROUP_ITEMS,
   groupsOf,
+  holdsBuiltin,
   type MBinding,
   type MGroup,
   type MPolicy,
@@ -427,6 +428,10 @@ export const memberHandlers = [
     if (!m) return problem(404, 'not_found');
     if (m.id === u.id) return problem(409, 'self_not_allowed');
     if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
+    // Like guardAdminLogin: only an organization administrator changes another's login method.
+    if (holdsBuiltin(m.id, 'org_admin') && !holdsBuiltin(u.id, 'org_admin')) return problem(403, 'forbidden');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
     const body = (await request.json()) as LoginMethodBody;
     const sso = body.login_method === 'sso';
     const idp = sso ? idpById(body.idp) : undefined;
