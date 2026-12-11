@@ -1239,8 +1239,12 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	n.expectRestore(http.StatusConflict, "already_initialized", enc, a.kit, id.String())
 	n.expect(http.StatusConflict, "already_initialized", "POST", "/setup/recovery-kit", nil)
 
-	// Everyone logs in again; the old command-line login does not carry over.
+	// Everyone logs in again. Neither the old command-line login nor alice's
+	// browser session carries over, though both instances share one Redis
+	// here, as when only the database of an instance is lost.
 	machineClient(t, dst.Server, cliToken).expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/cli/whoami", nil)
+	stale := &client{t: t, base: dst.Server.URL + "/api/v1", http: c.http}
+	stale.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
 	alice := newClient(t, dst.Server)
 	alice.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
 	alice.login("alice", backupPW)
