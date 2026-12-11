@@ -10,7 +10,7 @@ import {
   loginMutation,
   startSsoLoginMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
-import { errorMessage, fieldMessage } from '@/lib/errors';
+import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
 import { browser, redirectSearch, rememberPendingLogin, resetSessionCache } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
@@ -27,7 +27,14 @@ function isFormError(err: unknown): boolean {
   return !(err instanceof ApiError && err.fields.some((f) => FIELDS.includes(f.location)));
 }
 
-export function LoginPage({ redirect }: { redirect?: string }) {
+export function LoginPage({
+  redirect,
+  locked,
+}: {
+  redirect?: string;
+  /** The previous login ended because 重新验证身份 failed too often. */
+  locked?: boolean;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: providers } = useQuery(listLoginProvidersOptions());
@@ -68,6 +75,7 @@ export function LoginPage({ redirect }: { redirect?: string }) {
   return (
     <EntryPage>
       <h1 className={styles.title}>登录</h1>
+      {locked && !login.isError && !sso.isError && <ErrorBanner>{messageFor('account_locked')}</ErrorBanner>}
       {showPassword && (
         <form className={styles.form} onSubmit={onSubmit} noValidate>
           {login.isError && isFormError(login.error) && (

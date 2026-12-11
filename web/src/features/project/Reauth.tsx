@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
 import { errorMessage } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
@@ -29,6 +30,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
   const [error, setError] = useState<string>();
   const [retrying, setRetrying] = useState(false);
   const verify = useMutation(reauthMutation());
+  const lockedOut = useLockedOut();
 
   const close = (o: boolean) => {
     if (!o) {
@@ -55,6 +57,8 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
     try {
       await verify.mutateAsync({ body: mode === 'password' ? { password: secret } : { code: secret } });
     } catch (err) {
+      // Too many failures end this login; the login page says why.
+      if (lockedOut(err)) return;
       if (err instanceof ApiError && (err.code === 'invalid_credentials' || err.code === 'invalid_mfa_code'))
         setError(mode === 'password' ? '密码不正确' : '验证码错误');
       else setError(errorMessage(err));

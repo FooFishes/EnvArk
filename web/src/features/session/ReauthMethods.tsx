@@ -8,6 +8,7 @@ import { browser } from '@/features/entry/auth';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button } from '@/ui';
+import { useLockedOut } from './lockout';
 import styles from './ReauthMethods.module.css';
 
 /** Confirms the identity with a bound Passkey: the server's challenge, the browser's answer. */
@@ -38,11 +39,14 @@ export function OtherReauthMethods({
 }) {
   const { passkey, idp } = useOtherReauthMethods();
   const href = useLocation({ select: (l) => l.href });
+  const lockedOut = useLockedOut();
   const withPasskey = useMutation({
     mutationFn: async () => {
       await reauthWithPasskey();
       await onVerified();
     },
+    // Too many failures end this login; the login page says why.
+    onError: lockedOut,
   });
   const withIdp = useMutation({
     ...startSsoReauthMutation(),

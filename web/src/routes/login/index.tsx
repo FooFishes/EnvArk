@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
-import { hasSession, validateRedirectSearch } from '@/features/entry/auth';
+import { hasSession, validateLoginSearch } from '@/features/entry/auth';
 import { LoginPage } from '@/features/entry/LoginPage';
 import { loadMeta } from '@/features/session/session';
 
 export const Route = createFileRoute('/login/')({
-  validateSearch: validateRedirectSearch,
+  validateSearch: validateLoginSearch,
   beforeLoad: async ({ context, search }) => {
     const meta = await loadMeta(context.queryClient);
     if (!meta.initialized) throw redirect({ to: '/setup' });
@@ -15,5 +15,5 @@ export const Route = createFileRoute('/login/')({
 
 function LoginRoute() {
   const search = Route.useSearch();
-  return <LoginPage redirect={search.redirect} />;
+  return <LoginPage redirect={search.redirect} locked={search.locked} />;
 }

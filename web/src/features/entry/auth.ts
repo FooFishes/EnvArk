@@ -23,6 +23,15 @@ export function validateRedirectSearch(search: Record<string, unknown>): Redirec
   return { redirect: safeRedirect(search.redirect) };
 }
 
+/** Search params of the login page: also why the previous login ended, when it was locked out. */
+export interface LoginSearch extends RedirectSearch {
+  locked?: boolean;
+}
+
+export function validateLoginSearch(search: Record<string, unknown>): LoginSearch {
+  return { ...validateRedirectSearch(search), locked: search.locked === true ? true : undefined };
+}
+
 /** The search to carry `redirect` on to the next login page. */
 export function redirectSearch(redirect: string | undefined): RedirectSearch {
   return redirect ? { redirect } : {};

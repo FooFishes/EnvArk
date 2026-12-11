@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input } from '@/ui';
@@ -29,12 +30,15 @@ export function ReauthDialog({
   // Users of an identity provider without TOTP confirm through Passkey or the provider only.
   const useSecret = usePassword || Boolean(user?.totp_enabled);
   const [secret, setSecret] = useState('');
+  const lockedOut = useLockedOut();
   const reauth = useMutation({
     ...reauthMutation(),
     onSuccess: () => {
       setSecret('');
       onVerified();
     },
+    // Too many failures end this login; the login page says why.
+    onError: lockedOut,
   });
 
   const close = () => {
