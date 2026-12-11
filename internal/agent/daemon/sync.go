@@ -135,18 +135,15 @@ func (d *Daemon) follow(ctx context.Context, k streamKey, s *stream) {
 		c, err := d.clientFor(k.server, k.org)
 		if err == nil {
 			started := time.Now()
-			resumed := s.lastID != ""
+			// Connected without a position, the stream first says to read
+			// everything again (api.ResyncConnected), which catches the
+			// changes made while it was not open.
 			s.lastID, err = c.api.StreamChanges(ctx, k.org, s.envs, s.lastID, func(ch api.Change) error {
 				d.setLive(k, true)
 				d.onChange(k, ch)
 				return nil
 			})
 			d.setLive(k, false)
-			if !resumed && s.lastID == "" {
-				// Connected without a position: changes made while the stream
-				// was down are only caught by reading everything again.
-				d.kickStream(k)
-			}
 			if accessEnded(err) {
 				// The server refuses the stream once the login is revoked or
 				// the permission withdrawn: read again, which wipes the files

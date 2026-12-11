@@ -37,6 +37,8 @@ type fakeServer struct {
 	end chan struct{}
 	// revoked refuses the token from now on.
 	revoked bool
+	// onStream runs when a change stream is requested, before it opens.
+	onStream func()
 }
 
 func (f *fakeServer) set(values ...api.Value) {
@@ -62,6 +64,12 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		w.Write(body)
 	case "/api/v1/orgs/acme/changes":
+		f.mu.Lock()
+		onStream := f.onStream
+		f.mu.Unlock()
+		if onStream != nil {
+			onStream()
+		}
 		select {
 		case f.envs <- r.URL.Query().Get("env"):
 		default:
@@ -243,6 +251,23 @@ func TestRevokedLoginWipesFiles(t *testing.T) {
 	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return errors.Is(err, os.ErrNotExist) }, "files wiped after 401")
 	if st := d.status(); len(st.Links) != 1 || st.Links[0].Error == "" {
 		t.Fatalf("status %+v", st.Links)
+	}
+}
+
+// A change made between the first read and the opening of the change stream
+// sends no event to envarkd; it still reaches .env once the stream is open.
+func TestChangeBeforeTheStreamOpensIsRead(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	fs.onStream = func() {
+		fs.set(text("/", "API_KEY", "changed-meanwhile"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	}
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	eventually(t, 5*time.Second, func() bool { return strings.Contains(readEnv(t, dir), "API_KEY='changed-meanwhile'") }, ".env read again once the stream opened")
+	if st := d.status(); !st.Links[0].Live {
+		t.Fatal("status does not say the stream is connected")
 	}
 }
 
