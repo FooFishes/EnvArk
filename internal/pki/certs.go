@@ -261,7 +261,7 @@ type CreateCertInput struct {
 	CertOrgPath
 	Body struct {
 		CertUploadBody
-		Name     string `json:"name" minLength:"1" maxLength:"63"`
+		Name     string `json:"name" doc:"1 to 63 lowercase letters, digits and hyphens, not starting with a hyphen; others fail with invalid_name"`
 		Category string `json:"category" enum:"web,mobile,payment,client"`
 	}
 }

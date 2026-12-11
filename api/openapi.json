@@ -1227,8 +1227,7 @@
             "type": "string"
           },
           "name": {
-            "maxLength": 63,
-            "minLength": 1,
+            "description": "1 to 63 lowercase letters, digits and hyphens, not starting with a hyphen; others fail with invalid_name",
             "type": "string"
           },
           "password": {
