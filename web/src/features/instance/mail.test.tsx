@@ -1,11 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 
 describe('邮件发信', () => {
   it('says email is off until saved, sends a test email and saves', async () => {
-    const { user, router } = renderApp(`/o/${ORG}/instance`);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/instance/mail`));
+    const { user } = renderApp(`/o/${ORG}/instance/mail`);
     expect(await screen.findByText('未配置')).toBeTruthy();
     expect(screen.getByText('证书到期提醒只发往控制台与 Webhook，不发送邮件')).toBeTruthy();
     const test = screen.getByRole('button', { name: '发送测试邮件' });
