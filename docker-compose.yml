@@ -1,0 +1,61 @@
+# Local EnvArk: PostgreSQL, Redis, the server and the Web console.
+#   1. Create .env with a root key:  echo "ENVARK_MASTER_KEY=$(go run ./cmd/envark-server keygen)" > .env
+#   2. docker compose up --build
+#   3. Open http://localhost:8080
+name: envark
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: envark
+      POSTGRES_PASSWORD: envark
+      POSTGRES_DB: envark
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U envark"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  server:
+    build:
+      context: .
+      dockerfile: deploy/server/Dockerfile
+    environment:
+      ENVARK_DATABASE_URL: postgres://envark:envark@postgres:5432/envark?sslmode=disable
+      ENVARK_REDIS_URL: redis://redis:6379/0
+      ENVARK_MASTER_KEY: ${ENVARK_MASTER_KEY:?set ENVARK_MASTER_KEY in .env (envark-server keygen)}
+      # Plain HTTP on localhost; keep the default (true) behind HTTPS.
+      ENVARK_COOKIE_SECURE: "false"
+      ENVARK_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web/Dockerfile
+    environment:
+      ENVARK_SERVER_URL: http://server:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - server
+
+volumes:
+  postgres:
+  redis:
