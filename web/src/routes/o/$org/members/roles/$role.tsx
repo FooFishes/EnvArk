@@ -6,6 +6,7 @@ import { builtinRoleNames, isBuiltinId } from '@/features/members/labels';
 import { BuiltinRoleView, CustomRoleEditor } from '@/features/members/RoleEditor';
 import { MembersCrumbs } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
+import { morphPath } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/members/roles/$role')({
   beforeLoad: ({ context, params }) => requireMembersItem(context.queryClient, params.org, 'members.roles'),
@@ -34,7 +35,14 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={<MembersCrumbs org={org} tab={{ label: '身份', to: '/o/$org/members/roles' }} title={title} />}
+        title={
+          <MembersCrumbs
+            org={org}
+            tab={{ label: '身份', to: '/o/$org/members/roles' }}
+            title={title}
+            morph={morphPath(org, 'members', 'roles', role)}
+          />
+        }
       />
       {builtin ? (
         <BuiltinRoleView role={builtin} catalog={roles.catalog} />

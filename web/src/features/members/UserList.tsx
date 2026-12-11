@@ -5,6 +5,7 @@ import { type MouseEvent, useId, useState } from 'react';
 import { listMembersOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant } from '@/api/gen/types.gen';
 import { EMPTY, relativeTime } from '@/lib/format';
+import { morphPath, morphSource } from '@/lib/morph';
 import { Button, FilterChip, Input, layout, Tag } from '@/ui';
 import { AddUserDialog } from './AddUserDialog';
 import { useMembersAccess } from './access';
@@ -140,7 +141,12 @@ export function UserList({
                     >
                       <Avatar name={m.username} muted={m.disabled} />
                       <span className={styles.userText}>
-                        <span className={styles.name}>{m.username}</span>
+                        <span
+                          className={styles.name}
+                          {...morphSource(morphPath(org, 'members', 'users', m.username))}
+                        >
+                          {m.username}
+                        </span>
                         {m.email && <span className={styles.meta}>{m.email}</span>}
                       </span>
                     </Link>

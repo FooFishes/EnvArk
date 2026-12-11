@@ -1,3 +1,4 @@
+import { findMorph, pairMorph } from './morph';
 import { recentPressTarget, reducedMotion } from './motion';
 
 /**
@@ -22,10 +23,18 @@ export function pageTransitionTypes({
   toLocation: { pathname: string };
   pathChanged: boolean;
 }): string[] | false {
+  pairMorph(null);
   if (!pathChanged || reducedMotion()) return false;
-  const from = trim(fromLocation?.pathname ?? '/');
-  const to = trim(toLocation.pathname);
+  const from = trim(decode(fromLocation?.pathname ?? '/'));
+  const to = trim(decode(toLocation.pathname));
+  const types = relation(from, to);
+  // Going in or back out, the item's name and the page title become one another.
+  const kind = types[1];
+  if (kind === 'push' || kind === 'pop') pairMorph(findMorph(kind, from, to));
+  return types;
+}
 
+function relation(from: string, to: string): string[] {
   const tab = tabDirection(to);
   if (tab) return ['page', 'tab', tab];
 
@@ -42,6 +51,14 @@ export function pageTransitionTypes({
   if (depth < 0) return ['page', 'pop'];
   return ['page', 'section'];
 }
+
+const decode = (path: string) => {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+};
 
 const trim = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
 

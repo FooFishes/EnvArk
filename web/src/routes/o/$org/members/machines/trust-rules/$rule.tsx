@@ -5,6 +5,7 @@ import { requireMembersItem } from '@/features/members/access';
 import { TrustRuleDetail } from '@/features/members/machines/MachineDetail';
 import { MembersCrumbs } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
+import { morphPath } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/members/machines/trust-rules/$rule')({
   beforeLoad: ({ context, params }) => requireMembersItem(context.queryClient, params.org, 'members.machine'),
@@ -27,6 +28,7 @@ function Page() {
             org={org}
             tab={{ label: '机器身份', to: '/o/$org/members/machines' }}
             title={data?.trust_rule.name ?? ''}
+            morph={morphPath(org, 'members', 'machines', 'trust-rules', rule)}
           />
         }
       />

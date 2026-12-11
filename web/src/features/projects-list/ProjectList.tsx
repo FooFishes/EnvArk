@@ -4,6 +4,7 @@ import { Folder } from 'lucide-react';
 import { type MouseEvent, useId, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { EMPTY, relativeTime } from '@/lib/format';
+import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, EnvChip, Input, layout, Tag } from '@/ui';
 import { sortEnvironments } from './envOrder';
 import { NewProjectDialog } from './NewProjectDialog';
@@ -108,7 +109,9 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
                     className={styles.proj}
                   >
                     <span className={styles.nameLine}>
-                      <span className={styles.name}>{p.name}</span>
+                      <span className={styles.name} {...morphSource(morphPath(org, 'projects', p.name))}>
+                        {p.name}
+                      </span>
                       {p.referrer_count > 0 && <Tag>被 {p.referrer_count} 个项目引用</Tag>}
                     </span>
                     {p.description && <span className={styles.desc}>{p.description}</span>}

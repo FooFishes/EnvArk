@@ -5,6 +5,7 @@ import { type MouseEvent, useId, useState } from 'react';
 import { listRolesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { SubjectGrant } from '@/api/gen/types.gen';
 import { EMPTY } from '@/lib/format';
+import { morphPath, morphSource } from '@/lib/morph';
 import { buttonClass, FilterChip, Input, layout, Tag } from '@/ui';
 import { useMembersAccess, useMeta } from './access';
 import { builtinRoleNames, builtinRoleScope } from './labels';
@@ -156,6 +157,7 @@ export function RoleList({
                       to="/o/$org/members/roles/$role"
                       params={{ org, role: r.id }}
                       className={clsx(styles.link, styles.name)}
+                      {...morphSource(morphPath(org, 'members', 'roles', r.id))}
                     >
                       {r.name}
                     </Link>

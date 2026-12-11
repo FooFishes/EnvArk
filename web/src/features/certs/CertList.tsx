@@ -7,6 +7,7 @@ import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertSummary } from '@/api/gen/types.gen';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { EMPTY } from '@/lib/format';
+import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, FilterChip, Input, layout, Tag } from '@/ui';
 import { useCertsLevel } from './access';
 import styles from './Certs.module.css';
@@ -189,6 +190,7 @@ export function CertList({
                         to="/o/$org/certs/$cert"
                         params={{ org, cert: c.name }}
                         className={clsx(styles.link, styles.name)}
+                        {...morphSource(morphPath(org, 'certs', c.name))}
                       >
                         {c.name}
                       </Link>

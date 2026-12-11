@@ -252,6 +252,24 @@ html:active-view-transition-type(pop)::view-transition-new(page-title) {
   --from-y: 0;
 }
 
+/*
+ * The name of the opened item and the page title are one thing: it travels
+ * between the list row and the top bar, changing size on the way, while the
+ * page moves under it. The two renderings swap quickly so the text stays sharp.
+ */
+::view-transition-group(morph) {
+  animation-duration: var(--duration-page);
+  animation-timing-function: var(--ease-page);
+}
+
+::view-transition-old(morph) {
+  animation: envark-vt-fade-out var(--duration-fast) var(--ease-in-out) both;
+}
+
+::view-transition-new(morph) {
+  animation: envark-vt-fade-in var(--duration-fast) var(--ease-in-out) both;
+}
+
 /* Tabs: the tab bar stays, and so does the frame around the tabs' content. */
 html:active-view-transition-type(tab) [data-tabs] {
   view-transition-name: tabs;

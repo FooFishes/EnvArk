@@ -3,6 +3,7 @@ import { getCertificateOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { CertDetail } from '@/features/certs/CertDetail';
 import styles from '@/features/certs/Certs.module.css';
 import { TopBar } from '@/features/shell/TopBar';
+import { morphPath, morphTitle } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/certs/$cert')({
   loader: ({ context, params }) =>
@@ -26,7 +27,7 @@ function Page() {
             <span className={styles.crumbSep} aria-hidden>
               /
             </span>
-            {cert}
+            <span {...morphTitle(morphPath(org, 'certs', cert))}>{cert}</span>
           </>
         }
       />

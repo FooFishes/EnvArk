@@ -5,6 +5,7 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import shell from '@/features/shell/AppShell.module.css';
+import { morphPath, morphTitle } from '@/lib/morph';
 import { Input, Menu, MenuItem, MenuSeparator, menuStyles } from '@/ui';
 import styles from './ProjectPage.module.css';
 import { recentProjects } from './recent';
@@ -40,7 +41,7 @@ export function ProjectMenu({ org, name, canDelete, onDelete }: ProjectMenuProps
     <Menu
       trigger={
         <button type="button" className={clsx(shell.titleButton, shell.titleMono, styles.titleButton)}>
-          {name}
+          <span {...morphTitle(morphPath(org, 'projects', name))}>{name}</span>
           <ChevronDown size={16} strokeWidth={2.2} className="popup-chevron" aria-hidden />
         </button>
       }

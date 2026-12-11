@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { morphTitle } from '@/lib/morph';
 import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
 import { type MemberTab, memberTabs, useMembersAccess } from './access';
 import { actionLabel, sortActions } from './labels';
@@ -102,10 +103,13 @@ export function MembersCrumbs({
   org,
   tab,
   title,
+  morph,
 }: {
   org: string;
   tab: { label: string; to: (typeof memberTabs)[number]['to'] };
   title: ReactNode;
+  /** Path of this page, when a list item morphs into its title. */
+  morph?: string;
 }) {
   return (
     <>
@@ -121,7 +125,7 @@ export function MembersCrumbs({
       <span className={styles.crumbSep} aria-hidden>
         /
       </span>
-      {title}
+      {morph ? <span {...morphTitle(morph)}>{title}</span> : title}
     </>
   );
 }
