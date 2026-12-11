@@ -10,9 +10,11 @@ import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
 import { actionLabel, sentence, sortActions, subjectTypeLabels } from './labels';
 import styles from './Members.module.css';
+import { machineKindLabels } from './machines/labels';
+import { MachineLink } from './machines/MachineLink';
 import { ActionTags, MembersFrame, matchesFilter, Pager, paginate, ScopeView, useEnvColors } from './ui';
 
-export type PolicySubjectFilter = 'group' | 'user';
+export type PolicySubjectFilter = 'group' | 'user' | 'machine';
 
 export interface PolicyListSearch {
   q?: string;
@@ -44,7 +46,9 @@ export function PolicyList({
   const matched = data.policies.filter((p) => matchesFilter(text, p.subject.name, p.project.name));
   const groups = matched.filter((p) => p.subject.type === 'group');
   const users = matched.filter((p) => p.subject.type === 'user');
-  const shown = search.type === 'group' ? groups : search.type === 'user' ? users : matched;
+  const machines = matched.filter((p) => p.subject.type === 'machine');
+  const byType = { group: groups, user: users, machine: machines };
+  const shown = search.type ? byType[search.type] : matched;
   const { rows, pages, current } = paginate(shown, search.page ?? 1);
 
   const newButton = (size: 'md' | 'lg') =>
@@ -108,6 +112,14 @@ export function PolicyList({
             >
               用户（{users.length}）
             </FilterChip>
+            {(access.machines !== 'none' || machines.length > 0) && (
+              <FilterChip
+                pressed={search.type === 'machine'}
+                onClick={() => onSearchChange({ type: 'machine', page: undefined })}
+              >
+                机器身份（{machines.length}）
+              </FilterChip>
+            )}
           </div>
 
           <div className={styles.scroll}>
@@ -137,7 +149,7 @@ export function PolicyList({
                     <th scope="row">
                       <span className={styles.stack}>
                         <SubjectLink org={org} policy={p} />
-                        <span className={styles.meta}>{subjectTypeLabels[p.subject.type]}</span>
+                        <span className={styles.meta}>{subjectMeta(p)}</span>
                       </span>
                     </th>
                     <td className={styles.project}>{p.project.name}</td>
@@ -207,9 +219,18 @@ function revokeDescription(p: Policy): string {
   return sentence(p.subject.name, '将失去', p.project.name, '中', p.scope, '的', actions, '权限。');
 }
 
+/** 用户组, 用户, or the kind of machine identity: AppRole, OIDC 信任规则. */
+function subjectMeta(p: Policy): string {
+  if (p.subject.type === 'machine' && p.subject.kind) return machineKindLabels[p.subject.kind];
+  return subjectTypeLabels[p.subject.type] ?? p.subject.type;
+}
+
 function SubjectLink({ org, policy }: { org: string; policy: Policy }) {
   const access = useMembersAccess(org);
   const s = policy.subject;
+  if (s.type === 'machine' && s.kind && access.machines !== 'none') {
+    return <MachineLink org={org} id={s.id} name={s.name} kind={s.kind} />;
+  }
   if (s.type === 'user' && access.users !== 'none') {
     return (
       <Link

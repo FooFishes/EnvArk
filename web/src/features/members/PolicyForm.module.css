@@ -167,3 +167,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A picker choice with a quiet word after the name: jenkins-deploy AppRole. */
+.option {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}

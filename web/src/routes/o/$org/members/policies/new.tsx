@@ -11,7 +11,9 @@ const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
 export const Route = createFileRoute('/o/$org/members/policies/new')({
   validateSearch: (search: Record<string, unknown>): PolicyFormInitial => ({
     subject_type:
-      search.subject_type === 'user' || search.subject_type === 'group' ? search.subject_type : undefined,
+      search.subject_type === 'user' || search.subject_type === 'group' || search.subject_type === 'machine'
+        ? search.subject_type
+        : undefined,
     subject: text(search.subject),
     project: text(search.project),
   }),

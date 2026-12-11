@@ -4,7 +4,7 @@ import { requireMembersItem } from '@/features/members/access';
 import { PolicyList, type PolicyListSearch, type PolicySubjectFilter } from '@/features/members/PolicyList';
 import { TopBar } from '@/features/shell/TopBar';
 
-const types: PolicySubjectFilter[] = ['group', 'user'];
+const types: PolicySubjectFilter[] = ['group', 'user', 'machine'];
 
 export const Route = createFileRoute('/o/$org/members/policies/')({
   validateSearch: (search: Record<string, unknown>): PolicyListSearch => ({

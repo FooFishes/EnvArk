@@ -2,7 +2,7 @@ import { type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query
 import { notFound } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
-import type { OrgAccessOutputBody } from '@/api/gen/types.gen';
+import type { MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
 
 /** The tabs of 成员与权限, with the settings item each one needs. */
@@ -10,6 +10,7 @@ export const memberTabs = [
   { key: 'users', label: '用户', item: 'members.users', to: '/o/$org/members/users' },
   { key: 'groups', label: '用户组', item: 'members.groups', to: '/o/$org/members/groups' },
   { key: 'roles', label: '身份', item: 'members.roles', to: '/o/$org/members/roles' },
+  { key: 'machines', label: '机器身份', item: 'members.machine', to: '/o/$org/members/machines' },
   { key: 'policies', label: '路径策略', item: 'members.policies', to: '/o/$org/members/policies' },
 ] as const;
 
@@ -21,14 +22,20 @@ export interface MembersAccess {
   users: Level;
   groups: Level;
   roles: Level;
+  machines: Level;
   policies: Level;
 }
 
-export function membersAccess(access: OrgAccessOutputBody | undefined): MembersAccess {
+/** The caller's levels; 机器身份 counts only once the server delivers machine identities. */
+export function membersAccess(
+  access: OrgAccessOutputBody | undefined,
+  meta: MetaOutputBody | undefined,
+): MembersAccess {
   return {
     users: permission(access, 'members.users'),
     groups: permission(access, 'members.groups'),
     roles: permission(access, 'members.roles'),
+    machines: hasCapability(meta, 'machine_identities') ? permission(access, 'members.machine') : 'none',
     policies: permission(access, 'members.policies'),
   };
 }
@@ -36,7 +43,7 @@ export function membersAccess(access: OrgAccessOutputBody | undefined): MembersA
 /** The caller's levels on the items of 成员与权限. */
 export function useMembersAccess(org: string): MembersAccess {
   const { data } = useQuery(getOrgAccessOptions({ path: { org } }));
-  return membersAccess(data);
+  return membersAccess(data, useMeta());
 }
 
 export function useMeta() {
@@ -54,7 +61,8 @@ export async function requireMembersItem(
 ): Promise<OrgAccessOutputBody> {
   const [meta, access] = await Promise.all([loadMeta(qc), requireOrg(qc, org)]);
   if (!hasCapability(meta, 'members')) throw notFound();
-  const levels = membersAccess(access);
+  if (item === 'members.machine' && !hasCapability(meta, 'machine_identities')) throw notFound();
+  const levels = membersAccess(access, meta);
   const allowed = item
     ? permission(access, item) !== 'none'
     : Object.values(levels).some((l) => l !== 'none');
@@ -70,6 +78,9 @@ const memberQueries = new Set([
   'listRoles',
   'getRole',
   'listPolicies',
+  'listMachineIdentities',
+  'getAppRole',
+  'getTrustRule',
 ]);
 
 /**

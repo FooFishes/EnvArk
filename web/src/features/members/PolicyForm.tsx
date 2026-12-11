@@ -7,6 +7,7 @@ import {
   createPolicyMutation,
   getGroupOptions,
   listGroupsOptions,
+  listMachineIdentitiesOptions,
   listMembersOptions,
   listProjectsOptions,
   previewScopeOptions,
@@ -31,14 +32,19 @@ import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError, memberMessage } from './errors';
 import { actionInfo, sentence } from './labels';
 import styles from './Members.module.css';
+import { machineKindLabels } from './machines/labels';
 import { Picker } from './Picker';
 import p from './PolicyForm.module.css';
 import { parseScope } from './scope';
 import { useDebounced } from './ui';
 
+type SubjectType = 'user' | 'group' | 'machine';
+
+const subjectTypeNames: Record<SubjectType, string> = { user: '用户', group: '用户组', machine: '机器身份' };
+
 export interface PolicyFormInitial {
-  subject_type?: 'user' | 'group';
-  /** User or group id. */
+  subject_type?: SubjectType;
+  /** User, group or machine identity id. */
   subject?: string;
   /** Project name. */
   project?: string;
@@ -63,13 +69,22 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   };
   const canUsers = access.users !== 'none';
   const canGroups = access.groups !== 'none';
+  const canMachines = access.machines !== 'none';
+  const types = (['user', 'group', 'machine'] as const).filter(
+    (t) => ({ user: canUsers, group: canGroups, machine: canMachines })[t],
+  );
 
   const { data: members } = useQuery({ ...listMembersOptions({ path: { org } }), enabled: canUsers });
   const { data: groups } = useQuery({ ...listGroupsOptions({ path: { org } }), enabled: canGroups });
+  const { data: machines } = useQuery({
+    ...listMachineIdentitiesOptions({ path: { org } }),
+    enabled: canMachines,
+  });
   const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
 
-  const startType = initial.subject_type ?? (canGroups ? 'group' : 'user');
-  const [subjectType, setSubjectType] = useState<'user' | 'group'>(startType);
+  const startType: SubjectType =
+    initial.subject_type ?? (canGroups ? 'group' : canUsers ? 'user' : canMachines ? 'machine' : 'group');
+  const [subjectType, setSubjectType] = useState<SubjectType>(startType);
   const [subject, setSubject] = useState<string | null>(initial.subject ?? null);
   const [project, setProject] = useState<string | null>(initial.project ?? null);
   const [scope, setScope] = useState('');
@@ -155,10 +170,24 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     );
   };
 
+  const machineOption = (id: string, name: string, kind: 'approle' | 'oidc') => ({
+    value: id,
+    label: (
+      <span className={p.option}>
+        {name}
+        <span className={styles.meta}>{machineKindLabels[kind]}</span>
+      </span>
+    ),
+  });
   const subjectOptions =
     subjectType === 'user'
       ? (members?.members ?? []).map((m) => ({ value: m.id, label: m.username }))
-      : (groups?.groups ?? []).map((g) => ({ value: g.id, label: g.name }));
+      : subjectType === 'group'
+        ? (groups?.groups ?? []).map((g) => ({ value: g.id, label: g.name }))
+        : [
+            ...(machines?.approles ?? []).map((r) => machineOption(r.id, r.name, 'approle')),
+            ...(machines?.trust_rules ?? []).map((r) => machineOption(r.id, r.name, 'oidc')),
+          ];
   const groupMembers = group?.members.map((m) => m.username) ?? [];
 
   return (
@@ -179,10 +208,10 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
 
         <Step n={1} labelId={ids.subject} label="授权对象" error={subjectError}>
           <div className={p.line}>
-            {canUsers && canGroups && (
+            {types.length > 1 && (
               <fieldset className={p.segments}>
                 <legend className="sr-only">授权对象类型</legend>
-                {(['user', 'group'] as const).map((t) => (
+                {types.map((t) => (
                   <FilterChip
                     key={t}
                     pressed={subjectType === t}
@@ -193,7 +222,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
                       create.reset();
                     }}
                   >
-                    {t === 'user' ? '用户' : '用户组'}
+                    {subjectTypeNames[t]}
                   </FilterChip>
                 ))}
               </fieldset>
@@ -201,9 +230,9 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             <Picker
               value={subject}
               options={subjectOptions}
-              placeholder={subjectType === 'user' ? '选择用户' : '选择用户组'}
+              placeholder={`选择${subjectTypeNames[subjectType]}`}
               aria-labelledby={ids.subject}
-              mono={subjectType === 'user'}
+              mono={subjectType !== 'group'}
               invalid={Boolean(subjectError)}
               onChange={(v) => {
                 setSubject(v);

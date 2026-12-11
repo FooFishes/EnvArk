@@ -1,0 +1,140 @@
+/* 机器身份: the list's two sections, the credential dialog and the detail page. */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.section + .section {
+  margin-top: var(--space-14);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: var(--size-control-md);
+  padding-top: var(--space-6);
+}
+
+.sectionHead h3 {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The credential dialog ------------------------------------------------------ */
+
+.credentials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.credential {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: var(--size-control-lg);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  font: var(--text-body-sm);
+}
+
+.credentialLabel {
+  color: var(--ink-3);
+}
+
+.credentialValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-value-sm);
+  font-family: var(--font-mono);
+}
+
+.credentialActions {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.once {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* Attribute lists ------------------------------------------------------------ */
+
+.attrs {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-10) var(--space-12);
+  margin: 0;
+  font: var(--text-body-sm);
+}
+
+.attrs dt {
+  color: var(--ink-3);
+}
+
+.attrs dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The detail page ------------------------------------------------------------ */
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 0;
+  padding: var(--space-16);
+  overflow: auto;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.title {
+  margin: 0;
+  font: var(--text-section);
+  font-family: var(--font-mono);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}
+
+/* Form fields ------------------------------------------------------------------ */
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.readonly {
+  color: var(--ink-3);
+}
