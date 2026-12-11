@@ -3,7 +3,7 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
-import { emptyBackup, failLatestSnapshot } from '@/mocks/backup';
+import { emptyBackup, failLatestSnapshot, failPruning } from '@/mocks/backup';
 import { server } from '@/test/setup';
 
 const PAGE = `/o/${ORG}/instance/backup`;
@@ -23,6 +23,7 @@ describe('备份与恢复', () => {
     const key = await section('备份公钥与计划');
     expect(within(key).getByText('不在服务端保存')).toBeTruthy();
     expect(within(key).getByText('每 24 小时')).toBeTruthy();
+    expect(within(key).getByText('每个存储目标 30 份')).toBeTruthy();
 
     const snapshots = await section('快照记录');
     await waitFor(() => expect(within(snapshots).getAllByText('成功')).toHaveLength(6));
@@ -120,6 +121,88 @@ describe('备份与恢复', () => {
     expect(within(key).getByRole('button', { name: '设置备份公钥' })).toBeTruthy();
   });
 
+  it('changes how many snapshots each target keeps', async () => {
+    const { user } = renderApp(PAGE);
+    const key = await section('备份公钥与计划');
+    await user.click(within(key).getByRole('button', { name: '修改保留份数' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改保留份数' });
+    const input = within(dialog).getByLabelText('保留份数') as HTMLInputElement;
+    expect(input.value).toBe('30');
+    expect(within(dialog).getByText('每个存储目标 30 份')).toBeTruthy();
+
+    // Fewer than now: the dialog says what goes after the next snapshot.
+    await user.clear(input);
+    await user.type(input, '7');
+    expect(within(dialog).getByText('每个存储目标删除最近 7 份以外的快照')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('已修改保留份数')).toBeTruthy();
+    expect(await within(key).findByText('每个存储目标 7 份')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '修改保留份数' })).toBeNull());
+  });
+
+  it('accepts 1 to 1000 snapshots only', async () => {
+    const { user } = renderApp(PAGE);
+    const key = await section('备份公钥与计划');
+    await user.click(within(key).getByRole('button', { name: '修改保留份数' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改保留份数' });
+    const input = within(dialog).getByLabelText('保留份数');
+    expect(within(dialog).getByText('1 至 1000')).toBeTruthy();
+    const problem = '保留份数为 1 至 1000 的整数';
+    for (const bad of ['0', '1001', '2.5', 'abc', ' ']) {
+      await user.clear(input);
+      await user.type(input, bad);
+      await user.click(within(dialog).getByRole('button', { name: '保存' }));
+      expect(await within(dialog).findByText(problem)).toBeTruthy();
+      // A valid count clears the error before the next try.
+      await user.clear(input);
+      await user.type(input, '5');
+      await waitFor(() => expect(within(dialog).queryByText(problem)).toBeNull());
+    }
+    await user.clear(input);
+    await user.type(input, '1000');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await within(key).findByText('每个存储目标 1000 份')).toBeTruthy();
+  });
+
+  it('rejects a count out of range on the server too', async () => {
+    renderApp(PAGE);
+    const key = await section('备份公钥与计划');
+    expect(within(key).getByText('每个存储目标 30 份')).toBeTruthy();
+    const put = (retention: unknown) =>
+      fetch(new URL(`/api/v1/orgs/${ORG}/instance/backup/retention`, location.href), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ retention }),
+      }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    for (const bad of [0, 1001]) {
+      const res = await put(bad);
+      expect(res.status).toBe(422);
+      expect(res.body.errors).toEqual([{ location: 'body.retention', code: 'invalid_retention' }]);
+    }
+    expect((await put(2.5)).status).toBe(422);
+    expect((await put(12)).body).toEqual({ retention: 12 });
+  });
+
+  it('removes older snapshots after a push, unless removing fails', async () => {
+    failPruning('local');
+    const { user } = renderApp(PAGE);
+    const key = await section('备份公钥与计划');
+    await user.click(within(key).getByRole('button', { name: '修改保留份数' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改保留份数' });
+    const input = within(dialog).getByLabelText('保留份数');
+    await user.clear(input);
+    await user.type(input, '1');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await within(key).findByText('每个存储目标 1 份')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '立即备份' }));
+    const snapshots = await section('快照记录');
+    // minio-backup keeps only the new snapshot; local cannot remove its older ones.
+    expect(await within(snapshots).findAllByText('已清理', {}, { timeout: 5000 })).toHaveLength(3);
+    expect(within(snapshots).getByText('旧快照未清理：存储目标拒绝了凭据')).toBeTruthy();
+    expect(within(snapshots).getAllByText('成功')).toHaveLength(5);
+  });
+
   it('takes a snapshot now', async () => {
     const { user } = renderApp(PAGE);
     await user.click(await screen.findByRole('button', { name: '立即备份' }));
@@ -151,7 +234,15 @@ describe('备份与恢复', () => {
     renderApp(PAGE);
     expect(await screen.findByText('只读')).toBeTruthy();
     expect(await screen.findByRole('rowheader', { name: 'minio-backup' })).toBeTruthy();
-    for (const name of ['立即备份', '添加存储目标', '修改 minio-backup', '更换备份公钥', '清除备份公钥'])
+    expect(await screen.findByText('每个存储目标 30 份')).toBeTruthy();
+    for (const name of [
+      '立即备份',
+      '添加存储目标',
+      '修改 minio-backup',
+      '更换备份公钥',
+      '清除备份公钥',
+      '修改保留份数',
+    ])
       expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
