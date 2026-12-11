@@ -9,12 +9,31 @@
     var(--island),
     0 8px 24px rgb(30 31 34 / 0.06);
   outline: none;
-  transition: opacity 120ms;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    scale var(--duration-base) var(--ease-out),
+    translate var(--duration-base) var(--ease-out);
 }
 
+/* Menus grow out of the button that opened them, and shrink back a little faster. */
 .popup[data-starting-style],
 .popup[data-ending-style] {
   opacity: 0;
+  scale: 0.96;
+}
+
+.popup[data-starting-style][data-side="bottom"] {
+  translate: 0 -4px;
+}
+
+.popup[data-starting-style][data-side="top"] {
+  translate: 0 4px;
+}
+
+.popup[data-ending-style] {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-in);
 }
 
 .item {
@@ -30,6 +49,9 @@
   cursor: default;
   outline: none;
   user-select: none;
+  transition:
+    background-color var(--duration-instant) var(--ease-out),
+    color var(--duration-instant) var(--ease-out);
 }
 
 .item[data-highlighted] {

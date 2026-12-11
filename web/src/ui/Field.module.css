@@ -18,6 +18,7 @@
 .error {
   font: var(--text-caption);
   color: var(--danger-text);
+  animation: var(--enter-drop);
 }
 
 .input {
@@ -33,8 +34,8 @@
   outline: none;
   box-shadow: none;
   transition:
-    background-color 120ms,
-    box-shadow 120ms;
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .input::placeholder {

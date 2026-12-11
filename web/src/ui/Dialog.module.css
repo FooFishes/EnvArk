@@ -2,12 +2,17 @@
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  transition: opacity 150ms;
+  transition: opacity var(--duration-base) var(--ease-out);
 }
 
 .backdrop[data-starting-style],
 .backdrop[data-ending-style] {
   opacity: 0;
+}
+
+.backdrop[data-ending-style] {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-in);
 }
 
 .popup {
@@ -24,14 +29,29 @@
   color: var(--ink);
   box-shadow: var(--island);
   transition:
-    opacity 150ms,
-    scale 150ms;
+    opacity var(--duration-base) var(--ease-out),
+    scale var(--duration-slow) var(--ease-out),
+    translate var(--duration-slow) var(--ease-out),
+    filter var(--duration-base) var(--ease-out);
 }
 
-.popup[data-starting-style],
+.popup[data-starting-style] {
+  opacity: 0;
+  scale: 0.96;
+  translate: -50% calc(-50% + 8px);
+}
+
 .popup[data-ending-style] {
   opacity: 0;
   scale: 0.98;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-in);
+}
+
+/* A dialog stacked on top of this one pushes it back a step. */
+.popup[data-nested-dialog-open] {
+  scale: 0.97;
+  filter: brightness(0.97);
 }
 
 .head {
@@ -113,4 +133,5 @@
 .error {
   color: var(--danger-text);
   font: var(--text-caption);
+  animation: var(--enter-drop);
 }

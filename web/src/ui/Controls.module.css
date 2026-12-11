@@ -7,6 +7,14 @@
   color: var(--ink-3);
   font: var(--text-ui);
   font-weight: 500;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    scale var(--duration-instant) var(--ease-out);
+}
+
+.filter:active {
+  scale: 0.96;
 }
 
 .filter:hover {
@@ -32,6 +40,20 @@
   background: var(--surface);
   color: var(--on-ink);
   box-shadow: inset 0 0 0 1.5px var(--control);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    scale var(--duration-instant) var(--ease-out);
+}
+
+.check:active:not([data-disabled]) {
+  scale: 0.9;
+}
+
+.indicator {
+  display: inline-flex;
+  animation: var(--enter-pop);
+  animation-duration: var(--duration-fast);
 }
 
 .check[data-checked],
@@ -68,7 +90,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--control);
-  transition: background-color 120ms;
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
 .switch[data-checked] {
@@ -83,11 +105,23 @@
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  transition: translate 120ms;
+  box-shadow: 0 1px 2px rgb(30 31 34 / 0.16);
+  transition:
+    translate var(--duration-slow) var(--ease-spring),
+    width var(--duration-fast) var(--ease-out);
 }
 
 .thumb[data-checked] {
   translate: 14px 0;
+}
+
+/* Held down, the thumb stretches toward where it will go. */
+.switch:active .thumb {
+  width: 17px;
+}
+
+.switch:active .thumb[data-checked] {
+  translate: 11px 0;
 }
 
 .switchLabel {

@@ -6,6 +6,7 @@
   gap: var(--space-8);
   padding: 72px var(--space-20);
   text-align: center;
+  animation: var(--enter-rise);
 }
 
 .icon {

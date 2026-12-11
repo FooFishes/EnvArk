@@ -14,13 +14,26 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 120ms,
-    color 120ms;
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    text-decoration-color var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out),
+    scale var(--duration-instant) var(--ease-out);
 }
 
 .button:hover:not(:disabled) {
   background: var(--fill);
   color: var(--ink);
+}
+
+/* A pressed button gives a little. */
+.button:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.link:active:not(:disabled) {
+  scale: none;
 }
 
 .button:disabled {

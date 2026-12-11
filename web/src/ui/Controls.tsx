@@ -46,7 +46,7 @@ export function Checkbox({
       onCheckedChange={(c) => onCheckedChange(c)}
       aria-label={label ? undefined : aria['aria-label']}
     >
-      <BaseCheckbox.Indicator>
+      <BaseCheckbox.Indicator className={styles.indicator}>
         {indeterminate ? <Minus size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}
       </BaseCheckbox.Indicator>
     </BaseCheckbox.Root>
