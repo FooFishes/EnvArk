@@ -1657,3 +1657,257 @@ func TestIntegrationIdentityLockout(t *testing.T) {
 	c.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login/passkey", map[string]any{"credential": key.get(t, opts)})
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("pia", identityPW))
 }
+
+// emailOf is the email GET /me reports, "" for none.
+func (c *client) emailOf() string {
+	c.t.Helper()
+	var out struct {
+		User struct {
+			Email *string `json:"email"`
+		} `json:"user"`
+	}
+	c.must("GET", "/me", nil, &out)
+	if out.User.Email == nil {
+		return ""
+	}
+	return *out.User.Email
+}
+
+func TestIntegrationIdentityEmail(t *testing.T) {
+	env := identityServer(t)
+
+	// The instance administrator may give an email at setup; it is checked like any other.
+	alice := newClient(t, env.srv)
+	var kit struct {
+		SetupID string `json:"setup_id"`
+	}
+	alice.must("POST", "/setup/recovery-kit", nil, &kit)
+	setup := func(email string) map[string]any {
+		return map[string]any{
+			"setup_id": kit.SetupID, "org_name": "Acme",
+			"admin": map[string]string{"username": "alice", "password": identityPW, "email": email},
+		}
+	}
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.admin.email", "invalid_email", "POST", "/setup", setup("alice at example.com"))
+	alice.must("POST", "/setup", setup(" alice@example.com "), nil)
+	alice.login("alice", identityPW)
+	if got := alice.emailOf(); got != "alice@example.com" {
+		t.Fatalf("alice's email after setup = %q", got)
+	}
+	var orgs struct {
+		Orgs []struct {
+			Slug string `json:"slug"`
+		} `json:"orgs"`
+	}
+	alice.must("GET", "/me", nil, &orgs)
+	o := "/orgs/" + orgs.Orgs[0].Slug
+
+	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
+	id := alice.connect(idp, "Authentik")
+	for _, u := range []map[string]any{
+		{"username": "bob", "password": identityPW, "email": "bob@example.com"},
+		{"username": "olga", "password": identityPW, "roles": []string{"org_admin"}},
+		{"username": "nina", "password": identityPW},
+		{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id},
+		// dave waits for his first login through Authentik, under a mistyped email.
+		{"username": "dave", "email": "dave@exmaple.com", "login_method": "sso", "idp": id},
+		{"username": "erin", "email": "erin@example.com", "login_method": "sso", "idp": id},
+	} {
+		alice.must("POST", o+"/members", u, nil)
+	}
+	carolAtIdP := oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true}
+	idp.logIn(carolAtIdP)
+	carol := newClient(t, env.srv)
+	carol.ssoLogin(idp, id)
+
+	// 个人设置: a user changes their own email after confirming their identity.
+	bob := env.browser(t, "bob", identityPW)
+	bobElsewhere := env.browser(t, "bob", identityPW)
+	bobCLI := newClient(t, env.srv)
+	bobCLI.http.Transport = bearer{token: cliLogin(t, env.srv, bob)}
+	own := func(email string) map[string]string { return map[string]string{"email": email} }
+	bob.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "invalid_email", "PUT", "/me/email", own("bob@example .com"))
+	env.staleVerification(bob)
+	bob.expect(http.StatusForbidden, "reauth_required", "PUT", "/me/email", own("bob@new.example"))
+	if got := bob.emailOf(); got != "bob@example.com" {
+		t.Fatalf("bob's email changed without a verification: %q", got)
+	}
+	bob.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
+	bob.must("PUT", "/me/email", own(" bob@new.example "), nil)
+	if got := bob.emailOf(); got != "bob@new.example" {
+		t.Fatalf("bob's email = %q", got)
+	}
+	if m := alice.member(o, "bob"); m.Email != "bob@new.example" {
+		t.Fatalf("bob's email on his detail page = %q", m.Email)
+	}
+	// Changing the email logs nobody out.
+	bobElsewhere.me()
+	bobCLI.must("GET", "/auth/cli/whoami", nil, nil)
+	// An empty email removes it; saving the same email again changes nothing.
+	bob.must("PUT", "/me/email", own(""), nil)
+	if got := bob.emailOf(); got != "" {
+		t.Fatalf("bob's email after removing it = %q", got)
+	}
+	bob.must("PUT", "/me/email", own(""), nil)
+	// Users of an identity provider cannot change their own email.
+	carol.expect(http.StatusConflict, "email_managed_by_idp", "PUT", "/me/email", own("carol@new.example"))
+
+	// The user detail page: the same targets as disabling.
+	member := func(user string) string { return o + "/members/" + user + "/email" }
+	put := func(c *client, user, email string) identityMember {
+		t.Helper()
+		var out identityMember
+		c.must("PUT", member(user), own(email), &out)
+		return out
+	}
+	olga := env.browser(t, "olga", identityPW)
+	alice.expect(http.StatusConflict, "self_not_allowed", "PUT", member("alice"), own("a@example.com"))
+	olga.expect(http.StatusForbidden, "forbidden", "PUT", member("alice"), own("a@example.com"))
+	bob.expect(http.StatusForbidden, "forbidden", "PUT", member("nina"), own("nina@example.com"))
+	alice.expect(http.StatusNotFound, "not_found", "PUT", member("nobody"), own("x@example.com"))
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "invalid_email", "PUT", member("nina"), own("nina"))
+	if m := put(olga, "nina", "nina@example.com"); m.Email != "nina@example.com" {
+		t.Fatalf("nina after the change = %+v", m)
+	}
+	// Users of a provider keep an email.
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_required", "PUT", member("carol"), own(" "))
+
+	// A typo in the email of a user waiting for the first login is fixed here;
+	// two users waiting with the same email would both be passed over.
+	daveAtIdP := oidcPerson{Sub: "u-dave", Email: "dave@example.com", EmailVerified: true}
+	idp.logIn(daveAtIdP)
+	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_no_account")
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_taken", "PUT", member("dave"), own("ERIN@example.com"))
+	// erin's own email is no clash for her, nor is it for a local account.
+	if m := put(alice, "erin", "Erin@example.com"); m.Email != "Erin@example.com" {
+		t.Fatalf("erin after the change = %+v", m)
+	}
+	put(alice, "nina", "erin@example.com")
+	put(alice, "dave", "dave@example.com")
+	if res := newClient(t, env.srv).ssoLogin(idp, id); res.Username != "dave" {
+		t.Fatalf("dave's first login after the fix = %+v", res)
+	}
+
+	// A linked user keeps logging in by subject, and stays logged in.
+	if m := put(alice, "carol", "carol@new.example"); m.Email != "carol@new.example" || m.LoginMethod != "sso" {
+		t.Fatalf("carol after the change = %+v", m)
+	}
+	carol.me()
+	idp.logIn(carolAtIdP)
+	if res := newClient(t, env.srv).ssoLogin(idp, id); res.Username != "carol" {
+		t.Fatalf("carol after her email changed logged in as %q", res.Username)
+	}
+
+	// Both ways are audited with the old and the new email.
+	var events struct {
+		Events []struct {
+			Actor    string         `json:"actor"`
+			Resource string         `json:"resource"`
+			Detail   map[string]any `json:"detail"`
+		} `json:"events"`
+	}
+	alice.must("GET", o+"/audit?action=member.email_change", nil, &events)
+	// bob twice (set, removed; saving no change is not one), nina twice, erin, dave, carol.
+	if len(events.Events) != 7 {
+		t.Fatalf("%d email changes audited, want 7: %+v", len(events.Events), events.Events)
+	}
+	last, first := events.Events[0], events.Events[len(events.Events)-1] // newest first
+	if first.Actor != "bob" || first.Resource != "bob" || first.Detail["from_email"] != "bob@example.com" || first.Detail["to_email"] != "bob@new.example" {
+		t.Fatalf("bob's own change audited as %+v", first)
+	}
+	if last.Actor != "alice" || last.Resource != "carol" || last.Detail["from_email"] != "carol@example.com" || last.Detail["to_email"] != "carol@new.example" {
+		t.Fatalf("alice's change of carol audited as %+v", last)
+	}
+}
+
+func TestIntegrationIdentityReauthLockout(t *testing.T) {
+	env := identityServer(t)
+	alice, o := env.setup(t)
+	for _, u := range []string{"luke", "tina"} {
+		alice.must("POST", o+"/members", map[string]any{"username": u, "password": identityPW}, nil)
+	}
+	login := func(user, password string) map[string]string {
+		return map[string]string{"username": user, "password": password}
+	}
+	password := func(pw string) map[string]string { return map[string]string{"password": pw} }
+	anon := newClient(t, env.srv)
+
+	// Wrong codes and Passkeys at reauth count with wrong passwords at login.
+	tina := env.browser(t, "tina", identityPW)
+	device := tina.enrolTOTP()
+	key := newSoftPasskey(t, env.public)
+	tina.bindPasskey(key, "YubiKey")
+	tina = newClient(t, env.srv)
+	tina.loginTOTP("tina", identityPW, device)
+	for range 4 {
+		anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", login("tina", "wrong password"))
+	}
+	for range 3 {
+		tina.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth", map[string]string{"code": device.wrong()})
+	}
+	forged := key.forged(t)
+	for range 2 {
+		tina.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth",
+			map[string]any{"passkey": forged.get(t, tina.requestOptions("/auth/reauth/passkey/start"))})
+	}
+	// Nine failures; the right answer starts the count over.
+	tina.must("POST", "/auth/reauth", password(identityPW), nil)
+	for range 9 {
+		tina.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth", password("wrong password"))
+	}
+	// The tenth failure, at login, locks the account: reauth is refused,
+	// even with the right password, but this browser stays logged in.
+	anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", login("tina", "wrong password"))
+	tina.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/reauth", password(identityPW))
+	tina.me()
+
+	// The failure at reauth that reaches the limit ends that browser's login.
+	luke := env.browser(t, "luke", identityPW)
+	lukeElsewhere := env.browser(t, "luke", identityPW)
+	for range 9 {
+		luke.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth", password("wrong password"))
+	}
+	luke.expect(http.StatusTooManyRequests, "account_locked", "POST", "/auth/reauth", password("wrong password"))
+	if luke.cookieValue(auth.CookieName) != "" {
+		t.Fatal("the session cookie was not cleared")
+	}
+	luke.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
+	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("luke", identityPW))
+	// Other browsers of the user stay, but cannot confirm the identity either.
+	lukeElsewhere.me()
+	lukeElsewhere.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/reauth", password(identityPW))
+	env.browser(t, "alice", identityPW) // other accounts are not affected
+
+	// Failed logins belong to no organization; read the records directly.
+	var failed, locked int
+	if err := env.deps.DB.Pool.QueryRow(context.Background(), `
+		select count(*) filter (where detail->>'reauth' = 'true'), count(*) filter (where detail->>'locked' = 'true')
+		from audit_events where action = 'auth.login_failed' and resource = 'luke'`).Scan(&failed, &locked); err != nil {
+		t.Fatal(err)
+	}
+	if failed != 10 || locked != 1 {
+		t.Fatalf("luke's failed reauths audited: %d, %d of them locking, want 10 and 1", failed, locked)
+	}
+
+	// A provider that confirms another identity is no wrong password: it
+	// does not count.
+	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
+	id := alice.connect(idp, "Authentik")
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
+	carol := newClient(t, env.srv)
+	carol.ssoLogin(idp, id)
+	carolDevice := carol.enrolTOTP()
+	idp.logIn(oidcPerson{Sub: "u-mallory", Email: "mallory@example.com", EmailVerified: true})
+	for range 10 {
+		var start struct {
+			AuthorizationURL string `json:"authorization_url"`
+		}
+		carol.must("POST", "/auth/oidc/reauth", map[string]string{}, &start)
+		state, code := idp.approve(start.AuthorizationURL)
+		if _, status, problem := carol.ssoFinish(state, code); status != http.StatusUnauthorized || problem != "invalid_credentials" {
+			t.Fatalf("reauth by another identity: %d %s", status, problem)
+		}
+	}
+	carol.must("POST", "/auth/reauth", map[string]string{"code": carolDevice.code()}, nil)
+}
