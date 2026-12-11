@@ -58,7 +58,9 @@ function makeSchema(original?: Target) {
         if (!v.accessKeyId) issue('accessKeyId', messageFor('required'));
         if (!v.secret && !keep) issue('secret', messageFor('required'));
       }
-      if (v.kind === 'local' && !v.path.startsWith('/')) issue('path', messageFor('invalid_path'));
+      // Whether a path is absolute depends on the server's system (C:\… on
+      // Windows), so the server checks it and the field shows its answer.
+      if (v.kind === 'local' && !v.path.trim()) issue('path', messageFor('required'));
     });
 }
 
