@@ -1,0 +1,215 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/dotenv"
+	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/runenv"
+)
+
+// sync reads a linked environment and rewrites its files in the store.
+func (d *Daemon) sync(ctx context.Context, l *link) error {
+	l.syncMu.Lock()
+	defer l.syncMu.Unlock()
+	keys, err := d.syncLocked(ctx, l)
+	l.mu.Lock()
+	l.err = err
+	if err == nil {
+		l.keys = keys
+		l.syncedAt = time.Now()
+	}
+	l.mu.Unlock()
+	return err
+}
+
+// syncLocked writes the files and returns the number of variables.
+func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
+	cfg := l.config()
+	c, err := d.clientFor(cfg.Server, cfg.Org)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	values, err := c.api.ReadValues(ctx, cfg.Org, cfg.Project, cfg.Environment, cfg.FolderOrRoot())
+	if err != nil {
+		return 0, err
+	}
+	if d.isLocked() {
+		return 0, errors.New("the session is locked; files are written again on unlock")
+	}
+	filesDir := d.Store.Path(l.id, "files")
+	vars := runenv.FromValues(values.Values, filesDir)
+
+	// File values first, so the .env never names a file not yet written.
+	for key, f := range vars.Files {
+		if err := d.Store.Write(filepath.Join(l.id, "files", key, f.Name), f.Content); err != nil {
+			return 0, err
+		}
+		d.removeOthers(filepath.Join(filesDir, key), f.Name)
+	}
+	if err := d.Store.Write(filepath.Join(l.id, ".env"), dotenv.Render(vars.Vars)); err != nil {
+		return 0, err
+	}
+	d.removeOthers(filesDir, keysOf(vars.Files)...)
+	for _, s := range vars.Skipped {
+		d.Log.Warn("key shadowed by a shallower folder", "dir", l.dir, "key", s.Key, "folder", s.Folder, "used", s.ShadowedBy)
+	}
+	if len(values.Unreadable) > 0 {
+		d.Log.Warn("keys without read access left out", "dir", l.dir, "count", len(values.Unreadable))
+	}
+	return len(vars.Vars), nil
+}
+
+func keysOf(m map[string]runenv.File) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+// removeOthers wipes the entries of dir not named in keep.
+func (d *Daemon) removeOthers(dir string, keep ...string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if slices.Contains(keep, e.Name()) {
+			continue
+		}
+		rel, err := filepath.Rel(d.Store.Root(), filepath.Join(dir, e.Name()))
+		if err == nil {
+			_ = d.Store.WipeDir(rel)
+		}
+	}
+}
+
+// planStreams keeps one change stream per server and organization, for the
+// environments linked there.
+func (d *Daemon) planStreams() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	want := map[streamKey][]string{}
+	for _, l := range d.links {
+		cfg := l.config()
+		k := streamKey{cfg.Server, cfg.Org}
+		env := cfg.Project + "/" + cfg.Environment
+		if !slices.Contains(want[k], env) {
+			want[k] = append(want[k], env)
+		}
+	}
+	for k, s := range d.streams {
+		envs := want[k]
+		slices.Sort(envs)
+		if !slices.Equal(envs, s.envs) {
+			s.cancel()
+			delete(d.streams, k)
+		}
+	}
+	for k, envs := range want {
+		if d.streams[k] != nil {
+			continue
+		}
+		slices.Sort(envs)
+		ctx, cancel := context.WithCancel(d.ctx)
+		s := &stream{cancel: cancel, envs: envs}
+		d.streams[k] = s
+		go d.follow(ctx, k, s)
+	}
+}
+
+// follow keeps the change stream of one organization open, reconnecting
+// with backoff and resuming after the last event seen.
+func (d *Daemon) follow(ctx context.Context, k streamKey, s *stream) {
+	wait := backoffMin
+	for ctx.Err() == nil {
+		c, err := d.clientFor(k.server, k.org)
+		if err == nil {
+			started := time.Now()
+			resumed := s.lastID != ""
+			s.lastID, err = c.api.StreamChanges(ctx, k.org, s.envs, s.lastID, func(ch api.Change) error {
+				d.setLive(k, true)
+				d.onChange(k, ch)
+				return nil
+			})
+			d.setLive(k, false)
+			if !resumed && s.lastID == "" {
+				// Connected without a position: changes made while the stream
+				// was down are only caught by reading everything again.
+				d.kickStream(k)
+			}
+			if time.Since(started) > time.Minute {
+				wait = backoffMin // it was a healthy stream the server ended
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		d.Log.Debug("change stream ended", "server", k.server, "org", k.org, "err", err)
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		wait = min(wait*2, backoffMax)
+	}
+}
+
+// onChange kicks the links an event concerns.
+func (d *Daemon) onChange(k streamKey, ch api.Change) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.links {
+		cfg := l.config()
+		if cfg.Server != k.server || cfg.Org != k.org {
+			continue
+		}
+		if ch.Resync != "" {
+			kick(l)
+			continue
+		}
+		if cfg.Project != ch.Project || cfg.Environment != ch.Environment {
+			continue
+		}
+		if ch.Deleted || touches(cfg.FolderOrRoot(), ch.Keys) {
+			kick(l)
+		}
+	}
+}
+
+// touches reports whether a change names a key inside the folder.
+func touches(folder string, keys []api.ChangedKey) bool {
+	for _, k := range keys {
+		if project.InFolder(folder, k.Folder) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Daemon) kickStream(k streamKey) {
+	d.onChange(k, api.Change{Resync: "reconnect"})
+}
+
+func (d *Daemon) setLive(k streamKey, live bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.links {
+		l.mu.Lock()
+		if l.cfg.Server == k.server && l.cfg.Org == k.org {
+			l.live = live
+		}
+		l.mu.Unlock()
+	}
+}

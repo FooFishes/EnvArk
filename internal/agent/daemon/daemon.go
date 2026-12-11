@@ -1,0 +1,486 @@
+// Package daemon is envarkd: it keeps the .env files of linked projects in
+// its secret store, points each project's .env link at them, and rewrites
+// them within seconds of a change on the server.
+//
+// Locks are taken in this order: link.syncMu, then Daemon.mu, then link.mu.
+package daemon
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/creds"
+	"github.com/FooFishes/EnvArk/internal/agent/ipc"
+	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
+	"github.com/FooFishes/EnvArk/internal/agent/session"
+)
+
+// Timing of the change stream and of refreshes.
+var (
+	// debounce gathers the events of one batch of changes into one read.
+	debounce = 250 * time.Millisecond
+	// refreshEvery reads every linked environment again, in case an event
+	// was lost.
+	refreshEvery = 15 * time.Minute
+	// backoff bounds the wait before reconnecting a broken change stream.
+	backoffMin, backoffMax = time.Second, 30 * time.Second
+)
+
+// Daemon is a running envarkd.
+type Daemon struct {
+	Store   *secretstore.Store
+	Log     *slog.Logger
+	Version string
+	// Getenv reads machine-mode variables; os.Getenv by default.
+	Getenv func(string) string
+	// StatePath is where the linked directories are remembered.
+	StatePath string
+	// NewClient builds the client for a server; tests replace it.
+	NewClient func(server string, auth api.TokenSource) *api.Client
+	// SymlinksAllowed reports whether .env links can be made.
+	SymlinksAllowed func() error
+
+	mu      sync.Mutex
+	links   map[string]*link // by project directory
+	clients map[string]*client
+	streams map[streamKey]*stream
+	locked  bool
+	ctx     context.Context
+}
+
+type client struct {
+	api  *api.Client
+	kind creds.Kind
+}
+
+// link is one linked project directory.
+type link struct {
+	dir  string
+	id   string
+	kick chan struct{}
+	done chan struct{}
+
+	// syncMu lets one read of the environment run at a time.
+	syncMu sync.Mutex
+
+	mu       sync.Mutex
+	cfg      *project.Config
+	keys     int
+	syncedAt time.Time
+	err      error
+	live     bool
+}
+
+func (l *link) config() *project.Config {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.cfg
+}
+
+type streamKey struct{ server, org string }
+
+type stream struct {
+	cancel context.CancelFunc
+	envs   []string
+	lastID string
+}
+
+// linkID names a project's directory in the store.
+func linkID(dir string) string {
+	sum := sha256.Sum256([]byte(dir))
+	return hex.EncodeToString(sum[:8])
+}
+
+// start prepares the daemon and restores the links of the last run.
+func (d *Daemon) start(ctx context.Context) {
+	if d.Getenv == nil {
+		d.Getenv = os.Getenv
+	}
+	if d.NewClient == nil {
+		d.NewClient = api.New
+	}
+	if d.SymlinksAllowed == nil {
+		d.SymlinksAllowed = secretstore.SymlinksAllowed
+	}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	d.links = map[string]*link{}
+	d.clients = map[string]*client{}
+	d.streams = map[streamKey]*stream{}
+	d.ctx = ctx
+	for _, dir := range d.loadState() {
+		if _, err := d.link(ctx, dir); err != nil {
+			d.Log.Warn("linked project not restored", "dir", dir, "err", err)
+		}
+	}
+	go d.refreshLoop(ctx)
+}
+
+// Run serves until ctx is done, then wipes the store.
+func (d *Daemon) Run(ctx context.Context) error {
+	ln, err := ipc.Listen()
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	d.start(ctx)
+	go func() {
+		if err := session.Watch(ctx, d.onSession); err != nil {
+			d.Log.Warn("session notifications unavailable", "err", err)
+		}
+	}()
+	go func() {
+		<-ctx.Done()
+		ln.Close()
+	}()
+	d.Log.Info("envarkd started", "store", d.Store.Root(), "pid", os.Getpid())
+	err = ipc.Serve(ctx, ln, d.handle)
+	d.stop()
+	return err
+}
+
+// stop ends the streams and wipes the store.
+func (d *Daemon) stop() {
+	d.mu.Lock()
+	for _, s := range d.streams {
+		s.cancel()
+	}
+	d.mu.Unlock()
+	if err := d.Store.Close(); err != nil {
+		d.Log.Error("wiping the secret store", "err", err)
+	}
+	d.Log.Info("envarkd stopped; secret files wiped")
+}
+
+// handle answers envark.
+func (d *Daemon) handle(ctx context.Context, req ipc.Request) ipc.Response {
+	switch req.Op {
+	case ipc.OpStatus:
+		return d.status()
+	case ipc.OpLink, ipc.OpSync:
+		dir, err := filepath.Abs(req.Dir)
+		if err != nil || req.Dir == "" {
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: "dir must be a project directory"}
+		}
+		l, err := d.link(ctx, dir)
+		if err != nil {
+			return failure(err)
+		}
+		d.saveState()
+		res := d.status()
+		res.Links = slices.DeleteFunc(res.Links, func(s ipc.LinkStatus) bool { return s.Dir != l.dir })
+		return res
+	case ipc.OpUnlink:
+		dir, err := filepath.Abs(req.Dir)
+		if err != nil || req.Dir == "" {
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: "dir must be a project directory"}
+		}
+		if !d.unlink(dir) {
+			return ipc.Response{Code: ipc.CodeNotLinked, Error: dir + " is not linked"}
+		}
+		d.saveState()
+		return ipc.Response{OK: true}
+	}
+	return ipc.Response{Code: ipc.CodeBadRequest, Error: "unknown op " + req.Op}
+}
+
+func failure(err error) ipc.Response {
+	switch {
+	case errors.Is(err, secretstore.ErrDevModeOff):
+		return ipc.Response{Code: ipc.CodeDevModeRequired, Error: err.Error()}
+	case errors.Is(err, creds.ErrNotLoggedIn), api.Status(err) == 401:
+		return ipc.Response{Code: ipc.CodeNotLoggedIn, Error: err.Error()}
+	}
+	return ipc.Response{Code: ipc.CodeFailed, Error: err.Error()}
+}
+
+func (d *Daemon) status() ipc.Response {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	res := ipc.Response{OK: true, Daemon: &ipc.DaemonInfo{
+		Version: d.Version, PID: os.Getpid(), Store: d.Store.Root(), Locked: d.locked,
+	}}
+	for _, l := range d.links {
+		l.mu.Lock()
+		s := ipc.LinkStatus{
+			Dir: l.dir, Server: l.cfg.Server, Org: l.cfg.Org, Project: l.cfg.Project,
+			Environment: l.cfg.Environment, Folder: l.cfg.FolderOrRoot(),
+			EnvFile: filepath.Join(l.dir, filepath.FromSlash(l.cfg.EnvFileOrDefault())),
+			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live,
+		}
+		if c := d.clients[l.cfg.Server]; c != nil {
+			s.Credentials = string(c.kind)
+		}
+		if !l.syncedAt.IsZero() {
+			at := l.syncedAt
+			s.SyncedAt = &at
+		}
+		if l.err != nil {
+			s.Error = l.err.Error()
+		}
+		l.mu.Unlock()
+		res.Links = append(res.Links, s)
+	}
+	slices.SortFunc(res.Links, func(a, b ipc.LinkStatus) int { return strings.Compare(a.Dir, b.Dir) })
+	return res
+}
+
+// clientFor returns the client of a server, signing with machine-mode
+// variables when envarkd was started with them, else with the keychain login.
+func (d *Daemon) clientFor(server, org string) (*client, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if c := d.clients[server]; c != nil {
+		return c, nil
+	}
+	c := d.NewClient(server, nil)
+	src, kind, ok, err := creds.Machine(d.Getenv, c, org)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		src, kind = &creds.KeychainToken{Server: server}, creds.KindLogin
+	}
+	c.Auth = src
+	cl := &client{api: c, kind: kind}
+	d.clients[server] = cl
+	return cl, nil
+}
+
+// link links a project directory, or reads it again when already linked.
+func (d *Daemon) link(ctx context.Context, dir string) (*link, error) {
+	cfg, err := project.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.SymlinksAllowed(); err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	l := d.links[dir]
+	fresh := l == nil
+	if fresh {
+		l = &link{dir: dir, id: linkID(dir), cfg: cfg, kick: make(chan struct{}, 1), done: make(chan struct{})}
+	} else {
+		l.mu.Lock()
+		l.cfg = cfg
+		l.mu.Unlock()
+	}
+	d.mu.Unlock()
+
+	err = d.sync(ctx, l)
+	if err == nil {
+		err = d.placeLinks(l)
+	}
+	if err != nil {
+		if fresh {
+			_ = d.Store.WipeDir(l.id)
+		}
+		return nil, err
+	}
+	d.mu.Lock()
+	if fresh {
+		d.links[dir] = l
+		go d.watch(l)
+	}
+	d.mu.Unlock()
+	d.planStreams()
+	return l, nil
+}
+
+// placeLinks points the project's .env and certificate paths at the store.
+func (d *Daemon) placeLinks(l *link) error {
+	cfg := l.config()
+	envLink := filepath.Join(l.dir, filepath.FromSlash(cfg.EnvFileOrDefault()))
+	if err := secretstore.Link(d.Store.Path(l.id, ".env"), envLink); err != nil {
+		return err
+	}
+	for _, ce := range cfg.Certs {
+		target, err := d.certFile(l, ce.Key)
+		if err != nil {
+			return err
+		}
+		if err := secretstore.Link(target, filepath.Join(l.dir, filepath.FromSlash(ce.Path))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// certFile is the stored file of a file value.
+func (d *Daemon) certFile(l *link, key string) (string, error) {
+	dir := d.Store.Path(l.id, "files", key)
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		cfg := l.config()
+		return "", fmt.Errorf("certs: %s is not a readable file value in %s/%s", key, cfg.Project, cfg.Environment)
+	}
+	return filepath.Join(dir, entries[0].Name()), nil
+}
+
+func (d *Daemon) unlink(dir string) bool {
+	d.mu.Lock()
+	l := d.links[dir]
+	delete(d.links, dir)
+	d.mu.Unlock()
+	if l == nil {
+		return false
+	}
+	close(l.done)
+	cfg := l.config()
+	_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(cfg.EnvFileOrDefault())), d.Store.Path(l.id, ".env"))
+	for _, ce := range cfg.Certs {
+		if target, err := d.certFile(l, ce.Key); err == nil {
+			_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(ce.Path)), target)
+		}
+	}
+	l.syncMu.Lock() // let a running read finish before wiping
+	if err := d.Store.WipeDir(l.id); err != nil {
+		d.Log.Warn("wiping an unlinked project", "dir", dir, "err", err)
+	}
+	l.syncMu.Unlock()
+	d.planStreams()
+	return true
+}
+
+// onSession wipes the files when the user leaves and rewrites them on return.
+func (d *Daemon) onSession(e session.Event) {
+	d.Log.Info("session", "event", e.String())
+	switch e {
+	case session.Locked, session.Ending:
+		d.mu.Lock()
+		d.locked = true
+		d.mu.Unlock()
+		if err := d.Store.WipeAll(); err != nil {
+			d.Log.Error("wiping on lock", "err", err)
+		}
+	case session.Unlocked:
+		d.mu.Lock()
+		d.locked = false
+		d.mu.Unlock()
+		d.kickAll()
+	}
+}
+
+func (d *Daemon) isLocked() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.locked
+}
+
+func (d *Daemon) kickAll() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.links {
+		kick(l)
+	}
+}
+
+func kick(l *link) {
+	select {
+	case l.kick <- struct{}{}:
+	default:
+	}
+}
+
+// watch rereads a link each time it is kicked, gathering bursts of events.
+func (d *Daemon) watch(l *link) {
+	for {
+		select {
+		case <-l.done:
+			return
+		case <-l.kick:
+		}
+		t := time.NewTimer(debounce)
+	gather:
+		for {
+			select {
+			case <-l.done:
+				t.Stop()
+				return
+			case <-l.kick:
+			case <-t.C:
+				break gather
+			}
+		}
+		if d.isLocked() {
+			continue
+		}
+		if err := d.sync(d.ctx, l); err != nil {
+			d.Log.Warn("sync failed", "dir", l.dir, "err", err)
+			continue
+		}
+		if err := d.placeLinks(l); err != nil {
+			d.Log.Warn("placing links failed", "dir", l.dir, "err", err)
+		}
+	}
+}
+
+func (d *Daemon) refreshLoop(ctx context.Context) {
+	t := time.NewTicker(refreshEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			d.kickAll()
+		}
+	}
+}
+
+// State file
+
+type state struct {
+	Links []string `json:"links"`
+}
+
+func (d *Daemon) loadState() []string {
+	if d.StatePath == "" {
+		return nil
+	}
+	data, err := os.ReadFile(d.StatePath)
+	if err != nil {
+		return nil
+	}
+	var s state
+	if json.Unmarshal(data, &s) != nil {
+		return nil
+	}
+	return s.Links
+}
+
+func (d *Daemon) saveState() {
+	if d.StatePath == "" {
+		return
+	}
+	d.mu.Lock()
+	s := state{Links: []string{}}
+	for dir := range d.links {
+		s.Links = append(s.Links, dir)
+	}
+	d.mu.Unlock()
+	slices.Sort(s.Links)
+	data, _ := json.MarshalIndent(s, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(d.StatePath), 0o700); err == nil {
+		err = os.WriteFile(d.StatePath, data, 0o600)
+		if err == nil {
+			return
+		}
+	}
+	d.Log.Warn("saving linked projects failed", "path", d.StatePath)
+}

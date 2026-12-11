@@ -29,6 +29,10 @@ type Store struct {
 	close func() error
 }
 
+// At is a store in an existing directory, with no further protection;
+// for tests.
+func At(root string) *Store { return &Store{root: root} }
+
 // Root is the directory.
 func (s *Store) Root() string { return s.root }
 
@@ -162,6 +166,10 @@ func randomSuffix() string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// ErrDevModeOff means Windows Developer Mode is off, so a normal user
+// cannot create the .env link.
+var ErrDevModeOff = errors.New("Windows Developer Mode is off")
 
 // ErrFileInTheWay means the project already has a regular file where the
 // link should go; envarkd does not overwrite it.

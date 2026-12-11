@@ -1,0 +1,251 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/zalando/go-keyring"
+
+	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/creds"
+	"github.com/FooFishes/EnvArk/internal/agent/ipc"
+	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
+	"github.com/FooFishes/EnvArk/internal/agent/session"
+)
+
+// fakeServer serves values and a change stream for acme/web/dev.
+type fakeServer struct {
+	mu     sync.Mutex
+	values []api.Value
+	reads  int
+	events chan string
+	envs   chan string
+}
+
+func (f *fakeServer) set(values ...api.Value) {
+	f.mu.Lock()
+	f.values = values
+	f.mu.Unlock()
+}
+
+func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer evm_test" {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"status":401,"code":"unauthenticated","title":"no"}`)
+		return
+	}
+	switch r.URL.Path {
+	case "/api/v1/orgs/acme/projects/web/environments/dev/values":
+		f.mu.Lock()
+		f.reads++
+		body, _ := json.Marshal(map[string]any{"project": "web", "environment": "dev", "folder": "/", "values": f.values, "unreadable": []any{}})
+		f.mu.Unlock()
+		w.Write(body)
+	case "/api/v1/orgs/acme/changes":
+		select {
+		case f.envs <- r.URL.Query().Get("env"):
+		default:
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case ev := <-f.events:
+				fmt.Fprint(w, ev)
+				w.(http.Flusher).Flush()
+			}
+		}
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func text(folder, key, v string) api.Value {
+	return api.Value{Folder: folder, Key: key, ValueType: "text", Value: &v}
+}
+
+func setup(t *testing.T) (*Daemon, *fakeServer, string, context.Context) {
+	t.Helper()
+	fs := &fakeServer{events: make(chan string, 8), envs: make(chan string, 8)}
+	fs.set(text("/", "API_KEY", "one"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	srv := httptest.NewServer(fs)
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	if err := project.Save(dir, &project.Config{
+		Server: srv.URL, Org: "acme", Project: "web", Environment: "dev",
+		Certs: []project.CertExport{{Key: "TLS", Path: "certs/tls.pem"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store := secretstore.At(t.TempDir())
+	d := &Daemon{
+		Store:           store,
+		Log:             slog.New(slog.DiscardHandler),
+		StatePath:       filepath.Join(t.TempDir(), "links.json"),
+		Getenv:          func(k string) string { return map[string]string{creds.EnvToken: "evm_test"}[k] },
+		SymlinksAllowed: func() error { return nil },
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	d.start(ctx)
+	return d, fs, dir, ctx
+}
+
+func ptr(s string) *string { return &s }
+
+func readEnv(t *testing.T, dir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, ".env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func eventually(t *testing.T, within time.Duration, cond func() bool, what string) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("not within %s: %s", within, what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestLinkSyncsAndFollowsChanges(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if !res.OK {
+		if strings.Contains(res.Error, "privilege") || strings.Contains(res.Error, "symlink") {
+			t.Skip("symbolic links are not allowed here: " + res.Error)
+		}
+		t.Fatalf("link: %+v", res)
+	}
+	if len(res.Links) != 1 || res.Links[0].Keys != 2 || res.Links[0].Credentials != string(creds.KindToken) {
+		t.Fatalf("status %+v", res.Links)
+	}
+	env := readEnv(t, dir)
+	if !strings.Contains(env, "API_KEY='one'\n") || !strings.Contains(env, "TLS='"+d.Store.Path(linkID(dir), "files", "TLS", "tls.pem")+"'") {
+		t.Fatalf(".env:\n%s", env)
+	}
+	cert, err := os.ReadFile(filepath.Join(dir, "certs", "tls.pem"))
+	if err != nil || string(cert) != "PEM-1" {
+		t.Fatalf("cert link: %q, %v", cert, err)
+	}
+	if fi, _ := os.Lstat(filepath.Join(dir, ".env")); fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal(".env is not a link")
+	}
+	if got := d.loadState(); len(got) != 1 || got[0] != dir {
+		t.Fatalf("state %q", got)
+	}
+
+	select {
+	case envs := <-fs.envs:
+		if envs != "web/dev" {
+			t.Fatalf("stream follows %q", envs)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no change stream opened")
+	}
+
+	// A change of a key in the environment reaches .env within 5 seconds.
+	fs.set(text("/", "API_KEY", "two"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-2"), FileName: ptr("tls.pem")})
+	fs.events <- "id: 7-0\nevent: change\ndata: {\"project\":\"web\",\"environment\":\"dev\",\"keys\":[{\"folder\":\"/\",\"key\":\"API_KEY\"}],\"at\":\"2026-12-11T00:00:00Z\"}\n\n"
+	eventually(t, 5*time.Second, func() bool { return strings.Contains(readEnv(t, dir), "API_KEY='two'") }, ".env updated")
+	cert, _ = os.ReadFile(filepath.Join(dir, "certs", "tls.pem"))
+	if string(cert) != "PEM-2" {
+		t.Fatalf("cert not updated: %q", cert)
+	}
+
+	// Another environment's change is ignored.
+	fs.mu.Lock()
+	before := fs.reads
+	fs.mu.Unlock()
+	fs.events <- "id: 8-0\nevent: change\ndata: {\"project\":\"web\",\"environment\":\"prod\",\"keys\":[{\"folder\":\"/\",\"key\":\"A\"}],\"at\":\"2026-12-11T00:00:00Z\"}\n\n"
+	time.Sleep(2 * debounce)
+	fs.mu.Lock()
+	after := fs.reads
+	fs.mu.Unlock()
+	if after != before {
+		t.Fatalf("read %d times for another environment", after-before)
+	}
+
+	// Unlinking removes the links and wipes the files.
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpUnlink, Dir: dir}); !res.OK {
+		t.Fatalf("unlink %+v", res)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(".env link left behind")
+	}
+	if _, err := os.Stat(d.Store.Path(linkID(dir))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("store files left behind")
+	}
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpUnlink, Dir: dir}); res.Code != ipc.CodeNotLinked {
+		t.Fatalf("second unlink %+v", res)
+	}
+}
+
+func TestLockWipesAndUnlockRewrites(t *testing.T) {
+	d, _, dir, ctx := setup(t)
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	target := d.Store.Path(linkID(dir), ".env")
+	d.onSession(session.Locked)
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("files kept while locked")
+	}
+	if st := d.status(); !st.Daemon.Locked {
+		t.Fatal("status does not say locked")
+	}
+	d.onSession(session.Unlocked)
+	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return err == nil }, "files rewritten on unlock")
+}
+
+func TestLinkRefusals(t *testing.T) {
+	d, _, dir, ctx := setup(t)
+	d.SymlinksAllowed = func() error { return secretstore.ErrDevModeOff }
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); res.Code != ipc.CodeDevModeRequired {
+		t.Fatalf("without Developer Mode: %+v", res)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a .env was written without Developer Mode")
+	}
+
+	d.SymlinksAllowed = func() error { return nil }
+	d.Getenv = func(string) string { return "" }
+	d.clients = map[string]*client{}
+	keyring.MockInit()
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); res.Code != ipc.CodeNotLoggedIn {
+		t.Fatalf("not logged in: %+v", res)
+	}
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: t.TempDir()}); res.OK || res.Code != ipc.CodeFailed {
+		t.Fatalf("unbound directory: %+v", res)
+	}
+}
+
+func TestTouches(t *testing.T) {
+	keys := []api.ChangedKey{{Folder: "/payment", Key: "A"}}
+	for folder, want := range map[string]bool{"/": true, "/payment": true, "/pay": false, "/payment/eu": false} {
+		if got := touches(folder, keys); got != want {
+			t.Errorf("touches(%q) = %v", folder, got)
+		}
+	}
+}

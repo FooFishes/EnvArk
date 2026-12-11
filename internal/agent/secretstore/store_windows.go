@@ -3,7 +3,6 @@
 package secretstore
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,10 +75,6 @@ func replace(tmp, target string) error {
 	}
 	return nil
 }
-
-// ErrDevModeOff means Windows Developer Mode is off, so a normal user
-// cannot create the .env link.
-var ErrDevModeOff = errors.New("Windows Developer Mode is off")
 
 // SymlinksAllowed reports whether Developer Mode is on, which lets a normal
 // user create symbolic links.
