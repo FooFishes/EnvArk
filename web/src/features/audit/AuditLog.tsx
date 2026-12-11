@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { CalendarRange, ChevronDown, Download } from 'lucide-react';
@@ -11,9 +11,17 @@ import {
   useId,
   useState,
 } from 'react';
-import { listAuditEventsOptions } from '@/api/gen/@tanstack/react-query.gen';
-import { exportAuditEvents } from '@/api/gen/sdk.gen';
-import type { EventView } from '@/api/gen/types.gen';
+import {
+  listAuditEventsQueryKey,
+  listInstanceAuditEventsQueryKey,
+} from '@/api/gen/@tanstack/react-query.gen';
+import {
+  exportAuditEvents,
+  exportInstanceAuditEvents,
+  listAuditEvents,
+  listInstanceAuditEvents,
+} from '@/api/gen/sdk.gen';
+import type { EventView, ExportAuditEventsData, ListAuditEventsData } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
 import { dateTimeSeconds, EMPTY } from '@/lib/format';
 import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Tag } from '@/ui';
@@ -26,29 +34,63 @@ import {
   resourceTypeLabel,
   resultLabels,
 } from './labels';
-import { DEFAULT_RANGE, formatDay, presets, type RangeId, rangeSummary, resolveRange } from './range';
+import { DEFAULT_RANGE, formatDay, presets, rangeSummary, resolveRange } from './range';
+import type { AuditSearch } from './search';
+
+export type { AuditSearch } from './search';
 
 /** Events per page. */
 export const PAGE_SIZE = 50;
 
-export interface AuditSearch {
-  actor?: string;
-  resource?: string;
-  action?: string;
-  range?: RangeId;
-  /** Custom range, yyyy-MM-dd, both days included. */
-  from?: string;
-  to?: string;
-}
+/** Whose log: an organization's 审计日志, or the instance's 实例审计. */
+export type AuditScope = { kind: 'org'; org: string } | { kind: 'instance' };
 
-interface AuditLogProps {
-  org: string;
+interface AuditEventsProps {
+  scope: AuditScope;
   search: AuditSearch;
   onSearchChange: (next: Partial<AuditSearch>) => void;
 }
 
-/** 审计日志: filter, read and export the organization's audit events. */
-export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
+type EventsQuery = NonNullable<ListAuditEventsData['query']>;
+
+/** One page of the scope's log, cached under the generated keys of the two operations. */
+function eventsOptions(scope: AuditScope, query: EventsQuery) {
+  return queryOptions({
+    queryKey:
+      scope.kind === 'org'
+        ? listAuditEventsQueryKey({ path: { org: scope.org }, query })
+        : listInstanceAuditEventsQueryKey({ query }),
+    queryFn: async ({ signal }) => {
+      const { data } =
+        scope.kind === 'org'
+          ? await listAuditEvents({ path: { org: scope.org }, query, signal, throwOnError: true })
+          : await listInstanceAuditEvents({ query, signal, throwOnError: true });
+      return data;
+    },
+  });
+}
+
+function exportEvents(scope: AuditScope, query: NonNullable<ExportAuditEventsData['query']>) {
+  const options = { query, parseAs: 'blob', throwOnError: true } as const;
+  return scope.kind === 'org'
+    ? exportAuditEvents({ ...options, path: { org: scope.org } })
+    : exportInstanceAuditEvents(options);
+}
+
+/** 审计日志: filter, read and export the organization's audit events, in an island of its own. */
+export function AuditLog({ org, ...rest }: Omit<AuditEventsProps, 'scope'> & { org: string }) {
+  return (
+    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志">
+      <AuditEvents scope={{ kind: 'org', org }} {...rest} />
+    </section>
+  );
+}
+
+/**
+ * The filter bar, events and pages of an audit log, for an island or the
+ * frame of 实例设置 to hold.
+ */
+export function AuditEvents({ scope, search, onSearchChange }: AuditEventsProps) {
   const [now, setNow] = useState(() => new Date());
   const range = search.range ?? DEFAULT_RANGE;
   const resolved = resolveRange(range, search.from, search.to, now);
@@ -68,7 +110,7 @@ export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
   const page = stack.length + 1;
 
   const query = useQuery({
-    ...listAuditEventsOptions({ path: { org }, query: { ...filters, cursor, limit: PAGE_SIZE } }),
+    ...eventsOptions(scope, { ...filters, cursor, limit: PAGE_SIZE }),
     placeholderData: keepPreviousData,
   });
   const events = query.data?.events ?? [];
@@ -84,12 +126,7 @@ export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
 
   const download = useMutation({
     mutationFn: async () => {
-      const res = await exportAuditEvents({
-        path: { org },
-        query: filters,
-        parseAs: 'blob',
-        throwOnError: true,
-      });
+      const res = await exportEvents(scope, filters);
       saveFile(res.data as unknown as Blob, fileName(res.response.headers.get('Content-Disposition')));
     },
   });
@@ -97,7 +134,7 @@ export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
   const filtered = Boolean(search.actor || search.resource || search.action);
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志">
+    <>
       <search className={styles.filters} aria-label="筛选日志">
         <TextFilter
           label="操作人"
@@ -260,7 +297,7 @@ export function AuditLog({ org, search, onSearchChange }: AuditLogProps) {
           </Button>
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -345,7 +382,7 @@ function eventAttributes(ev: EventView): DetailRow[] {
     { label: '完整时间', value: `${dateTimeSeconds(ev.at)} ${utcOffset(new Date(ev.at))}`, mono: true },
     { label: '操作人类型', value: actorTypeLabels[ev.actor_type] },
     { label: '来源 IP', value: ev.ip || EMPTY, mono: Boolean(ev.ip) },
-    ...detailRows(ev.detail),
+    ...detailRows(ev.detail, ev.action),
   ];
 }
 

@@ -1,4 +1,5 @@
 import type { EventView } from '@/api/gen/types.gen';
+import { kindLabels, type TargetKind } from '@/features/instance/backup/labels';
 import { dateTimeSeconds } from '@/lib/format';
 
 /** Chinese name of each action code the server records. */
@@ -180,11 +181,54 @@ function plain(value: unknown): string {
   return String(value);
 }
 
-/** The detail object of an event as labelled rows. Unknown fields keep their names. */
-export function detailRows(detail: unknown): DetailRow[] {
+const snapshotOrigins: Record<string, string> = { schedule: '定时快照', manual: '立即备份' };
+
+const dateTime = (value: unknown) =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? dateTimeSeconds(value) : plain(value);
+
+/** Per-target counts such as { local: 2 }: local 2 份. */
+const counts = (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.entries(value as Record<string, unknown>)
+        .map(([name, n]) => `${name} ${plain(n)} 份`)
+        .join('、')
+    : plain(value);
+
+/**
+ * The detail object of an event as labelled rows. Unknown fields keep their
+ * names. The action tells apart fields two kinds of event share, such as kind.
+ */
+export function detailRows(detail: unknown, action = ''): DetailRow[] {
   if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return [];
+  const backup = action.startsWith('backup.');
   return Object.entries(detail as Record<string, unknown>).map(([key, value]): DetailRow => {
+    if (backup && key === 'kind')
+      return { label: '存储类型', value: kindLabels[String(value) as TargetKind] ?? plain(value) };
     switch (key) {
+      case 'origin':
+        return { label: '触发方式', value: snapshotOrigins[String(value)] ?? plain(value) };
+      case 'pushed':
+        return { label: '推送成功', value: list(value) || '—' };
+      case 'failed':
+        return { label: '推送失败', value: list(value) || '—' };
+      case 'pruned':
+        return { label: '清理旧快照', value: counts(value) };
+      case 'prune_failed':
+        return { label: '旧快照未清理', value: list(value) };
+      case 'location':
+        return { label: '位置', value: plain(value), mono: true };
+      case 'secret_changed':
+        return { label: '更换密钥', value: value ? '是' : '否' };
+      case 'snapshot_created_at':
+        return { label: '快照时间', value: dateTime(value), mono: true };
+      case 'source_version':
+        return { label: '快照来源版本', value: plain(value), mono: true };
+      case 'schema_from':
+        return { label: '快照的数据结构版本', value: plain(value), mono: true };
+      case 'schema_to':
+        return { label: '恢复后的数据结构版本', value: plain(value), mono: true };
+      case 'rows':
+        return { label: '恢复的行数', value: `${plain(value)} 行` };
       case 'purpose':
         return { label: '用途', value: purposes[String(value)] ?? plain(value) };
       case 'version':

@@ -1,25 +1,12 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
-import { AuditLog, type AuditSearch } from '@/features/audit/AuditLog';
-import { isRangeId } from '@/features/audit/range';
+import { AuditLog } from '@/features/audit/AuditLog';
+import { validateAuditSearch } from '@/features/audit/search';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
 
-const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
-const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-
 export const Route = createFileRoute('/o/$org/audit')({
-  validateSearch: (search: Record<string, unknown>): AuditSearch => {
-    const range = isRangeId(search.range) ? search.range : undefined;
-    return {
-      actor: text(search.actor),
-      resource: text(search.resource),
-      action: text(search.action),
-      range,
-      from: range === 'custom' ? day(search.from) : undefined,
-      to: range === 'custom' ? day(search.to) : undefined,
-    };
-  },
+  validateSearch: validateAuditSearch,
   beforeLoad: async ({ context, params }) => {
     const [meta, access] = await Promise.all([
       loadMeta(context.queryClient),
