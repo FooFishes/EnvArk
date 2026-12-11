@@ -30,6 +30,14 @@ import (
 
 func testServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	srv, _ := testServerDeps(t)
+	return srv
+}
+
+// testServerDeps is testServer that also returns the server's dependencies,
+// for tests that drive background jobs such as schedulers directly.
+func testServerDeps(t *testing.T) (*httptest.Server, Deps) {
+	t.Helper()
 	dbURL, redisURL := os.Getenv("ENVARK_TEST_DATABASE_URL"), os.Getenv("ENVARK_TEST_REDIS_URL")
 	if dbURL == "" || redisURL == "" {
 		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
@@ -67,7 +75,7 @@ func testServer(t *testing.T) *httptest.Server {
 		srv.Close()
 		closeAll()
 	})
-	return srv
+	return srv, d
 }
 
 // client is one browser: it keeps its own cookies.
