@@ -24,6 +24,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/machine"
 	"github.com/FooFishes/EnvArk/internal/members"
+	"github.com/FooFishes/EnvArk/internal/notify"
 	"github.com/FooFishes/EnvArk/internal/pki"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
@@ -83,6 +84,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	machine.Register(api, machines)
 	authn.Machines = machines
 	pki.Register(api, &pki.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
+	notify.RegisterMail(api, &notify.MailService{DB: d.DB, Keys: d.Keys, Log: d.Log})
 	return r, api
 }
 

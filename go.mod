@@ -14,6 +14,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/spf13/cobra v1.10.2
+	github.com/wneessen/go-mail v0.8.2
 	golang.org/x/crypto v0.61.0
 	software.sslmate.com/src/go-pkcs12 v0.8.0
 )

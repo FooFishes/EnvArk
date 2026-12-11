@@ -61,7 +61,7 @@ const (
 
 // GroupItems lists every settings item, grouped. The order is the display order.
 var GroupItems = map[Group][]string{
-	GroupInstance:     {"root_key", "backup", "idp", "limits"},
+	GroupInstance:     {"root_key", "backup", "idp", "limits", "mail"},
 	GroupMembers:      {"users", "groups", "roles", "machine", "policies", "jit"},
 	GroupSecrets:      {"projects", "file_size_limit"},
 	GroupCertificates: {"hosted", "expiry_reminders", "private_ca"},

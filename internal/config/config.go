@@ -36,6 +36,9 @@ type Config struct {
 
 	// MachineTokenTTL is the lifetime of a machine identity's access token.
 	MachineTokenTTL time.Duration `env:"ENVARK_MACHINE_TOKEN_TTL" envDefault:"1h"`
+	// PublicURL is where users open the Web console, e.g. https://envark.example.com.
+	// Notifications link to it; empty leaves links out.
+	PublicURL string `env:"ENVARK_PUBLIC_URL"`
 
 	LogLevel  string `env:"ENVARK_LOG_LEVEL" envDefault:"info"`
 	LogFormat string `env:"ENVARK_LOG_FORMAT" envDefault:"json"`
