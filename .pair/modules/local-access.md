@@ -8,13 +8,16 @@ scope:
 sections:
   modes:
     confirmed_hash: "c26f6552790c"
+    pending: ["21b6f7860cdf", "0324fb2fd3fd", "153c01ef0fd7"]
   link:
     confirmed_hash: "b175fb7bc13c"
-    pending: ["4aedc23831a8"]
+    pending: ["4aedc23831a8", "095154a26a0d", "fc33c2fb6ca5", "3c706b1cd8f7", "3e713fd359b9", "b7fa3b3f0a9e", "4bf31cf1c46e", "f30c7528afec", "c2ff691ed026", "85d2c8c25807", "f416b74b8acc", "f5e4d29bffb3", "dbecd0d18196", "ca30ca476898", "3c57fb6aa01f", "56b841aa9148"]
   run:
     confirmed_hash: "aaf5a1db6231"
+    pending: ["8f6a188b99fe", "70c62e6675cf", "465f2cefa53f"]
   activate:
     confirmed_hash: "c7ab02438bf5"
+    pending: ["7ed772aee5a0", "b5131baaaad8"]
 ---
 # 本地接入
 
@@ -32,6 +35,9 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 
 - 三种接入方式读取到的密钥完全相同，只是传递给应用程序的形式不同。
 - 应用程序也可以不经命令行工具，直接通过 SDK 或 REST API 读取密钥。
+- 绑定的文件夹及其子文件夹中有同名的键时，层级较浅的文件夹中的值生效，被忽略的键名显示在终端。
+- 注入的变量覆盖同名的已有环境变量。
+- 没有「读取」权限的键不注入，终端列出这些键名。
 
 ## 托管 `.env` {#link}
 
@@ -47,6 +53,12 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 - `envark link` 自动把 `.env` 写入 `.git/info/exclude`。
   - 项目原有的 `.gitignore` 保持不变。
   - Git 不把 `.env` 列为未跟踪文件，防止开发者误提交 `.env`。
+- 项目目录不在 Git 仓库中时，`envark link` 照常绑定，终端提示没有写入排除规则。
+- 项目目录中已有普通的 `.env` 文件时，`envark link` 执行失败，`envarkd` 不覆盖该文件。
+- `.env` 与证书的导出路径都必须在项目目录内。
+- `envarkd` 没有运行时，`envark link` 在后台启动 `envarkd`。
+- `envarkd` 启动时，先清除上次异常退出时留下的密钥文件，再恢复全部已绑定的项目。
+- 开发者执行 `envark unlink` 时，`envarkd` 删除 `.env` 软链接与密钥文件，`.envark.yaml` 保留。
 
 ### Linux、macOS 与 WSL2 {#unix}
 
@@ -54,6 +66,9 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 
 - `envarkd` 把密钥写入内存盘（例如 `/run/user/$UID`），并在项目目录创建指向该文件的 `.env` 软链接。
 - 机器关机或断电时，密钥文件随内存盘一起消失。
+- Linux 与 WSL2 上找不到可用的内存盘时，`envarkd` 启动失败。
+- macOS 上，`envarkd` 创建一个 {32} MiB 的内存盘存放密钥文件，`envarkd` 退出时推出该内存盘。
+- `envarkd` 退出时，覆写并删除内存盘中的密钥文件。
 
 ### Windows {#windows}
 
@@ -66,6 +81,8 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
   - 终端提示开发者开启开发者模式，或改用 `envark run` 与 `envark activate`。
 - 系统锁屏、用户注销或 `envarkd` 退出时，`envarkd` 覆写并删除受保护目录中的密钥文件。
 - 系统解锁时，`envarkd` 重新写入密钥文件。
+- 远程桌面断开或关机时，`envarkd` 同样覆写并删除受保护目录中的密钥文件。
+- Windows 未开启开发者模式时，`envark link` 也不写入 `.envark.yaml`。
 
 例外：
 
@@ -77,6 +94,10 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 
 - 成员在服务端修改密钥时，已绑定项目中的 `.env` 在 {5} 秒内更新。
 - 正在运行的应用程序是否重新读取更新后的 `.env`，由应用程序自己决定。
+- 服务端推送给 `envarkd` 的变更只包含项目、环境与键名，不包含密钥值。
+- `envarkd` 与服务端的连接断开时，`envarkd` 在 {1} 至 {30} 秒内自动重连。
+- `envarkd` 每 {15} 分钟完整刷新一次全部已绑定的项目。
+- 命令行登录被吊销、权限被收回或环境被删除时，`envarkd` 删除该项目的密钥文件。
 
 ## 交互式会话 {#activate}
 
@@ -86,6 +107,8 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - 子 Shell 的命令提示符显示当前项目名与环境名。
 - 所选环境包含证书时，`envark` 把证书写入临时文件，并把文件路径写入对应的环境变量。
 - 开发者退出子 Shell 时，`envark` 自动删除这些临时证书文件。
+- 开发者已经在 `envark activate` 的子 Shell 中时，再次执行 `envark activate` 失败，终端提示先执行 `exit` 退出。
+- `envark activate` 启动 `$SHELL` 指定的 Shell，Windows 上启动 PowerShell。
 
 ## 单次注入 {#run}
 
@@ -93,6 +116,9 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 
 - 开发者执行 `envark run -- <cmd>` 时，`envark` 把所选环境的密钥作为环境变量注入并启动 `<cmd>`。
 - `<cmd>` 运行结束时，`envark` 随之退出，返回与 `<cmd>` 相同的退出码。
+- `<cmd>` 被信号结束时，`envark run` 返回 128 加信号编号。
+- 找不到 `<cmd>` 时，`envark run` 返回 127。
+- 在 CI 中，`envark run` 依次使用 `ENVARK_TOKEN`、AppRole 的 `ENVARK_CLIENT_ID` 与 `ENVARK_CLIENT_SECRET`、GitHub Actions 的 OIDC 令牌认证，都没有时使用钥匙串中的命令行登录。
 
 ## 命令行登录 {#login}
 
@@ -112,3 +138,10 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - 开发者在「个人设置」中可以看到每台设备的命令行登录，包括设备名称、登录时间与最近使用时间。
   - 开发者点击某台设备的「吊销」时，该设备的命令行登录立即失效。
 - 开发者修改密码或被停用时，开发者全部设备的命令行登录都失效。
+- 短码是 {8} 位大写字母，分两组显示，例如 `WDJB-MJHT`；开发者输入短码时不区分大小写。
+- 同一个短码只能被允许或拒绝一次。
+- 同一 IP 地址在 {10} 分钟内发起超过 {30} 次登录时，`envark login` 失败，终端显示「登录请求过于频繁，稍后再试」。
+- 同一账号在 {15} 分钟内输错 {10} 次短码时，确认页显示「尝试次数过多，稍后再试」。
+- 开发者在同一服务端重新执行 `envark login` 时，`envark` 吊销该设备之前的命令行登录。
+- 某台设备的命令行登录连续 {90} 天没有使用时自动失效。
+- 命令行登录只能读取项目、环境与值，并接收变更推送；执行其他操作时失败，显示「命令行登录不能执行此操作」。
