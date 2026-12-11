@@ -159,6 +159,35 @@ type IdentityProvider struct {
 	UserCount int       `json:"user_count" doc:"Users who log in through this provider"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UpdatedBy string    `json:"updated_by,omitempty"`
+	// Users lets the removal confirmation name who would be locked out.
+	Users []ProviderUser `json:"users" doc:"Users who log in through this provider, once per organization they belong to; empty outside the provider list"`
+}
+
+// ProviderUser is a user who logs in through a provider.
+type ProviderUser struct {
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name,omitempty"`
+	// Org is where an administrator changes the user's login method.
+	Org *ProviderUserOrg `json:"org,omitempty" doc:"An organization the user belongs to; absent for a user in none"`
+}
+
+// ProviderUserOrg names the organization of a provider user.
+type ProviderUserOrg struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// providerUsers groups the users of every provider by provider id.
+func providerUsers(rows []gen.ListIdentityProviderUsersRow) map[uuid.UUID][]ProviderUser {
+	out := map[uuid.UUID][]ProviderUser{}
+	for _, r := range rows {
+		u := ProviderUser{Username: r.Username, DisplayName: r.DisplayName}
+		if r.OrgSlug != nil && r.OrgName != nil {
+			u.Org = &ProviderUserOrg{Slug: *r.OrgSlug, Name: *r.OrgName}
+		}
+		out[r.IdpID] = append(out[r.IdpID], u)
+	}
+	return out
 }
 
 // IdentityProvidersOutput lists identity providers.
@@ -178,14 +207,23 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*IdentityProvidersOutp
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	userRows, err := s.DB.ListIdentityProviderUsers(ctx)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	users := providerUsers(userRows)
 	out := &IdentityProvidersOutput{}
 	out.Body.CallbackURL = s.CallbackURL()
 	out.Body.Providers = make([]IdentityProvider, 0, len(rows))
 	for _, r := range rows {
-		out.Body.Providers = append(out.Body.Providers, IdentityProvider{
+		p := IdentityProvider{
 			ID: r.ID.String(), Name: r.Name, Protocol: "oidc", Issuer: r.Issuer, ClientID: r.ClientID,
-			UserCount: int(r.UserCount), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedByName,
-		})
+			UserCount: int(r.UserCount), Users: users[r.ID], UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedByName,
+		}
+		if p.Users == nil {
+			p.Users = []ProviderUser{}
+		}
+		out.Body.Providers = append(out.Body.Providers, p)
 	}
 	return out, nil
 }
@@ -300,7 +338,7 @@ func (s *Service) create(ctx context.Context, in *CreateProviderInput) (*Provide
 	}
 	return &ProviderOutput{Body: IdentityProvider{
 		ID: id.String(), Name: b.Name, Protocol: "oidc", Issuer: b.Issuer, ClientID: b.ClientID,
-		UpdatedAt: time.Now(), UpdatedBy: p.Name(),
+		Users: []ProviderUser{}, UpdatedAt: time.Now(), UpdatedBy: p.Name(),
 	}}, nil
 }
 
@@ -356,7 +394,7 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 	s.flow.forget(id)
 	return &ProviderOutput{Body: IdentityProvider{
 		ID: id.String(), Name: b.Name, Protocol: "oidc", Issuer: b.Issuer, ClientID: b.ClientID,
-		UpdatedAt: time.Now(), UpdatedBy: p.Name(),
+		Users: []ProviderUser{}, UpdatedAt: time.Now(), UpdatedBy: p.Name(),
 	}}, nil
 }
 
