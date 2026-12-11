@@ -68,6 +68,7 @@ const actions: Record<string, string> = {
   'cli.login_denied': '拒绝命令行登录',
   'cli.logout': '命令行退出登录',
   'cli.revoke': '吊销命令行登录',
+  'member.email_change': '修改邮箱',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -342,6 +343,14 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: '原身份提供方', value: plain(value) };
       case 'to_idp':
         return { label: '新身份提供方', value: plain(value) };
+      case 'from_email':
+        return { label: '原邮箱', value: plain(value), mono: true };
+      case 'to_email':
+        return { label: '新邮箱', value: plain(value), mono: true };
+      case 'reauth':
+        return { label: '发生于', value: value ? '重新验证身份' : '登录' };
+      case 'locked':
+        return { label: '失败次数达到上限', value: value ? '是，当前登录已退出' : '否' };
       default:
         return { label: key, value: plain(value), mono: true };
     }

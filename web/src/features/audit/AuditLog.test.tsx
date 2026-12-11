@@ -98,6 +98,18 @@ describe('audit labels', () => {
     ]);
   });
 
+  it('labels email changes and failed re-verifications', () => {
+    expect(actionLabel('member.email_change')).toBe('修改邮箱');
+    expect(detailRows({ from_email: '', to_email: 'bob@example.com' })).toEqual([
+      { label: '原邮箱', value: '—', mono: true },
+      { label: '新邮箱', value: 'bob@example.com', mono: true },
+    ]);
+    expect(detailRows({ reauth: true, locked: true })).toEqual([
+      { label: '发生于', value: '重新验证身份' },
+      { label: '失败次数达到上限', value: '是，当前登录已退出' },
+    ]);
+  });
+
   it('summarizes the default range as days', () => {
     const now = new Date(2026, 11, 11, 14, 30);
     const r = resolveRange('7d', undefined, undefined, now);
