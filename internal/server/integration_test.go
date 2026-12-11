@@ -71,6 +71,7 @@ func testServerDeps(t *testing.T) (*httptest.Server, Deps) {
 	}
 	h, _ := Routes(d)
 	srv := httptest.NewServer(h)
+	testConfigs.Store(srv.URL, cfg)
 	t.Cleanup(func() {
 		srv.Close()
 		closeAll()
