@@ -1319,8 +1319,26 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	idpB.logIn(oidcPerson{Sub: "kc-dave", Email: "carol@example.com", EmailVerified: true})
 	newClient(t, env.srv).ssoLoginFails(idpB, b, http.StatusForbidden, "account_disabled")
 	put(alice, "bob", toSSO(b))
-	// frank is logged in through Keycloak in a browser and on the command line.
-	alice.must("POST", o+"/members", map[string]any{"username": "frank", "email": "frank@example.com", "login_method": "sso", "idp": b}, nil)
+	// An organization administrator adds frank with Keycloak, picked from the
+	// login page's provider list as the console does; frank then logs in
+	// through Keycloak in a browser and on the command line.
+	var offered struct {
+		Providers []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"providers"`
+	}
+	olga.must("GET", "/auth/providers", nil, &offered)
+	keycloak := ""
+	for _, p := range offered.Providers {
+		if p.Name == "Keycloak" {
+			keycloak = p.ID
+		}
+	}
+	if keycloak != b {
+		t.Fatalf("login page providers = %+v", offered.Providers)
+	}
+	olga.must("POST", o+"/members", map[string]any{"username": "frank", "email": "frank@example.com", "login_method": "sso", "idp": keycloak}, nil)
 	idpB.logIn(oidcPerson{Sub: "kc-frank", Email: "frank@example.com", EmailVerified: true})
 	frank := newClient(t, env.srv)
 	frank.ssoLogin(idpB, b)
