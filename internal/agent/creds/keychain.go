@@ -22,7 +22,7 @@ const keychainService = "envark"
 var (
 	// ErrNoKeychain means the system has no usable keychain. The login is
 	// refused rather than written to a plain file.
-	ErrNoKeychain = errors.New("no system keychain is available (Windows Credential Manager, macOS Keychain or a Linux Secret Service such as GNOME Keyring or KWallet); the login is not written to a plain file")
+	ErrNoKeychain = errors.New("no system keychain is available")
 	// ErrNotLoggedIn means the keychain holds no login for the server.
 	ErrNotLoggedIn = errors.New("not logged in")
 )
@@ -42,7 +42,7 @@ func Save(server string, s Saved) error {
 		return err
 	}
 	if err := keyring.Set(keychainService, server, string(data)); err != nil {
-		return fmt.Errorf("%w (%v)", ErrNoKeychain, err)
+		return fmt.Errorf("%w: %v", ErrNoKeychain, err)
 	}
 	return nil
 }
@@ -54,7 +54,7 @@ func Load(server string) (*Saved, error) {
 		return nil, ErrNotLoggedIn
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w (%v)", ErrNoKeychain, err)
+		return nil, fmt.Errorf("%w: %v", ErrNoKeychain, err)
 	}
 	var s Saved
 	if err := json.Unmarshal([]byte(data), &s); err != nil || s.Token == "" {
@@ -69,7 +69,18 @@ func Delete(server string) error {
 	if err == nil || errors.Is(err, keyring.ErrNotFound) {
 		return nil
 	}
-	return fmt.Errorf("%w (%v)", ErrNoKeychain, err)
+	return fmt.Errorf("%w: %v", ErrNoKeychain, err)
+}
+
+// Probe checks that the system keychain can store a login, before the
+// developer confirms one in the browser.
+func Probe() error {
+	const probe = "envark-probe"
+	if err := keyring.Set(keychainService, probe, "probe"); err != nil {
+		return fmt.Errorf("%w: %v", ErrNoKeychain, err)
+	}
+	_ = keyring.Delete(keychainService, probe)
+	return nil
 }
 
 // KeychainToken signs requests with the login kept for a server. It reads

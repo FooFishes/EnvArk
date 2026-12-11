@@ -83,3 +83,23 @@ func GitHubOIDCToken(ctx context.Context, hc *http.Client, requestURL, requestTo
 	}
 	return body.Value, nil
 }
+
+// MachineTokenInfo describes the caller's machine access token.
+type MachineTokenInfo struct {
+	Org      string `json:"org"`
+	Identity struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	} `json:"identity"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// MachineToken describes the machine access token requests are signed with.
+func (c *Client) MachineToken(ctx context.Context) (*MachineTokenInfo, error) {
+	var out MachineTokenInfo
+	if err := c.call(ctx, http.MethodGet, "/auth/machine/token", nil, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

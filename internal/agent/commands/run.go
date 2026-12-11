@@ -1,0 +1,219 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/creds"
+	"github.com/FooFishes/EnvArk/internal/agent/dotenv"
+	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/runenv"
+)
+
+type targetFlags struct {
+	org, project, env, folder string
+}
+
+func (t *targetFlags) register(cmd *cobra.Command, withEnv bool) {
+	cmd.Flags().StringVar(&t.org, "org", "", "组织标识（默认取 .envark.yaml 或 ENVARK_ORG）")
+	cmd.Flags().StringVarP(&t.project, "project", "p", "", "项目名称（默认取 .envark.yaml）")
+	if withEnv {
+		cmd.Flags().StringVarP(&t.env, "env", "e", "", "环境（默认取 .envark.yaml 的默认环境）")
+	}
+	cmd.Flags().StringVar(&t.folder, "folder", "", "只取该文件夹及其子文件夹中的键（默认取 .envark.yaml，否则 /）")
+}
+
+// target merges .envark.yaml, ENVARK_ORG and the flags.
+func (e *env) target(f *rootFlags, t *targetFlags) (*project.Config, error) {
+	_, cur, err := e.binding()
+	if err != nil {
+		return nil, err
+	}
+	cfg := &project.Config{}
+	if cur != nil {
+		*cfg = *cur
+	}
+	if o := e.getenv(creds.EnvOrg); o != "" && cfg.Org == "" {
+		cfg.Org = o
+	}
+	for _, s := range []struct {
+		dst *string
+		v   string
+	}{{&cfg.Org, t.org}, {&cfg.Project, t.project}, {&cfg.Environment, t.env}, {&cfg.Folder, t.folder}} {
+		if s.v != "" {
+			*s.dst = s.v
+		}
+	}
+	if cfg.Server, err = e.serverFor(f, cur); err != nil {
+		return nil, err
+	}
+	switch {
+	case cfg.Org == "":
+		return nil, errors.New("没有组织：在已绑定的项目目录中执行，或用 --org 指定")
+	case cfg.Project == "":
+		return nil, errors.New("没有项目：在已绑定的项目目录中执行，或用 --project 指定")
+	case cfg.Environment == "":
+		return nil, errors.New("没有环境：用 --env 指定")
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// prepared is the variables of an environment, with its file values
+// written to a private temporary directory.
+type prepared struct {
+	cfg  *project.Config
+	vars []dotenv.Var
+	dir  string
+}
+
+func (p *prepared) cleanup() {
+	if p.dir != "" {
+		_ = os.RemoveAll(p.dir)
+	}
+}
+
+func (e *env) prepare(ctx context.Context, f *rootFlags, t *targetFlags) (*prepared, error) {
+	cfg, err := e.target(f, t)
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := e.signedClient(cfg.Server, cfg.Org)
+	if err != nil {
+		return nil, err
+	}
+	values, err := c.ReadValues(ctx, cfg.Org, cfg.Project, cfg.Environment, cfg.FolderOrRoot())
+	if err != nil {
+		return nil, explain(err, cfg)
+	}
+	dir, err := runenv.TempDir()
+	if err != nil {
+		return nil, err
+	}
+	p := &prepared{cfg: cfg, dir: dir}
+	vars := runenv.FromValues(values.Values, filepath.Join(dir, "files"))
+	if err := runenv.WriteFiles(filepath.Join(dir, "files"), vars.Files); err != nil {
+		p.cleanup()
+		return nil, err
+	}
+	p.vars = vars.Vars
+	e.warn(values, vars)
+	return p, nil
+}
+
+// warn tells, on stderr, which keys did not become variables.
+func (e *env) warn(values *api.Values, vars runenv.Vars) {
+	if n := len(values.Unreadable); n > 0 {
+		names := make([]string, 0, n)
+		for _, u := range values.Unreadable {
+			names = append(names, u.Key)
+		}
+		fmt.Fprintf(e.stderr, "envark：%d 个键没有读取值的权限或引用已失效，未注入：%s\n", n, strings.Join(names, "、"))
+	}
+	for _, s := range vars.Skipped {
+		fmt.Fprintf(e.stderr, "envark：%s%s 与 %s 中的同名键冲突，使用后者\n", folderPrefix(s.Folder), s.Key, s.ShadowedBy)
+	}
+}
+
+func folderPrefix(folder string) string {
+	if folder == "/" {
+		return "/"
+	}
+	return folder + "/"
+}
+
+func (e *env) runCmd(f *rootFlags) *cobra.Command {
+	t := &targetFlags{}
+	cmd := &cobra.Command{
+		Use:   "run [flags] -- <cmd> [args...]",
+		Short: "把所选环境的密钥注入为环境变量并运行一条命令，返回命令的退出码",
+		Long: `只为一条命令注入环境变量，不需要 envarkd。
+文件类型的值（例如证书）写入临时文件，变量保存文件路径，命令结束后删除。
+CI 中设置 ENVARK_SERVER 与 ENVARK_TOKEN（或 ENVARK_CLIENT_ID 与 ENVARK_CLIENT_SECRET，或开启 GitHub Actions 的 id-token: write）即可使用。`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.ArgsLenAtDash() != 0 {
+				return errors.New("命令写在 -- 之后，例如 envark run -- npm start")
+			}
+			p, err := e.prepare(cmd.Context(), f, t)
+			if err != nil {
+				return err
+			}
+			defer p.cleanup()
+			env := runenv.Environ(os.Environ(), p.vars, creds.SecretVariables...)
+			code, err := runenv.Run(runenv.Command{Path: args[0], Args: args[1:], Env: env, Stdin: e.stdin, Stdout: e.stdout, Stderr: e.stderr})
+			if err != nil {
+				fmt.Fprintf(e.stderr, "envark: %v\n", err)
+			}
+			return exitCode(code)
+		},
+	}
+	t.register(cmd, true)
+	return cmd
+}
+
+func (e *env) activateCmd(f *rootFlags) *cobra.Command {
+	t := &targetFlags{}
+	var shell string
+	cmd := &cobra.Command{
+		Use:   "activate [env]",
+		Short: "开启带密钥的子 Shell，提示符显示项目与环境，exit 退出后清除临时文件",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if active := e.getenv(runenv.EnvActive); active != "" {
+				return fmt.Errorf("已在 %s 的 envark 会话中，先执行 exit 退出", active)
+			}
+			if len(args) == 1 {
+				t.env = args[0]
+			}
+			sh := runenv.DetectShell(e.getenv)
+			if shell != "" {
+				var err error
+				if sh, err = runenv.ParseShell(shell); err != nil {
+					return err
+				}
+			}
+			p, err := e.prepare(cmd.Context(), f, t)
+			if err != nil {
+				return err
+			}
+			defer p.cleanup()
+			label := p.cfg.Project + "/" + p.cfg.Environment
+			startDir := filepath.Join(p.dir, "shell")
+			if err := os.MkdirAll(startDir, 0o700); err != nil {
+				return err
+			}
+			plan := runenv.PromptPlan(sh, label, startDir, e.getenv)
+			for name, body := range plan.Files {
+				if err := os.WriteFile(filepath.Join(startDir, name), []byte(body), 0o600); err != nil {
+					return err
+				}
+			}
+			vars := append(p.vars, dotenv.Var{Name: runenv.EnvActive, Value: label})
+			env := append(runenv.Environ(os.Environ(), vars, creds.SecretVariables...), plan.Env...)
+			fmt.Fprintf(e.stdout, "已进入 %s（%d 个键），执行 exit 退出\n", label, len(p.vars))
+			code, err := runenv.Run(runenv.Command{Path: plan.Path, Args: plan.Args, Env: env, Stdin: e.stdin, Stdout: e.stdout, Stderr: e.stderr})
+			p.cleanup()
+			if err != nil {
+				return fmt.Errorf("无法启动 %s：%w", sh.Path, err)
+			}
+			fmt.Fprintf(e.stdout, "已退出 %s，临时文件已删除\n", label)
+			if code != 0 {
+				return exitCode(code)
+			}
+			return nil
+		},
+	}
+	t.register(cmd, false)
+	cmd.Flags().StringVar(&shell, "shell", "", "使用的 Shell：bash、zsh、fish、sh、pwsh 或 powershell（默认取 $SHELL，Windows 上为 PowerShell）")
+	return cmd
+}

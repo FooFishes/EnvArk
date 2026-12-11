@@ -52,8 +52,8 @@ func TestNoKeychainRefusesToSave(t *testing.T) {
 	if !errors.Is(err, ErrNoKeychain) {
 		t.Fatalf("Save = %v", err)
 	}
-	if !strings.Contains(err.Error(), "not written to a plain file") {
-		t.Fatalf("message %q", err)
+	if !strings.Contains(err.Error(), "org.freedesktop.secrets") {
+		t.Fatalf("message %q lacks the cause", err)
 	}
 }
 
