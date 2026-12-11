@@ -107,7 +107,7 @@ type cliRequest struct {
 	Status     string    `json:"status"`
 }
 
-type cliLogin struct {
+type issuedCLILogin struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 	User        struct {
@@ -170,12 +170,12 @@ func (k *cliKit) expire(d cliDevice) {
 
 // loginCLI runs the whole device login: envark starts it, user allows it in
 // the browser, envark collects the token.
-func (k *cliKit) loginCLI(srv *httptest.Server, user *client, device string) cliLogin {
+func (k *cliKit) loginCLI(srv *httptest.Server, user *client, device string) issuedCLILogin {
 	k.t.Helper()
 	anon := newClient(k.t, srv)
 	d := startCLILogin(anon, device)
 	user.must("POST", "/auth/cli/requests/"+d.UserCode+"/allow", nil, nil)
-	var l cliLogin
+	var l issuedCLILogin
 	if status, code := k.poll(anon, d, &l); status != http.StatusOK {
 		k.t.Fatalf("poll after allowing: %d %s\n%s", status, code, anon.lastError)
 	}
@@ -303,7 +303,7 @@ func TestIntegrationCLIDeviceLogin(t *testing.T) {
 	}
 	alice.expect(http.StatusConflict, "cli_code_used", "POST", "/auth/cli/requests/"+d.UserCode+"/allow", nil)
 	alice.expect(http.StatusConflict, "cli_code_used", "POST", "/auth/cli/requests/"+d.UserCode+"/deny", nil)
-	var login cliLogin
+	var login issuedCLILogin
 	if status, code := k.poll(anon, d, &login); status != http.StatusOK {
 		t.Fatalf("poll: %d %s\n%s", status, code, anon.lastError)
 	}
