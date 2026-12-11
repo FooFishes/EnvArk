@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -9,7 +10,7 @@ import {
   listIdentityProvidersQueryKey,
   listLoginProvidersQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
-import type { IdentityProvider } from '@/api/gen/types.gen';
+import type { IdentityProvider, ProviderUser } from '@/api/gen/types.gen';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
 import { errorMessage } from '@/lib/errors';
@@ -167,7 +168,7 @@ export function IdpPage({ org }: { org: string }) {
             callbackUrl={data.callback_url}
             onOpenChange={(o) => !o && setEditing(null)}
           />
-          <RemoveIdpDialog provider={removing} onClose={() => setRemoving(null)} />
+          <RemoveIdpDialog org={org} provider={removing} onClose={() => setRemoving(null)} />
         </>
       )}
     </InstanceFrame>
@@ -175,7 +176,15 @@ export function IdpPage({ org }: { org: string }) {
 }
 
 /** 移除身份提供方: typed confirmation, and a recent verification of the administrator. */
-function RemoveIdpDialog({ provider, onClose }: { provider: IdentityProvider | null; onClose: () => void }) {
+function RemoveIdpDialog({
+  org,
+  provider,
+  onClose,
+}: {
+  org: string;
+  provider: IdentityProvider | null;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const { guard, dialog } = useReauth();
@@ -227,8 +236,44 @@ function RemoveIdpDialog({ provider, onClose }: { provider: IdentityProvider | n
         pending={remove.isPending}
         error={error}
         onConfirm={() => void confirm()}
-      />
+      >
+        {provider && provider.users.length > 0 && <ProviderUsers org={org} users={provider.users} />}
+      </ConfirmDialog>
       {dialog}
     </>
+  );
+}
+
+/** The users who log in through a provider, each linked to the page where their login method changes. */
+function ProviderUsers({ org, users }: { org: string; users: ProviderUser[] }) {
+  const headId = useId();
+  return (
+    <section className={styles.users} aria-labelledby={headId}>
+      <h3 id={headId} className={styles.usersHead}>
+        先在用户详情页更换这些用户的登录方式
+      </h3>
+      <ul className={styles.userList}>
+        {users.map((u) => (
+          <li key={`${u.org?.slug ?? ''}/${u.username}`} className={styles.user}>
+            {u.org ? (
+              <Link
+                to="/o/$org/members/users/$user"
+                params={{ org: u.org.slug, user: u.username }}
+                className={styles.userLink}
+              >
+                {u.username}
+              </Link>
+            ) : (
+              <span className={styles.userName}>{u.username}</span>
+            )}
+            <span className={styles.userMeta}>
+              {[u.display_name, u.org && u.org.slug !== org ? u.org.name : undefined]
+                .filter(Boolean)
+                .join('，') || EMPTY}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

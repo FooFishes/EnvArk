@@ -119,3 +119,61 @@
   flex: 1;
   min-width: 0;
 }
+
+/* The users a removal locks out, in its confirmation. */
+.users {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.usersHead {
+  margin: 0;
+  color: var(--ink-2);
+  font: var(--text-label);
+}
+
+.userList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 180px;
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  list-style: none;
+}
+
+.user {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  min-width: 0;
+  font: var(--text-body-sm);
+}
+
+.userLink,
+.userName {
+  font-weight: 500;
+}
+
+.userLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.userLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.userMeta {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
