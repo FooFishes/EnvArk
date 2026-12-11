@@ -49,6 +49,13 @@
   overflow-wrap: anywhere;
 }
 
+.withAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
 .columns {
   display: flex;
   flex-wrap: wrap;

@@ -1,9 +1,9 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getMeOptions, getMetaOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { hasCapability } from '@/features/session/session';
-import { EMPTY } from '@/lib/format';
 import { layout, Tag } from '@/ui';
 import { CliLogins } from './CliLogins';
+import { EmailSetting } from './EmailSetting';
 import { PasswordForm } from './PasswordForm';
 import styles from './Profile.module.css';
 import { TotpSection } from './TotpSection';
@@ -33,7 +33,7 @@ export function Profile() {
         )}
         <div className={styles.accountRow}>
           <dt>邮箱</dt>
-          <dd className={user.email ? undefined : layout.muted}>{user.email ?? EMPTY}</dd>
+          <EmailSetting />
         </div>
       </dl>
       <div className={styles.columns}>
