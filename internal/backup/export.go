@@ -14,10 +14,12 @@ import (
 )
 
 // excludedTables never go into a snapshot: migration bookkeeping belongs to
-// the database that runs them, and the snapshot records describe the old
-// instance's pushes, not data. Login sessions live in Redis and are not
-// part of the database at all.
-var excludedTables = []string{"goose_db_version", "backup_snapshots"}
+// the database that runs them, the snapshot records describe the old
+// instance's pushes, not data, and command-line logins are login state:
+// after a restore everyone logs in again. Browser sessions live in Redis
+// and are not part of the database at all. A restore skips these tables in
+// snapshots that hold them.
+var excludedTables = []string{"goose_db_version", "backup_snapshots", "cli_tokens"}
 
 // ErrNotInitialized means there is nothing to snapshot yet.
 var ErrNotInitialized = errors.New("backup: instance is not initialized")
