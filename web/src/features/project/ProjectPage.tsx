@@ -19,6 +19,7 @@ import { errorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import {
   Button,
+  Count,
   defaultEnvColor,
   EmptyState,
   envClass,
@@ -340,10 +341,12 @@ function EnvPage({
                   {folder ?? '全部'}
                 </h2>
                 <FilterChip pressed={filter === 'all'} onClick={() => setFilter('all')}>
-                  全部（{all.length}）
+                  全部（
+                  <Count value={all.length} />）
                 </FilterChip>
                 <FilterChip pressed={filter === 'changed'} onClick={() => setFilter('changed')}>
-                  有改动（{changedHere}）
+                  有改动（
+                  <Count value={changedHere} />）
                 </FilterChip>
                 <span className={layout.spacer} />
                 <Input

@@ -217,6 +217,8 @@
   --enter-pop: envark-pop var(--spring-bouncy) both;
   /* Content replaced in place, e.g. the inspector showing another key. */
   --enter-swap: envark-swap var(--spring-smooth) both;
+  /* A digit of a changing number; set --roll-from to the side it comes from. */
+  --enter-roll: envark-roll var(--spring-snappy) both;
   /* An SVG stroke draws from its start; set stroke-dasharray: 24 on the shape. */
   --enter-draw: envark-draw var(--spring-smooth) both;
 }

@@ -1,5 +1,6 @@
 export { Button, buttonClass, IconButton } from './Button';
 export { Checkbox, FilterChip, Switch } from './Controls';
+export { Count } from './Count';
 export { CancelButton, ConfirmDialog, Dialog } from './Dialog';
 export { EmptyState } from './EmptyState';
 export {

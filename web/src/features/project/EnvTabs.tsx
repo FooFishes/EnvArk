@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Lock, Plus } from 'lucide-react';
 import type { EnvironmentSummary } from '@/api/gen/types.gen';
-import { Button, envClass } from '@/ui';
+import { Button, Count, envClass } from '@/ui';
 import buttonStyles from '@/ui/Button.module.css';
 import styles from './EnvTabs.module.css';
 
@@ -40,7 +40,9 @@ export function EnvTabs({
             aria-current={e.name === current ? 'page' : undefined}
           >
             {e.name}
-            <span className={styles.count}>{e.key_count}</span>
+            <span className={styles.count}>
+              <Count value={e.key_count} />
+            </span>
             {e.protected && (
               <span className={styles.lock}>
                 <Lock size={11} strokeWidth={2.6} aria-hidden />

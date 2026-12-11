@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Folder } from '@/api/gen/types.gen';
 import { useGlide } from '@/lib/glide';
-import { IconButton } from '@/ui';
+import { Count, IconButton } from '@/ui';
 import styles from './FolderList.module.css';
 
 interface FolderListProps {
@@ -64,7 +64,9 @@ export function FolderList({
           aria-current={current === undefined ? 'page' : undefined}
         >
           全部
-          <span className={styles.count}>{total}</span>
+          <span className={styles.count}>
+            <Count value={total} />
+          </span>
         </Link>
       </Item>
       {sorted.map((f) => (
@@ -79,7 +81,9 @@ export function FolderList({
             title={f.path}
           >
             <span className={styles.name}>{label(f.path)}</span>
-            <span className={styles.count}>{f.key_count}</span>
+            <span className={styles.count}>
+              <Count value={f.key_count} />
+            </span>
           </Link>
           {f.can.delete && f.path !== '/' && (
             <IconButton

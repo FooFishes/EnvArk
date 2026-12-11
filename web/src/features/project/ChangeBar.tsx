@@ -1,4 +1,4 @@
-import { Button, Reveal } from '@/ui';
+import { Button, Count, Reveal } from '@/ui';
 import styles from './ProjectPage.module.css';
 
 interface ChangeBarProps {
@@ -14,7 +14,9 @@ export function ChangeBar({ count, blocked, onDiscard, onSave }: ChangeBarProps)
   return (
     <Reveal show={count > 0} className={styles.changeDock} fromBottom>
       <div className={styles.changebar} role="status">
-        <span className={styles.changeCount}>{count} 项未保存的改动</span>
+        <span className={styles.changeCount}>
+          <Count value={count} /> 项未保存的改动
+        </span>
         <Button variant="onAccent" onClick={onDiscard}>
           放弃
         </Button>

@@ -137,6 +137,14 @@ table {
   }
 }
 
+@keyframes envark-roll {
+  from {
+    opacity: 0;
+    translate: 0 var(--roll-from, 0.55em);
+    filter: blur(2px);
+  }
+}
+
 @keyframes envark-pop {
   from {
     opacity: 0;
