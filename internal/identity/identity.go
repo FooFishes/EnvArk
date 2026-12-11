@@ -73,6 +73,8 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "reauth", Method: http.MethodPost, Path: "/auth/reauth",
 		Summary: "Confirm identity before a dangerous operation", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Description: "Wrong answers count towards the limit of failed logins. While the account is locked the answer is " +
+			"rate_limited; the wrong answer that reaches the limit is account_locked, and the session has ended.",
 		Security: httpapi.SessionAuth,
 	}, s.reauth)
 	huma.Register(api.V1, huma.Operation{
@@ -208,13 +210,20 @@ func (s *Service) BeginSession(ctx context.Context, user gen.User) (http.Cookie,
 }
 
 func (s *Service) recordFailure(ctx context.Context, username string) {
-	pipe := s.Redis.TxPipeline()
-	pipe.Incr(ctx, failKey(username))
-	pipe.Expire(ctx, failKey(username), loginFailWindow)
-	_, _ = pipe.Exec(ctx)
+	s.countFailure(ctx, username)
 	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
 		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure, ActorName: username,
 	})
+}
+
+// countFailure adds a failed attempt to the account's count and returns the
+// new count; 0 when Redis could not be reached.
+func (s *Service) countFailure(ctx context.Context, username string) int64 {
+	pipe := s.Redis.TxPipeline()
+	n := pipe.Incr(ctx, failKey(username))
+	pipe.Expire(ctx, failKey(username), loginFailWindow)
+	_, _ = pipe.Exec(ctx)
+	return n.Val()
 }
 
 func (s *Service) recordLogin(ctx context.Context, user gen.User) {
@@ -286,11 +295,20 @@ type ReauthInput struct {
 	}
 }
 
+// reauth confirms the caller's identity again. Wrong passwords, codes and
+// Passkeys count towards the same limit as failed logins: while the account
+// is locked, reauth is refused like a login; the failure that reaches the
+// limit also ends the session that tried. A right answer starts the count
+// over, as a completed login does.
 func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error) {
 	p := auth.FromContext(ctx)
 	user, err := s.DB.GetUserByID(ctx, p.UserID)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	fk := failKey(user.Username)
+	if fails, _ := s.Redis.Get(ctx, fk).Int64(); lockedAt(fails) {
+		return nil, apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many failed attempts")
 	}
 	ok := false
 	switch {
@@ -309,14 +327,49 @@ func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error
 		return nil, apierr.Internal(err)
 	}
 	if !ok {
-		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong password or code")
+		return nil, s.reauthFailed(ctx, p, user.Username)
 	}
+	s.Redis.Del(ctx, fk)
 	p.Session.VerifiedAt = time.Now()
 	if err := s.Sessions.Update(ctx, p.Session); err != nil {
 		return nil, apierr.Internal(err)
 	}
 	return nil, nil
 }
+
+// CodeAccountLocked: a wrong answer to reauth reached the limit of failed
+// attempts. The account is locked like after failed logins, and the session
+// that tried has ended.
+const CodeAccountLocked = "account_locked"
+
+// reauthFailed counts a wrong answer to reauth as a failed login and returns
+// the error to answer with. At the limit the caller's session ends and its
+// cookie is cleared.
+func (s *Service) reauthFailed(ctx context.Context, p *auth.Principal, username string) error {
+	locked := lockedAt(s.countFailure(ctx, username))
+	detail := map[string]any{"reauth": true}
+	if locked {
+		detail["locked"] = true
+	}
+	audit.RecordBestEffort(ctx, s.DB.Queries, s.Log, audit.Event{
+		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure,
+		ActorName: username, Detail: detail,
+	})
+	if !locked {
+		return apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong password or code")
+	}
+	if err := s.Sessions.Delete(ctx, p.Session); err != nil {
+		s.Log.ErrorContext(ctx, "end the session of a locked account", "user", username, "err", err)
+	}
+	gone := httpapi.SessionCookie("", s.CookieSecure, -1)
+	return huma.ErrorWithHeaders(
+		apierr.New(http.StatusTooManyRequests, CodeAccountLocked, "too many failed attempts; this login has ended"),
+		http.Header{"Set-Cookie": {gone.String()}},
+	)
+}
+
+// lockedAt reports whether an account with n failed attempts is locked.
+func lockedAt(n int64) bool { return n >= maxLoginFailures }
 
 // RequireRecentAuth returns reauth_required unless the caller proved their
 // identity within ReauthWindow.
