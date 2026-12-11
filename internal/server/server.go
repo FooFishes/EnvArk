@@ -16,6 +16,8 @@ import (
 	"github.com/FooFishes/EnvArk/internal/audit/auditapi"
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/backup"
+	"github.com/FooFishes/EnvArk/internal/cli/changefeed"
+	"github.com/FooFishes/EnvArk/internal/cli/devicelogin"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
@@ -88,7 +90,12 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	sso.Register(api, &sso.Service{
 		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Identity: ident, Log: d.Log, Public: public, CookieSecure: d.Config.CookieSecure,
 	})
-	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
+	changes := changefeed.New(d.Redis, d.DB, access, d.Log)
+	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Changes: changes})
+	changefeed.Register(api, changes)
+	cliLogins := devicelogin.New(d.DB, d.Redis, d.Log, public.URL)
+	devicelogin.Register(api, cliLogins)
+	authn.CLI = cliLogins
 	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
 	members.Register(api, &members.Service{DB: d.DB, Sessions: d.Sessions, Access: access, Log: d.Log})
 	backup.Register(api, &backup.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Version: Version})

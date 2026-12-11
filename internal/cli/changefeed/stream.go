@@ -61,14 +61,14 @@ func Register(api *httpapi.API, f *Feed) {
 	api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[ResyncEvent](), true, "")
 }
 
-// StreamInput selects what to follow.
-type StreamInput struct {
+// StreamChangesInput selects what to follow.
+type StreamChangesInput struct {
 	Org         string   `path:"org" doc:"Organization slug"`
 	Env         []string `query:"env" doc:"Environments to follow, as project/env; all readable environments when omitted"`
 	LastEventID string   `header:"Last-Event-ID" doc:"Id of the last event received, to resume after it"`
 }
 
-func (f *Feed) stream(ctx context.Context, in *StreamInput) (*huma.StreamResponse, error) {
+func (f *Feed) stream(ctx context.Context, in *StreamChangesInput) (*huma.StreamResponse, error) {
 	acc, err := f.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err

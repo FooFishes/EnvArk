@@ -13,6 +13,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 // clock is a settable time shared by the service and the fakes.
@@ -111,8 +112,8 @@ func (a *memAccounts) User(_ context.Context, id uuid.UUID) (Account, error) {
 	return Account{ID: id, Username: u.Username, DisplayName: u.DisplayName, Disabled: u.DisabledAt != nil}, nil
 }
 
-func (a *memAccounts) Orgs(context.Context, uuid.UUID) ([]OrgRef, error) {
-	return []OrgRef{{Slug: "acme", Name: "Acme"}}, nil
+func (a *memAccounts) Orgs(context.Context, uuid.UUID) ([]identity.OrgRef, error) {
+	return []identity.OrgRef{{Slug: "acme", Name: "Acme"}}, nil
 }
 
 func (a *memAccounts) CreateToken(_ context.Context, t Token, hash []byte) error {
@@ -204,9 +205,9 @@ func device() context.Context {
 	return audit.WithRequest(context.Background(), audit.RequestInfo{IP: "203.0.113.9"})
 }
 
-func (f *fixture) start(t *testing.T, name string) *StartOutput {
+func (f *fixture) start(t *testing.T, name string) *StartCLILoginOutput {
 	t.Helper()
-	in := &StartInput{}
+	in := &StartCLILoginInput{}
 	in.Body.DeviceName = name
 	out, err := f.s.start(device(), in)
 	if err != nil {
@@ -215,8 +216,8 @@ func (f *fixture) start(t *testing.T, name string) *StartOutput {
 	return out
 }
 
-func (f *fixture) poll(code string) (*PollOutput, error) {
-	in := &PollInput{}
+func (f *fixture) poll(code string) (*CLILoginTokenOutput, error) {
+	in := &CLILoginTokenInput{}
 	in.Body.DeviceCode = code
 	return f.s.poll(device(), in)
 }
@@ -252,11 +253,11 @@ func TestDeviceFlowAllowed(t *testing.T) {
 
 	// The developer types the code in lower case without the hyphen.
 	typed := strings.ToLower(strings.ReplaceAll(st.Body.UserCode, "-", ""))
-	view, err := f.s.lookup(as(f.alice, "alice"), &CodePath{Code: typed})
+	view, err := f.s.lookup(as(f.alice, "alice"), &CLICodePath{Code: typed})
 	if err != nil || view.Body.DeviceName != "alice-laptop" || view.Body.Status != StatusPending || view.Body.UserCode != st.Body.UserCode {
 		t.Fatalf("lookup = %+v, %v", view, err)
 	}
-	allowed, err := f.s.allow(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	allowed, err := f.s.allow(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	if err != nil || allowed.Body.Status != StatusAllowed {
 		t.Fatalf("allow = %+v, %v", allowed, err)
 	}
@@ -287,14 +288,14 @@ func TestDeviceFlowAllowed(t *testing.T) {
 		t.Fatalf("audit = %+v", f.events)
 	}
 	// The page still knows the code was allowed, and refuses to answer twice.
-	_, err = f.s.deny(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	_, err = f.s.deny(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	wantProblem(t, err, http.StatusConflict, CodeUserCodeUsed)
 }
 
 func TestDeviceFlowDenied(t *testing.T) {
 	f := newFixture(t)
 	st := f.start(t, "ci-runner")
-	view, err := f.s.deny(as(f.bob, "bob"), &CodePath{Code: st.Body.UserCode})
+	view, err := f.s.deny(as(f.bob, "bob"), &CLICodePath{Code: st.Body.UserCode})
 	if err != nil || view.Body.Status != StatusDenied {
 		t.Fatalf("deny = %+v, %v", view, err)
 	}
@@ -303,7 +304,7 @@ func TestDeviceFlowDenied(t *testing.T) {
 	if len(f.events) != 1 || f.events[0].Action != audit.ActionCLILoginDenied || f.events[0].Result != audit.ResultDenied {
 		t.Fatalf("audit = %+v", f.events)
 	}
-	_, err = f.s.allow(as(f.bob, "bob"), &CodePath{Code: st.Body.UserCode})
+	_, err = f.s.allow(as(f.bob, "bob"), &CLICodePath{Code: st.Body.UserCode})
 	wantProblem(t, err, http.StatusConflict, CodeUserCodeUsed)
 }
 
@@ -313,24 +314,24 @@ func TestDeviceFlowExpires(t *testing.T) {
 	f.clock.advance(RequestTTL)
 	_, err := f.poll(st.Body.DeviceCode)
 	wantProblem(t, err, http.StatusGone, CodeExpired)
-	view, err := f.s.lookup(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	view, err := f.s.lookup(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	if err != nil || view.Body.Status != StatusExpired {
 		t.Fatalf("lookup after expiry = %+v, %v", view, err)
 	}
-	_, err = f.s.allow(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	_, err = f.s.allow(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	wantProblem(t, err, http.StatusGone, CodeUserCodeExpired)
 	// Long after, the request is forgotten.
 	f.clock.advance(keepAfterExpiry)
 	_, err = f.poll(st.Body.DeviceCode)
 	wantProblem(t, err, http.StatusGone, CodeExpired)
-	_, err = f.s.lookup(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	_, err = f.s.lookup(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	wantProblem(t, err, http.StatusNotFound, CodeUserCodeInvalid)
 }
 
 func TestDeviceFlowRefusesDisabledUser(t *testing.T) {
 	f := newFixture(t)
 	st := f.start(t, "laptop")
-	if _, err := f.s.allow(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode}); err != nil {
+	if _, err := f.s.allow(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode}); err != nil {
 		t.Fatal(err)
 	}
 	now := f.clock.now()
@@ -344,18 +345,18 @@ func TestUserCodeGuessingIsThrottled(t *testing.T) {
 	st := f.start(t, "laptop")
 	ctx := as(f.alice, "alice")
 	for range maxCodeFailures {
-		_, err := f.s.lookup(ctx, &CodePath{Code: "BBBB-BBBB"})
+		_, err := f.s.lookup(ctx, &CLICodePath{Code: "BBBB-BBBB"})
 		wantProblem(t, err, http.StatusNotFound, CodeUserCodeInvalid)
 	}
 	// Even the right code is refused once the limit is reached.
-	_, err := f.s.lookup(ctx, &CodePath{Code: st.Body.UserCode})
+	_, err := f.s.lookup(ctx, &CLICodePath{Code: st.Body.UserCode})
 	wantProblem(t, err, http.StatusTooManyRequests, apierr.CodeRateLimited)
 	// Other users are not affected.
-	if _, err := f.s.lookup(as(f.bob, "bob"), &CodePath{Code: st.Body.UserCode}); err != nil {
+	if _, err := f.s.lookup(as(f.bob, "bob"), &CLICodePath{Code: st.Body.UserCode}); err != nil {
 		t.Fatalf("bob: %v", err)
 	}
 	// Malformed codes count as wrong too.
-	_, err = f.s.lookup(as(f.bob, "bob"), &CodePath{Code: "AAAA-AAAA"})
+	_, err = f.s.lookup(as(f.bob, "bob"), &CLICodePath{Code: "AAAA-AAAA"})
 	wantProblem(t, err, http.StatusNotFound, CodeUserCodeInvalid)
 }
 
@@ -364,7 +365,7 @@ func TestStartIsThrottledPerAddress(t *testing.T) {
 	for range maxStarts {
 		f.start(t, "laptop")
 	}
-	in := &StartInput{}
+	in := &StartCLILoginInput{}
 	in.Body.DeviceName = "laptop"
 	_, err := f.s.start(device(), in)
 	wantProblem(t, err, http.StatusTooManyRequests, apierr.CodeRateLimited)
@@ -373,7 +374,7 @@ func TestStartIsThrottledPerAddress(t *testing.T) {
 func TestStartChecksDeviceName(t *testing.T) {
 	f := newFixture(t)
 	for _, name := range []string{"   ", "evil‮exe", "tab\there", strings.Repeat("x", 65)} {
-		in := &StartInput{}
+		in := &StartCLILoginInput{}
 		in.Body.DeviceName = name
 		_, err := f.s.start(device(), in)
 		wantProblem(t, err, http.StatusUnprocessableEntity, apierr.CodeValidation)
@@ -384,7 +385,7 @@ func TestStartChecksDeviceName(t *testing.T) {
 	if st.Body.VerificationURI != "/cli/confirm" {
 		t.Fatalf("relative verification address %q", st.Body.VerificationURI)
 	}
-	view, err := f.s.lookup(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode})
+	view, err := f.s.lookup(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode})
 	if err != nil || view.Body.DeviceName != "我的电脑" {
 		t.Fatalf("device name = %+v, %v", view, err)
 	}
@@ -394,7 +395,7 @@ func TestStartChecksDeviceName(t *testing.T) {
 func (f *fixture) login(t *testing.T, name string) string {
 	t.Helper()
 	st := f.start(t, name)
-	if _, err := f.s.allow(as(f.alice, "alice"), &CodePath{Code: st.Body.UserCode}); err != nil {
+	if _, err := f.s.allow(as(f.alice, "alice"), &CLICodePath{Code: st.Body.UserCode}); err != nil {
 		t.Fatal(err)
 	}
 	tok, err := f.poll(st.Body.DeviceCode)
@@ -441,9 +442,9 @@ func TestTokenLifecycle(t *testing.T) {
 
 	// Revoking in 个人设置: bob cannot revoke alice's device; alice can.
 	p, _ = f.s.Resolve(context.Background(), laptop, "")
-	_, err = f.s.revoke(as(f.bob, "bob"), &LoginPath{ID: p.CLI.ID.String()})
+	_, err = f.s.revoke(as(f.bob, "bob"), &CLILoginPath{ID: p.CLI.ID.String()})
 	wantProblem(t, err, http.StatusNotFound, apierr.CodeNotFound)
-	if _, err := f.s.revoke(as(f.alice, "alice"), &LoginPath{ID: p.CLI.ID.String()}); err != nil {
+	if _, err := f.s.revoke(as(f.alice, "alice"), &CLILoginPath{ID: p.CLI.ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Resolve(context.Background(), laptop, ""); err == nil {

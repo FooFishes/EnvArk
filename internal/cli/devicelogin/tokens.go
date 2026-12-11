@@ -11,6 +11,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 // Resolve implements httpapi.CLITokens: the token must be known, its user
@@ -65,16 +66,16 @@ func deviceView(t Token) CLIDevice {
 	return CLIDevice{ID: t.ID.String(), Name: t.DeviceName, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt}
 }
 
-// WhoamiOutput describes the caller's command-line login.
-type WhoamiOutput struct {
+// CLIWhoamiOutput describes the caller's command-line login.
+type CLIWhoamiOutput struct {
 	Body struct {
-		User   CLIUser   `json:"user"`
-		Orgs   []OrgRef  `json:"orgs" doc:"Organizations the user belongs to"`
-		Device CLIDevice `json:"device"`
+		User   CLIUser           `json:"user"`
+		Orgs   []identity.OrgRef `json:"orgs" doc:"Organizations the user belongs to"`
+		Device CLIDevice         `json:"device"`
 	}
 }
 
-func (s *Service) whoami(ctx context.Context, _ *struct{}) (*WhoamiOutput, error) {
+func (s *Service) whoami(ctx context.Context, _ *struct{}) (*CLIWhoamiOutput, error) {
 	p := auth.FromContext(ctx)
 	if !p.IsCLI() {
 		return nil, apierr.Unauthenticated()
@@ -91,7 +92,7 @@ func (s *Service) whoami(ctx context.Context, _ *struct{}) (*WhoamiOutput, error
 	if i < 0 {
 		return nil, apierr.Unauthenticated()
 	}
-	out := &WhoamiOutput{}
+	out := &CLIWhoamiOutput{}
 	out.Body.User = CLIUser{ID: p.UserID.String(), Username: p.Username, DisplayName: p.DisplayName}
 	out.Body.Orgs, out.Body.Device = orgs, deviceView(tokens[i])
 	return out, nil
@@ -139,12 +140,12 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*CLILoginsOutput, erro
 	return out, nil
 }
 
-// LoginPath selects one of the caller's command-line logins.
-type LoginPath struct {
+// CLILoginPath selects one of the caller's command-line logins.
+type CLILoginPath struct {
 	ID string `path:"id" maxLength:"64" doc:"Login id"`
 }
 
-func (s *Service) revoke(ctx context.Context, in *LoginPath) (*struct{}, error) {
+func (s *Service) revoke(ctx context.Context, in *CLILoginPath) (*struct{}, error) {
 	p := auth.FromContext(ctx)
 	id, err := uuid.Parse(strings.TrimSpace(in.ID))
 	if err != nil {

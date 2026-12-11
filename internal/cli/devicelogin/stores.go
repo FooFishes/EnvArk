@@ -13,6 +13,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 // New builds the service on PostgreSQL and Redis.
@@ -133,14 +134,14 @@ func (a *dbAccounts) User(ctx context.Context, id uuid.UUID) (Account, error) {
 	return Account{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Disabled: u.DisabledAt != nil}, nil
 }
 
-func (a *dbAccounts) Orgs(ctx context.Context, userID uuid.UUID) ([]OrgRef, error) {
+func (a *dbAccounts) Orgs(ctx context.Context, userID uuid.UUID) ([]identity.OrgRef, error) {
 	rows, err := a.d.ListUserOrgs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]OrgRef, 0, len(rows))
+	out := make([]identity.OrgRef, 0, len(rows))
 	for _, o := range rows {
-		out = append(out, OrgRef{Slug: o.Slug, Name: o.Name})
+		out = append(out, identity.OrgRef{Slug: o.Slug, Name: o.Name})
 	}
 	return out, nil
 }

@@ -33,7 +33,7 @@ import (
 
 // Capabilities delivered in this release. The Web console hides the menus and
 // pages of capabilities that are not listed.
-var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso"}
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli"}
 
 // Service implements the instance endpoints.
 type Service struct {

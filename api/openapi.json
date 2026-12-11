@@ -227,6 +227,181 @@
         ],
         "type": "object"
       },
+      "CLIDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When the device logged in",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "Last request made with the login, to the minute",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at"
+        ],
+        "type": "object"
+      },
+      "CLILoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "allowed",
+              "denied",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code",
+          "device_name",
+          "created_at",
+          "expires_at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "CLILoginTokenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_code"
+        ],
+        "type": "object"
+      },
+      "CLILoginTokenOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "description": "Send as Authorization: Bearer \u003ctoken\u003e; keep it in the system keychain",
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/CLIDevice"
+          },
+          "orgs": {
+            "description": "Organizations the user belongs to",
+            "items": {
+              "$ref": "#/components/schemas/OrgRef"
+            },
+            "type": "array"
+          },
+          "token_type": {
+            "enum": [
+              "Bearer"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/CLIUser"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "user",
+          "orgs",
+          "device"
+        ],
+        "type": "object"
+      },
+      "CLILoginsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "logins": {
+            "items": {
+              "$ref": "#/components/schemas/CLIDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "logins"
+        ],
+        "type": "object"
+      },
+      "CLIUser": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "type": "object"
+      },
+      "CLIWhoamiOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/CLIDevice"
+          },
+          "orgs": {
+            "description": "Organizations the user belongs to",
+            "items": {
+              "$ref": "#/components/schemas/OrgRef"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/CLIUser"
+          }
+        },
+        "required": [
+          "user",
+          "orgs",
+          "device"
+        ],
+        "type": "object"
+      },
       "CatalogGroup": {
         "additionalProperties": false,
         "properties": {
@@ -4076,6 +4251,61 @@
         ],
         "type": "object"
       },
+      "StartCLILoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_name": {
+            "description": "Shown on the confirmation page and in 个人设置; envark sends the host name. At most 64 characters.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_name"
+        ],
+        "type": "object"
+      },
+      "StartCLILoginOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_code": {
+            "description": "Secret to poll cliLoginToken with; never shown to people",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds until the user code expires",
+            "format": "int64",
+            "type": "integer"
+          },
+          "interval": {
+            "description": "Seconds to wait between polls",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_code": {
+            "description": "Short code shown in the terminal and on the confirmation page, e.g. WDJB-MJHT",
+            "type": "string"
+          },
+          "verification_uri": {
+            "description": "Confirmation page to type the user code into; a path when the server has no public address",
+            "type": "string"
+          },
+          "verification_uri_complete": {
+            "description": "The confirmation page with the user code filled in, for opening in a browser",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
+        ],
+        "type": "object"
+      },
       "StartTOTPOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4913,6 +5143,11 @@
       }
     },
     "securitySchemes": {
+      "cli": {
+        "description": "Token of a user's command-line login from the device login flow (envark login). It starts with evc_. Send it as Authorization: Bearer \u003ctoken\u003e.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "machine": {
         "description": "Access token of a machine identity, from AppRole login or OIDC federation. Send it as Authorization: Bearer \u003ctoken\u003e.",
         "scheme": "bearer",
@@ -4933,6 +5168,301 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/cli/device": {
+      "post": {
+        "description": "Returns a device code to poll cliLoginToken with, and a short user code the developer confirms on verification_uri. Requests expire after 10 minutes.",
+        "operationId": "startCliLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartCLILoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartCLILoginOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start logging a command-line device in",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cli/requests/{code}": {
+      "get": {
+        "description": "For the confirmation page. Wrong codes count against a limit per user.",
+        "operationId": "getCliLoginRequest",
+        "parameters": [
+          {
+            "description": "The user code, in any case, with or without the hyphen",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The user code, in any case, with or without the hyphen",
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLILoginRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The device waiting for a user code",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cli/requests/{code}/allow": {
+      "post": {
+        "operationId": "allowCliLogin",
+        "parameters": [
+          {
+            "description": "The user code, in any case, with or without the hyphen",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The user code, in any case, with or without the hyphen",
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLILoginRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Let the device log in as the caller",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cli/requests/{code}/deny": {
+      "post": {
+        "operationId": "denyCliLogin",
+        "parameters": [
+          {
+            "description": "The user code, in any case, with or without the hyphen",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The user code, in any case, with or without the hyphen",
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLILoginRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Refuse the device",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cli/token": {
+      "delete": {
+        "operationId": "cliLogout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cli": []
+          }
+        ],
+        "summary": "End the caller's command-line login",
+        "tags": [
+          "cli-auth"
+        ]
+      },
+      "post": {
+        "description": "Fails with authorization_pending until the user code is confirmed, slow_down when polled faster than the interval, access_denied when the user denied the device and expired_token when the code expired. Returns the token once.",
+        "operationId": "cliLoginToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CLILoginTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLILoginTokenOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Poll for the command-line login token",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cli/whoami": {
+      "get": {
+        "operationId": "cliWhoami",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLIWhoamiOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The user and device of the caller's command-line login",
+        "tags": [
+          "cli-auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
@@ -5970,6 +6500,84 @@
           }
         ],
         "summary": "The logged-in user and their organizations",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/cli-logins": {
+      "get": {
+        "operationId": "listCliLogins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CLILoginsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The caller's command-line logins, one per device",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/cli-logins/{id}": {
+      "delete": {
+        "operationId": "revokeCliLogin",
+        "parameters": [
+          {
+            "description": "Login id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Login id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End a command-line login of the caller",
         "tags": [
           "me"
         ]
@@ -7215,6 +7823,84 @@
         "summary": "Upload a new version that replaces the current one",
         "tags": [
           "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/changes": {
+      "get": {
+        "description": "Server-Sent Events for envarkd. A change event names the project, environment and changed keys, never values; the client refetches the environment. Each event id can be sent back as Last-Event-ID to resume after a disconnect. A resync event means missed events are no longer kept and every followed environment must be refetched. A comment line is sent every 20 seconds, and the server ends the stream after about 10 minutes; reconnect with Last-Event-ID.",
+        "operationId": "streamChanges",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Environments to follow, as project/env; all readable environments when omitted",
+            "explode": false,
+            "in": "query",
+            "name": "env",
+            "schema": {
+              "description": "Environments to follow, as project/env; all readable environments when omitted",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Id of the last event received, to resume after it",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "schema": {
+              "description": "Id of the last event received, to resume after it",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "event: change, data: ChangeEvent as JSON; event: resync, data: ResyncEvent as JSON",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "text/event-stream of change and resync events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Stream changes to the environments the caller can read",
+        "tags": [
+          "environments"
         ]
       }
     },
@@ -8684,6 +9370,9 @@
           },
           {
             "machine": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List projects",
@@ -8850,6 +9539,9 @@
           },
           {
             "machine": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a project and its environments",
@@ -9172,6 +9864,9 @@
           },
           {
             "machine": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Folders and keys of an environment, without values",
@@ -9734,6 +10429,9 @@
           },
           {
             "machine": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Values of every readable key of an environment or folder",
@@ -10298,6 +10996,9 @@
           },
           {
             "machine": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Read the value of a key or of one of its versions",

@@ -11,15 +11,15 @@ import (
 
 // ChangeEvent tells a client that an environment it can read has changed.
 type ChangeEvent struct {
-	Project     string       `json:"project"`
-	Environment string       `json:"environment"`
-	Keys        []ChangedKey `json:"keys" doc:"Changed keys the caller may list: created, changed, renamed or deleted. Empty when the environment was deleted."`
-	Deleted     bool         `json:"deleted,omitempty" doc:"The environment itself was deleted"`
-	At          time.Time    `json:"at"`
+	Project     string           `json:"project"`
+	Environment string           `json:"environment"`
+	Keys        []ChangeEventKey `json:"keys" doc:"Changed keys the caller may list: created, changed, renamed or deleted. Empty when the environment was deleted."`
+	Deleted     bool             `json:"deleted,omitempty" doc:"The environment itself was deleted"`
+	At          time.Time        `json:"at"`
 }
 
-// ChangedKey names a key, never its value.
-type ChangedKey struct {
+// ChangeEventKey names a key, never its value.
+type ChangeEventKey struct {
 	Folder string `json:"folder"`
 	Key    string `json:"key"`
 }
@@ -65,14 +65,14 @@ func visible(paths *policy.Paths, filter envFilter, ev event) (ChangeEvent, bool
 	if !filter.allows(ev.Project, ev.Env) {
 		return ChangeEvent{}, false
 	}
-	out := ChangeEvent{Project: ev.Project, Environment: ev.Env, Keys: []ChangedKey{}, At: ev.At}
+	out := ChangeEvent{Project: ev.Project, Environment: ev.Env, Keys: []ChangeEventKey{}, At: ev.At}
 	if ev.Deleted {
 		out.Deleted = true
 		return out, paths.SeesEnv(ev.ProjectID, ev.Env)
 	}
 	for _, k := range ev.Keys {
 		if paths.Can(ev.ProjectID, ev.Env, k[0], k[1], policy.ActionList) {
-			out.Keys = append(out.Keys, ChangedKey{Folder: k[0], Key: k[1]})
+			out.Keys = append(out.Keys, ChangeEventKey{Folder: k[0], Key: k[1]})
 		}
 	}
 	return out, len(out.Keys) > 0

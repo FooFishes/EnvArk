@@ -11,20 +11,21 @@ import (
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/auth"
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 // ConfirmPath is the Web console page where developers confirm a user code.
 const ConfirmPath = "/cli/confirm"
 
-// StartInput names the device.
-type StartInput struct {
+// StartCLILoginInput names the device.
+type StartCLILoginInput struct {
 	Body struct {
 		DeviceName string `json:"device_name" minLength:"1" maxLength:"256" doc:"Shown on the confirmation page and in 个人设置; envark sends the host name. At most 64 characters."`
 	}
 }
 
-// StartOutput is a new request.
-type StartOutput struct {
+// StartCLILoginOutput is a new request.
+type StartCLILoginOutput struct {
 	Body struct {
 		DeviceCode              string `json:"device_code" doc:"Secret to poll cliLoginToken with; never shown to people"`
 		UserCode                string `json:"user_code" doc:"Short code shown in the terminal and on the confirmation page, e.g. WDJB-MJHT"`
@@ -37,7 +38,7 @@ type StartOutput struct {
 
 func (s *Service) verificationURI() string { return s.PublicURL + ConfirmPath }
 
-func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, error) {
+func (s *Service) start(ctx context.Context, in *StartCLILoginInput) (*StartCLILoginOutput, error) {
 	name, ok := cleanDeviceName(in.Body.DeviceName)
 	if !ok {
 		return nil, apierr.Invalid(apierr.Field("body.device_name", "invalid_device_name", "1 to 64 characters, no control characters"))
@@ -65,7 +66,7 @@ func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, erro
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &StartOutput{}
+	out := &StartCLILoginOutput{}
 	out.Body.DeviceCode, out.Body.UserCode = code, r.UserCode
 	out.Body.VerificationURI = s.verificationURI()
 	out.Body.VerificationURIComplete = s.verificationURI() + "?code=" + url.QueryEscape(r.UserCode)
@@ -73,8 +74,8 @@ func (s *Service) start(ctx context.Context, in *StartInput) (*StartOutput, erro
 	return out, nil
 }
 
-// PollInput carries the device code.
-type PollInput struct {
+// CLILoginTokenInput carries the device code.
+type CLILoginTokenInput struct {
 	Body struct {
 		DeviceCode string `json:"device_code" minLength:"1" maxLength:"128"`
 	}
@@ -95,18 +96,18 @@ type CLIDevice struct {
 	LastUsedAt time.Time `json:"last_used_at" doc:"Last request made with the login, to the minute"`
 }
 
-// PollOutput hands the token over, once.
-type PollOutput struct {
+// CLILoginTokenOutput hands the token over, once.
+type CLILoginTokenOutput struct {
 	Body struct {
-		AccessToken string    `json:"access_token" doc:"Send as Authorization: Bearer <token>; keep it in the system keychain"`
-		TokenType   string    `json:"token_type" enum:"Bearer"`
-		User        CLIUser   `json:"user"`
-		Orgs        []OrgRef  `json:"orgs" doc:"Organizations the user belongs to"`
-		Device      CLIDevice `json:"device"`
+		AccessToken string            `json:"access_token" doc:"Send as Authorization: Bearer <token>; keep it in the system keychain"`
+		TokenType   string            `json:"token_type" enum:"Bearer"`
+		User        CLIUser           `json:"user"`
+		Orgs        []identity.OrgRef `json:"orgs" doc:"Organizations the user belongs to"`
+		Device      CLIDevice         `json:"device"`
 	}
 }
 
-func (s *Service) poll(ctx context.Context, in *PollInput) (*PollOutput, error) {
+func (s *Service) poll(ctx context.Context, in *CLILoginTokenInput) (*CLILoginTokenOutput, error) {
 	invalid := apierr.New(http.StatusBadRequest, CodeInvalidGrant, "unknown or used device code")
 	dh, ok := deviceHash(in.Body.DeviceCode)
 	if !ok {
@@ -163,7 +164,7 @@ func (s *Service) poll(ctx context.Context, in *PollInput) (*PollOutput, error) 
 		Action: audit.ActionCLILogin, ResourceType: "cli", Resource: r.DeviceName,
 		Detail: map[string]any{"user_code": r.UserCode},
 	})
-	out := &PollOutput{}
+	out := &CLILoginTokenOutput{}
 	out.Body.AccessToken, out.Body.TokenType = token, "Bearer"
 	out.Body.User = CLIUser{ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName}
 	out.Body.Orgs = orgs
@@ -171,13 +172,13 @@ func (s *Service) poll(ctx context.Context, in *PollInput) (*PollOutput, error) 
 	return out, nil
 }
 
-// CodePath selects a request by its user code.
-type CodePath struct {
+// CLICodePath selects a request by its user code.
+type CLICodePath struct {
 	Code string `path:"code" maxLength:"32" doc:"The user code, in any case, with or without the hyphen"`
 }
 
-// RequestView is a request as the confirmation page shows it.
-type RequestView struct {
+// CLILoginRequest is a request as the confirmation page shows it.
+type CLILoginRequest struct {
 	UserCode   string    `json:"user_code"`
 	DeviceName string    `json:"device_name"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -185,13 +186,13 @@ type RequestView struct {
 	Status     string    `json:"status" enum:"pending,allowed,denied,expired"`
 }
 
-// RequestOutput returns one request.
-type RequestOutput struct {
-	Body RequestView
+// CLILoginRequestOutput returns one request.
+type CLILoginRequestOutput struct {
+	Body CLILoginRequest
 }
 
-func (s *Service) view(r Request) *RequestOutput {
-	return &RequestOutput{Body: RequestView{
+func (s *Service) view(r Request) *CLILoginRequestOutput {
+	return &CLILoginRequestOutput{Body: CLILoginRequest{
 		UserCode: r.UserCode, DeviceName: r.DeviceName, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Status: r.status(s.clock()),
 	}}
 }
@@ -229,7 +230,7 @@ func (s *Service) find(ctx context.Context, code string) (Request, error) {
 	return r, nil
 }
 
-func (s *Service) lookup(ctx context.Context, in *CodePath) (*RequestOutput, error) {
+func (s *Service) lookup(ctx context.Context, in *CLICodePath) (*CLILoginRequestOutput, error) {
 	r, err := s.find(ctx, in.Code)
 	if err != nil {
 		return nil, err
@@ -237,15 +238,15 @@ func (s *Service) lookup(ctx context.Context, in *CodePath) (*RequestOutput, err
 	return s.view(r), nil
 }
 
-func (s *Service) allow(ctx context.Context, in *CodePath) (*RequestOutput, error) {
+func (s *Service) allow(ctx context.Context, in *CLICodePath) (*CLILoginRequestOutput, error) {
 	return s.decide(ctx, in.Code, true)
 }
 
-func (s *Service) deny(ctx context.Context, in *CodePath) (*RequestOutput, error) {
+func (s *Service) deny(ctx context.Context, in *CLICodePath) (*CLILoginRequestOutput, error) {
 	return s.decide(ctx, in.Code, false)
 }
 
-func (s *Service) decide(ctx context.Context, code string, allow bool) (*RequestOutput, error) {
+func (s *Service) decide(ctx context.Context, code string, allow bool) (*CLILoginRequestOutput, error) {
 	r, err := s.find(ctx, code)
 	if err != nil {
 		return nil, err

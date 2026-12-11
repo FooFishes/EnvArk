@@ -28,6 +28,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 // Timing of the flow.
@@ -171,16 +172,10 @@ type Account struct {
 	Disabled    bool
 }
 
-// OrgRef names an organization.
-type OrgRef struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-}
-
 // Accounts reads users and stores command-line login tokens.
 type Accounts interface {
 	User(ctx context.Context, id uuid.UUID) (Account, error)
-	Orgs(ctx context.Context, userID uuid.UUID) ([]OrgRef, error)
+	Orgs(ctx context.Context, userID uuid.UUID) ([]identity.OrgRef, error)
 	CreateToken(ctx context.Context, t Token, hash []byte) error
 	// TokenByHash fails with errNoToken for unknown tokens.
 	TokenByHash(ctx context.Context, hash []byte) (TokenOwner, error)
