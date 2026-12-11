@@ -418,6 +418,12 @@ export const handlers = [
     if (u instanceof Response) return u;
     if (u.role !== 'org_admin') return problem(403, 'forbidden');
     const body = (await request.json()) as UpdateOrgSettingsInputBody;
+    // Like the server: reminder points are 1 to 365 days.
+    const badDay = (body.expiry_reminders ?? []).findIndex((d) => !Number.isInteger(d) || d < 1 || d > 365);
+    if (badDay >= 0)
+      return problem(422, 'validation_failed', [
+        { location: `body.expiry_reminders[${badDay}]`, code: 'out_of_range' },
+      ]);
     if (body.file_size_limit !== undefined) db.org.fileSizeLimit = body.file_size_limit;
     if (body.expiry_reminders)
       db.org.expiryReminders = [...new Set(body.expiry_reminders)].sort((a, b) => b - a);

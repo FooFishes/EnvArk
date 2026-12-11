@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tansta
 import { useBlocker } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
+import { ApiError } from '@/api/client';
 import {
   getMetaOptions,
   getOrgAccessOptions,
@@ -29,6 +30,9 @@ const MiB = 1024 * 1024;
 const FILE_MIN = 1024;
 const FILE_MAX = 100 * MiB;
 const MAX_REMINDERS = 10;
+/** The earliest reminder point the server accepts, in days before expiry. */
+const MAX_REMINDER_DAYS = 365;
+const reminderDaysProblem = `仅限 1 至 ${MAX_REMINDER_DAYS} 的整数`;
 
 interface Draft {
   /** File size limit as typed, in MiB. */
@@ -73,6 +77,16 @@ const sameDays = (a: number[], b: number[]) => {
 };
 const daysText = (days: number[]) => `${sortDays(days).join('、')} 天`;
 
+/** The server's error about the reminder points: the list, or one day of it (body.expiry_reminders[i]). */
+function remindersFieldError(err: unknown): string | undefined {
+  if (!(err instanceof ApiError)) return undefined;
+  const f = err.fields.find(
+    (x) => x.location === 'body.expiry_reminders' || x.location.startsWith('body.expiry_reminders['),
+  );
+  if (!f) return undefined;
+  return f.code === 'out_of_range' ? reminderDaysProblem : errorMessage(err);
+}
+
 /** 组织设置: the organization's limits and defaults, one section per settings group. */
 export function OrgSettings({ org }: { org: string }) {
   const qc = useQueryClient();
@@ -102,7 +116,7 @@ export function OrgSettings({ org }: { org: string }) {
   const remindersDirty =
     Boolean(reminders?.editable) &&
     (draft.remindersReset || !sameDays(draft.reminders, reminders?.value ?? []));
-  const remindersError = fieldMessage(save.error, 'body.expiry_reminders');
+  const remindersError = remindersFieldError(save.error);
   const webhooksDirty = Boolean(webhooks?.editable) && hooksDirty(draft.hooks, webhooks);
   const changes = Number(fileDirty) + Number(remindersDirty) + Number(webhooksDirty);
   const editable = Boolean(file?.editable || reminders?.editable || webhooks?.editable);
@@ -331,8 +345,8 @@ function DayList({
     const text = (draft ?? '').trim();
     if (!text) return true;
     const n = Number(text);
-    if (!/^\d+$/.test(text) || n < 1 || n > 3650) {
-      setProblem('仅限 1 至 3650 的整数');
+    if (!/^\d+$/.test(text) || n < 1 || n > MAX_REMINDER_DAYS) {
+      setProblem(reminderDaysProblem);
       return false;
     }
     if (!sorted.includes(n)) onChange([...sorted, n]);

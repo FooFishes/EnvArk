@@ -1,6 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { server } from '@/test/setup';
 
 const MiB = 1024 * 1024;
 
@@ -45,6 +47,42 @@ describe('organization settings', () => {
     await user.clear(input);
     await user.type(input, 'abc');
     expect(screen.getByText('仅限数字')).toBeTruthy();
+  });
+
+  it('takes reminder points of 1 to 365 days', async () => {
+    const { user } = renderApp(`/o/${ORG}/settings`);
+    await user.click(await screen.findByLabelText('证书到期提醒的时间点'));
+    const day = screen.getByLabelText('提前天数');
+    await user.type(day, '400{Enter}');
+    expect(screen.getByText('仅限 1 至 365 的整数')).toBeTruthy();
+    await user.clear(day);
+    await user.type(day, '365{Enter}');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('已保存 1 项改动')).toBeTruthy();
+    const { db } = await import('@/mocks/handlers');
+    expect(db.org.expiryReminders).toEqual([365, 30, 14, 7, 1]);
+  });
+
+  it('shows the server refusing one reminder point under the field', async () => {
+    server.use(
+      http.patch('/api/v1/orgs/:org/settings', () =>
+        HttpResponse.json(
+          {
+            status: 422,
+            code: 'validation_failed',
+            title: 'validation_failed',
+            errors: [{ location: 'body.expiry_reminders[0]', code: 'out_of_range' }],
+          },
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const { user } = renderApp(`/o/${ORG}/settings`);
+    await user.click(await screen.findByLabelText('证书到期提醒的时间点'));
+    await user.type(screen.getByLabelText('提前天数'), '60{Enter}');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('仅限 1 至 365 的整数')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('is read-only for auditors', async () => {
