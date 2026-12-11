@@ -236,7 +236,7 @@ export const handlers = [
       api_version: 1,
       initialized: db.initialized,
       sealed: false,
-      capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members'],
+      capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'backup'],
     }),
   ),
   http.post(`${API}/setup/recovery-kit`, async () => {

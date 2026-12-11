@@ -36,6 +36,13 @@ const actions: Record<string, string> = {
   'role.revoke': '收回身份',
   'policy.create': '新建路径策略',
   'policy.delete': '收回路径策略',
+  'backup.target_create': '添加存储目标',
+  'backup.target_update': '修改存储目标',
+  'backup.target_delete': '移除存储目标',
+  'backup.key_set': '设置备份公钥',
+  'backup.key_clear': '清除备份公钥',
+  'backup.snapshot': '生成快照',
+  'instance.restore': '从快照恢复实例',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -54,6 +61,9 @@ const resourceTypes: Record<string, string> = {
   instance: '实例',
   group: '用户组',
   role: '身份',
+  backup: '快照',
+  backup_target: '存储目标',
+  backup_key: '备份公钥',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
