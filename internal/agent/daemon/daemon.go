@@ -122,6 +122,11 @@ func (d *Daemon) start(ctx context.Context) {
 	d.clients = map[string]*client{}
 	d.streams = map[streamKey]*stream{}
 	d.ctx = ctx
+	// Files left by an envarkd that was killed are wiped; linked projects
+	// are written again below.
+	if err := d.Store.WipeAll(); err != nil {
+		d.Log.Warn("wiping files of an earlier run", "err", err)
+	}
 	for _, dir := range d.loadState() {
 		if _, err := d.link(ctx, dir); err != nil {
 			d.Log.Warn("linked project not restored", "dir", dir, "err", err)
