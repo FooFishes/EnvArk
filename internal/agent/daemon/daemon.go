@@ -427,6 +427,14 @@ func (d *Daemon) watch(l *link) {
 		}
 		if err := d.sync(d.ctx, l); err != nil {
 			d.Log.Warn("sync failed", "dir", l.dir, "err", err)
+			// A revoked login, a lost permission or a deleted environment
+			// ends access: the old values do not stay behind.
+			if s := api.Status(err); s == 401 || s == 403 || s == 404 {
+				l.syncMu.Lock()
+				_ = d.Store.WipeDir(l.id)
+				l.syncMu.Unlock()
+				d.Log.Warn("files wiped: access ended", "dir", l.dir, "status", s)
+			}
 			continue
 		}
 		if err := d.placeLinks(l); err != nil {

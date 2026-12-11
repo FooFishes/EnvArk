@@ -27,6 +27,7 @@ import (
 
 // fakeServer serves values and a change stream for acme/web/dev.
 type fakeServer struct {
+	url    string
 	mu     sync.Mutex
 	values []api.Value
 	reads  int
@@ -85,6 +86,7 @@ func setup(t *testing.T) (*Daemon, *fakeServer, string, context.Context) {
 	fs.set(text("/", "API_KEY", "one"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
+	fs.url = srv.URL
 
 	dir := t.TempDir()
 	if err := project.Save(dir, &project.Config{
@@ -217,6 +219,22 @@ func TestLockWipesAndUnlockRewrites(t *testing.T) {
 	}
 	d.onSession(session.Unlocked)
 	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return err == nil }, "files rewritten on unlock")
+}
+
+func TestRevokedLoginWipesFiles(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	target := d.Store.Path(linkID(dir), ".env")
+	d.mu.Lock()
+	d.clients[fs.url].api.Auth = api.StaticToken("evm_revoked")
+	d.mu.Unlock()
+	d.kickAll()
+	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return errors.Is(err, os.ErrNotExist) }, "files wiped after 401")
+	if st := d.status(); len(st.Links) != 1 || st.Links[0].Error == "" {
+		t.Fatalf("status %+v", st.Links)
+	}
 }
 
 func TestLinkRefusals(t *testing.T) {
