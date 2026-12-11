@@ -382,6 +382,14 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 	alice.expect(http.StatusConflict, "last_org_admin", "DELETE", o+"/role-bindings/"+adminBinding, nil)
 	alice.expect(http.StatusConflict, "self_not_allowed", "POST", o+"/members/alice/disable", nil)
 
+	// Login method changes: not one's own, not to the same method, only to a provider that exists.
+	newLocal := map[string]string{"login_method": "local", "password": "another horse battery"}
+	alice.expect(http.StatusConflict, "self_not_allowed", "PUT", o+"/members/alice/login-method", newLocal)
+	alice.expect(http.StatusConflict, "login_method_unchanged", "PUT", o+"/members/bob/login-method", newLocal)
+	alice.expect(http.StatusUnprocessableEntity, "validation_failed", "PUT", o+"/members/bob/login-method", map[string]string{"login_method": "local", "password": "short"})
+	alice.expect(http.StatusUnprocessableEntity, "validation_failed", "PUT", o+"/members/bob/login-method", map[string]string{"login_method": "sso", "idp": "0193a000-0000-7000-8000-00000000a001"})
+	bobc.expect(http.StatusForbidden, "forbidden", "PUT", o+"/members/alice/login-method", newLocal)
+
 	// Disabling bob ends his session.
 	alice.must("POST", o+"/members/bob/disable", nil, nil)
 	bobc.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
