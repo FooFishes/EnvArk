@@ -90,6 +90,7 @@ export function ImportDialog({
           <Tabs.Tab value="file" className={styles.tab}>
             上传文件
           </Tabs.Tab>
+          <Tabs.Indicator className={styles.tabIndicator} />
         </Tabs.List>
         <Tabs.Panel value="paste" className={styles.tabPanel}>
           <label htmlFor="env-import-text" className="sr-only">

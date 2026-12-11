@@ -51,7 +51,7 @@ export function Select<T extends string>({
         aria-labelledby={aria['aria-labelledby']}
       >
         <BaseSelect.Value className={styles.value} />
-        <BaseSelect.Icon className={styles.icon}>
+        <BaseSelect.Icon className={clsx(styles.icon, 'popup-chevron')}>
           <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
         </BaseSelect.Icon>
       </BaseSelect.Trigger>

@@ -9,4 +9,5 @@
   color: var(--danger-text);
   font: var(--text-body-sm);
   font-weight: 700;
+  animation: var(--enter-drop);
 }

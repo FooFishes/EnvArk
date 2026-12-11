@@ -98,6 +98,7 @@
 }
 
 .tabs {
+  position: relative;
   display: flex;
   gap: var(--space-4);
   padding: var(--space-2);
@@ -107,6 +108,8 @@
 }
 
 .tab {
+  position: relative;
+  z-index: 1;
   height: var(--size-control-sm);
   padding: 0 var(--space-12);
   border: 0;
@@ -121,9 +124,22 @@
 }
 
 .tab[data-active] {
-  background: var(--surface);
   color: var(--ink);
+}
+
+/* The white pill under the current tab slides to the one chosen. */
+.tabIndicator {
+  position: absolute;
+  top: var(--active-tab-top);
+  left: var(--active-tab-left);
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   box-shadow: var(--island);
+  transition:
+    left var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out);
 }
 
 .tabPanel {

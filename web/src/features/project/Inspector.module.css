@@ -6,6 +6,7 @@
   width: var(--size-inspector);
   padding: var(--space-16);
   overflow-y: auto;
+  animation: var(--enter-slide);
 }
 
 .head {
@@ -72,6 +73,7 @@
 }
 
 .secretText {
+  animation: var(--enter-fade);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -94,6 +96,7 @@
 }
 
 .secretPre {
+  animation: var(--enter-fade);
   flex: 1;
   min-width: 0;
   max-height: 200px;

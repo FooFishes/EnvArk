@@ -20,7 +20,7 @@ export function FolderSelect({
         <button type="button" className={s.select}>
           <span className="sr-only">文件夹</span>
           {value ?? ALL}
-          <ChevronDown size={12} strokeWidth={2.4} className={s.selectIcon} aria-hidden />
+          <ChevronDown size={12} strokeWidth={2.4} className={`${s.selectIcon} popup-chevron`} aria-hidden />
         </button>
       }
     >

@@ -484,6 +484,7 @@
   background: color-mix(in srgb, var(--env-gamboge) 18%, var(--surface));
   color: var(--on-env-gamboge);
   font: var(--text-ui);
+  animation: var(--enter-drop);
 }
 
 .notice a {

@@ -85,7 +85,7 @@ export function TopBar({ org, title }: TopBarProps) {
           trigger={
             <button type="button" className={styles.crumb} aria-label={`${orgName}，切换组织`}>
               {orgName}
-              <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
+              <ChevronDown size={14} strokeWidth={2.2} className="popup-chevron" aria-hidden />
             </button>
           }
         >

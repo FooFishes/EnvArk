@@ -41,7 +41,7 @@ export function ProjectMenu({ org, name, canDelete, onDelete }: ProjectMenuProps
       trigger={
         <button type="button" className={clsx(shell.titleButton, shell.titleMono, styles.titleButton)}>
           {name}
-          <ChevronDown size={16} strokeWidth={2.2} aria-hidden />
+          <ChevronDown size={16} strokeWidth={2.2} className="popup-chevron" aria-hidden />
         </button>
       }
     >

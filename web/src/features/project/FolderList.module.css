@@ -19,6 +19,7 @@
   align-items: center;
   min-width: 0;
   border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .item:hover,
@@ -76,11 +77,13 @@
   flex: none;
   margin-right: var(--space-2);
   visibility: hidden;
+  opacity: 0;
 }
 
 .item:hover .del,
 .item:focus-within .del {
   visibility: visible;
+  opacity: 1;
 }
 
 .new {

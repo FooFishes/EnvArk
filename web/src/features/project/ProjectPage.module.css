@@ -69,6 +69,7 @@
   background: var(--accent-tint);
   color: var(--accent);
   font: var(--text-ui);
+  animation: var(--enter-rise);
 }
 
 .changeCount {
@@ -86,6 +87,7 @@
   background: var(--danger-tint);
   color: var(--danger-text);
   font: var(--text-body-sm);
+  animation: var(--enter-drop);
 }
 
 .offline strong {

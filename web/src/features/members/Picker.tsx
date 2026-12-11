@@ -54,7 +54,7 @@ export function Picker({
           className={styles.value}
           placeholder={<span className={styles.placeholder}>{placeholder}</span>}
         />
-        <Select.Icon className={styles.icon}>
+        <Select.Icon className={clsx(styles.icon, 'popup-chevron')}>
           <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
         </Select.Icon>
       </Select.Trigger>
