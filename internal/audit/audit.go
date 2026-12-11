@@ -55,6 +55,14 @@ const (
 	ActionRoleRevoke        = "role.revoke"
 	ActionPolicyCreate      = "policy.create"
 	ActionPolicyDelete      = "policy.delete"
+
+	ActionBackupTargetCreate = "backup.target_create"
+	ActionBackupTargetUpdate = "backup.target_update"
+	ActionBackupTargetDelete = "backup.target_delete"
+	ActionBackupKeySet       = "backup.key_set"
+	ActionBackupKeyClear     = "backup.key_clear"
+	ActionBackupSnapshot     = "backup.snapshot"
+	ActionInstanceRestore    = "instance.restore"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -67,6 +75,8 @@ var AllActions = []string{
 	ActionGroupCreate, ActionGroupUpdate, ActionGroupDelete, ActionGroupMemberAdd, ActionGroupMemberRemove,
 	ActionRoleCreate, ActionRoleUpdate, ActionRoleDelete, ActionRoleGrant, ActionRoleRevoke,
 	ActionPolicyCreate, ActionPolicyDelete,
+	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
+	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupSnapshot, ActionInstanceRestore,
 }
 
 // Event is one audit record.
