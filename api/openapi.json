@@ -2241,7 +2241,7 @@
         "additionalProperties": false,
         "properties": {
           "actions": {
-            "description": "Every action, for the filter",
+            "description": "Every action this log can hold, for the filter",
             "items": {
               "type": "string"
             },
@@ -6253,6 +6253,222 @@
         "summary": "Start confirming identity with a Passkey",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/instance/audit": {
+      "get": {
+        "description": "Operations recorded without an organization: snapshots, restores, instance settings, identity providers and logins. Instance administrators only.",
+        "operationId": "listInstanceAuditEvents",
+        "parameters": [
+          {
+            "description": "Part of the actor name",
+            "explode": false,
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "description": "Part of the actor name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of the resource name",
+            "explode": false,
+            "in": "query",
+            "name": "resource",
+            "schema": {
+              "description": "Part of the resource name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact action",
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "description": "Exact action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the range; default seven days ago",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Start of the range; default seven days ago",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the range; default now",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "End of the range; default now",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "next_cursor from the previous page",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor from the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Search the instance audit log, newest first",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/instance/audit/export": {
+      "get": {
+        "operationId": "exportInstanceAuditEvents",
+        "parameters": [
+          {
+            "description": "Part of the actor name",
+            "explode": false,
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "description": "Part of the actor name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of the resource name",
+            "explode": false,
+            "in": "query",
+            "name": "resource",
+            "schema": {
+              "description": "Part of the resource name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact action",
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "description": "Exact action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the range; default seven days ago",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Start of the range; default seven days ago",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the range; default now",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "End of the range; default now",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Download the instance audit events matching a filter as CSV",
+        "tags": [
+          "audit"
         ]
       }
     },

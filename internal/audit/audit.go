@@ -110,8 +110,23 @@ var AllActions = []string{
 	ActionBackupRetentionUpdate,
 }
 
+// InstanceActions lists the actions recorded without an organization, in the
+// order the instance audit log (实例审计) offers them as a filter. An action
+// recorded without an organization belongs here as well as in AllActions.
+var InstanceActions = []string{
+	ActionBackupSnapshot, ActionInstanceRestore,
+	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
+	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
+	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,
+	ActionLogin, ActionLoginFailed, ActionLogout, ActionPasskeyCreate, ActionPasskeyDelete,
+	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
+	ActionMachineLoginFailed,
+}
+
 // Event is one audit record.
 type Event struct {
+	// OrgID is the organization whose audit log holds the record; nil for
+	// instance-level operations, listed in the instance audit log (实例审计).
 	OrgID        *uuid.UUID
 	Action       string
 	ResourceType string

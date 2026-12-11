@@ -1,4 +1,6 @@
-// Package auditapi serves the audit log to organization administrators and auditors.
+// Package auditapi serves the audit logs: an organization's 审计日志 to its
+// administrators and auditors, and the instance's 实例审计, the operations
+// recorded without an organization, to instance administrators.
 package auditapi
 
 import (
@@ -14,6 +16,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
@@ -26,7 +29,14 @@ const DefaultRange = 7 * 24 * time.Hour
 // maxExport caps one export file.
 const maxExport = 50000
 
-// Service serves the audit log.
+// Settings items that open the two logs.
+const (
+	OrgItem = "audit.logs"
+	// InstanceItem opens 实例审计. Only instance administrators hold it.
+	InstanceItem = "instance.audit"
+)
+
+// Service serves the audit logs.
 type Service struct {
 	DB     *db.DB
 	Access *policy.Loader
@@ -42,11 +52,25 @@ func Register(api *httpapi.API, s *Service) {
 		OperationID: "exportAuditEvents", Method: http.MethodGet, Path: "/orgs/{org}/audit/export",
 		Summary: "Download the audit events matching a filter as CSV", Tags: []string{"audit"}, Security: httpapi.SessionAuth,
 	}, s.export)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "listInstanceAuditEvents", Method: http.MethodGet, Path: "/instance/audit",
+		Summary:     "Search the instance audit log, newest first",
+		Description: "Operations recorded without an organization: snapshots, restores, instance settings, identity providers and logins. Instance administrators only.",
+		Tags:        []string{"audit"}, Security: httpapi.SessionAuth,
+	}, s.listInstance)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "exportInstanceAuditEvents", Method: http.MethodGet, Path: "/instance/audit/export",
+		Summary: "Download the instance audit events matching a filter as CSV", Tags: []string{"audit"}, Security: httpapi.SessionAuth,
+	}, s.exportInstance)
 }
 
-// Filter narrows the audit log.
+// OrgPath selects the organization whose log is read.
+type OrgPath struct {
+	Org string `path:"org"`
+}
+
+// Filter narrows an audit log.
 type Filter struct {
-	Org      string    `path:"org"`
 	Actor    string    `query:"actor" doc:"Part of the actor name"`
 	Resource string    `query:"resource" doc:"Part of the resource name"`
 	Action   string    `query:"action" doc:"Exact action"`
@@ -54,8 +78,8 @@ type Filter struct {
 	To       time.Time `query:"to" doc:"End of the range; default now"`
 }
 
-func (f Filter) params(org uuid.UUID) gen.ListAuditEventsParams {
-	p := gen.ListAuditEventsParams{OrgID: &org, FromTime: f.From, ToTime: f.To}
+func (f Filter) params() gen.ListAuditEventsParams {
+	p := gen.ListAuditEventsParams{FromTime: f.From, ToTime: f.To}
 	if p.ToTime.IsZero() {
 		p.ToTime = time.Now().Add(time.Minute)
 	}
@@ -74,11 +98,29 @@ func (f Filter) params(org uuid.UUID) gen.ListAuditEventsParams {
 	return p
 }
 
-// ListInput adds paging to the filter.
-type ListInput struct {
-	Filter
+// Page selects one page of a log.
+type Page struct {
 	Cursor string `query:"cursor" doc:"next_cursor from the previous page"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+}
+
+// ListInput searches an organization's log.
+type ListInput struct {
+	OrgPath
+	Filter
+	Page
+}
+
+// ExportInput exports an organization's log.
+type ExportInput struct {
+	OrgPath
+	Filter
+}
+
+// InstanceListInput searches the instance audit log.
+type InstanceListInput struct {
+	Filter
+	Page
 }
 
 // EventView is one audit record.
@@ -95,52 +137,113 @@ type EventView struct {
 	Detail       json.RawMessage `json:"detail"`
 }
 
-// ListOutput is one page of the audit log.
+// ListOutput is one page of an audit log.
 type ListOutput struct {
 	Body struct {
 		Events     []EventView `json:"events"`
 		NextCursor *string     `json:"next_cursor"`
-		Actions    []string    `json:"actions" doc:"Every action, for the filter"`
+		Actions    []string    `json:"actions" doc:"Every action this log can hold, for the filter"`
 	}
 }
 
-func (s *Service) access(ctx context.Context, org string) (*policy.Access, error) {
+// auditLog is one audit log: an organization's, or the instance's.
+type auditLog struct {
+	events func(context.Context, gen.ListAuditEventsParams) ([]gen.AuditEvent, error)
+	// actions are offered as the action filter.
+	actions []string
+	// file starts the name of an export.
+	file string
+}
+
+func (s *Service) orgLog(ctx context.Context, org string) (auditLog, error) {
 	acc, err := s.Access.ForOrg(ctx, org)
 	if err != nil {
-		return nil, err
+		return auditLog{}, err
 	}
-	if err := acc.Require("audit.logs", policy.View); err != nil {
-		return nil, err
+	if err := acc.Require(OrgItem, policy.View); err != nil {
+		return auditLog{}, err
 	}
-	return acc, nil
+	return auditLog{
+		events: func(ctx context.Context, p gen.ListAuditEventsParams) ([]gen.AuditEvent, error) {
+			p.OrgID = &acc.Org.ID
+			return s.DB.ListAuditEvents(ctx, p)
+		},
+		actions: audit.AllActions,
+		file:    "envark-audit-",
+	}, nil
+}
+
+func (s *Service) instanceLog(ctx context.Context) (auditLog, error) {
+	if err := requireInstanceAdmin(ctx); err != nil {
+		return auditLog{}, err
+	}
+	return auditLog{
+		events: func(ctx context.Context, p gen.ListAuditEventsParams) ([]gen.AuditEvent, error) {
+			return s.DB.ListInstanceAuditEvents(ctx, gen.ListInstanceAuditEventsParams{
+				FromTime: p.FromTime, ToTime: p.ToTime, Actor: p.Actor, Resource: p.Resource, Action: p.Action,
+				BeforeTime: p.BeforeTime, BeforeID: p.BeforeID, RowLimit: p.RowLimit,
+			})
+		},
+		actions: audit.InstanceActions,
+		file:    "envark-instance-audit-",
+	}, nil
+}
+
+// requireInstanceAdmin allows callers holding InstanceItem: the instance
+// group goes to instance administrators only.
+func requireInstanceAdmin(ctx context.Context) error {
+	p := auth.FromContext(ctx)
+	if p == nil {
+		return apierr.Unauthenticated()
+	}
+	st := policy.NewSettings()
+	if p.IsInstanceAdmin && !p.IsMachine() {
+		st.AddInstanceAdmin()
+	}
+	if !st.Can(InstanceItem, policy.View) {
+		return apierr.Forbidden()
+	}
+	return nil
 }
 
 func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
-	acc, err := s.access(ctx, in.Org)
+	l, err := s.orgLog(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
-	p := in.Filter.params(acc.Org.ID)
-	if in.Cursor != "" {
-		t, id, ok := parseCursor(in.Cursor)
+	return l.page(ctx, in.Filter, in.Page)
+}
+
+func (s *Service) listInstance(ctx context.Context, in *InstanceListInput) (*ListOutput, error) {
+	l, err := s.instanceLog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return l.page(ctx, in.Filter, in.Page)
+}
+
+func (l auditLog) page(ctx context.Context, f Filter, pg Page) (*ListOutput, error) {
+	p := f.params()
+	if pg.Cursor != "" {
+		t, id, ok := parseCursor(pg.Cursor)
 		if !ok {
 			return nil, apierr.Invalid(apierr.Field("query.cursor", "invalid", "invalid cursor"))
 		}
 		p.BeforeTime, p.BeforeID = &t, &id
 	}
-	p.RowLimit = int32(in.Limit + 1)
-	rows, err := s.DB.ListAuditEvents(ctx, p)
+	p.RowLimit = int32(pg.Limit + 1)
+	rows, err := l.events(ctx, p)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
 	out := &ListOutput{}
-	if len(rows) > in.Limit {
-		rows = rows[:in.Limit]
+	if len(rows) > pg.Limit {
+		rows = rows[:pg.Limit]
 		last := rows[len(rows)-1]
 		c := last.OccurredAt.UTC().Format(time.RFC3339Nano) + "_" + last.ID.String()
 		out.Body.NextCursor = &c
 	}
-	out.Body.Actions = audit.AllActions
+	out.Body.Actions = l.actions
 	out.Body.Events = make([]EventView, 0, len(rows))
 	for _, r := range rows {
 		out.Body.Events = append(out.Body.Events, view(r))
@@ -173,17 +276,38 @@ type ExportOutput struct {
 	Body               []byte
 }
 
-func (s *Service) export(ctx context.Context, in *Filter) (*ExportOutput, error) {
-	acc, err := s.access(ctx, in.Org)
+func (s *Service) export(ctx context.Context, in *ExportInput) (*ExportOutput, error) {
+	l, err := s.orgLog(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
-	p := in.params(acc.Org.ID)
+	return l.export(ctx, in.Filter)
+}
+
+func (s *Service) exportInstance(ctx context.Context, in *Filter) (*ExportOutput, error) {
+	l, err := s.instanceLog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return l.export(ctx, *in)
+}
+
+func (l auditLog) export(ctx context.Context, f Filter) (*ExportOutput, error) {
+	p := f.params()
 	p.RowLimit = maxExport
-	rows, err := s.DB.ListAuditEvents(ctx, p)
+	rows, err := l.events(ctx, p)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	body, err := writeCSV(rows)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	name := l.file + time.Now().UTC().Format("20060102-150405") + ".csv"
+	return &ExportOutput{ContentType: "text/csv; charset=utf-8", ContentDisposition: `attachment; filename="` + name + `"`, Body: body}, nil
+}
+
+func writeCSV(rows []gen.AuditEvent) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\uFEFF") // spreadsheet apps need the BOM to read UTF-8
 	w := csv.NewWriter(&buf)
@@ -198,9 +322,5 @@ func (s *Service) export(ctx context.Context, in *Filter) (*ExportOutput, error)
 		})
 	}
 	w.Flush()
-	if err := w.Error(); err != nil {
-		return nil, apierr.Internal(err)
-	}
-	name := "envark-audit-" + time.Now().UTC().Format("20060102-150405") + ".csv"
-	return &ExportOutput{ContentType: "text/csv; charset=utf-8", ContentDisposition: `attachment; filename="` + name + `"`, Body: buf.Bytes()}, nil
+	return buf.Bytes(), w.Error()
 }
