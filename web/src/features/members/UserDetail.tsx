@@ -18,6 +18,7 @@ import type { Grant, MemberSummary, PolicyGrant, RolesOutputBody } from '@/api/g
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
+import { EmailRow } from './EmailDialog';
 import { memberError } from './errors';
 import { hasOtherLogin, LoginMethodDialog, useLoginOptions, useMayChangeLogin } from './LoginMethodDialog';
 import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName, sentence } from './labels';
@@ -108,6 +109,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
         </div>
 
         <dl className={d.attrs}>
+          <EmailRow org={org} member={m} canEdit={canManage} />
           <dt>登录方式</dt>
           <dd className={d.withAction}>
             <span className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</span>
