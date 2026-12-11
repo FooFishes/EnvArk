@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -38,6 +39,7 @@ const (
 	CodeInvalidBucket     = "invalid_bucket"
 	CodeInvalidPath       = "invalid_path"
 	CodeRequired          = "required"
+	CodeInvalidRetention  = "invalid_retention"
 )
 
 // Service implements backup, the scheduled snapshots and the restore.
@@ -76,6 +78,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateBackupTarget", Method: http.MethodPut, Path: b + "/targets/{target}", Summary: "Change a storage target"}), s.updateTarget)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteBackupTarget", Method: http.MethodDelete, Path: b + "/targets/{target}", Summary: "Remove a storage target; its snapshots stay where they are", DefaultStatus: http.StatusNoContent}), s.deleteTarget)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "setBackupPublicKey", Method: http.MethodPut, Path: b + "/public-key", Summary: "Set or replace the backup public key"}), s.setPublicKey)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "setBackupRetention", Method: http.MethodPut, Path: b + "/retention", Summary: "Change how many snapshots each storage target keeps"}), s.setRetention)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "clearBackupPublicKey", Method: http.MethodDelete, Path: b + "/public-key", Summary: "Stop encrypting new snapshots to a backup public key", DefaultStatus: http.StatusNoContent}), s.clearPublicKey)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "listBackupSnapshots", Method: http.MethodGet, Path: b + "/snapshots", Summary: "List snapshots, newest first"}), s.listSnapshots)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "startBackup", Method: http.MethodPost, Path: b + "/snapshots", Summary: "Take a snapshot now and push it to every storage target", DefaultStatus: http.StatusAccepted}), s.startBackup)
@@ -136,6 +139,7 @@ type Overview struct {
 	IntervalHours  int        `json:"interval_hours" doc:"Hours between scheduled snapshots"`
 	NextAt         *time.Time `json:"next_at,omitempty" doc:"When the next scheduled snapshot starts; absent without storage targets"`
 	Running        bool       `json:"running" doc:"Whether a snapshot is being taken"`
+	Retention      int        `json:"retention" doc:"Snapshots each storage target keeps; after a successful push the older ones there are removed"`
 }
 
 // OverviewOutput wraps Overview.
@@ -149,7 +153,9 @@ func (s *Service) overview(ctx context.Context, in *OrgPath) (*OverviewOutput, e
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &OverviewOutput{Body: Overview{Targets: make([]Target, 0, len(targets)), IntervalHours: int(Interval / time.Hour)}}
+	out := &OverviewOutput{Body: Overview{
+		Targets: make([]Target, 0, len(targets)), IntervalHours: int(Interval / time.Hour), Retention: DefaultRetention,
+	}}
 	for _, t := range targets {
 		out.Body.Targets = append(out.Body.Targets, targetOut(t))
 	}
@@ -159,6 +165,9 @@ func (s *Service) overview(ctx context.Context, in *OrgPath) (*OverviewOutput, e
 	}
 	if st.PublicKey != nil {
 		out.Body.PublicKey, out.Body.PublicKeySetAt = *st.PublicKey, st.PublicKeySetAt
+	}
+	if err == nil {
+		out.Body.Retention = retentionOf(st.Retention)
 	}
 	if out.Body.NextAt, err = s.nextAt(ctx); err != nil {
 		return nil, apierr.Internal(err)
@@ -560,32 +569,90 @@ func (s *Service) clearPublicKey(ctx context.Context, in *OrgPath) (*struct{}, e
 	return nil, nil
 }
 
+// RetentionInput changes how many snapshots each target keeps.
+type RetentionInput struct {
+	Org  string `path:"org" doc:"Organization slug"`
+	Body struct {
+		Retention int `json:"retention" doc:"1 to 1000"`
+	}
+}
+
+// RetentionOutput is the stored count.
+type RetentionOutput struct {
+	Body struct {
+		Retention int `json:"retention"`
+	}
+}
+
+func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*RetentionOutput, error) {
+	acc, err := s.access(ctx, in.Org, policy.Edit)
+	if err != nil {
+		return nil, err
+	}
+	n := in.Body.Retention
+	if n < MinRetention || n > MaxRetention {
+		return nil, apierr.Invalid(apierr.Field("body.retention", CodeInvalidRetention, "1 to 1000"))
+	}
+	out := &RetentionOutput{}
+	out.Body.Retention = n
+	st, err := s.DB.GetBackupSettings(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	prev := DefaultRetention
+	if err == nil {
+		prev = retentionOf(st.Retention)
+	}
+	if prev == n {
+		return out, nil
+	}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgxTx) error {
+		if err := q.SetBackupRetention(ctx, int32(n)); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: &acc.Org.ID, Action: audit.ActionBackupRetentionUpdate, ResourceType: "backup_retention", Resource: strconv.Itoa(n),
+			Detail: map[string]any{"previous": prev, "retention": n},
+		})
+	})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return out, nil
+}
+
 // Snapshot is one snapshot pushed to one storage target.
 type Snapshot struct {
-	ID         string     `json:"id"`
-	RunID      string     `json:"run_id" doc:"Snapshots taken together share a run"`
-	Origin     string     `json:"origin" enum:"schedule,manual"`
-	TargetName string     `json:"target_name"`
-	TargetKind string     `json:"target_kind" enum:"s3,r2,webdav,local"`
-	StartedAt  time.Time  `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Status     string     `json:"status" enum:"running,success,failure"`
-	Size       *int64     `json:"size,omitempty" doc:"Bytes written, on success"`
-	Object     string     `json:"object,omitempty" doc:"File name at the target"`
-	Encrypted  bool       `json:"encrypted" doc:"Additionally encrypted to the backup public key"`
-	ErrorCode  string     `json:"error_code,omitempty" doc:"Why it failed: target_unreachable, target_denied, target_not_found, target_write_failed, snapshot_failed or interrupted"`
+	ID             string     `json:"id"`
+	RunID          string     `json:"run_id" doc:"Snapshots taken together share a run"`
+	Origin         string     `json:"origin" enum:"schedule,manual"`
+	TargetName     string     `json:"target_name"`
+	TargetKind     string     `json:"target_kind" enum:"s3,r2,webdav,local"`
+	StartedAt      time.Time  `json:"started_at"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+	Status         string     `json:"status" enum:"running,success,failure"`
+	Size           *int64     `json:"size,omitempty" doc:"Bytes written, on success"`
+	Object         string     `json:"object,omitempty" doc:"File name at the target"`
+	Encrypted      bool       `json:"encrypted" doc:"Additionally encrypted to the backup public key"`
+	ErrorCode      string     `json:"error_code,omitempty" doc:"Why it failed: target_unreachable, target_denied, target_not_found, target_write_failed, snapshot_failed or interrupted"`
+	PrunedAt       *time.Time `json:"pruned_at,omitempty" doc:"When retention removed the file from the target; the record stays"`
+	PruneErrorCode string     `json:"prune_error_code,omitempty" doc:"Why removing the target's older snapshots after this push failed: target_unreachable, target_denied, target_not_found or target_write_failed. The push itself succeeded"`
 }
 
 func snapshotOut(r gen.BackupSnapshot) Snapshot {
 	out := Snapshot{
 		ID: r.ID.String(), RunID: r.RunID.String(), Origin: r.Origin, TargetName: r.TargetName, TargetKind: r.TargetKind,
 		StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, Status: r.Status, Size: r.Size, Encrypted: r.Encrypted,
+		PrunedAt: r.PrunedAt,
 	}
 	if r.Object != nil {
 		out.Object = *r.Object
 	}
 	if r.ErrorCode != nil {
 		out.ErrorCode = *r.ErrorCode
+	}
+	if r.PruneErrorCode != nil {
+		out.PruneErrorCode = *r.PruneErrorCode
 	}
 	return out
 }

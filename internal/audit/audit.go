@@ -62,6 +62,7 @@ const (
 	ActionBackupKeySet            = "backup.key_set"
 	ActionBackupKeyClear          = "backup.key_clear"
 	ActionBackupSnapshot          = "backup.snapshot"
+	ActionBackupRetentionUpdate   = "backup.retention_update"
 	ActionInstanceRestore         = "instance.restore"
 	ActionMachineCreate           = "machine.create"
 	ActionMachineUpdate           = "machine.update"
@@ -105,6 +106,7 @@ var AllActions = []string{
 	ActionMailUpdate,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
+	ActionBackupRetentionUpdate,
 }
 
 // Event is one audit record.
