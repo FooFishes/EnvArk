@@ -393,6 +393,8 @@ export const handlers = [
   http.delete(`${API}/me/totp`, () => {
     const u = requireUser();
     if (u instanceof Response) return u;
+    const stale = requireRecentAuth();
+    if (stale) return stale;
     u.totp = false;
     return new HttpResponse(null, { status: 204 });
   }),
