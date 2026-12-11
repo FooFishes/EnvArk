@@ -1,8 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { HttpResponse, http } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ApiError } from '@/api/client';
+import { changeMemberLoginMethod } from '@/api/gen/sdk.gen';
+import type { LoginMethodBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
+import { db, markVerified } from '@/mocks/handlers';
+import { memberId, settingsOf, st, syncRoles, userByName } from '@/mocks/membersDb';
 import { setLoginIdp, ssoState } from '@/mocks/sso';
 import { server } from '@/test/setup';
 import { renderMembers, serveMembers } from './testing';
@@ -31,7 +35,7 @@ function capture() {
   return posted;
 }
 
-async function openChange(username: string, as: 'alice' | 'carol' = 'alice') {
+async function openChange(username: string, as: 'alice' | 'bob' | 'carol' = 'alice') {
   const view = renderMembers(`${USERS}/${username}`, as);
   await view.user.click(await screen.findByRole('button', { name: '更换登录方式' }, { timeout: 3000 }));
   const dialog = await screen.findByRole('dialog', { name: /更换登录方式/ });
@@ -44,7 +48,78 @@ async function shownMethod() {
   return label.nextElementSibling?.firstElementChild?.textContent;
 }
 
+/**
+ * bob edits users through the custom role 发版负责人 of his group 运维组, and carol is an
+ * organization administrator. The caller's permissions follow their roles, as on the server.
+ */
+function customRoleEditsUsers() {
+  const release = st().roles.find((r) => r.name === '发版负责人');
+  const { user: carol } = fixture('carol');
+  if (!release) throw new Error('missing fixture');
+  release.permissions.items['members.users'] = 'edit';
+  st().bindings.push({
+    id: memberId(),
+    builtin: 'org_admin',
+    roleId: null,
+    subjectType: 'user',
+    subjectId: carol.id,
+  });
+  syncRoles();
+  server.use(
+    http.get('/api/v1/orgs/:org', () => {
+      const caller = userByName(localStorage.getItem('envark.mock.session') ?? '');
+      return HttpResponse.json<OrgAccessOutputBody>({
+        slug: ORG,
+        name: db.org.name,
+        permissions: settingsOf(caller?.id ?? ''),
+      });
+    }),
+  );
+}
+
+/** dave holds organization administrator through the user group 管理员组. */
+function adminThroughGroup() {
+  const { user: dave } = fixture('dave');
+  const admins = memberId();
+  st().groups.push({
+    id: admins,
+    name: '管理员组',
+    description: '',
+    members: [{ userId: dave.id, addedAt: new Date().toISOString() }],
+  });
+  st().bindings.push({
+    id: memberId(),
+    builtin: 'org_admin',
+    roleId: null,
+    subjectType: 'group',
+    subjectId: admins,
+  });
+  syncRoles();
+}
+
+/** The detail page as one user sees another, once every request of the page has finished. */
+async function settled(username: string, as: 'alice' | 'bob') {
+  const view = renderMembers(`${USERS}/${username}`, as);
+  expect(await shownMethod()).toBeTruthy();
+  await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+  return view;
+}
+
+/** What the mock server answers a login method change with, called directly. */
+async function answer(as: string, username: string, body: LoginMethodBody) {
+  localStorage.setItem('envark.mock.session', as);
+  try {
+    await changeMemberLoginMethod({ path: { org: ORG, user: username }, body });
+    return 'ok';
+  } catch (err) {
+    return err instanceof ApiError ? `${err.status} ${err.code}` : String(err);
+  }
+}
+
 describe('changing the login method of a user', () => {
+  // alice proved her identity a moment ago.
+  beforeEach(() => markVerified());
+
   it('switches a user to a local account with a new initial password', async () => {
     const { user: bob, keycloak } = fixture('bob');
     setLoginIdp(bob.id, keycloak.id);
@@ -137,5 +212,88 @@ describe('changing the login method of a user', () => {
     renderMembers(`${USERS}/bob`, 'carol');
     expect(await shownMethod()).toBe('本地账号');
     expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
+  });
+});
+
+describe("an organization administrator's login method", () => {
+  it('is not offered to users who edit users through a custom role', async () => {
+    customRoleEditsUsers();
+    await settled('carol', 'bob');
+    // bob may change carol's account otherwise.
+    expect(screen.getByRole('button', { name: '停用用户' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
+  });
+
+  it('is not offered either when the role comes through a user group', async () => {
+    customRoleEditsUsers();
+    adminThroughGroup();
+    await settled('dave', 'bob');
+    expect(screen.getByRole('button', { name: '停用用户' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
+  });
+
+  it('stays offered to them for users who are not organization administrators', async () => {
+    customRoleEditsUsers();
+    markVerified();
+    const { user: dave, keycloak } = fixture('dave');
+    setLoginIdp(dave.id, keycloak.id);
+    const { user, dialog } = await openChange('dave', 'bob');
+    await user.type(within(dialog).getByLabelText('初始密码'), 'a-new-password');
+    await user.click(within(dialog).getByRole('button', { name: '更换' }));
+    expect(await screen.findByText('已将 dave 的登录方式改为本地账号')).toBeTruthy();
+    expect(dave.password).toBe('a-new-password');
+  });
+
+  it('is changed by another organization administrator', async () => {
+    customRoleEditsUsers();
+    markVerified();
+    const { user: carol, authentik } = fixture('carol');
+    const { user, dialog } = await openChange('carol');
+    await user.click(within(dialog).getByRole('radio', { name: 'Authentik 单点登录' }));
+    await user.click(within(dialog).getByRole('button', { name: '更换' }));
+    expect(await screen.findByText('已将 carol 的登录方式改为 Authentik 单点登录')).toBeTruthy();
+    expect(ssoState().logins[carol.id]).toBe(authentik.id);
+  });
+
+  it('is refused by the server to a custom role, before asking to verify the identity', async () => {
+    customRoleEditsUsers();
+    const toLocal: LoginMethodBody = { login_method: 'local', password: 'bob-knows-this' };
+    expect(await answer('bob', 'carol', toLocal)).toBe('403 forbidden');
+    // dave is no organization administrator: bob goes on to the verification.
+    expect(await answer('bob', 'dave', toLocal)).toBe('403 reauth_required');
+    markVerified();
+    expect(await answer('bob', 'carol', toLocal)).toBe('403 forbidden');
+    expect(await answer('bob', 'dave', toLocal)).toBe('409 login_method_unchanged');
+    adminThroughGroup();
+    expect(await answer('bob', 'dave', toLocal)).toBe('403 forbidden');
+    expect(fixture('carol').user.password).toBe('envark-demo');
+  });
+});
+
+describe('verifying the identity before the change', () => {
+  it('asks for the password when the last verification is older than ten minutes', async () => {
+    const { user: bob, keycloak } = fixture('bob');
+    const posted = capture();
+    const { user, dialog } = await openChange('bob');
+    await user.click(within(dialog).getByRole('radio', { name: 'Keycloak 单点登录' }));
+    await user.click(within(dialog).getByRole('button', { name: '更换' }));
+
+    // The change waits for the verification; its dialog steps aside.
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    expect(
+      within(reauth).getByText('距上次验证已超过 10 分钟，更换 bob 的登录方式前需重新验证。'),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /更换登录方式/ })).toBeNull());
+    expect(ssoState().logins[bob.id]).toBeUndefined();
+
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByText('已将 bob 的登录方式改为 Keycloak 单点登录')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新验证身份' })).toBeNull());
+    await waitFor(async () => expect(await shownMethod()).toBe('Keycloak 单点登录'));
+    expect(ssoState().logins[bob.id]).toBe(keycloak.id);
+    // The refused request, then the same one again.
+    const body = { login_method: 'sso', idp: keycloak.id };
+    expect(posted).toEqual([body, body]);
   });
 });
