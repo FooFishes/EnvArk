@@ -29,6 +29,7 @@ import type {
   UpdateGroupInputBody,
 } from '@/api/gen/types.gen';
 import { parseScope, scopeMatches, scopeString } from '@/features/members/scope';
+import { isEmail } from '@/lib/email';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
 import { machineById } from './machines';
@@ -463,6 +464,32 @@ export const memberHandlers = [
       to_method: idp ? 'sso' : 'local',
       ...(idp && { to_idp: idp.name }),
     });
+    return HttpResponse.json(memberSummary(m));
+  }),
+
+  // Like changeEmail in internal/members/email.go. The mock does not track
+  // first logins through a provider: every user of the provider counts as
+  // waiting for one, as when adding a user.
+  http.put(`${API}/members/:user/email`, async ({ params, request }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const m = userByName(String(params.user));
+    if (!m) return problem(404, 'not_found');
+    if (m.id === u.id) return problem(409, 'self_not_allowed');
+    if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
+    const email = ((await request.json()) as { email: string }).email.trim();
+    const idp = loginIdp(m);
+    if (!email && idp) return invalid([field('body.email', 'email_required')]);
+    if (email && !isEmail(email)) return invalid([field('body.email', 'invalid_email')]);
+    const before = m.email ?? '';
+    if (email === before) return HttpResponse.json(memberSummary(m));
+    const waiting = (x: MUser) =>
+      x.id !== m.id &&
+      ssoState().logins[x.id] === idp?.id &&
+      x.email?.trim().toLowerCase() === email.toLowerCase();
+    if (idp && db.users.some(waiting)) return invalid([field('body.email', 'email_taken')]);
+    m.email = email || null;
+    record(u.username, 'member.email_change', 'user', m.username, { from_email: before, to_email: email });
     return HttpResponse.json(memberSummary(m));
   }),
 
