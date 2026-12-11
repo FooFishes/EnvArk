@@ -4,6 +4,7 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -46,6 +47,10 @@ type Service struct {
 	Access       *policy.Loader
 	Log          *slog.Logger
 	CookieSecure bool
+	// Passkeys is nil when the server has no public address configured.
+	Passkeys *Passkeys
+	// SSO is whether single sign-on can be offered (the public address is configured).
+	SSO bool
 }
 
 // Register adds the operations to api.
@@ -101,6 +106,7 @@ func Register(api *httpapi.API, s *Service) {
 		Summary: "The organization and the caller's permissions in it", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
 	}, s.orgAccess)
 	registerOrgSettings(api, s)
+	registerPasskeys(api, s)
 }
 
 // SessionCookieOutput sets or clears the session cookie.
@@ -116,13 +122,16 @@ type LoginInput struct {
 	}
 }
 
+// LoginResult tells the client whether a second factor is due.
+type LoginResult struct {
+	MFARequired bool     `json:"mfa_required" doc:"A second factor must be completed before the session is usable"`
+	MFAMethods  []string `json:"mfa_methods" doc:"Second factors the user has set up" enum:"totp,passkey"`
+}
+
 // LoginOutput tells the client whether a second factor is due.
 type LoginOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
-	Body      struct {
-		MFARequired bool     `json:"mfa_required" doc:"A second factor must be completed before the session is usable"`
-		MFAMethods  []string `json:"mfa_methods" doc:"Second factors the user has set up" enum:"totp,passkey"`
-	}
+	Body      LoginResult
 }
 
 func failKey(username string) string { return "envark:login-fail:" + strings.ToLower(username) }
@@ -151,20 +160,46 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong username or password")
 	}
 	s.Redis.Del(ctx, failKey(username))
-	mfa := user.TotpEnabledAt != nil
-	token, _, err := s.Sessions.Create(ctx, user.ID, mfa)
+	cookie, res, err := s.BeginSession(ctx, user)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &LoginOutput{SetCookie: httpapi.SessionCookie(token, s.CookieSecure, 0)}
-	out.Body.MFARequired = mfa
-	out.Body.MFAMethods = []string{}
-	if mfa {
-		out.Body.MFAMethods = append(out.Body.MFAMethods, "totp")
-	} else {
+	return &LoginOutput{SetCookie: cookie, Body: res}, nil
+}
+
+// mfaMethods lists the second factors a user has bound.
+func (s *Service) mfaMethods(ctx context.Context, user gen.User) ([]string, error) {
+	methods := []string{}
+	if user.TotpEnabledAt != nil {
+		methods = append(methods, "totp")
+	}
+	n, err := s.DB.CountUserPasskeys(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		methods = append(methods, "passkey")
+	}
+	return methods, nil
+}
+
+// BeginSession starts the session of a user who passed the first factor (a
+// password or an identity provider). With a second factor bound, the session
+// waits for it; otherwise the login is complete and recorded.
+func (s *Service) BeginSession(ctx context.Context, user gen.User) (http.Cookie, LoginResult, error) {
+	methods, err := s.mfaMethods(ctx, user)
+	if err != nil {
+		return http.Cookie{}, LoginResult{}, err
+	}
+	mfa := len(methods) > 0
+	token, _, err := s.Sessions.Create(ctx, user.ID, mfa)
+	if err != nil {
+		return http.Cookie{}, LoginResult{}, err
+	}
+	if !mfa {
 		s.recordLogin(auth.WithPrincipal(ctx, &auth.Principal{UserID: user.ID, Username: user.Username}), user)
 	}
-	return out, nil
+	return httpapi.SessionCookie(token, s.CookieSecure, 0), LoginResult{MFARequired: mfa, MFAMethods: methods}, nil
 }
 
 func (s *Service) recordFailure(ctx context.Context, username string) {
@@ -240,8 +275,9 @@ func (s *Service) logout(ctx context.Context, _ *struct{}) (*SessionCookieOutput
 // ReauthInput proves identity again with the password or a second factor.
 type ReauthInput struct {
 	Body struct {
-		Password string `json:"password,omitempty" maxLength:"256"`
-		Code     string `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"Authenticator code, instead of the password"`
+		Password string          `json:"password,omitempty" maxLength:"256"`
+		Code     string          `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"Authenticator code, instead of the password"`
+		Passkey  json.RawMessage `json:"passkey,omitempty" doc:"AuthenticationResponseJSON answering startPasskeyReauth, instead of the password"`
 	}
 }
 
@@ -257,6 +293,12 @@ func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
 	case in.Body.Code != "" && user.TotpEnabledAt != nil:
 		ok, err = s.checkTOTP(ctx, user, in.Body.Code)
+	case len(in.Body.Passkey) > 0:
+		ok, err = s.reauthPasskey(ctx, p, in.Body.Passkey)
+		var prob *apierr.Problem
+		if errors.As(err, &prob) {
+			return nil, prob
+		}
 	}
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -288,7 +330,7 @@ func RequireRecentAuth(ctx context.Context) error {
 type ProvidersOutput struct {
 	Body struct {
 		Password  bool       `json:"password" doc:"Username and password login is available"`
-		Passkey   bool       `json:"passkey" doc:"Passkey login is available"`
+		Passkey   bool       `json:"passkey" doc:"Passkeys can be bound and used as a second factor"`
 		Providers []Provider `json:"providers"`
 	}
 }
@@ -302,7 +344,18 @@ type Provider struct {
 func (s *Service) providers(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
 	out := &ProvidersOutput{}
 	out.Body.Password = true
+	out.Body.Passkey = s.Passkeys != nil
 	out.Body.Providers = []Provider{}
+	if !s.SSO {
+		return out, nil
+	}
+	rows, err := s.DB.ListIdentityProviders(ctx)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	for _, r := range rows {
+		out.Body.Providers = append(out.Body.Providers, Provider{ID: r.ID.String(), Name: r.Name})
+	}
 	return out, nil
 }
 
@@ -322,7 +375,10 @@ type User struct {
 	Email           *string `json:"email"`
 	IsInstanceAdmin bool    `json:"is_instance_admin"`
 	TOTPEnabled     bool    `json:"totp_enabled"`
+	PasskeyEnabled  bool    `json:"passkey_enabled" doc:"At least one Passkey is bound"`
 	HasPassword     bool    `json:"has_password"`
+	// IdP is the identity provider the user logs in with, when not a local account.
+	IdP *Provider `json:"idp,omitempty" doc:"The identity provider the user logs in with; absent for local accounts"`
 }
 
 // OrgRef names an organization.
@@ -341,10 +397,23 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	passkeys, err := s.DB.CountUserPasskeys(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	out := &MeOutput{}
 	out.Body.User = User{
 		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
-		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, HasPassword: user.PasswordHash != nil,
+		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, PasskeyEnabled: passkeys > 0,
+		HasPassword: user.PasswordHash != nil,
+	}
+	if user.IdpID != nil {
+		idp, err := s.DB.GetIdentityProvider(ctx, *user.IdpID)
+		if err == nil {
+			out.Body.User.IdP = &Provider{ID: idp.ID.String(), Name: idp.Name}
+		} else if !db.IsNotFound(err) {
+			return nil, apierr.Internal(err)
+		}
 	}
 	out.Body.Orgs = make([]OrgRef, 0, len(orgs))
 	for _, o := range orgs {
