@@ -61,7 +61,7 @@ export function originFromPress(el: HTMLElement | null) {
   if (!p) return;
   // The popup's untransformed box, centered in the window.
   const left = (window.innerWidth - el.offsetWidth) / 2;
-  const top = (window.innerHeight - el.offsetHeight) / 2;
+  const top = 'pinTop' in el.dataset ? el.offsetTop : (window.innerHeight - el.offsetHeight) / 2;
   el.style.transformOrigin = `${Math.round(p.x - left)}px ${Math.round(p.y - top)}px`;
 }
 
@@ -76,4 +76,40 @@ export function springTiming(token: string): { duration: number; easing: string 
     .trim();
   const m = /^([\d.]+)ms (.+)$/.exec(value);
   return m?.[2] ? { duration: Number(m[1]), easing: m[2] } : { duration: 0, easing: 'linear' };
+}
+
+/**
+ * A ref (with cleanup) for a box whose content changes height while it is on
+ * screen, such as a dialog: the box eases to its new height instead of
+ * jumping. The box is clipped only while it moves.
+ */
+export function followHeight(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  let height = -1;
+  let moving: Animation | null = null;
+  const observer = new ResizeObserver(() => {
+    if (moving) return;
+    const next = el.offsetHeight;
+    const was = height;
+    height = next;
+    if (was < 0 || Math.abs(next - was) < 2) return;
+    const overflow = el.style.overflow;
+    el.style.overflow = 'clip';
+    moving = el.animate([{ height: `${was}px` }, { height: `${next}px` }], springTiming('--spring-smooth'));
+    const settle = () => {
+      moving = null;
+      el.style.overflow = overflow;
+      height = el.offsetHeight;
+    };
+    moving.onfinish = settle;
+    moving.oncancel = settle;
+  });
+  observer.observe(el);
+  return () => observer.disconnect();
+}
+
+/** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
+export function dialogPopup(el: HTMLElement | null) {
+  originFromPress(el);
+  return followHeight(el);
 }

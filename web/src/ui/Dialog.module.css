@@ -57,6 +57,16 @@
     translate var(--exit);
 }
 
+.pinTop {
+  top: 14vh;
+  max-height: calc(86vh - 24px);
+  translate: -50% 0;
+}
+
+.pinTop[data-starting-style] {
+  translate: -50% 6px;
+}
+
 /* A dialog stacked on top of this one pushes it back a step. */
 .popup[data-nested-dialog-open] {
   scale: 0.97;

@@ -30,7 +30,7 @@ export function SearchDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="搜索" width={520}>
+    <Dialog open={open} onOpenChange={onOpenChange} title="搜索" width={520} pinTop>
       <Input
         size="lg"
         aria-label="搜索项目"

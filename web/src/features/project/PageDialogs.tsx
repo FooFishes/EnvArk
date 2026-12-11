@@ -7,6 +7,7 @@ import type { Project } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
 import { Button, ConfirmDialog } from '@/ui';
 import dialogStyles from '@/ui/Dialog.module.css';
+import { dialogPopup } from '@/lib/motion';
 
 interface DeleteProjectDialogProps {
   open: boolean;
@@ -81,7 +82,7 @@ export function LeaveDialog({ open, count, env, onStay, onLeave }: LeaveDialogPr
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogStyles.backdrop} />
-        <AlertDialog.Popup className={clsx(dialogStyles.popup, dialogStyles.confirm)}>
+        <AlertDialog.Popup ref={dialogPopup} className={clsx(dialogStyles.popup, dialogStyles.confirm)}>
           <div className={dialogStyles.confirmBody}>
             <AlertDialog.Title className={dialogStyles.title}>
               放弃 {count} 项未保存的改动？

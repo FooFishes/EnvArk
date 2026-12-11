@@ -3,7 +3,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react';
-import { originFromPress } from '@/lib/motion';
+import { dialogPopup } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
 import { Field, Input } from './Field';
@@ -25,6 +25,11 @@ interface DialogProps {
   ruled?: boolean;
   /** Wraps body and footer in a form; Enter submits. */
   onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+  /**
+   * Holds the dialog's top edge in place, for a dialog whose list grows and
+   * shrinks while the user types: the field stays put and only the bottom moves.
+   */
+  pinTop?: boolean;
   children: ReactNode;
 }
 
@@ -39,6 +44,7 @@ export function Dialog({
   width,
   ruled,
   onSubmit,
+  pinTop,
   children,
 }: DialogProps) {
   const inner = (
@@ -57,8 +63,9 @@ export function Dialog({
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={styles.backdrop} />
         <BaseDialog.Popup
-          ref={originFromPress}
-          className={styles.popup}
+          ref={dialogPopup}
+          className={clsx(styles.popup, pinTop && styles.pinTop)}
+          data-pin-top={pinTop ? '' : undefined}
           style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
         >
           <div className={styles.head}>
@@ -149,7 +156,7 @@ export function ConfirmDialog({
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={styles.backdrop} />
-        <AlertDialog.Popup ref={originFromPress} className={clsx(styles.popup, styles.confirm)}>
+        <AlertDialog.Popup ref={dialogPopup} className={clsx(styles.popup, styles.confirm)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
