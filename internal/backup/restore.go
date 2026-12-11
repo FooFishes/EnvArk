@@ -149,10 +149,14 @@ func importTable(ctx context.Context, tx pgx.Tx, body *Body, up upgrader, sec Se
 			sec.Name = ""
 		}
 	}
+	// PostgreSQL answers a COPY that the client aborts with an error of its
+	// own; readErr keeps why reading the snapshot failed.
+	var readErr error
 	src := pgx.CopyFromFunc(func() ([]any, error) {
 		for {
 			rec, err := body.Peek()
 			if err != nil {
+				readErr = err
 				return nil, err
 			}
 			if rec.Kind != 'R' {
@@ -164,7 +168,8 @@ func importTable(ctx context.Context, tx pgx.Tx, body *Body, up upgrader, sec Se
 			}
 			row, keep, err := up.row(sec.Name, rec.Row)
 			if err != nil {
-				return nil, fmt.Errorf("upgrade %s row: %w", sec.Name, err)
+				readErr = fmt.Errorf("upgrade %s row: %w", sec.Name, err)
+				return nil, readErr
 			}
 			if !keep {
 				continue
@@ -177,6 +182,9 @@ func importTable(ctx context.Context, tx pgx.Tx, body *Body, up upgrader, sec Se
 		}
 	})
 	if _, err := tx.CopyFrom(ctx, pgx.Identifier{stageTable}, []string{"doc"}, src); err != nil {
+		if readErr != nil {
+			return written, readErr
+		}
 		return written, err
 	}
 	progress(written)
