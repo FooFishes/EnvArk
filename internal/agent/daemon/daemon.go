@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/certfiles"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
@@ -48,6 +49,8 @@ type Daemon struct {
 	Getenv func(string) string
 	// StatePath is where the linked directories are remembered.
 	StatePath string
+	// Certs lists the certificates to renew before they expire; nil renews none.
+	Certs *certfiles.List
 	// NewClient builds the client for a server; tests replace it.
 	NewClient func(server string, auth api.TokenSource) *api.Client
 	// SymlinksAllowed reports whether .env links can be made.
@@ -133,6 +136,9 @@ func (d *Daemon) start(ctx context.Context) {
 		}
 	}
 	go d.refreshLoop(ctx)
+	if d.Certs != nil {
+		go d.renewLoop(ctx)
+	}
 }
 
 // Run serves until ctx is done, then wipes the store.
@@ -476,6 +482,45 @@ func (d *Daemon) refreshLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			d.kickAll()
+		}
+	}
+}
+
+// renewEvery is how often envarkd looks for certificates to renew.
+var renewEvery = time.Hour
+
+// renewLoop renews issued certificates once less than 30% of their validity
+// is left, at start and then every renewEvery.
+func (d *Daemon) renewLoop(ctx context.Context) {
+	t := time.NewTicker(renewEvery)
+	defer t.Stop()
+	for {
+		d.renewDue(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (d *Daemon) renewDue(ctx context.Context) {
+	results, err := certfiles.RenewDue(ctx, d.Certs, time.Now(), func(server, org string) (*api.Client, error) {
+		c, err := d.clientFor(server, org)
+		if err != nil {
+			return nil, err
+		}
+		return c.api, nil
+	})
+	if err != nil {
+		d.Log.Warn("reading certificates to renew", "err", err)
+		return
+	}
+	for _, r := range results {
+		if r.Err != nil {
+			d.Log.Warn("certificate renewal failed", "cert", r.Cert, "err", r.Err)
+		} else {
+			d.Log.Info("certificate renewed", "cert", r.Cert)
 		}
 	}
 }

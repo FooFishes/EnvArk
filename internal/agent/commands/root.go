@@ -93,7 +93,7 @@ GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。`,
 		e.linkCmd(f), e.unlinkCmd(f),
 		e.activateCmd(f), e.runCmd(f),
 		e.statusCmd(f),
-		e.kmsCmd(f),
+		e.kmsCmd(f), e.certCmd(f),
 	)
 	return root
 }

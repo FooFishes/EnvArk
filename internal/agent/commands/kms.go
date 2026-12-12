@@ -39,9 +39,19 @@ type kmsCall struct {
 }
 
 func (e *env) kmsTarget(ctx context.Context, f *rootFlags, k *kmsFlags, key string) (*kmsCall, error) {
-	_, cur, err := e.binding()
+	c, cfg, err := e.projectTarget(ctx, f, k.org, k.project)
 	if err != nil {
 		return nil, err
+	}
+	return &kmsCall{c: c, org: cfg.Org, project: cfg.Project, key: key}, nil
+}
+
+// projectTarget resolves the server, organization and project of a command
+// that acts in one project, and a client signed in for them.
+func (e *env) projectTarget(ctx context.Context, f *rootFlags, org, proj string) (*api.Client, *project.Config, error) {
+	_, cur, err := e.binding()
+	if err != nil {
+		return nil, nil, err
 	}
 	cfg := &project.Config{}
 	if cur != nil {
@@ -50,26 +60,26 @@ func (e *env) kmsTarget(ctx context.Context, f *rootFlags, k *kmsFlags, key stri
 	if cfg.Org == "" {
 		cfg.Org = e.getenv(creds.EnvOrg)
 	}
-	if k.org != "" {
-		cfg.Org = k.org
+	if org != "" {
+		cfg.Org = org
 	}
-	if k.project != "" {
-		cfg.Project = k.project
+	if proj != "" {
+		cfg.Project = proj
 	}
 	if cfg.Project == "" {
-		return nil, errors.New("没有项目：在已绑定的项目目录中执行，或用 --project 指定")
+		return nil, nil, errors.New("没有项目：在已绑定的项目目录中执行，或用 --project 指定")
 	}
 	if cfg.Server, err = e.serverFor(f, cur); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	c, kind, err := e.signedClient(cfg.Server, cfg.Org)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := e.orgFor(ctx, cfg, c, kind); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return &kmsCall{c: c, org: cfg.Org, project: cfg.Project, key: key}, nil
+	return c, cfg, nil
 }
 
 // explain turns KMS errors into messages that name the key.

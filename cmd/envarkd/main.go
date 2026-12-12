@@ -1,7 +1,8 @@
 // Command envarkd is the per-user EnvArk daemon. It keeps the .env files of
 // projects linked with `envark link` in memory (Linux, macOS) or in a
 // protected directory (Windows), and rewrites them within seconds of a
-// change on the server.
+// change on the server. It also renews certificates issued with
+// `envark cert issue` once less than 30% of their validity is left.
 //
 // On a developer's computer it signs in with the `envark login` kept in the
 // system keychain. On a server it signs in as a machine identity, from
@@ -19,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/certfiles"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/daemon"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
@@ -61,6 +63,7 @@ func main() {
 				Log:       log,
 				Version:   api.Version,
 				StatePath: filepath.Join(stateDir, "links.json"),
+				Certs:     &certfiles.List{Path: certfiles.ListPath(stateDir)},
 			}
 			return d.Run(ctx)
 		},
