@@ -9,8 +9,7 @@ sections:
   modes:
     confirmed_hash: "17d928d728ef"
   link:
-    confirmed_hash: "718852e7b8e6"
-    pending: ["d8aa69096806"]
+    confirmed_hash: "41ffbbd9a221"
   run:
     confirmed_hash: "c7ac41131bcf"
   activate:

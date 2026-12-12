@@ -10,8 +10,7 @@ sections:
   entry:
     confirmed_hash: "660baba5caa2"
   layout:
-    confirmed_hash: "7e5e94aaca29"
-    pending: ["ed6e87f6cf67"]
+    confirmed_hash: "69321af178f0"
   menus:
     confirmed_hash: "10f09c705f94"
   common:
@@ -23,8 +22,7 @@ sections:
   kms:
     confirmed_hash: "afbf829c3baf"
   sync:
-    confirmed_hash: "3e541c0d246c"
-    pending: ["0be550443fdd", "2e83aaabf81a", "f21a95efa5e7", "8d405b04c70c", "5ea35be09530", "00f8c17416fc"]
+    confirmed_hash: "5f4c8a7711e5"
   approvals:
     confirmed_hash: "73a06b10c81b"
   audit:
@@ -35,6 +33,8 @@ sections:
     confirmed_hash: "60b207cdf4d0"
   instance-settings:
     confirmed_hash: "957c086e04cf"
+  motion:
+    confirmed_hash: "0c55b68996d1"
 ---
 # Web 控制台
 

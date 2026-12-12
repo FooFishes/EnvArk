@@ -5,8 +5,7 @@ scope:
   - internal/gateway/**
 sections:
   sync:
-    confirmed_hash: "9286f1457cc9"
-    pending: ["c9828f6f74c4", "76b22ca37f0e", "ad526481a496", "f319e73d7943"]
+    confirmed_hash: "52754abedf46"
   rotation:
     confirmed_hash: "31f8fe89c3af"
   gateway:

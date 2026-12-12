@@ -4,8 +4,7 @@ sections:
   phase-1:
     confirmed_hash: "ba24d7a69c3f"
   phase-2:
-    confirmed_hash: "8305f8096437"
-    pending: ["a4da1db7582c", "6faa31ea24fd"]
+    confirmed_hash: "ffdd7872d4cc"
   phase-3:
     confirmed_hash: "7cde704ac88d"
 ---
