@@ -6,43 +6,65 @@ import {
   getMetaOptions,
   getOrgAccessOptions,
   listCertificatesQueryKey,
+  listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
-import type { MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
+import type { ListProjectsResponse, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
 
-/** The settings item of hosted certificates. */
+/** The settings item that grants the hosted certificates of every project. */
 export const HOSTED = 'certificates.hosted';
 
-export type Level = 'none' | 'view' | 'edit';
-
-/** Whether 证书 shows: delivered by the server and granted at least view. */
-export function canViewCerts(meta: MetaOutputBody | undefined, access: OrgAccessOutputBody | undefined) {
-  return hasCapability(meta, 'certificates') && permission(access, HOSTED) !== 'none';
+/**
+ * Whether 证书 shows: delivered by the server, and the caller holds 证书托管
+ * or sees the certificates of at least one project through a path policy.
+ */
+export function canViewCerts(
+  meta: MetaOutputBody | undefined,
+  access: OrgAccessOutputBody | undefined,
+  projects: ListProjectsResponse | undefined,
+) {
+  if (!hasCapability(meta, 'certificates')) return false;
+  return permission(access, HOSTED) !== 'none' || Boolean(projects?.projects.some((p) => p.certificates));
 }
 
-/** The caller's level on hosted certificates. */
-export function useCertsLevel(org: string): Level {
-  const { data } = useQuery(getOrgAccessOptions({ path: { org } }));
-  return permission(data, HOSTED);
+/** The projects whose certificates the caller sees, and those they may upload to. */
+export function useCertProjects(org: string): { visible: string[]; upload: string[] } {
+  const { data } = useQuery(listProjectsOptions({ path: { org } }));
+  const list = data?.projects ?? [];
+  return {
+    visible: list.filter((p) => p.certificates).map((p) => p.name),
+    upload: list.filter((p) => p.upload_certificate).map((p) => p.name),
+  };
 }
 
 export function useCertsVisible(org: string): boolean {
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
-  return canViewCerts(meta, access);
+  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
+  return canViewCerts(meta, access, projects);
 }
 
-/** For route guards: missing unless delivered, forbidden without view. */
+/** For route guards: missing unless delivered, forbidden without any certificate to see. */
 export async function requireCerts(qc: QueryClient, org: string): Promise<OrgAccessOutputBody> {
-  const [meta, access] = await Promise.all([loadMeta(qc), requireOrg(qc, org)]);
+  const [meta, access, projects] = await Promise.all([
+    loadMeta(qc),
+    requireOrg(qc, org),
+    qc.ensureQueryData(listProjectsOptions({ path: { org } })),
+  ]);
   if (!hasCapability(meta, 'certificates')) throw notFound();
-  if (permission(access, HOSTED) === 'none') throw new ApiError(403, 'forbidden', '');
+  if (!canViewCerts(meta, access, projects)) throw new ApiError(403, 'forbidden', '');
   return access;
 }
 
-/** Refetches the list and, when given, one certificate after a change. */
-export function invalidateCerts(qc: QueryClient, org: string, cert?: string) {
-  const jobs = [qc.invalidateQueries({ queryKey: listCertificatesQueryKey({ path: { org } }) })];
-  if (cert) jobs.push(qc.invalidateQueries({ queryKey: getCertificateQueryKey({ path: { org, cert } }) }));
+/** Refetches every list and, when given, one certificate after a change. */
+export function invalidateCerts(qc: QueryClient, org: string, cert?: { project: string; name: string }) {
+  const jobs = [qc.invalidateQueries({ queryKey: listCertificatesQueryKey({ path: { org } }).slice(0, 1) })];
+  if (cert) {
+    jobs.push(
+      qc.invalidateQueries({
+        queryKey: getCertificateQueryKey({ path: { org, project: cert.project, cert: cert.name } }),
+      }),
+    );
+  }
   return Promise.all(jobs);
 }

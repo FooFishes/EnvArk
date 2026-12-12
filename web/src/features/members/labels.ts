@@ -1,4 +1,5 @@
 import type { RoleRef } from '@/api/gen/types.gen';
+import { resourceKind } from './scope';
 
 /** Chinese names of the built-in roles. */
 export const builtinRoleNames: Record<string, string> = {
@@ -113,17 +114,30 @@ export const kmsActionInfo = [
   { id: 'manage', label: '管理密钥', hint: '新建与删除 KMS 密钥' },
 ] as const;
 
-export const actionOrder: string[] = [...actionInfo, ...kmsActionInfo].map((a) => a.id);
+/** Actions of a policy on hosted certificates (cert:* or cert:<certificate name>). */
+export const certActionInfo = [
+  { id: 'view', label: '查看证书', hint: '查看与下载证书，不含私钥' },
+  { id: 'private_key', label: '下载私钥', hint: '下载时带上私钥' },
+  { id: 'manage', label: '管理证书', hint: '上传、上传新版本与删除证书' },
+] as const;
 
-export function actionLabel(id: string): string {
-  return [...actionInfo, ...kmsActionInfo].find((a) => a.id === id)?.label ?? id;
+/** The actions a policy with this scope may hold, in display order. */
+export function actionsFor(scope: string): readonly { id: string; label: string; hint: string }[] {
+  const kind = resourceKind(scope);
+  return kind === 'kms' ? kmsActionInfo : kind === 'cert' ? certActionInfo : actionInfo;
+}
+
+/** The actions of a policy as words, in display order: 签名、加解密. */
+export function actionLabels(scope: string, actions: string[]): string[] {
+  const info = actionsFor(scope);
+  const at = (id: string) => {
+    const i = info.findIndex((a) => a.id === id);
+    return i < 0 ? info.length : i;
+  };
+  return [...actions].sort((a, b) => at(a) - at(b)).map((id) => info.find((a) => a.id === id)?.label ?? id);
 }
 
 /** Actions sorted into display order. */
-export function sortActions(actions: string[]): string[] {
-  return [...actions].sort((a, b) => actionOrder.indexOf(a) - actionOrder.indexOf(b));
-}
-
 export const subjectTypeLabels: Record<string, string> = {
   user: '用户',
   group: '用户组',

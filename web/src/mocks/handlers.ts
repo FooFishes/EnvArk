@@ -29,7 +29,7 @@ import type {
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
 import { isEmail } from '@/lib/email';
-import { applyWebhooks, webhookSetting } from './certs';
+import { applyWebhooks, certFlags, webhookSetting } from './certs';
 import {
   ancestors,
   createDB,
@@ -265,7 +265,6 @@ function projectBody(u: MUser, name: string): Project | null {
       update: admin,
       delete: admin,
       manage_environments: admin || keyAccess(u, name) === 'write',
-      ...kmsFlags(u, name),
     },
   };
 }
@@ -593,6 +592,7 @@ export const handlers = [
             last_change: sets[0] ? { at: sets[0].at, by: sets[0].by } : undefined,
             referrer_count: referrers.size,
             ...kmsFlags(u, p.name),
+            ...certFlags(u, p.name),
           };
         }),
     };

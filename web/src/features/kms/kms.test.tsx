@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 
-const PAGE = `/o/${ORG}/projects/payment-api/kms`;
+const PAGE = `/o/${ORG}/kms`;
 
 const list = () => screen.findByRole('region', { name: 'KMS 密钥' });
 const rowNames = (region: HTMLElement) =>
@@ -11,20 +11,25 @@ const rowNames = (region: HTMLElement) =>
     .map((r) => r.textContent);
 
 describe('KMS', () => {
-  it('opens from the project page and lists the keys of the project', async () => {
-    const { user } = renderApp(`/o/${ORG}/projects/payment-api/e/dev`);
+  it('opens from the menu with the keys of every project', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('link', { name: 'KMS' }));
+    const region = await list();
+    await waitFor(() => expect(within(region).getByText('firmware')).toBeTruthy());
+    expect(within(region).getByText('config-encryption')).toBeTruthy();
+    expect(within(region).getByRole('columnheader', { name: '项目' })).toBeTruthy();
+    expect(within(region).getByRole('button', { name: '项目：全部项目（6）' })).toBeTruthy();
+  });
+
+  it('narrows to one project or several', async () => {
+    const { user } = renderApp(`${PAGE}?projects=payment-api`);
     const region = await list();
     await waitFor(() => expect(rowNames(region)).toEqual(['android-releaseGoogle Play 发版签名', 'cosign']));
     expect(within(region).getByText('RSA 4096')).toBeTruthy();
     // One project: no project column.
     expect(within(region).queryByRole('columnheader', { name: '项目' })).toBeNull();
-  });
 
-  it('shows several projects or all of them', async () => {
-    const { user } = renderApp(PAGE);
-    const region = await list();
-    await user.click(await within(region).findByRole('button', { name: '项目：payment-api' }));
+    await user.click(within(region).getByRole('button', { name: '项目：payment-api' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'shared' }));
     await waitFor(() => expect(within(region).getByText('config-encryption')).toBeTruthy());
     expect(within(region).getByRole('columnheader', { name: '项目' })).toBeTruthy();
@@ -38,7 +43,7 @@ describe('KMS', () => {
   });
 
   it('creates a signing key and opens it', async () => {
-    const { user } = renderApp(PAGE);
+    const { user } = renderApp(`${PAGE}?projects=payment-api`);
     const region = await list();
     await user.click(await within(region).findByRole('button', { name: '新建密钥' }));
     const dialog = await screen.findByRole('dialog', { name: '新建 KMS 密钥' });
@@ -61,7 +66,7 @@ describe('KMS', () => {
   });
 
   it('shows the public key and who signed what', async () => {
-    renderApp(`${PAGE}/android-release`);
+    renderApp(`${PAGE}/payment-api/android-release`);
     const page = await screen.findByRole('region', { name: 'android-release' });
     expect(within(page).getByRole('button', { name: '复制' })).toBeTruthy();
     expect(within(page).getByRole('button', { name: '下载' })).toBeTruthy();
@@ -72,7 +77,7 @@ describe('KMS', () => {
   });
 
   it('deletes a key after typing its name', async () => {
-    const { user } = renderApp(`${PAGE}/cosign`);
+    const { user } = renderApp(`${PAGE}/payment-api/cosign`);
     const page = await screen.findByRole('region', { name: 'cosign' });
     await user.click(within(page).getByRole('button', { name: '删除' }));
     const dialog = await screen.findByRole('alertdialog', { name: '删除 KMS 密钥 cosign？' });
@@ -83,14 +88,23 @@ describe('KMS', () => {
     await user.click(within(reauth).getByRole('button', { name: '验证' }));
     expect(await screen.findByText('已删除 KMS 密钥 cosign')).toBeTruthy();
     const region = await list();
-    await waitFor(() => expect(rowNames(region)).toEqual(['android-releaseGoogle Play 发版签名']));
+    await waitFor(() => expect(within(region).getByText('firmware')).toBeTruthy());
+    expect(within(region).queryByText('cosign')).toBeNull();
   });
 
   it('lets a member with read access see keys without managing them', async () => {
-    renderApp(`/o/${ORG}/projects/shared/kms`, 'bob');
+    renderApp(`${PAGE}/shared/config-encryption`, 'bob');
+    const page = await screen.findByRole('region', { name: 'config-encryption' });
+    expect(within(page).queryByRole('button', { name: '删除' })).toBeNull();
+  });
+
+  it('shows the projects a member sees', async () => {
+    const { user } = renderApp(PAGE, 'bob');
     const region = await list();
     await waitFor(() => expect(within(region).getByText('config-encryption')).toBeTruthy());
-    expect(within(region).queryByRole('button', { name: '新建密钥' })).toBeNull();
+    await user.click(within(region).getByRole('button', { name: '项目：全部项目（3）' }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'shared' })).toBeTruthy();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'mobile-app' })).toBeNull();
   });
 
   it('grants signing on a KMS key with a path policy', async () => {

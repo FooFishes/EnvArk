@@ -554,7 +554,7 @@ function PolicyRow({
         <ScopeView scope={policy.scope} color={(env) => color(policy.project.name, env)} />
       </td>
       <td>
-        <ActionTags actions={policy.actions} />
+        <ActionTags scope={policy.scope} actions={policy.actions} />
       </td>
       <td>
         <SourceCell org={org} via={policy.via} canOpen={canOpen} />

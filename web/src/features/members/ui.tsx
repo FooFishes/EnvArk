@@ -9,9 +9,9 @@ import { useGlide } from '@/lib/glide';
 import { morphTitle } from '@/lib/morph';
 import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
 import { type MemberTab, memberTabs, useMembersAccess } from './access';
-import { actionLabel, sortActions } from './labels';
+import { actionLabels } from './labels';
 import styles from './Members.module.css';
-import { parseKMSScope, splitScope } from './scope';
+import { parseResourceScope, splitScope } from './scope';
 
 /** Rows per page; longer lists are split into pages. */
 export const PAGE_SIZE = 50;
@@ -210,12 +210,13 @@ export function useEnvColors(org: string) {
 
 /** A scope as an environment chip and a path: [prod] /ai/*. */
 export function ScopeView({ scope, color }: { scope: string; color: (env: string) => string }) {
-  const kms = parseKMSScope(scope);
-  if (kms !== null) {
+  const resource = parseResourceScope(scope);
+  if (resource) {
+    const all = resource.kind === 'kms' ? '全部密钥' : '全部证书';
     return (
       <span className={styles.scope}>
-        <Tag variant="outline">KMS</Tag>
-        <span className={styles.path}>{kms === '*' ? '全部密钥' : kms}</span>
+        <Tag variant="outline">{resource.kind === 'kms' ? 'KMS' : '证书'}</Tag>
+        <span className={styles.path}>{resource.name === '*' ? all : resource.name}</span>
       </span>
     );
   }
@@ -228,11 +229,12 @@ export function ScopeView({ scope, color }: { scope: string; color: (env: string
   );
 }
 
-export function ActionTags({ actions }: { actions: string[] }) {
+/** The actions of a policy with this scope, in display order. */
+export function ActionTags({ scope, actions }: { scope: string; actions: string[] }) {
   return (
     <span className={styles.tags}>
-      {sortActions(actions).map((a) => (
-        <Tag key={a}>{actionLabel(a)}</Tag>
+      {actionLabels(scope, actions).map((a) => (
+        <Tag key={a}>{a}</Tag>
       ))}
     </span>
   );

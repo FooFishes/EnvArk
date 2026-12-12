@@ -8,7 +8,7 @@ import type { Policy } from '@/api/gen/types.gen';
 import { Button, buttonClass, ConfirmDialog, EmptyState, FilterChip, Input, layout, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
-import { actionLabel, sentence, sortActions, subjectTypeLabels } from './labels';
+import { actionLabels, sentence, subjectTypeLabels } from './labels';
 import styles from './Members.module.css';
 import { machineKindLabels } from './machines/labels';
 import { MachineLink } from './machines/MachineLink';
@@ -157,7 +157,7 @@ export function PolicyList({
                       <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
                     </td>
                     <td>
-                      <ActionTags actions={p.actions} />
+                      <ActionTags scope={p.scope} actions={p.actions} />
                     </td>
                     <td className={styles.right}>
                       {edit && (
@@ -215,7 +215,7 @@ export function PolicyList({
 }
 
 function revokeDescription(p: Policy): string {
-  const actions = sortActions(p.actions).map(actionLabel).join('、');
+  const actions = actionLabels(p.scope, p.actions).join('、');
   return sentence(p.subject.name, '将失去', p.project.name, '中', p.scope, '的', actions, '权限。');
 }
 

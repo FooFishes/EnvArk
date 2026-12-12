@@ -1,0 +1,12 @@
+/* The project picker over lists that span projects (KMS, 证书). */
+
+.picker {
+  max-width: 320px;
+}
+
+.text {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

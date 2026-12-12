@@ -8,15 +8,21 @@ import {
   RefreshCw,
   ScrollText,
   Server,
+  ShieldCheck,
   Stamp,
   Users,
 } from 'lucide-react';
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
+import {
+  getMetaOptions,
+  getOrgAccessOptions,
+  listProjectsOptions,
+} from '@/api/gen/@tanstack/react-query.gen';
 import { onSessionExpired } from '@/api/query';
 import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { visibleInstanceTabs } from '@/features/instance/access';
+import { canViewKMS } from '@/features/kms/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
 import { canViewSync } from '@/features/sync/access';
 import { useGlide } from '@/lib/glide';
@@ -69,6 +75,11 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  // 证书 and KMS show for whoever sees some project's certificates or keys.
+  const { data: projects } = useQuery({
+    ...listProjectsOptions({ path: { org } }),
+    enabled: hasCapability(meta, 'certificates') || hasCapability(meta, 'kms'),
+  });
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(path);
   const navRef = useRef<HTMLElement>(null);
@@ -108,8 +119,9 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/certs`,
       label: '证书',
       icon: FileBadge,
-      visible: canViewCerts(meta, access),
+      visible: canViewCerts(meta, access, projects),
     },
+    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: canViewKMS(meta, access, projects) },
     {
       to: `${base}/sync`,
       label: '同步与轮换',

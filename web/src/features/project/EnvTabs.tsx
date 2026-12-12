@@ -13,8 +13,6 @@ interface EnvTabsProps {
   current: string;
   canCreate: boolean;
   canDelete: boolean;
-  /** Shows the KMS entry of the project. */
-  kms?: boolean;
   onCreate: () => void;
   onDelete: () => void;
 }
@@ -27,7 +25,6 @@ export function EnvTabs({
   current,
   canCreate,
   canDelete,
-  kms,
   onCreate,
   onDelete,
 }: EnvTabsProps) {
@@ -76,11 +73,6 @@ export function EnvTabs({
         >
           环境历史
         </Link>
-        {kms && (
-          <Link to="/o/$org/projects/$project/kms" params={{ org, project }} className={buttonStyles.button}>
-            KMS
-          </Link>
-        )}
         {canDelete && (
           <Button variant="dangerText" onClick={onDelete}>
             删除环境

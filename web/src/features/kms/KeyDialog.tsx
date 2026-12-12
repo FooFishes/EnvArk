@@ -83,7 +83,7 @@ export function KeyDialog({
           toast(`已新建 KMS 密钥 ${k.name}`);
           onOpenChange(false);
           void navigate({
-            to: '/o/$org/projects/$project/kms/$key',
+            to: '/o/$org/kms/$project/$key',
             params: { org, project: k.project, key: k.name },
           });
         },

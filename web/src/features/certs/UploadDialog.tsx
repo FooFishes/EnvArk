@@ -13,21 +13,26 @@ const namePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 interface Props {
   org: string;
   open: boolean;
+  /** Projects the caller may upload to. */
+  projects: string[];
+  defaultProject?: string;
   onOpenChange: (open: boolean) => void;
-  onCreated: (name: string) => void;
+  onCreated: (project: string, name: string) => void;
 }
 
-/** 上传证书: a file and its passwords, a name and a category, then 保存. */
+/** 上传证书: a project, a file and its passwords, a name and a category, then 保存. */
 export function UploadDialog(props: Props) {
   // Mounted only while open, so every opening starts empty.
   return props.open ? <UploadForm {...props} /> : null;
 }
 
-function UploadForm({ org, open, onOpenChange, onCreated }: Props) {
+function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreated }: Props) {
   const qc = useQueryClient();
   const toast = useToast();
   const selectId = useId();
-  const upload = useUpload(org);
+  const projectId = useId();
+  const [project, setProject] = useState(defaultProject ?? projects[0] ?? '');
+  const upload = useUpload(org, project);
   const [name, setName] = useState<string | null>(null);
   const [category, setCategory] = useState<CertCategory | null>(null);
   const create = useMutation({
@@ -36,7 +41,7 @@ function UploadForm({ org, open, onOpenChange, onCreated }: Props) {
       await invalidateCerts(qc, org);
       toast(`已上传证书 ${data.certificate.name}`);
       onOpenChange(false);
-      onCreated(data.certificate.name);
+      onCreated(data.certificate.project, data.certificate.name);
     },
   });
 
@@ -52,7 +57,10 @@ function UploadForm({ org, open, onOpenChange, onCreated }: Props) {
 
   const submit = () => {
     if (!ready || !upload.body) return;
-    create.mutate({ path: { org }, body: { ...upload.body, name: shownName, category: shownCategory } });
+    create.mutate({
+      path: { org, project },
+      body: { ...upload.body, name: shownName, category: shownCategory },
+    });
   };
 
   return (
@@ -73,6 +81,26 @@ function UploadForm({ org, open, onOpenChange, onCreated }: Props) {
       }
     >
       <div className={styles.form}>
+        <div className={styles.section}>
+          <label className={styles.label} htmlFor={projectId}>
+            项目
+          </label>
+          <select
+            id={projectId}
+            className={styles.select}
+            value={project}
+            onChange={(e) => {
+              create.reset();
+              setProject(e.target.value);
+            }}
+          >
+            {projects.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
         <UploadFields upload={upload} submitError={create.error} />
         {upload.file && (
           <div className={styles.pair}>

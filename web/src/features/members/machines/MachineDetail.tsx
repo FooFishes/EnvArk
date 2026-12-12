@@ -308,7 +308,7 @@ function Policies({ org, id, policies }: { org: string; id: string; policies: Ma
                     <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
                   </td>
                   <td>
-                    <ActionTags actions={p.actions} />
+                    <ActionTags scope={p.scope} actions={p.actions} />
                   </td>
                 </tr>
               ))}

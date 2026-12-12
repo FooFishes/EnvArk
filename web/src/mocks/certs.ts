@@ -116,10 +116,11 @@ function versionView(v: MCertVersion): CertVersion {
   };
 }
 
-function summary(c: MCert): CertSummary {
+function summary(c: MCert, u: MUser): CertSummary {
   const v = versionView(currentOf(c));
   return {
     id: c.id,
+    project: c.project,
     name: c.name,
     category: c.category,
     subject: v.subject,
@@ -131,6 +132,7 @@ function summary(c: MCert): CertSummary {
     source_format: v.source_format,
     version: c.current,
     updated_at: c.updatedAt,
+    can: certCan(u),
   };
 }
 
@@ -168,10 +170,10 @@ function reminders(v: MCertVersion): CertReminder[] {
     });
 }
 
-function detail(c: MCert): CertDetailOutputBody {
+function detail(c: MCert, u: MUser): CertDetailOutputBody {
   const cur = currentOf(c);
   return {
-    certificate: summary(c),
+    certificate: summary(c, u),
     current: versionView(cur),
     details: cur.details,
     versions: [...c.versions].reverse().map(versionView),
@@ -180,7 +182,29 @@ function detail(c: MCert): CertDetailOutputBody {
   };
 }
 
-const findCert = (name: unknown) => certsState().certs.find((c) => c.name === name);
+const findCert = (project: unknown, name: unknown) =>
+  certsState().certs.find((c) => c.project === project && c.name === name);
+
+/**
+ * What a user may do with certificates. The mock grants through 证书托管
+ * only: view shows every project's certificates, edit adds the private key
+ * and managing.
+ */
+const certCan = (u: MUser) => ({
+  private_key: can(u, 'certificates.hosted', 'edit'),
+  manage: can(u, 'certificates.hosted', 'edit'),
+});
+
+/** The certificate flags of a project for the project list. */
+export function certFlags(u: MUser, project: string) {
+  void project;
+  return {
+    certificates: can(u, 'certificates.hosted', 'view'),
+    upload_certificate: can(u, 'certificates.hosted', 'edit'),
+  };
+}
+
+const projectExists = (name: unknown) => db.projects.some((p) => p.name === name);
 
 // Uploads -----------------------------------------------------------------------
 
@@ -280,22 +304,33 @@ function newVersion(n: number, p: Parsed, by: string): MCertVersion {
 // Handlers ----------------------------------------------------------------------
 
 export const certsHandlers = [
-  http.get(`${API}/orgs/:org/certs`, ({ params }) => {
-    const u = allow(params.org, 'certificates.hosted', 'view');
+  http.get(`${API}/orgs/:org/certs`, ({ params, request }) => {
+    const u = caller(params.org);
     if (u instanceof Response) return u;
+    // The query is not exploded: ?project=a,b.
+    const projects = new URL(request.url).searchParams
+      .getAll('project')
+      .flatMap((p) => p.split(','))
+      .filter(Boolean);
+    const sees = can(u, 'certificates.hosted', 'view');
     // Like the server: nearest expiry first, uploads without expiry last.
     const expiry = (s: CertSummary) => (s.not_after ? Date.parse(s.not_after) : Number.POSITIVE_INFINITY);
     return HttpResponse.json<CertListOutputBody>({
       certificates: certsState()
-        .certs.map(summary)
-        .sort((a, b) => expiry(a) - expiry(b) || a.name.localeCompare(b.name)),
+        .certs.filter((c) => sees && (projects.length === 0 || projects.includes(c.project)))
+        .map((c) => summary(c, u))
+        .sort(
+          (a, b) =>
+            expiry(a) - expiry(b) || a.project.localeCompare(b.project) || a.name.localeCompare(b.name),
+        ),
       reminder_days: [...reminderPoints()].sort((a, b) => b - a),
     });
   }),
 
-  http.post(`${API}/orgs/:org/inspect-certificate`, async ({ params, request }) => {
+  http.post(`${API}/orgs/:org/projects/:project/inspect-certificate`, async ({ params, request }) => {
     const u = allow(params.org, 'certificates.hosted', 'edit');
     if (u instanceof Response) return u;
+    if (!projectExists(params.project)) return problem(404, 'not_found');
     const b = (await request.json()) as CertUploadBody;
     const p = parseUpload(b);
     if (p instanceof Response) return p;
@@ -310,17 +345,21 @@ export const certsHandlers = [
     });
   }),
 
-  http.post(`${API}/orgs/:org/certs`, async ({ params, request }) => {
+  http.post(`${API}/orgs/:org/projects/:project/certs`, async ({ params, request }) => {
     const u = allow(params.org, 'certificates.hosted', 'edit');
     if (u instanceof Response) return u;
+    if (!projectExists(params.project)) return problem(404, 'not_found');
+    const project = String(params.project);
     const b = (await request.json()) as CreateCertInputBody;
     if (!namePattern.test(b.name)) return invalid('body.name', 'invalid_name');
     const p = parseUpload(b);
     if (p instanceof Response) return p;
-    if (findCert(b.name)) return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
+    if (findCert(project, b.name))
+      return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
     const now = new Date().toISOString();
     const c: MCert = {
       id: newId(),
+      project,
       name: b.name,
       category: b.category,
       current: 1,
@@ -329,26 +368,26 @@ export const certsHandlers = [
       updatedAt: now,
     };
     certsState().certs.push(c);
-    record(u.username, 'cert.create', 'certificate', c.name, {
+    record(u.username, 'cert.create', 'certificate', `${c.project}/${c.name}`, {
       category: c.category,
       format: p.sourceFormat,
       private_key: Boolean(p.details.private_key),
     });
-    return HttpResponse.json<CertDetailOutputBody>(detail(c), { status: 201 });
+    return HttpResponse.json<CertDetailOutputBody>(detail(c, u), { status: 201 });
   }),
 
-  http.get(`${API}/orgs/:org/certs/:cert`, ({ params }) => {
+  http.get(`${API}/orgs/:org/projects/:project/certs/:cert`, ({ params }) => {
     const u = allow(params.org, 'certificates.hosted', 'view');
     if (u instanceof Response) return u;
-    const c = findCert(params.cert);
+    const c = findCert(params.project, params.cert);
     if (!c) return problem(404, 'not_found');
-    return HttpResponse.json<CertDetailOutputBody>(detail(c));
+    return HttpResponse.json<CertDetailOutputBody>(detail(c, u));
   }),
 
-  http.post(`${API}/orgs/:org/certs/:cert/versions`, async ({ params, request }) => {
+  http.post(`${API}/orgs/:org/projects/:project/certs/:cert/versions`, async ({ params, request }) => {
     const u = allow(params.org, 'certificates.hosted', 'edit');
     if (u instanceof Response) return u;
-    const c = findCert(params.cert);
+    const c = findCert(params.project, params.cert);
     if (!c) return problem(404, 'not_found');
     const p = parseUpload((await request.json()) as CertUploadBody);
     if (p instanceof Response) return p;
@@ -356,28 +395,30 @@ export const certsHandlers = [
     c.versions.push(newVersion(n, p, u.username));
     c.current = n;
     c.updatedAt = new Date().toISOString();
-    record(u.username, 'cert.version', 'certificate', c.name, {
+    record(u.username, 'cert.version', 'certificate', `${c.project}/${c.name}`, {
       version: n,
       format: p.sourceFormat,
       private_key: Boolean(p.details.private_key),
     });
-    return HttpResponse.json<CertDetailOutputBody>(detail(c), { status: 201 });
+    return HttpResponse.json<CertDetailOutputBody>(detail(c, u), { status: 201 });
   }),
 
-  http.delete(`${API}/orgs/:org/certs/:cert`, ({ params }) => {
+  http.delete(`${API}/orgs/:org/projects/:project/certs/:cert`, ({ params }) => {
     const u = allow(params.org, 'certificates.hosted', 'edit');
     if (u instanceof Response) return u;
-    const c = findCert(params.cert);
+    const c = findCert(params.project, params.cert);
     if (!c) return problem(404, 'not_found');
     certsState().certs = certsState().certs.filter((x) => x !== c);
-    record(u.username, 'cert.delete', 'certificate', c.name, { versions: c.versions.length });
+    record(u.username, 'cert.delete', 'certificate', `${c.project}/${c.name}`, {
+      versions: c.versions.length,
+    });
     return noContent();
   }),
 
-  http.post(`${API}/orgs/:org/certs/:cert/export`, async ({ params, request }) => {
+  http.post(`${API}/orgs/:org/projects/:project/certs/:cert/export`, async ({ params, request }) => {
     const u = allow(params.org, 'certificates.hosted', 'view');
     if (u instanceof Response) return u;
-    const c = findCert(params.cert);
+    const c = findCert(params.project, params.cert);
     if (!c) return problem(404, 'not_found');
     const b = (await request.json()) as ExportCertInputBody;
     const v = b.version ? c.versions.find((x) => x.version === b.version) : currentOf(c);
@@ -400,7 +441,7 @@ export const certsHandlers = [
     const content = b.format === 'base64' ? btoa(pem) : pem;
     const extOf = { pem: '.pem', pkcs12: '.p12', jks: '.jks', base64: '.txt' }[b.format];
     const suffix = v.version === c.current ? '' : `-v${v.version}`;
-    record(u.username, 'cert.export', 'certificate', c.name, {
+    record(u.username, 'cert.export', 'certificate', `${c.project}/${c.name}`, {
       version: v.version,
       format: b.format,
       private_key: withKey,

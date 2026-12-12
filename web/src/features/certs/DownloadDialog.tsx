@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { exportCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetailOutputBody } from '@/api/gen/types.gen';
 import { Button, CancelButton, Dialog, Field, Input, Tag, useToast } from '@/ui';
-import type { Level } from './access';
 import styles from './Certs.module.css';
 import { certFieldError, certFormError } from './errors';
 import { type ExportFormat, exportFormats, MIN_EXPORT_PASSWORD, passwordFormats } from './labels';
@@ -26,7 +25,6 @@ interface Props {
   cert: CertDetailOutputBody;
   /** A past version; the current one when absent. */
   version?: number;
-  level: Level;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -36,9 +34,10 @@ export function DownloadDialog(props: Props) {
   return props.open ? <DownloadForm {...props} /> : null;
 }
 
-function DownloadForm({ org, cert, version, level, open, onOpenChange }: Props) {
+function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
   const toast = useToast();
   const name = cert.certificate.name;
+  const project = cert.certificate.project;
   const v = cert.versions.find((x) => x.version === (version ?? cert.current.version)) ?? cert.current;
   const hasCerts = v.status !== 'none';
   const [format, setFormat] = useState<ExportFormat>('pem');
@@ -53,7 +52,7 @@ function DownloadForm({ org, cert, version, level, open, onOpenChange }: Props) 
     },
   });
   const needsPassword = passwordFormats.includes(format);
-  const withKey = v.has_private_key && level === 'edit';
+  const withKey = v.has_private_key && cert.certificate.can.private_key;
   const passwordError = problem ?? certFieldError(run.error, 'body.password');
   const formError = certFormError(run.error, ['body.password']);
 
@@ -61,7 +60,7 @@ function DownloadForm({ org, cert, version, level, open, onOpenChange }: Props) 
     if (needsPassword && !password) return setProblem('PKCS#12 与 JKS 格式必须设置导出密码');
     if (needsPassword && password.length < MIN_EXPORT_PASSWORD) return setProblem('导出密码至少 6 位');
     run.mutate({
-      path: { org, cert: name },
+      path: { org, project, cert: name },
       body: { format, password: needsPassword ? password : undefined, version: version },
     });
   };

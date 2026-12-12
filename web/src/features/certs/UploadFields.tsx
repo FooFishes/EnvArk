@@ -46,7 +46,8 @@ export function nameFromFile(fileName: string): string {
 }
 
 /** The files and passwords of an upload, checked by the server as they change. */
-export function useUpload(org: string) {
+/** The picked files and their parse result, inspected as the project's upload. */
+export function useUpload(org: string, project: string) {
   const [file, setFile] = useState<Picked | null>(null);
   const [keyFile, setKeyFile] = useState<Picked | null>(null);
   const [password, setPassword] = useState('');
@@ -73,7 +74,7 @@ export function useUpload(org: string) {
       return;
     }
     mutate({
-      path: { org },
+      path: { org, project },
       body: {
         file: file.base64,
         file_name: file.name,
@@ -82,7 +83,7 @@ export function useUpload(org: string) {
         key_password: settledKeyPassword || undefined,
       },
     });
-  }, [org, file, keyFile, settledPassword, settledKeyPassword, mutate, reset]);
+  }, [org, project, file, keyFile, settledPassword, settledKeyPassword, mutate, reset]);
 
   const pick = async (which: 'file' | 'key_file', f: File | undefined) => {
     if (!f) return;

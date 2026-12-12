@@ -1,12 +1,29 @@
 import { ChevronDown } from 'lucide-react';
 import { Button, Menu, MenuCheckboxItem, MenuSeparator } from '@/ui';
-import styles from './Kms.module.css';
+import styles from './ProjectPicker.module.css';
 
 /** Which projects the list shows: some by name, or every project. */
 export type Selection = { all: true } | { all: false; projects: string[] };
 
+/** The selection a list's search holds: absent means every project. */
+export function selectionOf(projects: string[] | undefined): Selection {
+  return projects?.length ? { all: false, projects } : { all: true };
+}
+
+/** The search param of a selection, for navigate({ search }). */
+export function projectsParam(next: Selection): string[] | undefined {
+  return next.all ? undefined : next.projects;
+}
+
+/** Reads ?projects= from a route's search: a list, or one name as typed in a link. */
+export function parseProjects(value: unknown): string[] | undefined {
+  const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
+  const names = list.filter((p): p is string => typeof p === 'string' && p !== '');
+  return names.length ? names : undefined;
+}
+
 /**
- * A dropdown of checkboxes over the projects whose KMS keys the caller sees,
+ * A dropdown of checkboxes over the projects a list spans (KMS keys, certificates),
  * with 全选 on top. The last ticked project stays ticked.
  */
 export function ProjectPicker({
@@ -34,7 +51,7 @@ export function ProjectPicker({
     <Menu
       trigger={
         <Button aria-label={`项目：${label}`} className={styles.picker}>
-          <span className={styles.pickerText}>{label}</span>
+          <span className={styles.text}>{label}</span>
           <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
         </Button>
       }

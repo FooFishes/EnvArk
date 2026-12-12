@@ -58,13 +58,14 @@ export function compareRows(cert: CertDetailOutputBody, next: CertInspection): R
 function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
   const qc = useQueryClient();
   const toast = useToast();
-  const upload = useUpload(org);
   const name = cert.certificate.name;
+  const project = cert.certificate.project;
+  const upload = useUpload(org, project);
   const save = useMutation({
     ...createCertificateVersionMutation(),
     onSuccess: async (data) => {
-      qc.setQueryData(getCertificateQueryKey({ path: { org, cert: name } }), data);
-      await invalidateCerts(qc, org, name);
+      qc.setQueryData(getCertificateQueryKey({ path: { org, project, cert: name } }), data);
+      await invalidateCerts(qc, org, { project, name });
       toast(`已上传 v${data.current.version}`);
       onOpenChange(false);
     },
@@ -82,7 +83,9 @@ function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
       title="上传新版本"
       meta={<span className={styles.name}>{name}</span>}
       width={760}
-      onSubmit={() => upload.body && result && save.mutate({ path: { org, cert: name }, body: upload.body })}
+      onSubmit={() =>
+        upload.body && result && save.mutate({ path: { org, project, cert: name }, body: upload.body })
+      }
       summary={errors.form && <span className={styles.error}>{errors.form}</span>}
       actions={
         <>

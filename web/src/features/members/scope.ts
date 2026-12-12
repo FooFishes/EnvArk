@@ -65,18 +65,28 @@ export function scopeMatches(s: Scope, env: string, folder: string, key: string)
   return isWithin(folder, s.folder);
 }
 
-/** Whether a scope names KMS keys (kms:* or kms:<key name>) rather than secret paths. */
-export function isKMSScope(text: string): boolean {
+/** Named project resources a policy may cover besides secret paths. */
+export type ResourceKind = 'kms' | 'cert';
+
+/**
+ * The kind of resource a scope names (kms:* or kms:<key name>, cert:* or
+ * cert:<certificate name>), or null for a secret path scope.
+ */
+export function resourceKind(text: string): ResourceKind | null {
   const s = text.trim();
-  return s.startsWith('kms:') && !s.includes('/');
+  if (s.includes('/')) return null;
+  if (s.startsWith('kms:')) return 'kms';
+  if (s.startsWith('cert:')) return 'cert';
+  return null;
 }
 
-/** The key a KMS scope names, "*" for every key, or null when malformed. */
-export function parseKMSScope(text: string): string | null {
+/** The kind and name a resource scope names, the name "*" for every one, or null when malformed. */
+export function parseResourceScope(text: string): { kind: ResourceKind; name: string } | null {
   const s = text.trim();
-  if (!isKMSScope(s)) return null;
-  const name = s.slice(4);
-  return name === '*' || namePattern.test(name) ? name : null;
+  const kind = resourceKind(s);
+  if (!kind) return null;
+  const name = s.slice(kind.length + 1);
+  return name === '*' || namePattern.test(name) ? { kind, name } : null;
 }
 
 /** Splits a stored scope for display: the environment and the path after it. */

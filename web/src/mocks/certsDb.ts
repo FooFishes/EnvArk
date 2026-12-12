@@ -23,6 +23,8 @@ export interface MCertVersion {
 
 export interface MCert {
   id: string;
+  /** The project the certificate belongs to. */
+  project: string;
   name: string;
   category: CertSummary['category'];
   current: number;
@@ -191,11 +193,24 @@ function version(
   };
 }
 
+/** Where each seeded certificate lives. */
+const seedProjects: Record<string, string> = {
+  'api-example-com': 'payment-api',
+  'wechat-pay-merchant': 'payment-api',
+  'shop-example-com': 'web-app',
+  'www-example-com': 'web-app',
+  'legacy-admin': 'web-app',
+  'apns-prod': 'mobile-app',
+  'apns-auth-key': 'mobile-app',
+  'mtls-gateway': 'shared',
+};
+
 function cert(name: string, category: MCert['category'], versions: MCertVersion[]): MCert {
   const last = versions[versions.length - 1] as MCertVersion;
   const first = versions[0] as MCertVersion;
   return {
     id: newId(),
+    project: seedProjects[name] ?? 'payment-api',
     name,
     category,
     current: last.version,
@@ -337,4 +352,9 @@ export function certsState(): CertsState {
 
 export function resetCerts() {
   state = seed();
+}
+
+/** Whether the project holds a certificate of this name. */
+export function certExists(project: string, name: string): boolean {
+  return certsState().certs.some((c) => c.project === project && c.name === name);
 }

@@ -1,6 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { st } from '@/mocks/membersDb';
+
+/** Takes 证书托管 out of every custom role, so bob is a member without certificates. */
+const withoutHosted = () => {
+  for (const r of st().roles) delete r.permissions.items['certificates.hosted'];
+};
 
 const file = (name: string, content: string) =>
   new File([content], name, { type: 'application/octet-stream' });
@@ -41,17 +47,44 @@ describe('certificate list', () => {
     await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(1));
     await user.click(within(table).getByRole('link', { name: 'wechat-pay-merchant' }));
     expect(await screen.findByRole('heading', { name: '解析项' })).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/o/${ORG}/certs/wechat-pay-merchant`);
+    expect(router.state.location.pathname).toBe(`/o/${ORG}/certs/payment-api/wechat-pay-merchant`);
+  });
+
+  it('spans every project and narrows to some', async () => {
+    const { user } = renderApp(`/o/${ORG}/certs`);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('columnheader', { name: '项目' })).toBeTruthy();
+    const api = within(table).getByRole('link', { name: 'api-example-com' }).closest('tr') as HTMLElement;
+    expect(within(api).getByText('payment-api')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /^项目：全部项目/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: '全选' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'web-app' }));
+    expect(screen.getByRole('button', { name: /^项目：已选 \d+ 项$/ })).toBeTruthy();
+    await waitFor(() => expect(within(table).queryByRole('link', { name: 'shop-example-com' })).toBeNull());
+  });
+
+  it('opens one project from a link', async () => {
+    renderApp(`/o/${ORG}/certs?projects=web-app`);
+    const table = await screen.findByRole('table');
+    await waitFor(() =>
+      expect(
+        within(table)
+          .getAllByRole('rowheader')
+          .map((c) => c.textContent),
+      ).toEqual(['legacy-admin', 'shop-example-com', 'www-example-com']),
+    );
+    expect(within(table).queryByRole('columnheader', { name: '项目' })).toBeNull();
   });
 
   it('is read-only for auditors', async () => {
     renderApp(`/o/${ORG}/certs`, 'carol');
     expect(await screen.findByRole('table')).toBeTruthy();
-    expect(screen.getByText('只读')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '上传证书' })).toBeNull();
   });
 
   it('forbids members without the certificate group', async () => {
+    withoutHosted();
     renderApp(`/o/${ORG}/certs`, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();
     expect(screen.queryByRole('link', { name: '证书' })).toBeNull();
@@ -63,6 +96,7 @@ describe('certificate upload', () => {
     const { user, router } = renderApp(`/o/${ORG}/certs`);
     await user.click(await screen.findByRole('button', { name: '上传证书' }));
     const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('项目'), 'payment-api');
     const input = within(dialog).getByLabelText('文件');
 
     await user.upload(input, file('broken.pem', 'garbage'));
@@ -90,14 +124,14 @@ describe('certificate upload', () => {
     await user.clear(within(dialog).getByLabelText('名称'));
     await user.type(within(dialog).getByLabelText('名称'), 'shop-api');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/certs/shop-api`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/certs/payment-api/shop-api`));
     expect(await screen.findByText('已上传证书 shop-api')).toBeTruthy();
   });
 });
 
 describe('certificate detail', () => {
   it('shows the parsed items, the missing intermediate and the reminders', async () => {
-    renderApp(`/o/${ORG}/certs/api-example-com`);
+    renderApp(`/o/${ORG}/certs/payment-api/api-example-com`);
     expect(await screen.findByText('证书链不完整')).toBeTruthy();
     expect(screen.getAllByText('缺失').length).toBeGreaterThan(0);
     expect(screen.getByText('DNS api-internal.example.com')).toBeTruthy();
@@ -109,7 +143,7 @@ describe('certificate detail', () => {
   });
 
   it('requires an export password for PKCS#12 and JKS', async () => {
-    const { user } = renderApp(`/o/${ORG}/certs/shop-example-com`);
+    const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`);
     await user.click(await screen.findByRole('button', { name: '下载' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('私钥')).toBeTruthy();
@@ -132,7 +166,7 @@ describe('certificate detail', () => {
   });
 
   it('downloads without the private key for viewers and hides changes', async () => {
-    const { user } = renderApp(`/o/${ORG}/certs/shop-example-com`, 'carol');
+    const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`, 'carol');
     await user.click(await screen.findByRole('button', { name: '下载' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('不含私钥')).toBeTruthy();
@@ -145,7 +179,7 @@ describe('certificate detail', () => {
   });
 
   it('uploads a new version after comparing it', async () => {
-    const { user } = renderApp(`/o/${ORG}/certs/shop-example-com`);
+    const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`);
     await user.click(await screen.findByRole('button', { name: '上传新版本' }));
     const dialog = await screen.findByRole('dialog');
     await user.upload(
@@ -160,7 +194,7 @@ describe('certificate detail', () => {
   });
 
   it('deletes after confirming', async () => {
-    const { user, router } = renderApp(`/o/${ORG}/certs/api-example-com`);
+    const { user, router } = renderApp(`/o/${ORG}/certs/payment-api/api-example-com`);
     await user.click(await screen.findByRole('button', { name: '删除' }));
     const confirm = await screen.findByRole('alertdialog');
     expect(within(confirm).getByText('删除证书 api-example-com？')).toBeTruthy();
@@ -186,8 +220,25 @@ describe('expiry notice', () => {
   });
 
   it('is not shown to members who cannot see certificates', async () => {
+    withoutHosted();
     renderApp(`/o/${ORG}/projects`, 'bob');
     expect(await screen.findByRole('navigation', { name: '菜单' })).toBeTruthy();
     expect(screen.queryByText(/张证书即将到期/)).toBeNull();
+  });
+});
+
+describe('certificate policies', () => {
+  it('grants a certificate with a path policy', async () => {
+    const { user } = renderApp(`/o/${ORG}/members/policies/new?project=web-app`);
+    const scope = await screen.findByRole('textbox', { name: '授权范围' }, { timeout: 3000 });
+    await user.type(scope, 'cert:nope');
+    expect(await screen.findByText('web-app 中没有证书 nope')).toBeTruthy();
+    await user.clear(scope);
+    await user.type(scope, 'cert:*');
+    expect(await screen.findByText('全部证书（3）')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /查看证书/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /下载私钥/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /管理证书/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /签名/ })).toBeNull();
   });
 });

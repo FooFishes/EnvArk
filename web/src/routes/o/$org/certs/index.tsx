@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { type CertFilter, CertList, type CertListSearch, type CertSort } from '@/features/certs/CertList';
+import { parseProjects } from '@/features/project/ProjectPicker';
 import { TopBar } from '@/features/shell/TopBar';
 
 const filters: CertFilter[] = ['expiring', 'expired'];
@@ -8,6 +8,7 @@ const sorts: CertSort[] = ['name', 'updated'];
 
 export const Route = createFileRoute('/o/$org/certs/')({
   validateSearch: (search: Record<string, unknown>): CertListSearch => ({
+    projects: parseProjects(search.projects),
     q: typeof search.q === 'string' && search.q !== '' ? search.q : undefined,
     filter: filters.includes(search.filter as CertFilter) ? (search.filter as CertFilter) : undefined,
     sort: sorts.includes(search.sort as CertSort) ? (search.sort as CertSort) : undefined,
@@ -16,8 +17,6 @@ export const Route = createFileRoute('/o/$org/certs/')({
         ? search.page
         : undefined,
   }),
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(listCertificatesOptions({ path: { org: params.org } })),
   component: Page,
 });
 
@@ -36,6 +35,7 @@ function Page() {
             search: (prev) => {
               const merged = { ...prev, ...next };
               return {
+                projects: merged.projects,
                 q: merged.q || undefined,
                 filter: merged.filter,
                 sort: merged.sort,

@@ -490,3 +490,9 @@
   color: inherit;
   font-weight: 600;
 }
+
+.project {
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+  white-space: nowrap;
+}

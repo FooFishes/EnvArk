@@ -51,7 +51,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
         void qc.invalidateQueries({ queryKey: listKmsKeysQueryKey({ path: { org } }).slice(0, 1) });
         void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
         toast(`已删除 KMS 密钥 ${k.name}`);
-        void navigate({ to: '/o/$org/projects/$project/kms', params: { org, project } });
+        void navigate({ to: '/o/$org/kms', params: { org } });
       });
       if (!done) setDeleting(false);
     } catch (err) {

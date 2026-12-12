@@ -4,23 +4,20 @@ import clsx from 'clsx';
 import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { listKmsKeysOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
 import { KeyDialog } from './KeyDialog';
 import styles from './Kms.module.css';
 import { algorithmLabel, purposeLabels } from './labels';
-import { ProjectPicker, type Selection } from './ProjectPicker';
 
-/** The KMS keys of the selected projects; the current project by default. */
+/** KMS: the keys of the selected projects, every project by default. */
 export function KmsList({
   org,
-  project,
   selection,
   onSelect,
 }: {
   org: string;
-  /** The project whose page this is. */
-  project: string;
   selection: Selection;
   onSelect: (next: Selection) => void;
 }) {
@@ -42,11 +39,7 @@ export function KmsList({
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="KMS 密钥" data-surface>
       <div className={styles.frameHead}>
-        <ProjectPicker
-          projects={visible.length ? visible : [project]}
-          value={selection}
-          onChange={onSelect}
-        />
+        <ProjectPicker projects={visible} value={selection} onChange={onSelect} />
         <span className={layout.spacer} />
         {keys.length > 0 && add}
       </div>
@@ -76,7 +69,7 @@ export function KmsList({
                   {many && <td className={styles.project}>{k.project}</td>}
                   <th scope="row">
                     <Link
-                      to="/o/$org/projects/$project/kms/$key"
+                      to="/o/$org/kms/$project/$key"
                       params={{ org, project: k.project, key: k.name }}
                       className={styles.name}
                     >
@@ -102,7 +95,7 @@ export function KmsList({
         org={org}
         open={adding}
         projects={creatable}
-        defaultProject={creatable.includes(project) ? project : creatable[0]}
+        defaultProject={names.find((p) => creatable.includes(p)) ?? creatable[0]}
         onOpenChange={setAdding}
       />
     </section>

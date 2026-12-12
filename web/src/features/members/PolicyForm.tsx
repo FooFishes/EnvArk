@@ -6,6 +6,7 @@ import { type ReactNode, useId, useState } from 'react';
 import {
   createPolicyMutation,
   getGroupOptions,
+  listCertificatesOptions,
   listGroupsOptions,
   listKmsKeysOptions,
   listMachineIdentitiesOptions,
@@ -31,12 +32,12 @@ import {
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError, memberMessage } from './errors';
-import { actionInfo, kmsActionInfo, sentence } from './labels';
+import { actionsFor, sentence } from './labels';
 import styles from './Members.module.css';
 import { machineKindLabels } from './machines/labels';
 import { Picker } from './Picker';
 import p from './PolicyForm.module.css';
-import { isKMSScope, parseKMSScope, parseScope } from './scope';
+import { parseResourceScope, parseScope, type ResourceKind, resourceKind } from './scope';
 import { useDebounced } from './ui';
 
 type SubjectType = 'user' | 'group' | 'machine';
@@ -52,9 +53,16 @@ export interface PolicyFormInitial {
 }
 
 const SCOPE_HINT =
-  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名';
+  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名';
 const DEFAULT_ACTIONS = ['list', 'read'];
-const DEFAULT_KMS_ACTIONS = ['sign'];
+const defaultActions = (kind: ResourceKind | null) =>
+  kind === 'kms' ? ['sign'] : kind === 'cert' ? ['view'] : DEFAULT_ACTIONS;
+
+/** How the form names one resource of a kind and every one of them. */
+const resourceWords: Record<ResourceKind, { one: string; unit: string; all: string }> = {
+  kms: { one: 'KMS 密钥', unit: '把', all: '全部 KMS 密钥' },
+  cert: { one: '证书', unit: '张', all: '全部证书' },
+};
 
 /** 新建路径策略: subject, project, scope and actions, with the keys the scope matches. */
 export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormInitial }) {
@@ -109,18 +117,31 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   // The preview follows the scope once typing pauses.
   const settled = useDebounced(scope.trim(), 300);
   const settledScope = parseScope(settled);
-  const kms = isKMSScope(scope);
-  const settledKMS = parseKMSScope(settled);
+  const kind = resourceKind(scope);
+  const settledResource = parseResourceScope(settled);
+  const inProject = { path: { org }, query: { project: project ? [project] : [] } };
   const kmsKeys = useQuery({
-    ...listKmsKeysOptions({ path: { org }, query: { project: project ? [project] : [] } }),
-    enabled: Boolean(project && settledKMS !== null),
+    ...listKmsKeysOptions(inProject),
+    enabled: Boolean(project && settledResource?.kind === 'kms'),
   });
-  const kmsMatches =
-    project && settledKMS !== null
-      ? (kmsKeys.data?.keys ?? []).filter((k) => settledKMS === '*' || k.name === settledKMS)
+  const certs = useQuery({
+    ...listCertificatesOptions(inProject),
+    enabled: Boolean(project && settledResource?.kind === 'cert'),
+  });
+  // The names in the project of the kind the settled scope names, once loaded.
+  const resourceNames =
+    settledResource?.kind === 'kms'
+      ? kmsKeys.data?.keys.map((k) => k.name)
+      : settledResource?.kind === 'cert'
+        ? certs.data?.certificates.map((c) => c.name)
+        : undefined;
+  const resourceMatches =
+    project && settledResource && resourceNames
+      ? resourceNames.filter((n) => settledResource.name === '*' || n === settledResource.name)
       : undefined;
-  const actionChoices = (kms ? kmsActionInfo : actionInfo).filter(
-    (a) => !(a.id === 'manage' && subjectType === 'machine'),
+  // Machine identities may not create or delete KMS keys.
+  const actionChoices = actionsFor(scope).filter(
+    (a) => !(kind === 'kms' && a.id === 'manage' && subjectType === 'machine'),
   );
   const preview = useQuery({
     ...previewScopeOptions({ path: { org }, query: { project: project ?? '', scope: settled } }),
@@ -132,11 +153,13 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const scopeProblem = (text: string): string | undefined => {
     const t = text.trim();
     if (!t) return submitted ? '未填写授权范围' : undefined;
-    if (isKMSScope(t)) {
-      const name = parseKMSScope(t);
-      if (name === null) return memberMessage('invalid_scope');
-      if (name !== '*' && project && kmsKeys.data && !kmsKeys.data.keys.some((k) => k.name === name)) {
-        return sentence(project, '中没有 KMS 密钥', name);
+    if (resourceKind(t)) {
+      const r = parseResourceScope(t);
+      if (!r) return memberMessage('invalid_scope');
+      // Judged against the names loaded for the settled scope only.
+      const loaded = settledResource?.kind === r.kind ? resourceNames : undefined;
+      if (r.name !== '*' && project && loaded && !loaded.includes(r.name)) {
+        return sentence(project, '中没有', resourceWords[r.kind].one, r.name);
       }
       return undefined;
     }
@@ -169,9 +192,10 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     project !== (initial.project ?? null) ||
     scope !== '' ||
     actions.join() !== DEFAULT_ACTIONS.join();
-  // Switching between a secret scope and a KMS scope swaps the actions offered.
+  // Switching between secret paths, KMS keys and certificates swaps the actions offered.
   const setScopeText = (text: string) => {
-    if (isKMSScope(text) !== kms) setActions(isKMSScope(text) ? DEFAULT_KMS_ACTIONS : DEFAULT_ACTIONS);
+    const next = resourceKind(text);
+    if (next !== kind) setActions(defaultActions(next));
     setScope(text);
   };
   const blocker = useBlocker({
@@ -327,16 +351,18 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               }}
             />
             <span id={ids.status} role="status" className={p.status}>
-              {!kms && matches && !scopeError && (
+              {!kind && matches && !scopeError && (
                 <>
                   <KeyRound size={14} strokeWidth={2.2} aria-hidden />
                   匹配 {matches.count} 个密钥
                 </>
               )}
-              {kms && kmsMatches && !scopeError && (
+              {settledResource && settledResource.kind === kind && resourceMatches && !scopeError && (
                 <>
                   <KeyRound size={14} strokeWidth={2.2} aria-hidden />
-                  {settledKMS === '*' ? `全部 KMS 密钥（${kmsMatches.length}）` : '匹配 1 把 KMS 密钥'}
+                  {settledResource.name === '*'
+                    ? `${resourceWords[kind].all}（${resourceMatches.length}）`
+                    : sentence(`匹配 1 ${resourceWords[kind].unit}`, resourceWords[kind].one)}
                 </>
               )}
             </span>
@@ -379,8 +405,8 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
         </div>
       </form>
 
-      {kms ? (
-        <KMSPanel keys={kmsMatches} />
+      {kind ? (
+        <ResourcePanel kind={kind} names={settledResource?.kind === kind ? resourceMatches : undefined} />
       ) : (
         <MatchPanel
           count={matches?.count}
@@ -468,23 +494,26 @@ function Step({
   );
 }
 
-/** The KMS keys a kms: scope matches. */
-function KMSPanel({ keys }: { keys: { name: string; algorithm: string }[] | undefined }) {
+/** The KMS keys or certificates a kms: or cert: scope matches. */
+function ResourcePanel({ kind, names }: { kind: ResourceKind; names: string[] | undefined }) {
   const titleId = useId();
+  const w = resourceWords[kind];
   return (
     <aside className={p.panel} aria-labelledby={titleId}>
       <div className={p.panelHead}>
         <h2 id={titleId} className={p.panelTitle}>
-          {keys === undefined ? '匹配的 KMS 密钥' : `匹配 ${keys.length} 把 KMS 密钥`}
+          {names === undefined
+            ? sentence('匹配的', w.one)
+            : sentence(`匹配 ${names.length} ${w.unit}`, w.one)}
         </h2>
       </div>
-      {!keys || keys.length === 0 ? (
+      {!names || names.length === 0 ? (
         <span className={styles.none}>{EMPTY}</span>
       ) : (
         <ul className={p.keys}>
-          {keys.map((k) => (
-            <li key={k.name} className={p.key}>
-              {k.name}
+          {names.map((n) => (
+            <li key={n} className={p.key}>
+              {n}
             </li>
           ))}
         </ul>

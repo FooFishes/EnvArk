@@ -38,7 +38,7 @@ import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError } from './errors';
 import { NewGroupDialog, RenameGroupDialog } from './GroupDialogs';
 import g from './Groups.module.css';
-import { actionLabel, builtinRoleNames, grantableBuiltins, roleName, sentence, sortActions } from './labels';
+import { actionLabels, builtinRoleNames, grantableBuiltins, roleName, sentence } from './labels';
 import styles from './Members.module.css';
 import { roleNames } from './UserList';
 import { UserSuggest } from './UserSuggest';
@@ -495,7 +495,7 @@ function GroupDetail({
             <span className={clsx(styles.project, g.policyProject)}>{p.project.name}</span>
             <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
             <span className={layout.spacer} />
-            <span className={styles.meta}>{sortActions(p.actions).map(actionLabel).join('、')}</span>
+            <span className={styles.meta}>{actionLabels(p.scope, p.actions).join('、')}</span>
           </div>
         ))}
         {data.policies.length > 0 && access.policies !== 'none' && (

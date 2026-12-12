@@ -11,7 +11,7 @@ import {
 import type { CertDetailOutputBody, CertInfo, CertReminder } from '@/api/gen/types.gen';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
-import { invalidateCerts, useCertsLevel } from './access';
+import { invalidateCerts } from './access';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { DownloadDialog } from './DownloadDialog';
@@ -30,19 +30,18 @@ import { NewVersionDialog } from './NewVersionDialog';
 const monthDay = (iso: string) => format(new Date(iso), 'M 月 d 日');
 
 /** The page of one hosted certificate: what was parsed, its versions, chain, key and reminders. */
-export function CertDetail({ org, name }: { org: string; name: string }) {
+export function CertDetail({ org, project, name }: { org: string; project: string; name: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
-  const level = useCertsLevel(org);
-  const { data } = useSuspenseQuery(getCertificateOptions({ path: { org, cert: name } }));
+  const { data } = useSuspenseQuery(getCertificateOptions({ path: { org, project, cert: name } }));
   const [download, setDownload] = useState<{ version?: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const remove = useMutation({
     ...deleteCertificateMutation(),
     onSuccess: async () => {
-      qc.removeQueries({ queryKey: getCertificateQueryKey({ path: { org, cert: name } }) });
+      qc.removeQueries({ queryKey: getCertificateQueryKey({ path: { org, project, cert: name } }) });
       await invalidateCerts(qc, org);
       toast(`已删除证书 ${name}`);
       void navigate({ to: '/o/$org/certs', params: { org } });
@@ -52,8 +51,8 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
   const c = data.certificate;
   const d = data.details;
   const leaf = d.certificates[0];
-  // With view only, a key-only upload has nothing to download.
-  const canDownload = level === 'edit' || c.status !== 'none';
+  // Without the private key right, a key-only upload has nothing to download.
+  const canDownload = c.can.private_key || c.status !== 'none';
 
   return (
     <div className={styles.page}>
@@ -68,14 +67,14 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
           <h1 className={styles.title}>{name}</h1>
           <Tag variant="outline">{categoryLabels[c.category]}</Tag>
           <ExpiryMark status={c.status} daysLeft={c.days_left} />
-          {level === 'view' && <Tag variant="weak">只读</Tag>}
+          {!c.can.manage && <Tag variant="weak">只读</Tag>}
           <span className={layout.spacer} />
           {canDownload && (
             <Button variant="secondary" onClick={() => setDownload({})}>
               下载
             </Button>
           )}
-          {level === 'edit' && (
+          {c.can.manage && (
             <>
               <Button variant="secondary" onClick={() => setUploading(true)}>
                 上传新版本
@@ -204,7 +203,7 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
             {c.has_private_key && (
               <>
                 <dt>下载</dt>
-                <dd>{level === 'edit' ? '随证书一起下载' : '只有修改权限可以下载'}</dd>
+                <dd>{c.can.private_key ? '随证书一起下载' : '只有「下载私钥」权限可以下载'}</dd>
               </>
             )}
           </dl>
@@ -237,12 +236,11 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
           org={org}
           cert={data}
           version={download.version}
-          level={level}
           open
           onOpenChange={(o) => !o && setDownload(null)}
         />
       )}
-      {level === 'edit' && (
+      {c.can.manage && (
         <>
           <NewVersionDialog org={org} cert={data} open={uploading} onOpenChange={setUploading} />
           <ConfirmDialog
@@ -257,7 +255,7 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
             danger
             pending={remove.isPending}
             error={certFormError(remove.error, [])}
-            onConfirm={() => remove.mutate({ path: { org, cert: name } })}
+            onConfirm={() => remove.mutate({ path: { org, project, cert: name } })}
           />
         </>
       )}

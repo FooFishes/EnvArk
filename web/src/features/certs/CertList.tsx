@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { FileBadge } from 'lucide-react';
@@ -6,10 +6,11 @@ import { type MouseEvent, useId, useState } from 'react';
 import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertSummary } from '@/api/gen/types.gen';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
+import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, Input, layout, Tag } from '@/ui';
-import { useCertsLevel } from './access';
+import { Button, EmptyState, FilterChip, Input, layout } from '@/ui';
+import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { ExpiryMark } from './ExpiryMark';
 import { categoryLabels } from './labels';
@@ -19,6 +20,8 @@ export type CertFilter = 'expiring' | 'expired';
 export type CertSort = 'expiry' | 'name' | 'updated';
 
 export interface CertListSearch {
+  /** Projects to list; absent lists every project. */
+  projects?: string[];
   q?: string;
   filter?: CertFilter;
   sort?: CertSort;
@@ -42,7 +45,7 @@ function compare(sort: CertSort) {
   };
 }
 
-/** 证书 / 托管证书: every hosted certificate with its expiry. */
+/** 证书 / 托管证书: the certificates of the selected projects, every project by default. */
 export function CertList({
   org,
   search,
@@ -55,8 +58,15 @@ export function CertList({
   const navigate = useNavigate();
   const filterId = useId();
   const sortId = useId();
-  const level = useCertsLevel(org);
-  const { data } = useSuspenseQuery(listCertificatesOptions({ path: { org } }));
+  const projects = useCertProjects(org);
+  const selection: Selection = selectionOf(search.projects);
+  const names = search.projects ?? [];
+  const { data: listed, isPending } = useQuery({
+    ...listCertificatesOptions({ path: { org }, query: { project: names } }),
+    placeholderData: keepPreviousData,
+  });
+  const data = listed ?? { certificates: [], reminder_days: [] };
+  const many = selection.all || names.length > 1;
   const [text, setText] = useState(search.q ?? '');
   const [uploading, setUploading] = useState(false);
   const sort = search.sort ?? 'expiry';
@@ -71,13 +81,14 @@ export function CertList({
     .sort(compare(sort));
   const { rows, pages, current } = paginate(shown, search.page ?? 1);
 
-  const open = (cert: string) => navigate({ to: '/o/$org/certs/$cert', params: { org, cert } });
-  const onRowClick = (e: MouseEvent, cert: string) => {
+  const open = (project: string, cert: string) =>
+    navigate({ to: '/o/$org/certs/$project/$cert', params: { org, project, cert } });
+  const onRowClick = (e: MouseEvent, c: CertSummary) => {
     if ((e.target as HTMLElement).closest('a, button')) return;
-    void open(cert);
+    void open(c.project, c.name);
   };
 
-  const upload = level === 'edit' && (
+  const upload = projects.upload.length > 0 && (
     <Button variant="primary" onClick={() => setUploading(true)}>
       上传证书
     </Button>
@@ -91,12 +102,18 @@ export function CertList({
             托管证书
           </span>
         </nav>
-        {level === 'view' && <Tag variant="weak">只读</Tag>}
+        <ProjectPicker
+          projects={projects.visible}
+          value={selection}
+          onChange={(next) =>
+            onSearchChange({ projects: next.all ? undefined : next.projects, page: undefined })
+          }
+        />
         <span className={layout.spacer} />
         {upload}
       </div>
 
-      {data.certificates.length === 0 ? (
+      {isPending ? null : data.certificates.length === 0 ? (
         <EmptyState
           icon={<FileBadge size={22} strokeWidth={1.6} />}
           title="暂无证书"
@@ -165,6 +182,11 @@ export function CertList({
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
+                  {many && (
+                    <th scope="col" className={styles.w14}>
+                      项目
+                    </th>
+                  )}
                   <th scope="col" className={styles.w24}>
                     名称
                   </th>
@@ -184,13 +206,14 @@ export function CertList({
               </thead>
               <tbody>
                 {rows.map((c) => (
-                  <tr key={c.id} className={layout.rowLink} onClick={(e) => onRowClick(e, c.name)}>
+                  <tr key={c.id} className={layout.rowLink} onClick={(e) => onRowClick(e, c)}>
+                    {many && <td className={styles.project}>{c.project}</td>}
                     <th scope="row">
                       <Link
-                        to="/o/$org/certs/$cert"
-                        params={{ org, cert: c.name }}
+                        to="/o/$org/certs/$project/$cert"
+                        params={{ org, project: c.project, cert: c.name }}
                         className={clsx(styles.link, styles.name)}
-                        {...morphSource(morphPath(org, 'certs', c.name))}
+                        {...morphSource(morphPath(org, 'certs', c.project, c.name))}
                       >
                         {c.name}
                       </Link>
@@ -209,7 +232,7 @@ export function CertList({
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className={styles.none}>
+                    <td colSpan={many ? 6 : 5} className={styles.none}>
                       没有匹配的证书
                     </td>
                   </tr>
@@ -222,12 +245,14 @@ export function CertList({
         </>
       )}
 
-      {level === 'edit' && (
+      {projects.upload.length > 0 && (
         <UploadDialog
           org={org}
           open={uploading}
+          projects={projects.upload}
+          defaultProject={names.find((p) => projects.upload.includes(p)) ?? projects.upload[0]}
           onOpenChange={setUploading}
-          onCreated={(name) => void open(name)}
+          onCreated={(project, name) => void open(project, name)}
         />
       )}
     </section>

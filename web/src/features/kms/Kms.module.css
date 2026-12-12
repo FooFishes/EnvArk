@@ -15,17 +15,6 @@
   gap: var(--space-10);
 }
 
-.picker {
-  max-width: 320px;
-}
-
-.pickerText {
-  overflow: hidden;
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .scroll {
   overflow-x: auto;
 }
