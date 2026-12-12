@@ -4,26 +4,32 @@ package server
 // without ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL.
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
 	"io"
+	"net"
 	"net/http"
 	"testing"
 )
 
 type caView struct {
-	Name        string   `json:"name"`
-	Kind        string   `json:"kind"`
-	Parent      *string  `json:"parent"`
-	Algorithm   string   `json:"algorithm"`
-	Subject     string   `json:"subject"`
-	Chain       []string `json:"chain"`
-	Children    []string `json:"children"`
-	Manage      bool     `json:"manage"`
-	NotAfter    string   `json:"not_after"`
-	RevokedAt   *string  `json:"revoked_at"`
-	CRLPath     string   `json:"crl_path"`
-	Revocation  *struct {
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Parent     *string  `json:"parent"`
+	Algorithm  string   `json:"algorithm"`
+	Subject    string   `json:"subject"`
+	Chain      []string `json:"chain"`
+	Children   []string `json:"children"`
+	Manage     bool     `json:"manage"`
+	NotAfter   string   `json:"not_after"`
+	RevokedAt  *string  `json:"revoked_at"`
+	CRLPath    string   `json:"crl_path"`
+	Revocation *struct {
 		Reason    string `json:"reason"`
 		RevokedBy string `json:"revoked_by"`
 	} `json:"revocation"`
@@ -167,4 +173,168 @@ func TestIntegrationPrivateCA(t *testing.T) {
 	a.must("DELETE", cas+"/services", nil, nil)
 	a.must("DELETE", cas+"/acme-root", nil, nil)
 	a.expect(http.StatusNotFound, "not_found", "GET", cas+"/acme-root", nil)
+}
+
+type issued struct {
+	Serial      string `json:"serial"`
+	Certificate string `json:"certificate"`
+	Chain       string `json:"chain"`
+	Root        string `json:"root"`
+	PrivateKey  string `json:"private_key"`
+	NotAfter    string `json:"not_after"`
+}
+
+func csrPEM(t *testing.T, cn string, dns []string, ips []net.IP) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: cn}, DNSNames: dns, IPAddresses: ips}, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
+}
+
+func TestIntegrationPrivateCAIssue(t *testing.T) {
+	f := newCLIFixture(t)
+	a, b, o := f.alice, f.bob, f.o
+	cas := o + "/cas"
+	a.must("POST", cas, map[string]any{"name": "root", "common_name": "Acme Root"}, nil)
+	a.must("POST", cas, map[string]any{"name": "services", "parent": "root", "common_name": "Acme Services", "validity_days": 365}, nil)
+
+	// Templates belong to intermediate CAs, in a project.
+	tpl := map[string]any{"project": "payment-api", "name": "mtls", "domains": []string{"*.svc.internal", "API.internal"}, "ip_ranges": []string{"10.0.0.0/16"}, "usage": "both", "max_days": 90}
+	a.expect(http.StatusConflict, "ca_not_intermediate", "POST", cas+"/root/templates", tpl)
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.domains[0]", "invalid_domain", "POST", cas+"/services/templates",
+		map[string]any{"project": "payment-api", "name": "bad", "domains": []string{"*"}, "usage": "server", "max_days": 30})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.domains", "template_without_names", "POST", cas+"/services/templates",
+		map[string]any{"project": "payment-api", "name": "bad", "usage": "server", "max_days": 30})
+	var created struct {
+		Domains  []string `json:"domains"`
+		CanIssue bool     `json:"can_issue"`
+	}
+	a.must("POST", cas+"/services/templates", tpl, &created)
+	if len(created.Domains) != 2 || created.Domains[1] != "api.internal" || !created.CanIssue {
+		t.Fatalf("template %+v", created)
+	}
+	a.expect(http.StatusConflict, "ca_has_templates", "DELETE", cas+"/services", nil)
+
+	issue := o + "/projects/payment-api/cert-templates/mtls/issue"
+	// With a CSR, the names come from it and the key never leaves the caller.
+	var got issued
+	a.must("POST", issue, map[string]any{"csr": csrPEM(t, "orders", []string{"orders.svc.internal"}, []net.IP{net.ParseIP("10.0.3.4")}), "days": 30}, &got)
+	leaf := certsOf(t, got.Certificate)[0]
+	if leaf.Subject.CommonName != "orders" || len(leaf.DNSNames) != 1 || len(leaf.IPAddresses) != 1 || got.PrivateKey != "" {
+		t.Fatalf("leaf %+v", leaf)
+	}
+	roots, inters := x509.NewCertPool(), x509.NewCertPool()
+	roots.AddCert(certsOf(t, got.Root)[0])
+	for _, c := range certsOf(t, got.Chain) {
+		inters.AddCert(c)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: inters, DNSName: "orders.svc.internal", KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+
+	// Outside the template, the request is refused.
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.dns[0]", "domain_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"evil.example.com"}})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.ips[0]", "ip_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "ips": []string{"192.168.1.1"}})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.days", "validity_exceeds_template", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"api.internal"}, "days": 91})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.csr", "csr_or_key", "POST", issue, map[string]any{"dns": []string{"api.internal"}})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.csr", "invalid_csr", "POST", issue, map[string]any{"csr": "nope", "dns": []string{"api.internal"}})
+
+	// Members issue only with a path policy on the template, as do machines.
+	b.expect(http.StatusNotFound, "not_found", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"api.internal"}})
+	f.grant("user", f.bobID, "tpl:mtls", "issue")
+	var mine issued
+	b.must("POST", issue, map[string]any{"key_algorithm": "rsa-2048", "dns": []string{"api.internal"}}, &mine)
+	if mine.PrivateKey == "" {
+		t.Fatal("no key returned")
+	}
+	kb, _ := pem.Decode([]byte(mine.PrivateKey))
+	key, err := x509.ParsePKCS8PrivateKey(kb.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !key.(*rsa.PrivateKey).PublicKey.Equal(certsOf(t, mine.Certificate)[0].PublicKey) {
+		t.Fatal("returned key does not match the certificate")
+	}
+	b.expect(http.StatusForbidden, "forbidden", "POST", cas+"/services/templates", tpl)
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.scope", "template_not_found", "POST", o+"/policies", map[string]any{
+		"subject_type": "user", "subject_id": f.bobID, "project": "payment-api", "scope": "tpl:nope", "actions": []string{"issue"},
+	})
+
+	token := f.approle("edge")
+	var machines struct {
+		AppRoles []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"approles"`
+	}
+	a.must("GET", o+"/machines", nil, &machines)
+	var edge string
+	for _, m := range machines.AppRoles {
+		if m.Name == "edge" {
+			edge = m.ID
+		}
+	}
+	f.grant("machine", edge, "tpl:*", "issue")
+	machine := machineClient(t, f.srv, token)
+	var listed struct {
+		Templates []struct {
+			Name     string `json:"name"`
+			CanIssue bool   `json:"can_issue"`
+		} `json:"templates"`
+	}
+	machine.must("GET", o+"/projects/payment-api/cert-templates", nil, &listed)
+	if len(listed.Templates) != 1 || !listed.Templates[0].CanIssue {
+		t.Fatalf("machine templates %+v", listed)
+	}
+	machine.must("POST", issue, map[string]any{"csr": csrPEM(t, "", nil, []net.IP{net.ParseIP("10.0.9.9")})}, &got)
+	if c := certsOf(t, got.Certificate)[0]; c.Subject.CommonName != "10.0.9.9" {
+		t.Fatalf("common name %q", c.Subject.CommonName)
+	}
+
+	// The CA lists what it issued; revoking one puts it in its CRL.
+	var detail struct {
+		IssuedTotal int `json:"issued_total"`
+		Issued      []struct {
+			Serial     string `json:"serial"`
+			IssuedType string `json:"issued_by_type"`
+			KeySource  string `json:"key_source"`
+		} `json:"issued"`
+		Templates []struct {
+			Name string `json:"name"`
+		} `json:"templates"`
+		CRLPath string `json:"crl_path"`
+	}
+	a.must("GET", cas+"/services", nil, &detail)
+	if detail.IssuedTotal != 3 || detail.Issued[0].IssuedType != "machine" || detail.Issued[1].KeySource != "server" || len(detail.Templates) != 1 {
+		t.Fatalf("detail %+v", detail)
+	}
+	revoked := detail.Issued[1].Serial
+	b.expect(http.StatusForbidden, "forbidden", "POST", cas+"/services/certificates/"+revoked+"/revoke", map[string]any{})
+	a.must("POST", cas+"/services/certificates/"+revoked+"/revoke", map[string]any{"reason": "superseded"}, nil)
+	a.expect(http.StatusConflict, "certificate_revoked", "POST", cas+"/services/certificates/"+revoked+"/revoke", map[string]any{})
+	res, err := http.Get(f.srv.URL + "/api/v1" + detail.CRLPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	crl, err := x509.ParseRevocationList(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(crl.RevokedCertificateEntries) != 1 || crl.RevokedCertificateEntries[0].SerialNumber.Text(16) != revoked || crl.RevokedCertificateEntries[0].ReasonCode != 4 {
+		t.Fatalf("crl %+v", crl.RevokedCertificateEntries)
+	}
+
+	// Changing the template narrows later requests; deleting it frees the CA.
+	a.must("PUT", o+"/projects/payment-api/cert-templates/mtls", map[string]any{"domains": []string{"api.internal"}, "usage": "both", "max_days": 90}, nil)
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.dns[0]", "domain_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"orders.svc.internal"}})
+	a.must("DELETE", o+"/projects/payment-api/cert-templates/mtls", nil, nil)
+	a.must("DELETE", cas+"/services", nil, nil)
 }

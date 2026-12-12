@@ -110,6 +110,8 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 		allowed, allowedText = policy.KMSActions, "sign, crypt or manage"
 	case policy.KindCert:
 		allowed, allowedText = policy.CertActions, "view, private_key or manage"
+	case policy.KindTemplate:
+		allowed, allowedText = policy.TemplateActions, "issue"
 	}
 	var actions []string
 	for i, a := range in.Body.Actions {
@@ -168,10 +170,15 @@ func (s *Service) checkScope(ctx context.Context, project *gen.Project, envs []s
 		}
 		if project != nil && name != "*" {
 			var err error
-			code := "kms_key_not_found"
-			if kind == policy.KindKMS {
+			var code string
+			switch kind {
+			case policy.KindKMS:
+				code = "kms_key_not_found"
 				_, err = s.DB.GetKMSKey(ctx, gen.GetKMSKeyParams{ProjectID: project.ID, Name: name})
-			} else {
+			case policy.KindTemplate:
+				code = "template_not_found"
+				_, err = s.DB.GetCertTemplate(ctx, gen.GetCertTemplateParams{ProjectID: project.ID, Name: name})
+			default:
 				code = "certificate_not_found"
 				_, err = s.DB.GetCertificateByName(ctx, gen.GetCertificateByNameParams{ProjectID: project.ID, Name: name})
 			}

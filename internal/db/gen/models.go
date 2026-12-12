@@ -115,6 +115,23 @@ type CaRevocation struct {
 	RevokedByName string
 }
 
+type CertTemplate struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	CaID          uuid.UUID
+	Name          string
+	Description   string
+	Domains       []string
+	IpRanges      []string
+	Usage         string
+	MaxDays       int32
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Certificate struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID
@@ -252,6 +269,31 @@ type Instance struct {
 	SystemKey     []byte
 	Settings      json.RawMessage
 	InitializedAt time.Time
+}
+
+type IssuedCertificate struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	CaID             uuid.UUID
+	TemplateID       *uuid.UUID
+	ProjectID        *uuid.UUID
+	TemplateName     string
+	Serial           string
+	CommonName       string
+	Subject          string
+	DnsNames         []string
+	IpAddresses      []string
+	NotBefore        time.Time
+	NotAfter         time.Time
+	Certificate      []byte
+	KeySource        string
+	IssuedByType     string
+	IssuedByID       *uuid.UUID
+	IssuedByName     string
+	IssuedAt         time.Time
+	RevokedAt        *time.Time
+	RevocationReason *string
+	RevokedByName    string
 }
 
 type KmsKey struct {

@@ -854,6 +854,16 @@
           "description": {
             "type": "string"
           },
+          "issued": {
+            "items": {
+              "$ref": "#/components/schemas/IssuedCertificate"
+            },
+            "type": "array"
+          },
+          "issued_total": {
+            "format": "int64",
+            "type": "integer"
+          },
           "kind": {
             "enum": [
               "root",
@@ -897,6 +907,12 @@
           },
           "subject": {
             "type": "string"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/Template"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -905,6 +921,9 @@
           "certificate",
           "manage",
           "revoked",
+          "templates",
+          "issued",
+          "issued_total",
           "crl_path",
           "name",
           "description",
@@ -2330,6 +2349,57 @@
         ],
         "type": "object"
       },
+      "CreateTemplateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "ip_ranges": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "max_days": {
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "usage": {
+            "enum": [
+              "server",
+              "client",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "usage",
+          "max_days"
+        ],
+        "type": "object"
+      },
       "CustomRole": {
         "additionalProperties": false,
         "properties": {
@@ -3125,6 +3195,176 @@
           "value",
           "default",
           "editable"
+        ],
+        "type": "object"
+      },
+      "IssueInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "description": "Defaults to the first name, then the first address",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "csr": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "days": {
+            "description": "Defaults to the longest the template allows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dns": {
+            "description": "Defaults to the names of the CSR",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "ips": {
+            "description": "Defaults to the addresses of the CSR",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "key_algorithm": {
+            "enum": [
+              "ecdsa-p256",
+              "ecdsa-p384",
+              "rsa-2048",
+              "rsa-3072",
+              "rsa-4096"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IssueOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "certificate": {
+            "description": "PEM",
+            "type": "string"
+          },
+          "chain": {
+            "description": "PEM",
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "private_key": {
+            "description": "PKCS #8 PEM",
+            "type": "string"
+          },
+          "root": {
+            "description": "PEM of the root CA, to install as trusted",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial",
+          "not_before",
+          "not_after",
+          "certificate",
+          "chain",
+          "root"
+        ],
+        "type": "object"
+      },
+      "IssuedCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "type": "string"
+          },
+          "dns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issued_by": {
+            "type": "string"
+          },
+          "issued_by_type": {
+            "enum": [
+              "user",
+              "machine"
+            ],
+            "type": "string"
+          },
+          "key_source": {
+            "enum": [
+              "csr",
+              "server"
+            ],
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "project": {
+            "description": "Absent once the project is deleted",
+            "type": "string"
+          },
+          "revocation_reason": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial",
+          "common_name",
+          "dns",
+          "ips",
+          "template",
+          "not_before",
+          "not_after",
+          "key_source",
+          "issued_by",
+          "issued_by_type",
+          "issued_at"
         ],
         "type": "object"
       },
@@ -5093,6 +5333,24 @@
         },
         "type": "object"
       },
+      "RevokeIssuedInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "key_compromise",
+              "ca_compromise",
+              "affiliation_changed",
+              "superseded",
+              "cessation_of_operation"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RevokedEntry": {
         "additionalProperties": false,
         "properties": {
@@ -6259,6 +6517,130 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "Template": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "type": "string"
+          },
+          "can_issue": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "domains": {
+            "description": "api.internal, or *.svc.internal for every name below svc.internal",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip_ranges": {
+            "description": "CIDR blocks such as 10.0.0.0/16",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usage": {
+            "enum": [
+              "server",
+              "client",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "project",
+          "ca",
+          "description",
+          "domains",
+          "ip_ranges",
+          "usage",
+          "max_days",
+          "created_by",
+          "updated_at",
+          "can_issue"
+        ],
+        "type": "object"
+      },
+      "TemplateFields": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "ip_ranges": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "max_days": {
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "usage": {
+            "enum": [
+              "server",
+              "client",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "usage",
+          "max_days"
+        ],
+        "type": "object"
+      },
+      "TemplateListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/Template"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates"
         ],
         "type": "object"
       },
@@ -10444,6 +10826,80 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/cas/{ca}/certificates/{serial}/revoke": {
+      "post": {
+        "operationId": "revokeIssuedCertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Lowercase hex, as the CA lists it",
+            "in": "path",
+            "name": "serial",
+            "required": true,
+            "schema": {
+              "description": "Lowercase hex, as the CA lists it",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeIssuedInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedCertificate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Revoke a certificate the CA issued: its CRL lists it at once",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/cas/{ca}/revoke": {
       "post": {
         "operationId": "revokeCA",
@@ -10503,6 +10959,70 @@
           }
         ],
         "summary": "Revoke an intermediate CA: its parent lists it in the CRL at once",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/cas/{ca}/templates": {
+      "post": {
+        "operationId": "createCertTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTemplateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create an issuing template of an intermediate CA, in a project",
         "tags": [
           "private-ca"
         ]
@@ -12564,6 +13084,270 @@
         "summary": "Update a project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/cert-templates": {
+      "get": {
+        "operationId": "listCertTemplates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The issuing templates of a project the caller sees",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/cert-templates/{template}": {
+      "delete": {
+        "operationId": "deleteCertTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a template; the certificates it issued stay valid",
+        "tags": [
+          "private-ca"
+        ]
+      },
+      "put": {
+        "operationId": "updateCertTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change what a template allows",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/cert-templates/{template}/issue": {
+      "post": {
+        "description": "Send a CSR to keep the private key, or ask for a key to have EnvArk make one and return it once.",
+        "operationId": "issueCertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Issue a certificate within a template",
+        "tags": [
+          "private-ca"
         ]
       }
     },

@@ -102,6 +102,11 @@ const (
 	ActionCACreate                = "ca.create"
 	ActionCADelete                = "ca.delete"
 	ActionCARevoke                = "ca.revoke"
+	ActionCATemplateCreate        = "ca.template_create"
+	ActionCATemplateUpdate        = "ca.template_update"
+	ActionCATemplateDelete        = "ca.template_delete"
+	ActionCAIssue                 = "ca.issue"
+	ActionCACertRevoke            = "ca.certificate_revoke"
 	ActionApprovalSubmit          = "approval.submit"
 	ActionApprovalApprove         = "approval.approve"
 	ActionApprovalReject          = "approval.reject"
@@ -135,6 +140,7 @@ var AllActions = []string{
 	ActionApprovalSubmit, ActionApprovalApprove, ActionApprovalReject, ActionApprovalWithdraw, ActionApprovalFail,
 	ActionProtectionUpdate,
 	ActionCACreate, ActionCADelete, ActionCARevoke,
+	ActionCATemplateCreate, ActionCATemplateUpdate, ActionCATemplateDelete, ActionCAIssue, ActionCACertRevoke,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

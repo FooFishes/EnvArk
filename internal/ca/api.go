@@ -98,6 +98,7 @@ func Register(api *httpapi.API, s *Service) {
 		Summary:     "The certificate revocation list of a CA, as DER",
 		Description: "Public, as relying parties fetch it without credentials. The CA signs a new list on the first request a day, and at every revocation.",
 	}, s.crl)
+	registerTemplates(api, s)
 }
 
 // CA is a private CA as listed.
@@ -205,6 +206,12 @@ type CADetailOutput struct {
 		Revocation *CARevocation `json:"revocation,omitempty"`
 		// Revoked lists what this CA revoked, latest first.
 		Revoked []RevokedEntry `json:"revoked"`
+		// Templates lists the issuing templates of this CA.
+		Templates []Template `json:"templates"`
+		// Issued lists the latest certificates this CA issued, newest first.
+		Issued []IssuedCertificate `json:"issued"`
+		// IssuedTotal counts every certificate this CA issued.
+		IssuedTotal int64 `json:"issued_total"`
 		// CRLPath is where the CRL of this CA is served, below the API prefix.
 		CRLPath string `json:"crl_path" doc:"Such as /crl/0190…; the absolute address adds the public URL and /api/v1"`
 	}
@@ -402,6 +409,28 @@ func (s *Service) detail(ctx context.Context, acc *policy.Access, c gen.Certific
 			RevokedAt: r.RevokedAt, RevokedBy: r.RevokedByName,
 		}
 	}
+	templates, err := s.DB.ListCATemplates(ctx, c.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	b.Templates = make([]Template, len(templates))
+	for i, r := range templates {
+		b.Templates[i] = s.templateView(acc, gen.CertTemplate{
+			ID: r.ID, ProjectID: r.ProjectID, CaID: r.CaID, Name: r.Name, Description: r.Description, Domains: r.Domains,
+			IpRanges: r.IpRanges, Usage: r.Usage, MaxDays: r.MaxDays, CreatedByName: r.CreatedByName, UpdatedAt: r.UpdatedAt,
+		}, r.ProjectName, c.Name)
+	}
+	issued, err := s.DB.ListIssuedCertificates(ctx, gen.ListIssuedCertificatesParams{CaID: c.ID, Limit: MaxIssuedShown})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	b.Issued = make([]IssuedCertificate, len(issued))
+	for i, r := range issued {
+		b.Issued[i] = issuedView(r)
+	}
+	if b.IssuedTotal, err = s.DB.CountIssuedCertificates(ctx, c.ID); err != nil {
+		return nil, apierr.Internal(err)
+	}
 	b.Children = []string{}
 	byID := map[uuid.UUID]gen.ListCAsRow{}
 	for _, r := range all {
@@ -509,6 +538,12 @@ func (s *Service) delete(ctx context.Context, in *CAParam) (*struct{}, error) {
 	}
 	if n > 0 {
 		return nil, apierr.Conflict(CodeHasChildren, "delete the CAs below it first")
+	}
+	if n, err = s.DB.CountCATemplates(ctx, c.ID); err != nil {
+		return nil, apierr.Internal(err)
+	}
+	if n > 0 {
+		return nil, apierr.Conflict(CodeHasTemplates, "delete its templates first")
 	}
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err

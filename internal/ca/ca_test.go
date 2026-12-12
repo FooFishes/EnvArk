@@ -3,6 +3,7 @@ package ca
 import (
 	stdcrypto "crypto"
 	"crypto/x509"
+	"net/netip"
 	"testing"
 	"time"
 	"uuid"
@@ -61,5 +62,49 @@ func TestSealKey(t *testing.T) {
 	}
 	if _, err := OpenKey(org, uuid.NewV7(), sealed); err == nil {
 		t.Fatal("opened with another CA's id")
+	}
+}
+
+func TestDomainAllowed(t *testing.T) {
+	patterns := []string{"api.internal", "*.svc.internal"}
+	for name, want := range map[string]bool{
+		"api.internal": true, "x.api.internal": false, "a.svc.internal": true, "a.b.svc.internal": true,
+		"*.svc.internal": true, "svc.internal": false, "evilsvc.internal": false, "other.internal": false,
+	} {
+		if got := DomainAllowed(patterns, name); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for p, want := range map[string]bool{"api.internal": true, "*.svc.internal": true, "*": false, "a.*.b": false, "Upper.internal": false, "": false} {
+		if ValidDomainPattern(p) != want {
+			t.Errorf("pattern %q", p)
+		}
+	}
+}
+
+func TestIssueLeaf(t *testing.T) {
+	now := time.Now()
+	caKey, _ := NewKey("ecdsa-p256")
+	der, _ := NewCA(caKey, Subject{CommonName: "Root"}, 365, nil, "", now)
+	root, _ := x509.ParseCertificate(der)
+	leafKey, _ := NewKey("rsa-2048")
+	ip, _ := netip.ParseAddr("10.0.0.5")
+	out, err := IssueLeaf(&Issuer{root, caKey}, leafKey.Public(), Leaf{
+		CommonName: "api.internal", DNS: []string{"api.internal"}, IPs: []netip.Addr{ip}, Usage: "server", NotAfter: now.AddDate(0, 0, 30),
+	}, "https://envark.test/api/v1/crl/x", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, _ := x509.ParseCertificate(out)
+	pool := x509.NewCertPool()
+	pool.AddCert(root)
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "api.internal"}); err != nil {
+		t.Fatal(err)
+	}
+	if leaf.IsCA || len(leaf.IPAddresses) != 1 || leaf.KeyUsage&x509.KeyUsageKeyEncipherment == 0 || len(leaf.CRLDistributionPoints) != 1 {
+		t.Fatalf("leaf %+v", leaf)
+	}
+	if !AddressAllowed([]string{"10.0.0.0/24"}, ip) || AddressAllowed([]string{"10.0.1.0/24", "10.0.0.6"}, ip) {
+		t.Fatal("address ranges")
 	}
 }

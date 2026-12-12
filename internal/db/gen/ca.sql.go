@@ -12,12 +12,34 @@ import (
 	"uuid"
 )
 
+const countCATemplates = `-- name: CountCATemplates :one
+select count(*) from cert_templates where ca_id = $1
+`
+
+func (q *Queries) CountCATemplates(ctx context.Context, caID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCATemplates, caID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countChildCAs = `-- name: CountChildCAs :one
 select count(*) from certificate_authorities where parent_id = $1
 `
 
 func (q *Queries) CountChildCAs(ctx context.Context, parentID *uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countChildCAs, parentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countIssuedCertificates = `-- name: CountIssuedCertificates :one
+select count(*) from issued_certificates where ca_id = $1
+`
+
+func (q *Queries) CountIssuedCertificates(ctx context.Context, caID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countIssuedCertificates, caID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -68,6 +90,99 @@ func (q *Queries) CreateCA(ctx context.Context, arg CreateCAParams) error {
 	return err
 }
 
+const createCertTemplate = `-- name: CreateCertTemplate :exec
+insert into cert_templates (id, org_id, project_id, ca_id, name, description, domains, ip_ranges, usage, max_days,
+                            created_by, created_by_name)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+`
+
+type CreateCertTemplateParams struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	CaID          uuid.UUID
+	Name          string
+	Description   string
+	Domains       []string
+	IpRanges      []string
+	Usage         string
+	MaxDays       int32
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+}
+
+func (q *Queries) CreateCertTemplate(ctx context.Context, arg CreateCertTemplateParams) error {
+	_, err := q.db.Exec(ctx, createCertTemplate,
+		arg.ID,
+		arg.OrgID,
+		arg.ProjectID,
+		arg.CaID,
+		arg.Name,
+		arg.Description,
+		arg.Domains,
+		arg.IpRanges,
+		arg.Usage,
+		arg.MaxDays,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	return err
+}
+
+const createIssuedCertificate = `-- name: CreateIssuedCertificate :exec
+insert into issued_certificates (id, org_id, ca_id, template_id, project_id, template_name, serial, common_name, subject,
+                                 dns_names, ip_addresses, not_before, not_after, certificate, key_source,
+                                 issued_by_type, issued_by_id, issued_by_name, issued_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+`
+
+type CreateIssuedCertificateParams struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	CaID         uuid.UUID
+	TemplateID   *uuid.UUID
+	ProjectID    *uuid.UUID
+	TemplateName string
+	Serial       string
+	CommonName   string
+	Subject      string
+	DnsNames     []string
+	IpAddresses  []string
+	NotBefore    time.Time
+	NotAfter     time.Time
+	Certificate  []byte
+	KeySource    string
+	IssuedByType string
+	IssuedByID   *uuid.UUID
+	IssuedByName string
+	IssuedAt     time.Time
+}
+
+func (q *Queries) CreateIssuedCertificate(ctx context.Context, arg CreateIssuedCertificateParams) error {
+	_, err := q.db.Exec(ctx, createIssuedCertificate,
+		arg.ID,
+		arg.OrgID,
+		arg.CaID,
+		arg.TemplateID,
+		arg.ProjectID,
+		arg.TemplateName,
+		arg.Serial,
+		arg.CommonName,
+		arg.Subject,
+		arg.DnsNames,
+		arg.IpAddresses,
+		arg.NotBefore,
+		arg.NotAfter,
+		arg.Certificate,
+		arg.KeySource,
+		arg.IssuedByType,
+		arg.IssuedByID,
+		arg.IssuedByName,
+		arg.IssuedAt,
+	)
+	return err
+}
+
 const createRevocation = `-- name: CreateRevocation :exec
 insert into ca_revocations (id, issuer_id, serial, kind, name, subject, reason, revoked_at, revoked_by_name)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -106,6 +221,15 @@ delete from certificate_authorities where id = $1
 
 func (q *Queries) DeleteCA(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteCA, id)
+	return err
+}
+
+const deleteCertTemplate = `-- name: DeleteCertTemplate :exec
+delete from cert_templates where id = $1
+`
+
+func (q *Queries) DeleteCertTemplate(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCertTemplate, id)
 	return err
 }
 
@@ -182,6 +306,138 @@ func (q *Queries) GetCAByID(ctx context.Context, id uuid.UUID) (CertificateAutho
 	return i, err
 }
 
+const getCertTemplate = `-- name: GetCertTemplate :one
+select id, org_id, project_id, ca_id, name, description, domains, ip_ranges, usage, max_days, created_by, created_by_name, created_at, updated_at from cert_templates where project_id = $1 and name = $2
+`
+
+type GetCertTemplateParams struct {
+	ProjectID uuid.UUID
+	Name      string
+}
+
+func (q *Queries) GetCertTemplate(ctx context.Context, arg GetCertTemplateParams) (CertTemplate, error) {
+	row := q.db.QueryRow(ctx, getCertTemplate, arg.ProjectID, arg.Name)
+	var i CertTemplate
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ProjectID,
+		&i.CaID,
+		&i.Name,
+		&i.Description,
+		&i.Domains,
+		&i.IpRanges,
+		&i.Usage,
+		&i.MaxDays,
+		&i.CreatedBy,
+		&i.CreatedByName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getIssuedCertificate = `-- name: GetIssuedCertificate :one
+select id, org_id, ca_id, template_id, project_id, template_name, serial, common_name, subject, dns_names, ip_addresses, not_before, not_after, certificate, key_source, issued_by_type, issued_by_id, issued_by_name, issued_at, revoked_at, revocation_reason, revoked_by_name from issued_certificates where ca_id = $1 and serial = $2
+`
+
+type GetIssuedCertificateParams struct {
+	CaID   uuid.UUID
+	Serial string
+}
+
+func (q *Queries) GetIssuedCertificate(ctx context.Context, arg GetIssuedCertificateParams) (IssuedCertificate, error) {
+	row := q.db.QueryRow(ctx, getIssuedCertificate, arg.CaID, arg.Serial)
+	var i IssuedCertificate
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.CaID,
+		&i.TemplateID,
+		&i.ProjectID,
+		&i.TemplateName,
+		&i.Serial,
+		&i.CommonName,
+		&i.Subject,
+		&i.DnsNames,
+		&i.IpAddresses,
+		&i.NotBefore,
+		&i.NotAfter,
+		&i.Certificate,
+		&i.KeySource,
+		&i.IssuedByType,
+		&i.IssuedByID,
+		&i.IssuedByName,
+		&i.IssuedAt,
+		&i.RevokedAt,
+		&i.RevocationReason,
+		&i.RevokedByName,
+	)
+	return i, err
+}
+
+const listCATemplates = `-- name: ListCATemplates :many
+select t.id, t.org_id, t.project_id, t.ca_id, t.name, t.description, t.domains, t.ip_ranges, t.usage, t.max_days, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name
+from cert_templates t
+join projects p on p.id = t.project_id
+where t.ca_id = $1
+order by p.name, t.name
+`
+
+type ListCATemplatesRow struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	CaID          uuid.UUID
+	Name          string
+	Description   string
+	Domains       []string
+	IpRanges      []string
+	Usage         string
+	MaxDays       int32
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ProjectName   string
+}
+
+func (q *Queries) ListCATemplates(ctx context.Context, caID uuid.UUID) ([]ListCATemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listCATemplates, caID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCATemplatesRow{}
+	for rows.Next() {
+		var i ListCATemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ProjectID,
+			&i.CaID,
+			&i.Name,
+			&i.Description,
+			&i.Domains,
+			&i.IpRanges,
+			&i.Usage,
+			&i.MaxDays,
+			&i.CreatedBy,
+			&i.CreatedByName,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCAs = `-- name: ListCAs :many
 select c.id, c.parent_id, p.name as parent_name, c.name, c.description, c.kind, c.algorithm,
        c.subject, c.serial, c.not_before, c.not_after, c.created_by_name, c.created_at, c.revoked_at
@@ -232,6 +488,187 @@ func (q *Queries) ListCAs(ctx context.Context, orgID uuid.UUID) ([]ListCAsRow, e
 			&i.CreatedByName,
 			&i.CreatedAt,
 			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIssuedCertificates = `-- name: ListIssuedCertificates :many
+select i.id, i.template_name, p.name as project_name, i.serial, i.common_name, i.subject, i.dns_names, i.ip_addresses,
+       i.not_before, i.not_after, i.key_source, i.issued_by_type, i.issued_by_name, i.issued_at,
+       i.revoked_at, i.revocation_reason, i.revoked_by_name
+from issued_certificates i
+left join projects p on p.id = i.project_id
+where i.ca_id = $1
+order by i.issued_at desc, i.id desc
+limit $2
+`
+
+type ListIssuedCertificatesParams struct {
+	CaID  uuid.UUID
+	Limit int32
+}
+
+type ListIssuedCertificatesRow struct {
+	ID               uuid.UUID
+	TemplateName     string
+	ProjectName      *string
+	Serial           string
+	CommonName       string
+	Subject          string
+	DnsNames         []string
+	IpAddresses      []string
+	NotBefore        time.Time
+	NotAfter         time.Time
+	KeySource        string
+	IssuedByType     string
+	IssuedByName     string
+	IssuedAt         time.Time
+	RevokedAt        *time.Time
+	RevocationReason *string
+	RevokedByName    string
+}
+
+func (q *Queries) ListIssuedCertificates(ctx context.Context, arg ListIssuedCertificatesParams) ([]ListIssuedCertificatesRow, error) {
+	rows, err := q.db.Query(ctx, listIssuedCertificates, arg.CaID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIssuedCertificatesRow{}
+	for rows.Next() {
+		var i ListIssuedCertificatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TemplateName,
+			&i.ProjectName,
+			&i.Serial,
+			&i.CommonName,
+			&i.Subject,
+			&i.DnsNames,
+			&i.IpAddresses,
+			&i.NotBefore,
+			&i.NotAfter,
+			&i.KeySource,
+			&i.IssuedByType,
+			&i.IssuedByName,
+			&i.IssuedAt,
+			&i.RevokedAt,
+			&i.RevocationReason,
+			&i.RevokedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgTemplates = `-- name: ListOrgTemplates :many
+select t.id, t.project_id, p.name as project_name, t.ca_id, c.name as ca_name, t.name
+from cert_templates t
+join projects p on p.id = t.project_id
+join certificate_authorities c on c.id = t.ca_id
+where t.org_id = $1
+order by p.name, t.name
+`
+
+type ListOrgTemplatesRow struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	ProjectName string
+	CaID        uuid.UUID
+	CaName      string
+	Name        string
+}
+
+func (q *Queries) ListOrgTemplates(ctx context.Context, orgID uuid.UUID) ([]ListOrgTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listOrgTemplates, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrgTemplatesRow{}
+	for rows.Next() {
+		var i ListOrgTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.ProjectName,
+			&i.CaID,
+			&i.CaName,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectTemplates = `-- name: ListProjectTemplates :many
+select t.id, t.org_id, t.project_id, t.ca_id, t.name, t.description, t.domains, t.ip_ranges, t.usage, t.max_days, t.created_by, t.created_by_name, t.created_at, t.updated_at, c.name as ca_name
+from cert_templates t
+join certificate_authorities c on c.id = t.ca_id
+where t.project_id = $1
+order by t.name
+`
+
+type ListProjectTemplatesRow struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	CaID          uuid.UUID
+	Name          string
+	Description   string
+	Domains       []string
+	IpRanges      []string
+	Usage         string
+	MaxDays       int32
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	CaName        string
+}
+
+func (q *Queries) ListProjectTemplates(ctx context.Context, projectID uuid.UUID) ([]ListProjectTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listProjectTemplates, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectTemplatesRow{}
+	for rows.Next() {
+		var i ListProjectTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ProjectID,
+			&i.CaID,
+			&i.Name,
+			&i.Description,
+			&i.Domains,
+			&i.IpRanges,
+			&i.Usage,
+			&i.MaxDays,
+			&i.CreatedBy,
+			&i.CreatedByName,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CaName,
 		); err != nil {
 			return nil, err
 		}
@@ -334,6 +771,29 @@ func (q *Queries) RevokeCA(ctx context.Context, arg RevokeCAParams) error {
 	return err
 }
 
+const revokeIssuedCertificate = `-- name: RevokeIssuedCertificate :exec
+update issued_certificates
+set revoked_at = $1, revocation_reason = $2, revoked_by_name = $3
+where id = $4
+`
+
+type RevokeIssuedCertificateParams struct {
+	RevokedAt     *time.Time
+	Reason        *string
+	RevokedByName string
+	ID            uuid.UUID
+}
+
+func (q *Queries) RevokeIssuedCertificate(ctx context.Context, arg RevokeIssuedCertificateParams) error {
+	_, err := q.db.Exec(ctx, revokeIssuedCertificate,
+		arg.RevokedAt,
+		arg.Reason,
+		arg.RevokedByName,
+		arg.ID,
+	)
+	return err
+}
+
 const saveCRL = `-- name: SaveCRL :exec
 update certificate_authorities set crl = $1, crl_number = $2, crl_signed_at = $3 where id = $4
 `
@@ -350,6 +810,34 @@ func (q *Queries) SaveCRL(ctx context.Context, arg SaveCRLParams) error {
 		arg.Crl,
 		arg.CrlNumber,
 		arg.SignedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateCertTemplate = `-- name: UpdateCertTemplate :exec
+update cert_templates
+set description = $1, domains = $2, ip_ranges = $3, usage = $4, max_days = $5,
+    updated_at = now()
+where id = $6
+`
+
+type UpdateCertTemplateParams struct {
+	Description string
+	Domains     []string
+	IpRanges    []string
+	Usage       string
+	MaxDays     int32
+	ID          uuid.UUID
+}
+
+func (q *Queries) UpdateCertTemplate(ctx context.Context, arg UpdateCertTemplateParams) error {
+	_, err := q.db.Exec(ctx, updateCertTemplate,
+		arg.Description,
+		arg.Domains,
+		arg.IpRanges,
+		arg.Usage,
+		arg.MaxDays,
 		arg.ID,
 	)
 	return err
