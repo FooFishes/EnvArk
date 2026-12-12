@@ -197,6 +197,8 @@ EnvArk 只保存一份源证书，成员下载或同步时按需选择目标格�
   - 开发者没有给出 `--name` 时，名称取通用名称、第一个域名或第一个 IP 地址。
 - `envark cert issue` 默认在本地生成私钥，开发者给出 `--server-key` 时由服务端生成私钥。
 - `envark cert issue` 成功后，证书自动加入 `envarkd` 的续期列表；开发者给出 `--no-renew` 时不加入。
+  - 证书加入续期列表时，`envarkd` 没有运行就自动启动。
+  - `envarkd` 无法启动时，`envark` 提示「envarkd 运行后才会自动续期」，证书文件照常写入。
 - `envark cert` 按 `--project`、当前目录的 `.envark.yaml` 的顺序确定签发模板所在的项目。
 - `envark cert` 的认证方式与 `envark run` 相同，见 @local-access#run。
 - 申请超出签发模板限制时，`envark` 写明原因，例如「签发模板不允许其中的域名」，以退出码 1 结束。
