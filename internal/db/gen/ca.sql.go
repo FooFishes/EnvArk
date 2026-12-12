@@ -68,6 +68,38 @@ func (q *Queries) CreateCA(ctx context.Context, arg CreateCAParams) error {
 	return err
 }
 
+const createRevocation = `-- name: CreateRevocation :exec
+insert into ca_revocations (id, issuer_id, serial, kind, name, subject, reason, revoked_at, revoked_by_name)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type CreateRevocationParams struct {
+	ID            uuid.UUID
+	IssuerID      uuid.UUID
+	Serial        string
+	Kind          string
+	Name          string
+	Subject       string
+	Reason        string
+	RevokedAt     time.Time
+	RevokedByName string
+}
+
+func (q *Queries) CreateRevocation(ctx context.Context, arg CreateRevocationParams) error {
+	_, err := q.db.Exec(ctx, createRevocation,
+		arg.ID,
+		arg.IssuerID,
+		arg.Serial,
+		arg.Kind,
+		arg.Name,
+		arg.Subject,
+		arg.Reason,
+		arg.RevokedAt,
+		arg.RevokedByName,
+	)
+	return err
+}
+
 const deleteCA = `-- name: DeleteCA :exec
 delete from certificate_authorities where id = $1
 `
@@ -78,7 +110,7 @@ func (q *Queries) DeleteCA(ctx context.Context, id uuid.UUID) error {
 }
 
 const getCA = `-- name: GetCA :one
-select id, org_id, parent_id, name, description, kind, algorithm, certificate, private_key, subject, serial, not_before, not_after, created_by, created_by_name, created_at from certificate_authorities where org_id = $1 and name = $2
+select id, org_id, parent_id, name, description, kind, algorithm, certificate, private_key, subject, serial, not_before, not_after, created_by, created_by_name, created_at, revoked_at, revocation_reason, revoked_by_name, crl, crl_number, crl_signed_at from certificate_authorities where org_id = $1 and name = $2
 `
 
 type GetCAParams struct {
@@ -106,12 +138,18 @@ func (q *Queries) GetCA(ctx context.Context, arg GetCAParams) (CertificateAuthor
 		&i.CreatedBy,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.RevocationReason,
+		&i.RevokedByName,
+		&i.Crl,
+		&i.CrlNumber,
+		&i.CrlSignedAt,
 	)
 	return i, err
 }
 
 const getCAByID = `-- name: GetCAByID :one
-select id, org_id, parent_id, name, description, kind, algorithm, certificate, private_key, subject, serial, not_before, not_after, created_by, created_by_name, created_at from certificate_authorities where id = $1
+select id, org_id, parent_id, name, description, kind, algorithm, certificate, private_key, subject, serial, not_before, not_after, created_by, created_by_name, created_at, revoked_at, revocation_reason, revoked_by_name, crl, crl_number, crl_signed_at from certificate_authorities where id = $1
 `
 
 func (q *Queries) GetCAByID(ctx context.Context, id uuid.UUID) (CertificateAuthority, error) {
@@ -134,13 +172,19 @@ func (q *Queries) GetCAByID(ctx context.Context, id uuid.UUID) (CertificateAutho
 		&i.CreatedBy,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.RevocationReason,
+		&i.RevokedByName,
+		&i.Crl,
+		&i.CrlNumber,
+		&i.CrlSignedAt,
 	)
 	return i, err
 }
 
 const listCAs = `-- name: ListCAs :many
 select c.id, c.parent_id, p.name as parent_name, c.name, c.description, c.kind, c.algorithm,
-       c.subject, c.serial, c.not_before, c.not_after, c.created_by_name, c.created_at
+       c.subject, c.serial, c.not_before, c.not_after, c.created_by_name, c.created_at, c.revoked_at
 from certificate_authorities c
 left join certificate_authorities p on p.id = c.parent_id
 where c.org_id = $1
@@ -161,6 +205,7 @@ type ListCAsRow struct {
 	NotAfter      time.Time
 	CreatedByName string
 	CreatedAt     time.Time
+	RevokedAt     *time.Time
 }
 
 func (q *Queries) ListCAs(ctx context.Context, orgID uuid.UUID) ([]ListCAsRow, error) {
@@ -186,6 +231,7 @@ func (q *Queries) ListCAs(ctx context.Context, orgID uuid.UUID) ([]ListCAsRow, e
 			&i.NotAfter,
 			&i.CreatedByName,
 			&i.CreatedAt,
+			&i.RevokedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -195,4 +241,116 @@ func (q *Queries) ListCAs(ctx context.Context, orgID uuid.UUID) ([]ListCAsRow, e
 		return nil, err
 	}
 	return items, nil
+}
+
+const listRevocations = `-- name: ListRevocations :many
+select id, issuer_id, serial, kind, name, subject, reason, revoked_at, revoked_by_name from ca_revocations where issuer_id = $1 order by revoked_at desc, id desc
+`
+
+func (q *Queries) ListRevocations(ctx context.Context, issuerID uuid.UUID) ([]CaRevocation, error) {
+	rows, err := q.db.Query(ctx, listRevocations, issuerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CaRevocation{}
+	for rows.Next() {
+		var i CaRevocation
+		if err := rows.Scan(
+			&i.ID,
+			&i.IssuerID,
+			&i.Serial,
+			&i.Kind,
+			&i.Name,
+			&i.Subject,
+			&i.Reason,
+			&i.RevokedAt,
+			&i.RevokedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCA = `-- name: LockCA :one
+select id, org_id, parent_id, name, description, kind, algorithm, certificate, private_key, subject, serial, not_before, not_after, created_by, created_by_name, created_at, revoked_at, revocation_reason, revoked_by_name, crl, crl_number, crl_signed_at from certificate_authorities where id = $1 for update
+`
+
+func (q *Queries) LockCA(ctx context.Context, id uuid.UUID) (CertificateAuthority, error) {
+	row := q.db.QueryRow(ctx, lockCA, id)
+	var i CertificateAuthority
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ParentID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.Algorithm,
+		&i.Certificate,
+		&i.PrivateKey,
+		&i.Subject,
+		&i.Serial,
+		&i.NotBefore,
+		&i.NotAfter,
+		&i.CreatedBy,
+		&i.CreatedByName,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.RevocationReason,
+		&i.RevokedByName,
+		&i.Crl,
+		&i.CrlNumber,
+		&i.CrlSignedAt,
+	)
+	return i, err
+}
+
+const revokeCA = `-- name: RevokeCA :exec
+update certificate_authorities
+set revoked_at = $1, revocation_reason = $2, revoked_by_name = $3
+where id = $4
+`
+
+type RevokeCAParams struct {
+	RevokedAt     *time.Time
+	Reason        *string
+	RevokedByName string
+	ID            uuid.UUID
+}
+
+func (q *Queries) RevokeCA(ctx context.Context, arg RevokeCAParams) error {
+	_, err := q.db.Exec(ctx, revokeCA,
+		arg.RevokedAt,
+		arg.Reason,
+		arg.RevokedByName,
+		arg.ID,
+	)
+	return err
+}
+
+const saveCRL = `-- name: SaveCRL :exec
+update certificate_authorities set crl = $1, crl_number = $2, crl_signed_at = $3 where id = $4
+`
+
+type SaveCRLParams struct {
+	Crl       []byte
+	CrlNumber int64
+	SignedAt  *time.Time
+	ID        uuid.UUID
+}
+
+func (q *Queries) SaveCRL(ctx context.Context, arg SaveCRLParams) error {
+	_, err := q.db.Exec(ctx, saveCRL,
+		arg.Crl,
+		arg.CrlNumber,
+		arg.SignedAt,
+		arg.ID,
+	)
+	return err
 }

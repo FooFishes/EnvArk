@@ -6,6 +6,7 @@ package server
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"testing"
 )
@@ -20,6 +21,17 @@ type caView struct {
 	Children    []string `json:"children"`
 	Manage      bool     `json:"manage"`
 	NotAfter    string   `json:"not_after"`
+	RevokedAt   *string  `json:"revoked_at"`
+	CRLPath     string   `json:"crl_path"`
+	Revocation  *struct {
+		Reason    string `json:"reason"`
+		RevokedBy string `json:"revoked_by"`
+	} `json:"revocation"`
+	Revoked []struct {
+		Kind   string `json:"kind"`
+		Name   string `json:"name"`
+		Reason string `json:"reason"`
+	} `json:"revoked"`
 	Certificate struct {
 		BasicConstraints struct {
 			IsCA bool `json:"is_ca"`
@@ -99,6 +111,55 @@ func TestIntegrationPrivateCA(t *testing.T) {
 	a.must("GET", cas, nil, &list)
 	if len(list.CAs) != 2 || list.CAs[0].Name != "acme-root" || !list.Manage {
 		t.Fatalf("list %+v", list)
+	}
+
+	// Revoking an intermediate CA lists it in its parent's CRL at once.
+	a.expect(http.StatusConflict, "root_not_revocable", "POST", cas+"/acme-root/revoke", map[string]any{})
+	b.expect(http.StatusForbidden, "forbidden", "POST", cas+"/services/revoke", map[string]any{})
+	var revoked caView
+	a.must("POST", cas+"/services/revoke", map[string]any{"reason": "key_compromise"}, &revoked)
+	if revoked.RevokedAt == nil || revoked.Revocation == nil || revoked.Revocation.Reason != "key_compromise" || revoked.Revocation.RevokedBy == "" {
+		t.Fatalf("revoked %+v", revoked)
+	}
+	a.expect(http.StatusConflict, "ca_revoked", "POST", cas+"/services/revoke", map[string]any{})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.parent", "parent_revoked", "POST", cas, map[string]any{"name": "below", "parent": "services", "common_name": "x"})
+	a.must("GET", cas+"/acme-root", nil, &root)
+	if len(root.Revoked) != 1 || root.Revoked[0].Name != "services" || root.Revoked[0].Kind != "ca" {
+		t.Fatalf("root revoked %+v", root.Revoked)
+	}
+
+	// The CRL is public, signed by the root, and names the intermediate.
+	res, err := http.Get(f.srv.URL + "/api/v1" + root.CRLPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "application/pkix-crl" {
+		t.Fatalf("crl %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	crl, err := x509.ParseRevocationList(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := crl.CheckSignatureFrom(chain[1]); err != nil {
+		t.Fatalf("CRL signature: %v", err)
+	}
+	if len(crl.RevokedCertificateEntries) != 1 || crl.RevokedCertificateEntries[0].SerialNumber.Cmp(chain[0].SerialNumber) != 0 ||
+		crl.RevokedCertificateEntries[0].ReasonCode != 1 || crl.Number.Int64() != 1 {
+		t.Fatalf("crl entries %+v number %v", crl.RevokedCertificateEntries, crl.Number)
+	}
+	// Within a day the same list is served again.
+	res, _ = http.Get(f.srv.URL + "/api/v1" + root.CRLPath)
+	again, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if string(again) != string(der) {
+		t.Fatal("CRL signed anew within a day")
+	}
+	res, _ = http.Get(f.srv.URL + "/api/v1/crl/not-an-id")
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown CRL %d", res.StatusCode)
 	}
 
 	// A CA with CAs below it stays until they are gone.

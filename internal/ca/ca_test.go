@@ -17,13 +17,13 @@ func TestRootAndIntermediate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rootDER, err := NewCA(rootKey, Subject{CommonName: "Acme Root", Organization: "Acme"}, 3650, nil, now)
+		rootDER, err := NewCA(rootKey, Subject{CommonName: "Acme Root", Organization: "Acme"}, 3650, nil, "", now)
 		if err != nil {
 			t.Fatal(err)
 		}
 		root, _ := x509.ParseCertificate(rootDER)
 		interKey, _ := NewKey("ecdsa-p256")
-		interDER, err := NewCA(interKey, Subject{CommonName: "Acme Services"}, 365, &Issuer{root, rootKey}, now)
+		interDER, err := NewCA(interKey, Subject{CommonName: "Acme Services"}, 365, &Issuer{root, rootKey}, "https://envark.test/api/v1/crl/x", now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -33,10 +33,10 @@ func TestRootAndIntermediate(t *testing.T) {
 		if _, err := inter.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
 			t.Fatalf("%s: intermediate does not chain: %v", alg, err)
 		}
-		if !inter.IsCA || string(inter.AuthorityKeyId) != string(root.SubjectKeyId) {
+		if !inter.IsCA || string(inter.AuthorityKeyId) != string(root.SubjectKeyId) || len(inter.CRLDistributionPoints) != 1 {
 			t.Fatalf("%s: intermediate %+v", alg, inter)
 		}
-		if _, err := NewCA(interKey, Subject{CommonName: "Too long"}, 4000, &Issuer{root, rootKey}, now); err != ErrOutlives {
+		if _, err := NewCA(interKey, Subject{CommonName: "Too long"}, 4000, &Issuer{root, rootKey}, "", now); err != ErrOutlives {
 			t.Fatalf("outliving the root: %v", err)
 		}
 	}

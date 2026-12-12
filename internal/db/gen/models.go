@@ -103,6 +103,18 @@ type BackupTarget struct {
 	UpdatedAt time.Time
 }
 
+type CaRevocation struct {
+	ID            uuid.UUID
+	IssuerID      uuid.UUID
+	Serial        string
+	Kind          string
+	Name          string
+	Subject       string
+	Reason        string
+	RevokedAt     time.Time
+	RevokedByName string
+}
+
 type Certificate struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID
@@ -115,22 +127,28 @@ type Certificate struct {
 }
 
 type CertificateAuthority struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	ParentID      *uuid.UUID
-	Name          string
-	Description   string
-	Kind          string
-	Algorithm     string
-	Certificate   []byte
-	PrivateKey    []byte
-	Subject       string
-	Serial        string
-	NotBefore     time.Time
-	NotAfter      time.Time
-	CreatedBy     *uuid.UUID
-	CreatedByName string
-	CreatedAt     time.Time
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ParentID         *uuid.UUID
+	Name             string
+	Description      string
+	Kind             string
+	Algorithm        string
+	Certificate      []byte
+	PrivateKey       []byte
+	Subject          string
+	Serial           string
+	NotBefore        time.Time
+	NotAfter         time.Time
+	CreatedBy        *uuid.UUID
+	CreatedByName    string
+	CreatedAt        time.Time
+	RevokedAt        *time.Time
+	RevocationReason *string
+	RevokedByName    string
+	Crl              []byte
+	CrlNumber        int64
+	CrlSignedAt      *time.Time
 }
 
 type CertificateReminder struct {

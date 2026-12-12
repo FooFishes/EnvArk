@@ -133,7 +133,10 @@ var ErrOutlives = errors.New("validity ends after the issuing CA expires")
 // NewCA signs the certificate of a CA with key: self-signed when parent is
 // nil, else by parent. The validity starts a minute ago, so clocks slightly
 // behind accept it at once.
-func NewCA(key stdcrypto.Signer, subject Subject, days int, parent *Issuer, now time.Time) ([]byte, error) {
+//
+// crlURL, when set, is where relying parties find the CRL of parent; it is
+// written into the certificate of an intermediate CA.
+func NewCA(key stdcrypto.Signer, subject Subject, days int, parent *Issuer, crlURL string, now time.Time) ([]byte, error) {
 	serial, err := Serial()
 	if err != nil {
 		return nil, err
@@ -159,6 +162,9 @@ func NewCA(key stdcrypto.Signer, subject Subject, days int, parent *Issuer, now 
 		}
 		issuerCert, signer = parent.Cert, parent.Key
 		tpl.AuthorityKeyId = parent.Cert.SubjectKeyId
+		if crlURL != "" {
+			tpl.CRLDistributionPoints = []string{crlURL}
+		}
 	}
 	return x509.CreateCertificate(rand.Reader, tpl, issuerCert, key.Public(), signer)
 }

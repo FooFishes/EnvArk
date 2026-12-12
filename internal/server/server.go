@@ -102,7 +102,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
-	ca.Register(api, &ca.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
+	ca.Register(api, &ca.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, PublicURL: public.URL})
 	kmsSvc := &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
 	kms.Register(api, kmsSvc)
 	approvals.Register(api, &approvals.Service{

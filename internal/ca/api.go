@@ -38,6 +38,10 @@ const (
 	CodeOutlives      = "validity_exceeds_parent"
 	CodeParentExpired = "parent_expired"
 	CodeHasChildren   = "ca_has_children"
+	CodeParentRevoked = "parent_revoked"
+	CodeRevoked       = "ca_revoked"
+	CodeRootRevoke    = "root_not_revocable"
+	CodeInvalidReason = "invalid_reason"
 	CodeNameRequired  = "required"
 )
 
@@ -47,8 +51,20 @@ type Service struct {
 	Keys   *seal.Keyring
 	Access *policy.Loader
 	Log    *slog.Logger
+	// PublicURL is the address of the instance without a trailing slash;
+	// when set, intermediate CAs carry where to find their issuer's CRL.
+	PublicURL string
 	// Now is the clock; nil uses time.Now.
 	Now func() time.Time
+}
+
+// crlURL is the absolute address of the CRL of the CA with id, or empty
+// without a public address.
+func (s *Service) crlURL(id uuid.UUID) string {
+	if s.PublicURL == "" {
+		return ""
+	}
+	return s.PublicURL + httpapi.Prefix + CRLPath(id)
 }
 
 func (s *Service) now() time.Time {
@@ -76,6 +92,12 @@ func Register(api *httpapi.API, s *Service) {
 	dl.Security = httpapi.SessionOrMachineAuth
 	huma.Register(api.V1, dl, s.certificate)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteCA", Method: http.MethodDelete, Path: c + "/{ca}", Summary: "Delete a CA that has no CAs below it", DefaultStatus: http.StatusNoContent}), s.delete)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "revokeCA", Method: http.MethodPost, Path: c + "/{ca}/revoke", Summary: "Revoke an intermediate CA: its parent lists it in the CRL at once"}), s.revoke)
+	huma.Register(api.V1, huma.Operation{
+		OperationID: "getCRL", Method: http.MethodGet, Path: "/crl/{id}", Tags: []string{"private-ca"},
+		Summary:     "The certificate revocation list of a CA, as DER",
+		Description: "Public, as relying parties fetch it without credentials. The CA signs a new list on the first request a day, and at every revocation.",
+	}, s.crl)
 }
 
 // CA is a private CA as listed.
@@ -91,6 +113,8 @@ type CA struct {
 	NotAfter    time.Time `json:"not_after"`
 	CreatedBy   string    `json:"created_by"`
 	CreatedAt   time.Time `json:"created_at"`
+	// RevokedAt is when the CA was revoked; absent while it is not.
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
 // OrgParam names the organization.
@@ -138,7 +162,7 @@ func (s *Service) list(ctx context.Context, in *OrgParam) (*CAListOutput, error)
 		out.Body.CAs[i] = CA{
 			Name: r.Name, Description: r.Description, Kind: r.Kind, Parent: r.ParentName, Algorithm: r.Algorithm,
 			Subject: r.Subject, Serial: r.Serial, NotBefore: r.NotBefore, NotAfter: r.NotAfter,
-			CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt,
+			CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt, RevokedAt: r.RevokedAt,
 		}
 	}
 	out.Body.Manage = acc.Settings.Can(SettingsItem, policy.Edit) && acc.Principal.Machine == nil
@@ -149,7 +173,7 @@ func view(c gen.CertificateAuthority, parent *string) CA {
 	return CA{
 		Name: c.Name, Description: c.Description, Kind: c.Kind, Parent: parent, Algorithm: c.Algorithm,
 		Subject: c.Subject, Serial: c.Serial, NotBefore: c.NotBefore, NotAfter: c.NotAfter,
-		CreatedBy: c.CreatedByName, CreatedAt: c.CreatedAt,
+		CreatedBy: c.CreatedByName, CreatedAt: c.CreatedAt, RevokedAt: c.RevokedAt,
 	}
 }
 
@@ -177,7 +201,31 @@ type CADetailOutput struct {
 		Children    []string     `json:"children"`
 		Certificate pki.CertInfo `json:"certificate"`
 		Manage      bool         `json:"manage"`
+		// Revocation tells why and by whom this CA was revoked; absent while it is not.
+		Revocation *CARevocation `json:"revocation,omitempty"`
+		// Revoked lists what this CA revoked, latest first.
+		Revoked []RevokedEntry `json:"revoked"`
+		// CRLPath is where the CRL of this CA is served, below the API prefix.
+		CRLPath string `json:"crl_path" doc:"Such as /crl/0190…; the absolute address adds the public URL and /api/v1"`
 	}
+}
+
+// CARevocation is the revocation of a CA.
+type CARevocation struct {
+	Reason    string    `json:"reason"`
+	RevokedAt time.Time `json:"revoked_at"`
+	RevokedBy string    `json:"revoked_by"`
+}
+
+// RevokedEntry is one entry of a CRL.
+type RevokedEntry struct {
+	Kind      string    `json:"kind" enum:"ca,certificate"`
+	Name      string    `json:"name"`
+	Subject   string    `json:"subject"`
+	Serial    string    `json:"serial"`
+	Reason    string    `json:"reason"`
+	RevokedAt time.Time `json:"revoked_at"`
+	RevokedBy string    `json:"revoked_by"`
 }
 
 func (s *Service) create(ctx context.Context, in *CreateCAInput) (*CADetailOutput, error) {
@@ -230,6 +278,9 @@ func (s *Service) create(ctx context.Context, in *CreateCAInput) (*CADetailOutpu
 		if !parent.NotAfter.After(now) {
 			return nil, apierr.Invalid(apierr.Field("body.parent", CodeParentExpired, "the parent CA has expired"))
 		}
+		if parent.RevokedAt != nil {
+			return nil, apierr.Invalid(apierr.Field("body.parent", CodeParentRevoked, "the parent CA was revoked"))
+		}
 	}
 	explicit := b.ValidityDays > 0
 	if explicit {
@@ -241,25 +292,25 @@ func (s *Service) create(ctx context.Context, in *CreateCAInput) (*CADetailOutpu
 	}
 	var issuer *Issuer
 	if parent != nil {
-		pc, err := x509.ParseCertificate(parent.Certificate)
+		issuer, err = issuerOf(orgKey, *parent)
 		if err != nil {
 			return nil, apierr.Internal(err)
 		}
-		pk, err := OpenKey(orgKey, parent.ID, parent.PrivateKey)
-		if err != nil {
-			return nil, apierr.Internal(err)
-		}
-		issuer = &Issuer{Cert: pc, Key: pk}
+		pc := issuer.Cert
 		// Without a validity of its own, an intermediate CA ends with its parent at the latest.
 		if !explicit && now.AddDate(0, 0, days).After(pc.NotAfter) {
 			days = int(pc.NotAfter.Sub(now).Hours() / 24)
 		}
 	}
+	crlURL := ""
+	if parent != nil {
+		crlURL = s.crlURL(parent.ID)
+	}
 	key, err := NewKey(alg)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	der, err := NewCA(key, Subject{CommonName: cn, Organization: strings.TrimSpace(b.Organization)}, days, issuer, now)
+	der, err := NewCA(key, Subject{CommonName: cn, Organization: strings.TrimSpace(b.Organization)}, days, issuer, crlURL, now)
 	if errors.Is(err, ErrOutlives) {
 		return nil, apierr.Invalid(apierr.Field("body.validity_days", CodeOutlives, "the CA would outlive its parent"))
 	}
@@ -336,6 +387,21 @@ func (s *Service) detail(ctx context.Context, acc *policy.Access, c gen.Certific
 	b.CA = view(c, parent)
 	b.Certificate = pki.DescribeCert(cert)
 	b.Manage = acc.Settings.Can(SettingsItem, policy.Edit) && acc.Principal.Machine == nil
+	b.CRLPath = CRLPath(c.ID)
+	if c.RevokedAt != nil {
+		b.Revocation = &CARevocation{Reason: deref(c.RevocationReason), RevokedAt: *c.RevokedAt, RevokedBy: c.RevokedByName}
+	}
+	revoked, err := s.DB.ListRevocations(ctx, c.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	b.Revoked = make([]RevokedEntry, len(revoked))
+	for i, r := range revoked {
+		b.Revoked[i] = RevokedEntry{
+			Kind: r.Kind, Name: r.Name, Subject: r.Subject, Serial: r.Serial, Reason: r.Reason,
+			RevokedAt: r.RevokedAt, RevokedBy: r.RevokedByName,
+		}
+	}
 	b.Children = []string{}
 	byID := map[uuid.UUID]gen.ListCAsRow{}
 	for _, r := range all {
@@ -460,4 +526,110 @@ func (s *Service) delete(ctx context.Context, in *CAParam) (*struct{}, error) {
 		return nil, apierr.Internal(err)
 	}
 	return nil, nil
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// RevokeCAInput revokes an intermediate CA.
+type RevokeCAInput struct {
+	CAParam
+	Body struct {
+		Reason string `json:"reason,omitempty" enum:"unspecified,key_compromise,ca_compromise,affiliation_changed,superseded,cessation_of_operation" default:"unspecified"`
+	}
+}
+
+func (s *Service) revoke(ctx context.Context, in *RevokeCAInput) (*CADetailOutput, error) {
+	acc, err := s.access(ctx, in.Org, policy.Edit)
+	if err != nil {
+		return nil, err
+	}
+	if acc.Principal.Machine != nil {
+		return nil, apierr.Forbidden()
+	}
+	reason := in.Body.Reason
+	if reason == "" {
+		reason = "unspecified"
+	}
+	if _, ok := Reasons[reason]; !ok {
+		return nil, apierr.Invalid(apierr.Field("body.reason", CodeInvalidReason, "unknown reason"))
+	}
+	c, err := s.load(ctx, acc, in.CA)
+	if err != nil {
+		return nil, err
+	}
+	if c.ParentID == nil {
+		return nil, apierr.Conflict(CodeRootRevoke, "a root CA has no issuer to revoke it; delete it instead")
+	}
+	if c.RevokedAt != nil {
+		return nil, apierr.Conflict(CodeRevoked, "the CA was revoked already")
+	}
+	if err := identity.RequireRecentAuth(ctx); err != nil {
+		return nil, err
+	}
+	cert, err := x509.ParseCertificate(c.Certificate)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	now := s.now()
+	by := acc.Principal.Name()
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := q.RevokeCA(ctx, gen.RevokeCAParams{ID: c.ID, RevokedAt: &now, Reason: &reason, RevokedByName: by}); err != nil {
+			return err
+		}
+		if err := q.CreateRevocation(ctx, gen.CreateRevocationParams{
+			ID: uuid.NewV7(), IssuerID: *c.ParentID, Serial: SerialHex(cert), Kind: "ca", Name: c.Name,
+			Subject: c.Subject, Reason: reason, RevokedAt: now, RevokedByName: by,
+		}); err != nil {
+			return err
+		}
+		// The parent lists the CA at once rather than at its next daily CRL.
+		if _, err := s.resign(ctx, q, *c.ParentID, false); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: &acc.Org.ID, Action: audit.ActionCARevoke, ResourceType: "ca", Resource: c.Name,
+			Detail: map[string]any{"reason": reason, "serial": c.Serial},
+		})
+	})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	c.RevokedAt, c.RevocationReason, c.RevokedByName = &now, &reason, by
+	parent, err := s.parentName(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return s.detail(ctx, acc, c, parent)
+}
+
+// CRLInput names a CA by id, as CRL addresses do.
+type CRLInput struct {
+	ID string `path:"id"`
+}
+
+// CRLOutput is a DER-encoded CRL.
+type CRLOutput struct {
+	ContentType  string `header:"Content-Type"`
+	CacheControl string `header:"Cache-Control"`
+	Body         []byte
+}
+
+func (s *Service) crl(ctx context.Context, in *CRLInput) (*CRLOutput, error) {
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, apierr.NotFound("CRL")
+	}
+	der, err := s.currentCRL(ctx, id)
+	if db.IsNotFound(err) {
+		return nil, apierr.NotFound("CRL")
+	}
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &CRLOutput{ContentType: "application/pkix-crl", CacheControl: "public, max-age=3600", Body: der}, nil
 }

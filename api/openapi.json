@@ -777,6 +777,10 @@
             "description": "The CA that signed this one; absent for root CAs",
             "type": "string"
           },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "serial": {
             "type": "string"
           },
@@ -843,6 +847,10 @@
           "created_by": {
             "type": "string"
           },
+          "crl_path": {
+            "description": "Such as /crl/0190…; the absolute address adds the public URL and /api/v1",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -871,6 +879,19 @@
             "description": "The CA that signed this one; absent for root CAs",
             "type": "string"
           },
+          "revocation": {
+            "$ref": "#/components/schemas/CARevocation"
+          },
+          "revoked": {
+            "items": {
+              "$ref": "#/components/schemas/RevokedEntry"
+            },
+            "type": "array"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "serial": {
             "type": "string"
           },
@@ -883,6 +904,8 @@
           "children",
           "certificate",
           "manage",
+          "revoked",
+          "crl_path",
           "name",
           "description",
           "kind",
@@ -913,6 +936,27 @@
         "required": [
           "cas",
           "manage"
+        ],
+        "type": "object"
+      },
+      "CARevocation": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "revoked_at",
+          "revoked_by"
         ],
         "type": "object"
       },
@@ -5031,6 +5075,65 @@
         ],
         "type": "object"
       },
+      "RevokeCAInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "key_compromise",
+              "ca_compromise",
+              "affiliation_changed",
+              "superseded",
+              "cessation_of_operation"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RevokedEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "ca",
+              "certificate"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "subject",
+          "serial",
+          "reason",
+          "revoked_at",
+          "revoked_by"
+        ],
+        "type": "object"
+      },
       "RoleBody": {
         "additionalProperties": false,
         "properties": {
@@ -7837,6 +7940,61 @@
         ]
       }
     },
+    "/api/v1/crl/{id}": {
+      "get": {
+        "description": "Public, as relying parties fetch it without credentials. The CA signs a new list on the first request a day, and at every revocation.",
+        "operationId": "getCRL",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The certificate revocation list of a CA, as DER",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
     "/api/v1/instance/audit": {
       "get": {
         "description": "Operations recorded without an organization: snapshots, restores, instance settings, identity providers and logins. Instance administrators only.",
@@ -10281,6 +10439,70 @@
           }
         ],
         "summary": "The certificate of a CA as PEM, for installing as trusted",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/cas/{ca}/revoke": {
+      "post": {
+        "operationId": "revokeCA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeCAInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CADetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Revoke an intermediate CA: its parent lists it in the CRL at once",
         "tags": [
           "private-ca"
         ]
