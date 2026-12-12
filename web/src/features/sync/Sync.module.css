@@ -1,0 +1,276 @@
+/* 同步与轮换: one island with the tab row, then the targets. */
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+}
+
+.frameHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--ink);
+  font: var(--text-ui);
+  font-weight: 700;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 860px;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table tbody th,
+.table tbody td {
+  height: var(--size-row-project);
+}
+
+.colName {
+  width: 16%;
+}
+
+.colProvider {
+  width: 15%;
+}
+
+.colResult {
+  width: 16%;
+}
+
+.colActions {
+  width: 1%;
+}
+
+.name {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.value {
+  max-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.meta {
+  color: var(--ink-3);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.failTag {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  cursor: pointer;
+}
+
+.failTag:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  outline: none;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  white-space: nowrap;
+}
+
+/* Dialogs ---------------------------------------------------------------- */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-body-sm);
+}
+
+.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kindLegend {
+  padding: 0;
+  margin-bottom: var(--space-6);
+  color: var(--ink-2);
+  font: var(--text-label);
+}
+
+.kindOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-ui);
+  cursor: pointer;
+}
+
+.kind:hover {
+  background: var(--fill-active);
+}
+
+.kind:has(input:checked) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.kind:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.kind input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.select {
+  width: 100%;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--control);
+  color: var(--ink);
+  font: var(--text-ui);
+}
+
+.select:disabled {
+  color: var(--ink-3);
+}
+
+.select[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.fixed {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--space-8) var(--space-16);
+  margin: 0;
+  font: var(--text-body-sm);
+}
+
+.fixed dt {
+  color: var(--ink-3);
+}
+
+.fixed dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.answer {
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+}
+
+.skipped {
+  margin-top: var(--space-12);
+}
+
+.test {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.ok {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--ink-2);
+  font: var(--text-body-sm);
+}
+
+.fail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--danger-text);
+  font: var(--text-body-sm);
+}
+
+@media (max-width: 640px) {
+  .pair,
+  .triple {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

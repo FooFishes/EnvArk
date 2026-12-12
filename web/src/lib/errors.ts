@@ -94,6 +94,20 @@ const messages: Record<string, string> = {
   invalid_email: '邮箱格式不正确',
   email_managed_by_idp: '通过身份提供方登录的用户不能修改自己的邮箱',
   account_locked: '验证失败次数过多，已退出登录，15 分钟内不能登录',
+  // 外部同步
+  invalid_setting: '格式不正确',
+  invalid_repository: '格式为 所有者/仓库名',
+  invalid_account_id: '账户 ID 为 32 位十六进制',
+  invalid_script: '仅限小写字母、数字与连字符（-）',
+  scope_not_found: '项目、环境或文件夹不存在',
+  scope_not_readable: '没有绑定范围内全部密钥的读取权限',
+  platform_unreachable: '无法连接平台',
+  platform_denied: '凭据无效或权限不足',
+  platform_not_found: '仓库、文件夹或 Worker 不存在',
+  platform_rejected: '平台拒绝了这个值',
+  platform_failed: '平台出错',
+  keys_skipped: '部分键未推送',
+  sync_targets_bound: '已绑定同步目标，先删除同步目标',
 };
 
 /** The message for an error code. */
@@ -103,6 +117,11 @@ export function messageFor(code: string): string {
 
 /** The message for any thrown value. */
 export function errorMessage(err: unknown): string {
+  // The server names the bound targets after a colon.
+  if (err instanceof ApiError && err.code === 'sync_targets_bound') {
+    const names = err.message.split(': ')[1];
+    return names ? `${messageFor(err.code)}：${names.split(', ').join('、')}` : messageFor(err.code);
+  }
   if (err instanceof ApiError) return messageFor(err.code);
   return messageFor('internal');
 }

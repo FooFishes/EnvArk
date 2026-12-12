@@ -44,6 +44,7 @@ import {
 } from './db';
 import { account } from './membersDb';
 import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
+import { boundTargets } from './sync';
 
 const API = '/api/v1';
 const SESSION_KEY = 'envark.mock.session';
@@ -105,11 +106,12 @@ const ALL_SETTINGS = [
   'secrets.file_size_limit',
   'certificates.hosted',
   'certificates.expiry_reminders',
+  'sync.targets',
   'audit.logs',
 ];
 
-function problem(status: number, code: string, fields: FieldError[] = []) {
-  const body: Problem = { status, code, title: code, errors: fields };
+function problem(status: number, code: string, fields: FieldError[] = [], detail?: string) {
+  const body: Problem = { status, code, title: code, detail, errors: fields };
   return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
 }
 
@@ -288,6 +290,7 @@ export const handlers = [
         'sso',
         'cli',
         'instance_audit',
+        'sync',
       ],
     }),
   ),
@@ -638,6 +641,9 @@ export const handlers = [
     if (u.role !== 'org_admin') return problem(403, 'forbidden');
     const stale = requireRecentAuth();
     if (stale) return stale;
+    const bound = boundTargets(p.name);
+    if (bound.length)
+      return problem(409, 'sync_targets_bound', [], `sync targets are bound here: ${bound.join(', ')}`);
     const envIds = new Set(db.envs.filter((e) => e.projectId === p.id).map((e) => e.id));
     db.keys = db.keys.filter((k) => !envIds.has(k.envId));
     db.envs = db.envs.filter((e) => !envIds.has(e.id));
@@ -774,6 +780,9 @@ export const handlers = [
     if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
     const stale = requireRecentAuth();
     if (stale) return stale;
+    const bound = boundTargets(found.p.name, found.e.name);
+    if (bound.length)
+      return problem(409, 'sync_targets_bound', [], `sync targets are bound here: ${bound.join(', ')}`);
     db.keys = db.keys.filter((k) => k.envId !== found.e.id);
     db.envs = db.envs.filter((x) => x.id !== found.e.id);
     audit(u.username, 'environment.delete', 'environment', `${found.p.name}/${found.e.name}`);

@@ -81,6 +81,9 @@ const itemCapabilities: Record<string, string> = {
   'members.machine': 'machine_identities',
   'members.jit': 'jit',
   'certificates.private_ca': 'private_ca',
+  'sync.rotation': 'rotation',
+  'sync.dynamic': 'dynamic_secrets',
+  'sync.gateways': 'gateways',
 };
 
 /** The server capability a settings item belongs to; items of missing capabilities stay hidden. */

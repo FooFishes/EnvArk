@@ -19,6 +19,7 @@ import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { visibleInstanceTabs } from '@/features/instance/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
+import { canViewSync } from '@/features/sync/access';
 import { useGlide } from '@/lib/glide';
 import { layout } from '@/ui';
 import styles from './AppShell.module.css';
@@ -116,7 +117,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       label: '同步与轮换',
       icon: RefreshCw,
       group: true,
-      visible: hasCapability(meta, 'sync'),
+      visible: canViewSync(meta, access),
     },
     { to: `${base}/approvals`, label: '审批', icon: Stamp, visible: hasCapability(meta, 'approvals') },
     {

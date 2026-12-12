@@ -6,6 +6,7 @@ import { handlers } from './handlers';
 import { machineHandlers } from './machines';
 import { memberHandlers } from './members';
 import { ssoHandlers } from './sso';
+import { syncHandlers } from './sync';
 
 export const worker = setupWorker(
   ...memberHandlers,
@@ -14,5 +15,6 @@ export const worker = setupWorker(
   ...certsHandlers,
   ...ssoHandlers,
   ...cliHandlers,
+  ...syncHandlers,
   ...handlers,
 );

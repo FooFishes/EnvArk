@@ -1,0 +1,20 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { listSyncTargetsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { TopBar } from '@/features/shell/TopBar';
+import { SyncTargets } from '@/features/sync/SyncTargets';
+
+export const Route = createFileRoute('/o/$org/sync/')({
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(listSyncTargetsOptions({ path: { org: params.org } })),
+  component: Page,
+});
+
+function Page() {
+  const { org } = Route.useParams();
+  return (
+    <>
+      <TopBar org={org} title="同步与轮换" />
+      <SyncTargets org={org} />
+    </>
+  );
+}

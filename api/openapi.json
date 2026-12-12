@@ -4763,6 +4763,21 @@
         ],
         "type": "object"
       },
+      "SyncTargetsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/SyncTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "type": "object"
+      },
       "TOTPInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4893,22 +4908,7 @@
         ],
         "type": "object"
       },
-      "TargetsOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/SyncTarget"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "targets"
-        ],
-        "type": "object"
-      },
-      "TestInputBody": {
+      "TestSyncTargetInputBody": {
         "additionalProperties": false,
         "properties": {
           "credential": {
@@ -4916,7 +4916,7 @@
             "type": "string"
           },
           "id": {
-            "description": "SyncTarget being changed",
+            "description": "Target being changed",
             "type": "string"
           },
           "provider": {
@@ -5250,29 +5250,6 @@
         },
         "type": "object"
       },
-      "UpdateInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "credential": {
-            "description": "Leave empty to keep the stored credential",
-            "maxLength": 8192,
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "type": "string"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/SyncSettings"
-          }
-        },
-        "required": [
-          "name",
-          "settings"
-        ],
-        "type": "object"
-      },
       "UpdateOrgSettingsInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5319,6 +5296,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateSyncTargetInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "Leave empty to keep the stored credential",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SyncSettings"
+          }
+        },
+        "required": [
+          "name",
+          "settings"
+        ],
         "type": "object"
       },
       "UpdateTrustRuleInputBody": {
@@ -12140,7 +12140,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TargetsOutputBody"
+                  "$ref": "#/components/schemas/SyncTargetsOutputBody"
                 }
               }
             },
@@ -12244,7 +12244,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TestInputBody"
+                "$ref": "#/components/schemas/TestSyncTargetInputBody"
               }
             }
           },
@@ -12292,12 +12292,12 @@
             }
           },
           {
-            "description": "SyncTarget id",
+            "description": "Target id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "SyncTarget id",
+              "description": "Target id",
               "type": "string"
             }
           },
@@ -12351,12 +12351,12 @@
             }
           },
           {
-            "description": "SyncTarget id",
+            "description": "Target id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "SyncTarget id",
+              "description": "Target id",
               "type": "string"
             }
           }
@@ -12407,12 +12407,12 @@
             }
           },
           {
-            "description": "SyncTarget id",
+            "description": "Target id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "SyncTarget id",
+              "description": "Target id",
               "type": "string"
             }
           }
@@ -12421,7 +12421,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInputBody"
+                "$ref": "#/components/schemas/UpdateSyncTargetInputBody"
               }
             }
           },
@@ -12475,12 +12475,12 @@
             }
           },
           {
-            "description": "SyncTarget id",
+            "description": "Target id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "SyncTarget id",
+              "description": "Target id",
               "type": "string"
             }
           }

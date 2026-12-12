@@ -156,19 +156,19 @@ func (s *Service) access(ctx context.Context, org string, want policy.Level) (*p
 	return acc, nil
 }
 
-// OrgInput names an organization.
-type OrgInput struct {
+// SyncOrgInput names an organization.
+type SyncOrgInput struct {
 	Org string `path:"org" doc:"Organization slug"`
 }
 
-// TargetsOutput lists targets.
-type TargetsOutput struct {
+// SyncTargetsOutput lists targets.
+type SyncTargetsOutput struct {
 	Body struct {
 		Targets []SyncTarget `json:"targets"`
 	}
 }
 
-func (s *Service) list(ctx context.Context, in *OrgInput) (*TargetsOutput, error) {
+func (s *Service) list(ctx context.Context, in *SyncOrgInput) (*SyncTargetsOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.View)
 	if err != nil {
 		return nil, err
@@ -177,7 +177,7 @@ func (s *Service) list(ctx context.Context, in *OrgInput) (*TargetsOutput, error
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &TargetsOutput{}
+	out := &SyncTargetsOutput{}
 	out.Body.Targets = make([]SyncTarget, 0, len(rows))
 	for _, r := range rows {
 		out.Body.Targets = append(out.Body.Targets, targetOut(rowTarget(gen.GetSyncTargetRow(r)), r.ProjectName, r.EnvironmentName))
@@ -185,14 +185,14 @@ func (s *Service) list(ctx context.Context, in *OrgInput) (*TargetsOutput, error
 	return out, nil
 }
 
-// TargetInput names one target.
-type TargetInput struct {
+// SyncTargetInput names one target.
+type SyncTargetInput struct {
 	Org string `path:"org" doc:"Organization slug"`
-	ID  string `path:"id" doc:"SyncTarget id"`
+	ID  string `path:"id" doc:"Target id"`
 }
 
-// TargetOutput is one target.
-type TargetOutput struct{ Body SyncTarget }
+// SyncTargetOutput is one target.
+type SyncTargetOutput struct{ Body SyncTarget }
 
 func (s *Service) load(ctx context.Context, acc *policy.Access, id string) (gen.GetSyncTargetRow, error) {
 	uid, err := uuid.Parse(id)
@@ -209,7 +209,7 @@ func (s *Service) load(ctx context.Context, acc *policy.Access, id string) (gen.
 	return t, nil
 }
 
-func (s *Service) get(ctx context.Context, in *TargetInput) (*TargetOutput, error) {
+func (s *Service) get(ctx context.Context, in *SyncTargetInput) (*SyncTargetOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.View)
 	if err != nil {
 		return nil, err
@@ -218,7 +218,7 @@ func (s *Service) get(ctx context.Context, in *TargetInput) (*TargetOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	return &TargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
+	return &SyncTargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
 }
 
 var targetName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -234,8 +234,8 @@ type SyncTargetBody struct {
 	Credential  string       `json:"credential" minLength:"1" maxLength:"8192" doc:"GitHub, Cloudflare: access token. Jenkins: user:API token"`
 }
 
-// CreateInput adds a target.
-type CreateInput struct {
+// CreateSyncTargetInput adds a target.
+type CreateSyncTargetInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	Body SyncTargetBody
 }
@@ -306,7 +306,7 @@ func (s *Service) orgKeyOf(acc *policy.Access) (crypto.Key, error) {
 	return k, err
 }
 
-func (s *Service) create(ctx context.Context, in *CreateInput) (*TargetOutput, error) {
+func (s *Service) create(ctx context.Context, in *CreateSyncTargetInput) (*SyncTargetOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -359,13 +359,13 @@ func (s *Service) create(ctx context.Context, in *CreateInput) (*TargetOutput, e
 	if err != nil {
 		return nil, err
 	}
-	return &TargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
+	return &SyncTargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
 }
 
-// UpdateInput changes a target. The bound scope and the provider stay.
-type UpdateInput struct {
+// UpdateSyncTargetInput changes a target. The bound scope and the provider stay.
+type UpdateSyncTargetInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
-	ID   string `path:"id" doc:"SyncTarget id"`
+	ID   string `path:"id" doc:"Target id"`
 	Body struct {
 		Name       string       `json:"name" minLength:"1" maxLength:"64"`
 		Settings   SyncSettings `json:"settings"`
@@ -373,7 +373,7 @@ type UpdateInput struct {
 	}
 }
 
-func (s *Service) update(ctx context.Context, in *UpdateInput) (*TargetOutput, error) {
+func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncTargetOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -431,17 +431,17 @@ func (s *Service) update(ctx context.Context, in *UpdateInput) (*TargetOutput, e
 	if err != nil {
 		return nil, err
 	}
-	return &TargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
+	return &SyncTargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
 }
 
-// DeleteInput deletes a target.
-type DeleteInput struct {
+// DeleteSyncTargetInput deletes a target.
+type DeleteSyncTargetInput struct {
 	Org          string `path:"org" doc:"Organization slug"`
-	ID           string `path:"id" doc:"SyncTarget id"`
+	ID           string `path:"id" doc:"Target id"`
 	RemovePushed bool   `query:"remove_pushed" doc:"Delete the keys EnvArk pushed from the platform first"`
 }
 
-func (s *Service) delete(ctx context.Context, in *DeleteInput) (*struct{}, error) {
+func (s *Service) delete(ctx context.Context, in *DeleteSyncTargetInput) (*struct{}, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -523,19 +523,19 @@ func platformProblem(err error) error {
 	return apierr.New(http.StatusUnprocessableEntity, providers.ReasonOf(err), err.Error())
 }
 
-// TestInput checks settings before they are saved. With id, an empty
+// TestSyncTargetInput checks settings before they are saved. With id, an empty
 // credential means the stored one.
-type TestInput struct {
+type TestSyncTargetInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	Body struct {
-		ID         string       `json:"id,omitempty" doc:"SyncTarget being changed"`
+		ID         string       `json:"id,omitempty" doc:"Target being changed"`
 		Provider   string       `json:"provider" enum:"github,jenkins,cloudflare"`
 		Settings   SyncSettings `json:"settings"`
 		Credential string       `json:"credential,omitempty" maxLength:"8192"`
 	}
 }
 
-func (s *Service) test(ctx context.Context, in *TestInput) (*struct{}, error) {
+func (s *Service) test(ctx context.Context, in *TestSyncTargetInput) (*struct{}, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -573,7 +573,7 @@ func (s *Service) test(ctx context.Context, in *TestInput) (*struct{}, error) {
 	return nil, nil
 }
 
-func (s *Service) run(ctx context.Context, in *TargetInput) (*TargetOutput, error) {
+func (s *Service) run(ctx context.Context, in *SyncTargetInput) (*SyncTargetOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -595,7 +595,7 @@ func (s *Service) run(ctx context.Context, in *TargetInput) (*TargetOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	return &TargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
+	return &SyncTargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
 }
 
 // sameJSON compares stored settings by value: PostgreSQL reformats jsonb.

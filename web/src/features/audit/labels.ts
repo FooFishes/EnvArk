@@ -69,6 +69,11 @@ const actions: Record<string, string> = {
   'cli.logout': '命令行退出登录',
   'cli.revoke': '吊销命令行登录',
   'member.email_change': '修改邮箱',
+  'sync.target_create': '添加同步目标',
+  'sync.target_update': '修改同步目标',
+  'sync.target_delete': '删除同步目标',
+  'sync.run': '立即同步',
+  'sync.push': '推送到同步目标',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -95,6 +100,7 @@ const resourceTypes: Record<string, string> = {
   certificate: '证书',
   idp: '身份提供方',
   cli: '命令行设备',
+  sync_target: '同步目标',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {
