@@ -6,7 +6,7 @@ scope:
 sections:
   sync:
     confirmed_hash: "9286f1457cc9"
-    pending: ["f561077814bf", "76b22ca37f0e", "ad526481a496", "f319e73d7943"]
+    pending: ["c9828f6f74c4", "76b22ca37f0e", "ad526481a496", "f319e73d7943"]
   rotation:
     confirmed_hash: "31f8fe89c3af"
   gateway:
@@ -45,7 +45,7 @@ EnvArk 支持把密钥同步到外部平台、定期轮换数据库密码并按�
 
 例外：
 
-- Docker Compose 的文件密钥不是同步目标，由 `envarkd` 写入，见 @local-access#link。
+- Docker Compose 的文件密钥不是同步目标，由 `envarkd` 写入，见 @local-access#link/compose。
 
 ### 同步目标中的密钥 {#ownership}
 

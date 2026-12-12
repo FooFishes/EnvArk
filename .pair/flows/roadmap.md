@@ -5,7 +5,7 @@ sections:
     confirmed_hash: "ba24d7a69c3f"
   phase-2:
     confirmed_hash: "8305f8096437"
-    pending: ["a4da1db7582c", "93ad2dcad2cb"]
+    pending: ["a4da1db7582c", "6faa31ea24fd"]
   phase-3:
     confirmed_hash: "7cde704ac88d"
 ---
@@ -33,7 +33,7 @@ EnvArk 分三个阶段逐步交付。第一阶段优先替代开发者手头项�
 
 - 轻量 KMS 与远程签名：含签名审计与审批保护（@kms、@remote-signing、@access-control#change-request）。
 - 外部平台同步：首批支持 GitHub Actions、Jenkins 与 Cloudflare（@integrations#sync）。
-- Docker Compose 文件密钥：`envarkd` 把每个密钥写成一个文件并实时更新（@local-access#link）。
+- Docker Compose 文件密钥：`envarkd` 把每个密钥写成一个文件并实时更新（@local-access#link/compose）。
 - 内置私有 CA：根 CA 与中间 CA 管理、签发模板与内部节点自动续期（@certificates#private-ca）。
 
 ## 第三阶段：自动轮换与高安全部署 {#phase-3}

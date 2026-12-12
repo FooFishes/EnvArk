@@ -10,6 +10,7 @@ sections:
     confirmed_hash: "17d928d728ef"
   link:
     confirmed_hash: "718852e7b8e6"
+    pending: ["d8aa69096806"]
   run:
     confirmed_hash: "c7ac41131bcf"
   activate:
@@ -98,6 +99,28 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - 命令行登录被吊销、权限被收回或环境被删除时，`envarkd` 删除该项目的密钥文件。
 - 变更推送连接每 {20} 秒重新验证一次凭据，凭据失效或权限被收回时，服务端断开连接，不再推送相应变更。
 - `envarkd` 与服务端重新建立连接后，重新读取全部已绑定的环境。
+
+### Docker Compose 文件密钥 {#compose}
+
+开发者执行 `envark link` 时加上 `--secrets-dir`，`envarkd` 另在项目目录维护一个目录，每个密钥一个文件，供 Docker Compose 的文件密钥（`secrets` 中的 `file`）使用。
+
+- 开发者执行 `envark link --secrets-dir secrets` 时，`.envark.yaml` 记录 `secrets_dir: secrets`。
+- `envarkd` 在项目目录创建 `secrets` 软链接，指向与 `.env` 存放在同一处的目录。
+- 目录中的每个文件以键名命名。
+  - 文本值的文件内容是值本身，末尾不加换行。
+  - 文件类型的值的文件内容是上传的文件本身。
+- 绑定的文件夹中有同名的键时，目录中的文件与 `.env` 取同一个键。
+- 成员在服务端修改密钥时，对应的文件在 {5} 秒内更新。
+  - `envarkd` 在原文件上改写，正在运行的容器不重启也能读到新值。
+- 密钥被删除或移出绑定的文件夹时，`envarkd` 覆写并删除对应的文件。
+- `envark link` 把该目录写入 `.git/info/exclude`。
+- `.env`、证书的导出路径都不能放在该目录中。
+- 开发者执行 `envark unlink` 时，`envarkd` 删除该目录的软链接与目录中的文件。
+- `envark status` 显示该目录与它指向的位置。
+
+例外：
+
+- Windows 锁屏后解锁时，`envarkd` 重新创建这些文件，正在运行的容器重启后才能读到。
 
 ## 交互式会话 {#activate}
 
