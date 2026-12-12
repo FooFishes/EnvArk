@@ -5,6 +5,7 @@ scope:
 sections:
   operations:
     confirmed_hash: "592c10755e8d"
+    pending: ["6bc33ec36025", "bbba7ad72a07", "3847227efc64", "7385e309a53a", "d41213325108", "0e8bdfc904ff", "ad0bbf5032c0", "b9dab71dc6b8", "53e89f14120b"]
   remote-signing:
     confirmed_hash: "240fecbb030d"
 ---
@@ -25,6 +26,21 @@ KMS 对外提供加密、解密、签名与验签四种操作，每种操作都�
 
 - 加密、解密、签名与验签都需要单独授予对应权限，见 @access-control#actions。
 - 调用方没有对应权限时，操作被拒绝，并写入审计日志。
+- 每把 KMS 密钥属于一个项目，密钥名称在项目内唯一。
+- 用户新建 KMS 密钥时选择算法，算法决定密钥的用途。
+
+  | 用途 | 可选的算法 |
+  |---|---|
+  | 签名与验签 | ECDSA P-256、ECDSA P-384、RSA 2048 位、RSA 3072 位、RSA 4096 位 |
+  | 加密与解密 | AES-256-GCM |
+
+- 调用方用签名密钥加解密，或用加解密密钥签名时，操作被拒绝。
+- 验签使用「签名」权限。
+- RSA 密钥签名时默认使用 PKCS #1 v1.5，调用方可以改用 PSS。
+- ECDSA 签名值按 ASN.1 DER 编码返回，与 OpenSSL 和 Cosign 的格式一致。
+- 调用方加密时可以附带一段上下文，解密时必须提供相同的上下文，否则解密失败。
+- 一次加密的明文最多 {64} KiB。
+- 密文只能由加密它的那把 KMS 密钥解密。
 
 ## 远程签名 {#remote-signing}
 
