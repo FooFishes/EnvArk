@@ -125,7 +125,7 @@ describe('private CA detail', () => {
     const tplDialog = await screen.findByRole('alertdialog', { name: '删除签发模板 local-https？' });
     await user.click(within(tplDialog).getByRole('button', { name: '删除' }));
     expect(await screen.findByText('已删除签发模板 local-https')).toBeTruthy();
-    await user.click(within(page).getByRole('button', { name: '删除', exact: true }));
+    await user.click(within(page).getByRole('button', { name: '删除' }));
     dialog = await screen.findByRole('alertdialog', { name: '删除 CA dev-https？' });
     await user.type(within(dialog).getByRole('textbox'), 'dev-https');
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
