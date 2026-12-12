@@ -82,6 +82,12 @@ const actions: Record<string, string> = {
   'kms.decrypt': '解密',
   'ca.create': '新建 CA',
   'ca.delete': '删除 CA',
+  'ca.revoke': '吊销 CA',
+  'ca.template_create': '新建签发模板',
+  'ca.template_update': '修改签发模板',
+  'ca.template_delete': '删除签发模板',
+  'ca.issue': '签发证书',
+  'ca.certificate_revoke': '吊销已签发证书',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -111,6 +117,7 @@ const resourceTypes: Record<string, string> = {
   sync_target: '同步目标',
   kms_key: 'KMS 密钥',
   ca: 'CA',
+  cert_template: '签发模板',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

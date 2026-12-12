@@ -7,6 +7,7 @@ import {
   createPolicyMutation,
   getGroupOptions,
   listCertificatesOptions,
+  listCertTemplatesOptions,
   listGroupsOptions,
   listKmsKeysOptions,
   listMachineIdentitiesOptions,
@@ -53,15 +54,16 @@ export interface PolicyFormInitial {
 }
 
 const SCOPE_HINT =
-  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名';
+  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名';
 const DEFAULT_ACTIONS = ['list', 'read'];
 const defaultActions = (kind: ResourceKind | null) =>
-  kind === 'kms' ? ['sign'] : kind === 'cert' ? ['view'] : DEFAULT_ACTIONS;
+  kind === 'kms' ? ['sign'] : kind === 'cert' ? ['view'] : kind === 'tpl' ? ['issue'] : DEFAULT_ACTIONS;
 
 /** How the form names one resource of a kind and every one of them. */
 const resourceWords: Record<ResourceKind, { one: string; unit: string; all: string }> = {
   kms: { one: 'KMS 密钥', unit: '把', all: '全部 KMS 密钥' },
   cert: { one: '证书', unit: '张', all: '全部证书' },
+  tpl: { one: '签发模板', unit: '个', all: '全部签发模板' },
 };
 
 /** 新建路径策略: subject, project, scope and actions, with the keys the scope matches. */
@@ -128,13 +130,19 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     ...listCertificatesOptions(inProject),
     enabled: Boolean(project && settledResource?.kind === 'cert'),
   });
+  const templates = useQuery({
+    ...listCertTemplatesOptions({ path: { org, project: project ?? '' } }),
+    enabled: Boolean(project && settledResource?.kind === 'tpl'),
+  });
   // The names in the project of the kind the settled scope names, once loaded.
   const resourceNames =
     settledResource?.kind === 'kms'
       ? kmsKeys.data?.keys.map((k) => k.name)
       : settledResource?.kind === 'cert'
         ? certs.data?.certificates.map((c) => c.name)
-        : undefined;
+        : settledResource?.kind === 'tpl'
+          ? templates.data?.templates.map((t) => t.name)
+          : undefined;
   const resourceMatches =
     project && settledResource && resourceNames
       ? resourceNames.filter((n) => settledResource.name === '*' || n === settledResource.name)
@@ -494,7 +502,7 @@ function Step({
   );
 }
 
-/** The KMS keys or certificates a kms: or cert: scope matches. */
+/** The KMS keys, certificates or templates a kms:, cert: or tpl: scope matches. */
 function ResourcePanel({ kind, names }: { kind: ResourceKind; names: string[] | undefined }) {
   const titleId = useId();
   const w = resourceWords[kind];

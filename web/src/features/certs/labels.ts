@@ -4,6 +4,7 @@ import type {
   CreateCaInputBody,
   ExportCertInputBody,
   RevokeCaInputBody,
+  Template,
 } from '@/api/gen/types.gen';
 
 export type CertCategory = CertSummary['category'];
@@ -141,3 +142,14 @@ export const revokeReasons: { id: RevokeReason; label: string }[] = [
 ];
 
 export const revokeReasonLabel = (id: string) => revokeReasons.find((r) => r.id === id)?.label ?? id;
+
+export type Usage = Template['usage'];
+
+/** Template usages in the order the form offers them. */
+export const usages: { id: Usage; label: string }[] = [
+  { id: 'server', label: '服务端' },
+  { id: 'client', label: '客户端' },
+  { id: 'both', label: '服务端与客户端' },
+];
+
+export const usageLabel = (id: string) => usages.find((u) => u.id === id)?.label ?? id;

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tansta
 import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Download } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   deleteCaMutation,
   getCaOptions,
@@ -16,6 +16,8 @@ import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { IssuedSection, TemplatesSection } from './CAIssuance';
+import { Section } from './CASection';
 import { CertItems, Extension } from './CertDetail';
 import styles from './Certs.module.css';
 import { ExpiryMark } from './ExpiryMark';
@@ -166,6 +168,13 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               ))}
             </dl>
           </Section>
+        )}
+
+        {c.kind === 'intermediate' && (
+          <>
+            <TemplatesSection org={org} ca={c} />
+            <IssuedSection org={org} ca={c} />
+          </>
         )}
 
         <Section
@@ -349,21 +358,5 @@ export function CADetail({ org, name }: { org: string; name: string }) {
       )}
       {dialog}
     </div>
-  );
-}
-
-function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section className={styles.section} aria-labelledby={id}>
-      <div className={styles.sectionHead}>
-        <h2 id={id} className={layout.sectionLabel}>
-          {title}
-        </h2>
-        <span className={layout.spacer} />
-        {actions}
-      </div>
-      {children}
-    </section>
   );
 }

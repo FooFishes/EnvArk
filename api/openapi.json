@@ -950,10 +950,17 @@
           "manage": {
             "description": "May create and delete CAs",
             "type": "boolean"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateRef"
+            },
+            "type": "array"
           }
         },
         "required": [
           "cas",
+          "templates",
           "manage"
         ],
         "type": "object"
@@ -6641,6 +6648,26 @@
         },
         "required": [
           "templates"
+        ],
+        "type": "object"
+      },
+      "TemplateRef": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "project",
+          "ca"
         ],
         "type": "object"
       },

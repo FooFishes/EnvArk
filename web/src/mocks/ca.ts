@@ -10,10 +10,15 @@ import type {
   CaRevocation,
   CertInfo,
   CreateCaInputBody,
+  CreateTemplateInputBody,
   FieldError,
+  IssuedCertificate,
   Problem,
   RevokeCaInputBody,
   RevokedEntry,
+  RevokeIssuedInputBody,
+  Template,
+  TemplateFields,
 } from '@/api/gen/types.gen';
 import { dn, hex } from './certsDb';
 import type { MUser } from './db';
@@ -95,9 +100,114 @@ function seed(): MCA[] {
 
 let cas = seed();
 
+/** Issuing templates, with the CA each belongs to. */
+let templates: Template[] = [];
+/** Issued certificates, by CA name, newest first. */
+let issued: Record<string, IssuedCertificate[]> = {};
+
+function seedTemplates() {
+  const day = (n: number) => iso(Date.now() - n * DAY);
+  templates = [
+    {
+      name: 'mtls',
+      project: 'payment-api',
+      ca: 'services',
+      description: '支付服务之间的 mTLS',
+      domains: ['*.svc.internal'],
+      ip_ranges: ['10.0.0.0/16'],
+      usage: 'both',
+      max_days: 90,
+      created_by: 'alice',
+      updated_at: day(40),
+      can_issue: true,
+    },
+    {
+      name: 'local-https',
+      project: 'web-app',
+      ca: 'dev-https',
+      description: '',
+      domains: ['*.dev.internal', 'localhost'],
+      ip_ranges: ['127.0.0.1/32'],
+      usage: 'server',
+      max_days: 30,
+      created_by: 'alice',
+      updated_at: day(20),
+      can_issue: true,
+    },
+  ];
+  issued = {
+    services: [
+      {
+        serial: '5f1a90c2d77e41b8a3c6e2f0b9d41a7c',
+        common_name: 'orders.svc.internal',
+        dns: ['orders.svc.internal'],
+        ips: ['10.0.3.4'],
+        template: 'mtls',
+        project: 'payment-api',
+        not_before: day(10),
+        not_after: iso(Date.now() + 80 * DAY),
+        key_source: 'csr',
+        issued_by: 'payments-ci',
+        issued_by_type: 'machine',
+        issued_at: day(10),
+      },
+      {
+        serial: '3b07c1e9a2f54d6c8e1b0a9f7d3c2e15',
+        common_name: 'billing.svc.internal',
+        dns: ['billing.svc.internal'],
+        ips: [],
+        template: 'mtls',
+        project: 'payment-api',
+        not_before: day(30),
+        not_after: iso(Date.now() + 60 * DAY),
+        key_source: 'server',
+        issued_by: 'bob',
+        issued_by_type: 'user',
+        issued_at: day(30),
+      },
+    ],
+  };
+}
+seedTemplates();
+
 export function resetCA() {
   cas = seed();
   revocations = {};
+  seedTemplates();
+}
+
+/** Whether the project has an issuing template of this name. */
+export function templateExists(project: string, name: string) {
+  return templates.some((t) => t.project === project && t.name === name);
+}
+
+const DOMAIN = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const RANGE = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/;
+
+/** Checks and normalizes what a template allows, as the server does. */
+function cleanTemplate(b: TemplateFields): { fields: FieldError[]; out: TemplateFields } {
+  const fields: FieldError[] = [];
+  const domains = (b.domains ?? []).map((d) => d.trim().toLowerCase());
+  domains.forEach((d, i) => {
+    if (!DOMAIN.test(d) || d === '*') fields.push({ location: `body.domains[${i}]`, code: 'invalid_domain' });
+  });
+  const ranges = (b.ip_ranges ?? []).map((r) => r.trim()).map((r) => (r.includes('/') ? r : `${r}/32`));
+  ranges.forEach((r, i) => {
+    if (!RANGE.test(r)) fields.push({ location: `body.ip_ranges[${i}]`, code: 'invalid_ip_range' });
+  });
+  if (!domains.length && !ranges.length)
+    fields.push({ location: 'body.domains', code: 'template_without_names' });
+  if (!(b.max_days >= 1 && b.max_days <= 3650))
+    fields.push({ location: 'body.max_days', code: 'invalid_validity' });
+  return {
+    fields,
+    out: {
+      ...b,
+      description: b.description?.trim() ?? '',
+      domains: [...new Set(domains)],
+      ip_ranges: [...new Set(ranges)],
+    },
+  };
 }
 
 function problem(status: number, code: string, fields: FieldError[] = []) {
@@ -162,6 +272,9 @@ function detail(u: MUser, c: MCA): CaDetailOutputBody {
     revocation: c.revocation,
     revoked: revocations[c.id] ?? [],
     crl_path: `/crl/${c.id}`,
+    templates: templates.filter((t) => t.ca === c.name),
+    issued: issued[c.name] ?? [],
+    issued_total: (issued[c.name] ?? []).length,
   };
 }
 
@@ -174,7 +287,13 @@ export const caHandlers = [
     if (u instanceof Response) return u;
     if (!can(u, ITEM, 'view')) return problem(403, 'forbidden');
     const sorted = [...cas].sort((a, b) => a.name.localeCompare(b.name));
-    return HttpResponse.json({ cas: sorted.map(listed), manage: can(u, ITEM, 'edit') });
+    return HttpResponse.json({
+      cas: sorted.map(listed),
+      templates: templates
+        .map((t) => ({ name: t.name, project: t.project, ca: t.ca }))
+        .sort((a, b) => a.project.localeCompare(b.project) || a.name.localeCompare(b.name)),
+      manage: can(u, ITEM, 'edit'),
+    });
   }),
 
   http.post(`${ORG}/cas`, async ({ params, request }) => {
@@ -276,6 +395,102 @@ export const caHandlers = [
     });
   }),
 
+  http.post(`${ORG}/cas/:ca/templates`, async ({ params, request }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
+    const c = cas.find((x) => x.name === params.ca);
+    if (!c) return problem(404, 'not_found');
+    if (c.kind !== 'intermediate') return problem(409, 'ca_not_intermediate');
+    if (c.revoked_at) return problem(409, 'ca_unusable');
+    const b = (await request.json()) as CreateTemplateInputBody;
+    const { fields, out } = cleanTemplate(b);
+    if (!NAME.test(b.name?.trim() ?? '')) fields.push({ location: 'body.name', code: 'invalid_ca_name' });
+    if (!db.projects.some((p) => p.name === b.project))
+      fields.push({ location: 'body.project', code: 'not_found' });
+    if (fields.length) return problem(422, 'validation_failed', fields);
+    if (templateExists(b.project, b.name.trim()))
+      return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
+    const t: Template = {
+      name: b.name.trim(),
+      project: b.project,
+      ca: c.name,
+      description: out.description ?? '',
+      domains: out.domains ?? [],
+      ip_ranges: out.ip_ranges ?? [],
+      usage: out.usage,
+      max_days: out.max_days,
+      created_by: u.username,
+      updated_at: new Date().toISOString(),
+      can_issue: true,
+    };
+    templates.push(t);
+    return HttpResponse.json(t, { status: 201 });
+  }),
+
+  http.get(`${ORG}/projects/:project/cert-templates`, ({ params }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    return HttpResponse.json({ templates: templates.filter((t) => t.project === params.project) });
+  }),
+
+  http.put(`${ORG}/projects/:project/cert-templates/:template`, async ({ params, request }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
+    const t = templates.find((x) => x.project === params.project && x.name === params.template);
+    if (!t) return problem(404, 'not_found');
+    const { fields, out } = cleanTemplate((await request.json()) as TemplateFields);
+    if (fields.length) return problem(422, 'validation_failed', fields);
+    Object.assign(t, {
+      description: out.description ?? '',
+      domains: out.domains ?? [],
+      ip_ranges: out.ip_ranges ?? [],
+      usage: out.usage,
+      max_days: out.max_days,
+      updated_at: new Date().toISOString(),
+    });
+    return HttpResponse.json(t);
+  }),
+
+  http.delete(`${ORG}/projects/:project/cert-templates/:template`, ({ params }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
+    const t = templates.find((x) => x.project === params.project && x.name === params.template);
+    if (!t) return problem(404, 'not_found');
+    templates = templates.filter((x) => x !== t);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${ORG}/cas/:ca/certificates/:serial/revoke`, async ({ params, request }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
+    const c = cas.find((x) => x.name === params.ca);
+    const cert = c && issued[c.name]?.find((x) => x.serial === params.serial);
+    if (!c || !cert) return problem(404, 'not_found');
+    if (cert.revoked_at) return problem(409, 'certificate_revoked');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const { reason = 'unspecified' } = (await request.json()) as RevokeIssuedInputBody;
+    const at = new Date().toISOString();
+    Object.assign(cert, { revoked_at: at, revocation_reason: reason, revoked_by: u.username });
+    revocations[c.id] = [
+      {
+        kind: 'certificate',
+        name: cert.common_name,
+        subject: `CN=${cert.common_name}`,
+        serial: cert.serial,
+        reason,
+        revoked_at: at,
+        revoked_by: u.username,
+      },
+      ...(revocations[c.id] ?? []),
+    ];
+    return HttpResponse.json(cert);
+  }),
+
   http.delete(`${ORG}/cas/:ca`, ({ params }) => {
     const u = caller(params.org);
     if (u instanceof Response) return u;
@@ -283,6 +498,7 @@ export const caHandlers = [
     const c = cas.find((x) => x.name === params.ca);
     if (!c) return problem(404, 'not_found');
     if (cas.some((x) => x.parent === c.name)) return problem(409, 'ca_has_children');
+    if (templates.some((t) => t.ca === c.name)) return problem(409, 'ca_has_templates');
     const stale = requireRecentAuth();
     if (stale) return stale;
     cas = cas.filter((x) => x !== c);

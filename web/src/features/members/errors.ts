@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   environment_not_found: '项目中没有这个环境',
   kms_key_not_found: '项目中没有这把 KMS 密钥',
   certificate_not_found: '项目中没有这张证书',
+  template_not_found: '项目中没有这个签发模板',
   machine_cannot_manage: '机器身份不能管理 KMS 密钥',
   password_too_short: '密码至少 10 位',
   invalid_username: '仅限字母、数字与 . _ -',

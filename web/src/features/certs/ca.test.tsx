@@ -24,7 +24,10 @@ describe('private CA list', () => {
     const names = within(table)
       .getAllByRole('rowheader')
       .map((c) => c.textContent);
-    expect(names).toEqual(['acme-root', 'dev-https', 'services']);
+    expect(names).toEqual(['acme-root', 'dev-https', 'local-https', 'services', 'mtls']);
+    const tpl = within(table).getByRole('link', { name: 'mtls' }).closest('tr') as HTMLElement;
+    expect(within(tpl).getByText('签发模板')).toBeTruthy();
+    expect(within(tpl).getByText('项目 payment-api')).toBeTruthy();
     const root = within(table).getByRole('link', { name: 'acme-root' }).closest('tr') as HTMLElement;
     expect(within(root).getByText('根 CA')).toBeTruthy();
     expect(within(root).getByText('CN=Acme Internal Root CA, O=Acme')).toBeTruthy();
@@ -117,7 +120,12 @@ describe('private CA detail', () => {
 
     await user.click(within(page).getByRole('link', { name: 'dev-https' }));
     page = await screen.findByRole('region', { name: 'dev-https' });
-    await user.click(within(page).getByRole('button', { name: '删除' }));
+    // Its template goes first.
+    await user.click(within(page).getByRole('button', { name: '删除 local-https' }));
+    const tplDialog = await screen.findByRole('alertdialog', { name: '删除签发模板 local-https？' });
+    await user.click(within(tplDialog).getByRole('button', { name: '删除' }));
+    expect(await screen.findByText('已删除签发模板 local-https')).toBeTruthy();
+    await user.click(within(page).getByRole('button', { name: '删除', exact: true }));
     dialog = await screen.findByRole('alertdialog', { name: '删除 CA dev-https？' });
     await user.type(within(dialog).getByRole('textbox'), 'dev-https');
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
@@ -160,5 +168,81 @@ describe('private CA detail', () => {
     );
     // Root CAs have no issuer to revoke them.
     expect(within(root).queryByRole('button', { name: '吊销' })).toBeNull();
+  });
+
+  it('creates and edits a template of an intermediate CA', async () => {
+    const { user } = renderApp(`${PAGE}/services`);
+    const page = await screen.findByRole('region', { name: 'services' });
+    const templates = within(page).getByRole('region', { name: '签发模板' });
+    expect(within(templates).getByRole('rowheader', { name: 'mtls' })).toBeTruthy();
+
+    await user.click(within(templates).getByRole('button', { name: '新建模板' }));
+    let dialog = await screen.findByRole('dialog', { name: '新建签发模板' });
+    await user.type(within(dialog).getByLabelText('名称'), 'edge');
+    await user.type(within(dialog).getByLabelText('允许的域名'), 'edge.internal{enter}*');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    expect(await within(dialog).findByText('第 2 行：域名格式不正确')).toBeTruthy();
+    await user.clear(within(dialog).getByLabelText('允许的域名'));
+    await user.type(within(dialog).getByLabelText('允许的域名'), 'edge.internal');
+    await user.click(within(dialog).getByRole('radio', { name: '客户端' }));
+    await user.clear(within(dialog).getByLabelText('最长有效期（天）'));
+    await user.type(within(dialog).getByLabelText('最长有效期（天）'), '30');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    expect(await screen.findByText('已新建签发模板 edge')).toBeTruthy();
+    const row = (await within(templates).findByRole('rowheader', { name: 'edge' })).closest(
+      'tr',
+    ) as HTMLElement;
+    expect(within(row).getByText('客户端')).toBeTruthy();
+    expect(within(row).getByText('30 天')).toBeTruthy();
+
+    await user.click(within(row).getByRole('button', { name: '编辑 edge' }));
+    dialog = await screen.findByRole('dialog', { name: '编辑签发模板 edge' });
+    expect(within(dialog).queryByLabelText('名称')).toBeNull();
+    await user.type(within(dialog).getByLabelText('允许的 IP 段'), '10.1.0.0/24');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('已保存签发模板 edge')).toBeTruthy();
+    await waitFor(() => expect(within(row).getByText('edge.internal、10.1.0.0/24')).toBeTruthy());
+  });
+
+  it('revokes an issued certificate, which the CRL then lists', async () => {
+    const { user } = renderApp(`${PAGE}/services`);
+    const page = await screen.findByRole('region', { name: 'services' });
+    const list = within(page).getByRole('region', { name: '已签发证书' });
+    await user.click(within(list).getByRole('button', { name: '吊销 billing.svc.internal' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '吊销证书 billing.svc.internal？' });
+    await user.selectOptions(within(dialog).getByLabelText('吊销原因'), 'superseded');
+    await user.click(within(dialog).getByRole('button', { name: '吊销' }));
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByText('已吊销证书 billing.svc.internal')).toBeTruthy();
+    const row = within(list)
+      .getByRole('rowheader', { name: 'billing.svc.internal' })
+      .closest('tr') as HTMLElement;
+    await waitFor(() => expect(within(row).getByText('已吊销')).toBeTruthy());
+    const crl = within(page).getByRole('region', { name: '吊销列表' });
+    expect(within(crl).getByText('已被替换')).toBeTruthy();
+  });
+
+  it('shows templates and issued certificates read-only without edit', async () => {
+    renderApp(`${PAGE}/services`, 'carol');
+    const page = await screen.findByRole('region', { name: 'services' });
+    expect(within(page).getByRole('rowheader', { name: 'orders.svc.internal' })).toBeTruthy();
+    expect(within(page).queryByRole('button', { name: '新建模板' })).toBeNull();
+    expect(within(page).queryByRole('button', { name: /^吊销/ })).toBeNull();
+  });
+});
+
+describe('template policies', () => {
+  it('grants issuing within a template with a path policy', async () => {
+    const { user } = renderApp(`/o/${ORG}/members/policies/new?project=payment-api`);
+    const scope = await screen.findByRole('textbox', { name: '授权范围' }, { timeout: 3000 });
+    await user.type(scope, 'tpl:nope');
+    expect(await screen.findByText('payment-api 中没有签发模板 nope')).toBeTruthy();
+    await user.clear(scope);
+    await user.type(scope, 'tpl:*');
+    expect(await screen.findByText('全部签发模板（1）')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /申请证书/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /查看证书/ })).toBeNull();
   });
 });

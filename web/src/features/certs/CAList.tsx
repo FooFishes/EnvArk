@@ -4,7 +4,8 @@ import clsx from 'clsx';
 import { ShieldCheck } from 'lucide-react';
 import { type CSSProperties, type MouseEvent, useState } from 'react';
 import { listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
-import type { Ca } from '@/api/gen/types.gen';
+import type { Ca, TemplateRef } from '@/api/gen/types.gen';
+import { EMPTY } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
@@ -13,15 +14,23 @@ import { ExpiryMark } from './ExpiryMark';
 import { caAlgorithmLabel, caExpiry, caKindLabels } from './labels';
 import { NewCADialog } from './NewCADialog';
 
-/** The CAs as a tree: each root, then the CAs it signed below it, by name. */
-export function caTree(cas: Ca[]): { ca: Ca; depth: number }[] {
-  const out: { ca: Ca; depth: number }[] = [];
+export type TreeRow =
+  | { ca: Ca; depth: number; template?: undefined }
+  | { template: TemplateRef; depth: number };
+
+/**
+ * The CAs as a tree: each root, then below each CA its templates and the CAs
+ * it signed, by name.
+ */
+export function caTree(cas: Ca[], templates: TemplateRef[] = []): TreeRow[] {
+  const out: TreeRow[] = [];
   const names = new Set(cas.map((c) => c.name));
   const walk = (parent: string | undefined, depth: number) => {
     for (const ca of cas) {
       const p = ca.parent && names.has(ca.parent) ? ca.parent : undefined;
       if (p !== parent) continue;
       out.push({ ca, depth });
+      for (const t of templates) if (t.ca === ca.name) out.push({ template: t, depth: depth + 1 });
       walk(ca.name, depth + 1);
     }
   };
@@ -35,12 +44,12 @@ export function CAList({ org }: { org: string }) {
   const { data, isPending } = useQuery(listCasOptions({ path: { org } }));
   const [creating, setCreating] = useState(false);
   const cas = data?.cas ?? [];
-  const tree = caTree(cas);
+  const tree = caTree(cas, data?.templates);
 
   const open = (ca: string) => navigate({ to: '/o/$org/ca/$ca', params: { org, ca } });
-  const onRowClick = (e: MouseEvent, ca: Ca) => {
+  const onRowClick = (e: MouseEvent, ca: string) => {
     if ((e.target as HTMLElement).closest('a, button')) return;
-    void open(ca.name);
+    void open(ca);
   };
 
   const create = data?.manage && (
@@ -87,10 +96,37 @@ export function CAList({ org }: { org: string }) {
               </tr>
             </thead>
             <tbody>
-              {tree.map(({ ca, depth }) => {
+              {tree.map((row) => {
+                if (row.template) {
+                  const t = row.template;
+                  return (
+                    <tr
+                      key={`tpl:${t.project}/${t.name}`}
+                      className={layout.rowLink}
+                      onClick={(ev) => onRowClick(ev, t.ca)}
+                    >
+                      <th scope="row">
+                        <span className={styles.treeName} style={{ '--depth': row.depth } as CSSProperties}>
+                          <Link
+                            to="/o/$org/ca/$ca"
+                            params={{ org, ca: t.ca }}
+                            className={clsx(styles.link, styles.name)}
+                          >
+                            {t.name}
+                          </Link>
+                        </span>
+                      </th>
+                      <td>签发模板</td>
+                      <td>项目 {t.project}</td>
+                      <td className={styles.none}>{EMPTY}</td>
+                      <td className={styles.none}>{EMPTY}</td>
+                    </tr>
+                  );
+                }
+                const { ca, depth } = row;
                 const e = caExpiry(ca.not_after);
                 return (
-                  <tr key={ca.name} className={layout.rowLink} onClick={(ev) => onRowClick(ev, ca)}>
+                  <tr key={ca.name} className={layout.rowLink} onClick={(ev) => onRowClick(ev, ca.name)}>
                     <th scope="row">
                       <span className={styles.treeName} style={{ '--depth': depth } as CSSProperties}>
                         <Link

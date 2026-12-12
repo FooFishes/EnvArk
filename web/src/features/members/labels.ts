@@ -121,10 +121,18 @@ export const certActionInfo = [
   { id: 'manage', label: '管理证书', hint: '上传、上传新版本与删除证书' },
 ] as const;
 
+/** Actions of a policy on issuing templates of the private CAs (tpl:* or tpl:<template name>). */
+export const tplActionInfo = [
+  { id: 'issue', label: '申请证书', hint: '按签发模板申请私有 CA 签发的证书' },
+] as const;
+
 /** The actions a policy with this scope may hold, in display order. */
 export function actionsFor(scope: string): readonly { id: string; label: string; hint: string }[] {
   const kind = resourceKind(scope);
-  return kind === 'kms' ? kmsActionInfo : kind === 'cert' ? certActionInfo : actionInfo;
+  if (kind === 'kms') return kmsActionInfo;
+  if (kind === 'cert') return certActionInfo;
+  if (kind === 'tpl') return tplActionInfo;
+  return actionInfo;
 }
 
 /** The actions of a policy as words, in display order: 签名、加解密. */

@@ -615,3 +615,8 @@
   align-items: center;
   gap: var(--space-8);
 }
+
+.rowActions {
+  white-space: nowrap;
+  text-align: right;
+}

@@ -132,9 +132,18 @@ type CAParam struct {
 // CAListOutput lists the CAs, roots and intermediates alike, by name.
 type CAListOutput struct {
 	Body struct {
-		CAs    []CA `json:"cas"`
-		Manage bool `json:"manage" doc:"May create and delete CAs"`
+		CAs []CA `json:"cas"`
+		// Templates lists every issuing template, to show below its CA.
+		Templates []TemplateRef `json:"templates"`
+		Manage    bool          `json:"manage" doc:"May create and delete CAs"`
 	}
+}
+
+// TemplateRef names a template and its CA.
+type TemplateRef struct {
+	Name    string `json:"name"`
+	Project string `json:"project"`
+	CA      string `json:"ca"`
 }
 
 func (s *Service) access(ctx context.Context, org string, level policy.Level) (*policy.Access, error) {
@@ -165,6 +174,14 @@ func (s *Service) list(ctx context.Context, in *OrgParam) (*CAListOutput, error)
 			Subject: r.Subject, Serial: r.Serial, NotBefore: r.NotBefore, NotAfter: r.NotAfter,
 			CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt, RevokedAt: r.RevokedAt,
 		}
+	}
+	tpls, err := s.DB.ListOrgTemplates(ctx, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out.Body.Templates = make([]TemplateRef, len(tpls))
+	for i, t := range tpls {
+		out.Body.Templates[i] = TemplateRef{Name: t.Name, Project: t.ProjectName, CA: t.CaName}
 	}
 	out.Body.Manage = acc.Settings.Can(SettingsItem, policy.Edit) && acc.Principal.Machine == nil
 	return out, nil

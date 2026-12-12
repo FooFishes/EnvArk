@@ -66,17 +66,19 @@ export function scopeMatches(s: Scope, env: string, folder: string, key: string)
 }
 
 /** Named project resources a policy may cover besides secret paths. */
-export type ResourceKind = 'kms' | 'cert';
+export type ResourceKind = 'kms' | 'cert' | 'tpl';
 
 /**
  * The kind of resource a scope names (kms:* or kms:<key name>, cert:* or
- * cert:<certificate name>), or null for a secret path scope.
+ * cert:<certificate name>, tpl:* or tpl:<template name>), or null for a
+ * secret path scope.
  */
 export function resourceKind(text: string): ResourceKind | null {
   const s = text.trim();
   if (s.includes('/')) return null;
   if (s.startsWith('kms:')) return 'kms';
   if (s.startsWith('cert:')) return 'cert';
+  if (s.startsWith('tpl:')) return 'tpl';
   return null;
 }
 
