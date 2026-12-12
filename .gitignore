@@ -19,6 +19,7 @@ web/src/routeTree.gen.ts
 web/test-results/
 web/playwright-report/
 web/.vite/
+web/.tanstack/
 
 # Editors and OS
 .idea/
