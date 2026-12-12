@@ -3,12 +3,14 @@ package secrets
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/approvals"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -181,16 +183,65 @@ func (s *Service) previewRollback(ctx context.Context, in *RollbackPreviewInput)
 type RollbackEnvironmentInput struct {
 	EnvParams
 	Body struct {
-		At time.Time `json:"at" doc:"Point in time to restore"`
+		At   time.Time `json:"at" doc:"Point in time to restore"`
+		Note string    `json:"note,omitempty" maxLength:"500" doc:"Why; shown to approvers of a protected environment"`
 	}
 }
 
-// RollbackEnvironmentOutput reports the result.
+// RollbackEnvironmentOutput reports the result, or, in a protected
+// environment, the approval request that holds the rollback (202).
 type RollbackEnvironmentOutput struct {
-	Body struct {
-		ChangesetID *string `json:"changeset_id" format:"uuid"`
-		Changed     int     `json:"changed"`
+	Status int
+	Body   struct {
+		ChangesetID *string                `json:"changeset_id" format:"uuid"`
+		Changed     int                    `json:"changed"`
+		Approval    *approvals.ApprovalRef `json:"approval,omitempty"`
 	}
+}
+
+// rollbackEnv restores the environment of sc to at inside q's transaction.
+// The writer's changeset is empty when nothing differs.
+func rollbackEnv(ctx context.Context, q *gen.Queries, sc *scope, w *writer, at time.Time) error {
+	if !sc.acc.Paths.CanEnvironment(sc.project.ID, sc.env.Name, policy.ActionRollback) {
+		return apierr.Forbidden()
+	}
+	steps, err := planRollback(ctx, q, sc.env.ID, at)
+	if err != nil {
+		return err
+	}
+	if len(steps) == 0 {
+		return nil
+	}
+	w.auditEach = false
+	// Deletes first, so that names freed by keys created later can be reused.
+	for _, st := range steps {
+		if st.change != "delete" {
+			continue
+		}
+		next := st.cur
+		next.Deleted = true
+		cur := st.cur
+		if err := w.write("delete", &cur, next); err != nil {
+			return err
+		}
+	}
+	for _, st := range steps {
+		if st.change == "delete" {
+			continue
+		}
+		cur := st.cur
+		next, err := restoreState(ctx, q, sc, cur, *st.target)
+		if err != nil {
+			return err
+		}
+		if err := w.write("rollback", &cur, next); err != nil {
+			return err
+		}
+	}
+	return audit.Record(ctx, q, audit.Event{
+		OrgID: &sc.acc.Org.ID, Action: audit.ActionEnvRollback, ResourceType: "environment",
+		Resource: sc.project.Name + "/" + sc.env.Name, Detail: map[string]any{"at": at, "changed": w.count},
+	})
 }
 
 func (s *Service) rollbackEnvironment(ctx context.Context, in *RollbackEnvironmentInput) (*RollbackEnvironmentOutput, error) {
@@ -204,52 +255,45 @@ func (s *Service) rollbackEnvironment(ctx context.Context, in *RollbackEnvironme
 	if in.Body.At.After(time.Now()) {
 		return nil, apierr.Invalid(apierr.Field("body.at", "invalid_time", "time is in the future"))
 	}
-	out := &RollbackEnvironmentOutput{}
-	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+	at := in.Body.At
+	out := &RollbackEnvironmentOutput{Status: http.StatusOK}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, tx pgx.Tx) error {
 		if err := q.LockEnvironment(ctx, sc.env.ID.String()); err != nil {
 			return err
 		}
-		steps, err := planRollback(ctx, q, sc.env.ID, in.Body.At)
-		if err != nil {
-			return err
-		}
-		if len(steps) == 0 {
-			return nil
-		}
-		at := in.Body.At
-		w := newWriter(ctx, q, sc, sc.env, "rollback", &at)
-		w.auditEach = false
-		// Deletes first, so that names freed by keys created later can be reused.
-		for _, st := range steps {
-			if st.change != "delete" {
-				continue
-			}
-			next := st.cur
-			next.Deleted = true
-			cur := st.cur
-			if err := w.write("delete", &cur, next); err != nil {
-				return err
-			}
-		}
-		for _, st := range steps {
-			if st.change == "delete" {
-				continue
-			}
-			cur := st.cur
-			next, err := restoreState(ctx, q, sc, cur, *st.target)
+		if sc.env.Protected {
+			items, err := dryRun(ctx, tx, q, sc, "rollback", &at, func(q *gen.Queries, w *writer) error {
+				return rollbackEnv(ctx, q, sc, w, at)
+			})
 			if err != nil {
 				return err
 			}
-			if err := w.write("rollback", &cur, next); err != nil {
+			if len(items) == 0 {
+				return nil
+			}
+			base, err := latestChangeset(ctx, q, sc.env.ID)
+			if err != nil {
 				return err
 			}
+			ref, err := s.submit(ctx, q, sc, approvals.KindEnvRollback, in.Body.Note, items, func(sub *approvals.Submission) {
+				sub.Summary = map[string]any{"at": at}
+				sub.BaseChangeset = base
+			})
+			if err != nil {
+				return err
+			}
+			out.Status, out.Body.Approval, out.Body.Changed = http.StatusAccepted, &ref, len(items)
+			return nil
 		}
-		out.Body.ChangesetID = ptr(w.changesetID.String())
+		w := newWriter(ctx, q, sc, sc.env, "rollback", &at)
+		if err := rollbackEnv(ctx, q, sc, w, at); err != nil {
+			return err
+		}
+		if w.started {
+			out.Body.ChangesetID = ptr(w.changesetID.String())
+		}
 		out.Body.Changed = w.count
-		return audit.Record(ctx, q, audit.Event{
-			OrgID: &sc.acc.Org.ID, Action: audit.ActionEnvRollback, ResourceType: "environment",
-			Resource: sc.project.Name + "/" + sc.env.Name, Detail: map[string]any{"at": at, "changed": w.count},
-		})
+		return nil
 	})
 	var prob *apierr.Problem
 	if errors.As(err, &prob) {

@@ -317,6 +317,11 @@ func (s *Service) deleteProject(ctx context.Context, in *ProjectParams) (*struct
 	if !canManageProjects(sc.acc) {
 		return nil, apierr.Forbidden()
 	}
+	if n, err := s.DB.CountProtectedEnvironments(ctx, sc.project.ID); err != nil {
+		return nil, apierr.Internal(err)
+	} else if n > 0 {
+		return nil, apierr.Conflict(CodeProtected, "turn approval protection off for every environment before deleting the project")
+	}
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}

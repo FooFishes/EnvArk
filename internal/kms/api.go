@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/approvals"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -40,6 +41,7 @@ const (
 	CodeInvalidCipher   = "invalid_ciphertext"
 	CodeTooLarge        = "plaintext_too_large"
 	CodeProjectNotFound = "project_not_found"
+	CodeProtected       = "kms_key_protected"
 )
 
 // usageShown is how many uses the key page lists.
@@ -91,6 +93,7 @@ type KMSKey struct {
 	Description string     `json:"description"`
 	Purpose     string     `json:"purpose" enum:"sign,encrypt"`
 	Algorithm   string     `json:"algorithm" enum:"ecdsa-p256,ecdsa-p384,rsa-2048,rsa-3072,rsa-4096,aes-256-gcm"`
+	Protected   bool       `json:"protected" doc:"Every signature waits for approval"`
 	CreatedBy   string     `json:"created_by"`
 	CreatedAt   time.Time  `json:"created_at"`
 	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
@@ -161,7 +164,7 @@ func (s *Service) list(ctx context.Context, in *ListKMSKeysInput) (*KMSKeysOutpu
 		}
 		out.Body.Keys = append(out.Body.Keys, KMSKey{
 			Project: r.ProjectName, Name: r.Name, Description: r.Description, Purpose: r.Purpose, Algorithm: r.Algorithm,
-			CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, Can: canOf(acc, r.ProjectID, r.Name),
+			Protected: r.Protected, CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, Can: canOf(acc, r.ProjectID, r.Name),
 		})
 	}
 	return out, nil
@@ -313,7 +316,7 @@ func (s *Service) detail(ctx context.Context, org, project, name string) (*KMSKe
 	out := &KMSKeyOutput{Body: KMSKeyDetail{
 		KMSKey: KMSKey{
 			Project: p.Name, Name: k.Name, Description: k.Description, Purpose: k.Purpose, Algorithm: k.Algorithm,
-			CreatedBy: k.CreatedByName, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, Can: canOf(acc, p.ID, k.Name),
+			Protected: k.Protected, CreatedBy: k.CreatedByName, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, Can: canOf(acc, p.ID, k.Name),
 		},
 		PublicKey: PublicKeyPEM(k.PublicKey),
 		Usage:     make([]KMSUsage, 0, len(rows)),
@@ -342,6 +345,9 @@ func (s *Service) delete(ctx context.Context, in *KMSKeyInput) (*struct{}, error
 	}
 	if !canOf(acc, p.ID, k.Name).Manage {
 		return nil, apierr.Forbidden()
+	}
+	if k.Protected {
+		return nil, apierr.Conflict(CodeProtected, "turn approval protection off before deleting the key")
 	}
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
@@ -400,6 +406,11 @@ func (s *Service) operation(ctx context.Context, in *KMSKeyInput, action policy.
 
 // record writes the use and its audit event.
 func (s *Service) record(ctx context.Context, acc *policy.Access, p gen.Project, k gen.KmsKey, op string, digest []byte) error {
+	return s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error { return recordUse(ctx, q, acc, p, k, op, digest) })
+}
+
+// recordUse writes the use and its audit event inside q's transaction.
+func recordUse(ctx context.Context, q *gen.Queries, acc *policy.Access, p gen.Project, k gen.KmsKey, op string, digest []byte) error {
 	actorType, actorID := "user", acc.Principal.UserID
 	if acc.Principal.Machine != nil {
 		actorType, actorID = "machine", acc.Principal.Machine.ID
@@ -412,16 +423,14 @@ func (s *Service) record(ctx context.Context, acc *policy.Access, p gen.Project,
 	if digest != nil {
 		detail["digest"] = hex.EncodeToString(digest)
 	}
-	return s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		if err := q.RecordKMSUsage(ctx, gen.RecordKMSUsageParams{
-			ID: uuid.NewV7(), KeyID: k.ID, Operation: op, Digest: digest,
-			ActorType: actorType, ActorID: &actorID, ActorName: acc.Principal.Name(), Ip: ip,
-		}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: "kms." + op, ResourceType: "kms_key", Resource: p.Name + "/" + k.Name, Detail: detail,
-		})
+	if err := q.RecordKMSUsage(ctx, gen.RecordKMSUsageParams{
+		ID: uuid.NewV7(), KeyID: k.ID, Operation: op, Digest: digest,
+		ActorType: actorType, ActorID: &actorID, ActorName: acc.Principal.Name(), Ip: ip,
+	}); err != nil {
+		return err
+	}
+	return audit.Record(ctx, q, audit.Event{
+		OrgID: &acc.Org.ID, Action: "kms." + op, ResourceType: "kms_key", Resource: p.Name + "/" + k.Name, Detail: detail,
 	})
 }
 
@@ -431,15 +440,19 @@ type KMSSignInput struct {
 	Body struct {
 		Digest string `json:"digest" doc:"SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:"`
 		Scheme string `json:"scheme,omitempty" enum:"pkcs1v15,pss" doc:"RSA keys only; pkcs1v15 by default"`
+		Note   string `json:"note,omitempty" maxLength:"500" doc:"Shown to approvers when the key is protected"`
 	}
 }
 
-// KMSSignOutput is a signature.
+// KMSSignOutput is a signature, or, for a protected key, the approval
+// request that holds the signing (202).
 type KMSSignOutput struct {
-	Body struct {
-		Signature string `json:"signature" doc:"Base64; ASN.1 DER for ECDSA"`
-		Algorithm string `json:"algorithm"`
-		Scheme    string `json:"scheme,omitempty"`
+	Status int
+	Body   struct {
+		Signature string                 `json:"signature,omitempty" doc:"Base64; ASN.1 DER for ECDSA"`
+		Algorithm string                 `json:"algorithm"`
+		Scheme    string                 `json:"scheme,omitempty"`
+		Approval  *approvals.ApprovalRef `json:"approval,omitempty" doc:"Set when the key is protected: read the request with getApprovalRequest until it is approved, then take its signature"`
 	}
 }
 
@@ -464,6 +477,9 @@ func (s *Service) sign(ctx context.Context, in *KMSSignInput) (*KMSSignOutput, e
 	if err != nil {
 		return nil, err
 	}
+	if k.Protected {
+		return s.holdSign(ctx, acc, p, k, digest, in.Body.Scheme, in.Body.Note)
+	}
 	pk, err := s.Keys.UnwrapProjectKey(p.ID, p.MasterKey)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -475,7 +491,7 @@ func (s *Service) sign(ctx context.Context, in *KMSSignInput) (*KMSSignOutput, e
 	if err := s.record(ctx, acc, p, k, "sign", digest); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &KMSSignOutput{}
+	out := &KMSSignOutput{Status: http.StatusOK}
 	out.Body.Signature = base64.StdEncoding.EncodeToString(sig)
 	out.Body.Algorithm = k.Algorithm
 	out.Body.Scheme = scheme

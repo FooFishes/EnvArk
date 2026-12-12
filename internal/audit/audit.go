@@ -99,6 +99,12 @@ const (
 	ActionKMSVerify               = "kms.verify"
 	ActionKMSEncrypt              = "kms.encrypt"
 	ActionKMSDecrypt              = "kms.decrypt"
+	ActionApprovalSubmit          = "approval.submit"
+	ActionApprovalApprove         = "approval.approve"
+	ActionApprovalReject          = "approval.reject"
+	ActionApprovalWithdraw        = "approval.withdraw"
+	ActionApprovalFail            = "approval.fail"
+	ActionProtectionUpdate        = "approval.protection_update"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -123,6 +129,8 @@ var AllActions = []string{
 	ActionMemberEmailChange,
 	ActionSyncTargetCreate, ActionSyncTargetUpdate, ActionSyncTargetDelete, ActionSyncRun, ActionSyncPush,
 	ActionKMSKeyCreate, ActionKMSKeyDelete, ActionKMSSign, ActionKMSVerify, ActionKMSEncrypt, ActionKMSDecrypt,
+	ActionApprovalSubmit, ActionApprovalApprove, ActionApprovalReject, ActionApprovalWithdraw, ActionApprovalFail,
+	ActionProtectionUpdate,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

@@ -12,6 +12,17 @@ import (
 	"uuid"
 )
 
+const countProtectedEnvironments = `-- name: CountProtectedEnvironments :one
+select count(*)::int from environments where project_id = $1 and protected
+`
+
+func (q *Queries) CountProtectedEnvironments(ctx context.Context, projectID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countProtectedEnvironments, projectID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countReferrers = `-- name: CountReferrers :many
 select ref_secret_id::uuid as source_id, count(*)::int as referrers
 from secrets
@@ -528,6 +539,18 @@ func (q *Queries) InsertSecretVersion(ctx context.Context, arg InsertSecretVersi
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const latestChangeset = `-- name: LatestChangeset :one
+select id from changesets where environment_id = $1 order by created_at desc, id desc limit 1
+`
+
+// The newest change of an environment; no rows before the first change.
+func (q *Queries) LatestChangeset(ctx context.Context, environmentID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, latestChangeset, environmentID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const listAllSecretsInEnvironment = `-- name: ListAllSecretsInEnvironment :many
@@ -1350,6 +1373,20 @@ func (q *Queries) ResolveSecretLocations(ctx context.Context, ids []uuid.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const setEnvironmentProtected = `-- name: SetEnvironmentProtected :exec
+update environments set protected = $2 where id = $1
+`
+
+type SetEnvironmentProtectedParams struct {
+	ID        uuid.UUID
+	Protected bool
+}
+
+func (q *Queries) SetEnvironmentProtected(ctx context.Context, arg SetEnvironmentProtectedParams) error {
+	_, err := q.db.Exec(ctx, setEnvironmentProtected, arg.ID, arg.Protected)
+	return err
 }
 
 const softDeleteFolderTree = `-- name: SoftDeleteFolderTree :exec

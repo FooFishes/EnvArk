@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"uuid"
@@ -133,6 +134,9 @@ func (s *Service) deleteEnvironment(ctx context.Context, in *EnvParams) (*struct
 	if !canManageEnvironments(sc.acc, sc.project.ID) {
 		return nil, apierr.Forbidden()
 	}
+	if sc.env.Protected {
+		return nil, apierr.Conflict(CodeProtected, "turn approval protection off before deleting the environment")
+	}
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
@@ -177,7 +181,9 @@ type Secret struct {
 	Updated       Stamp      `json:"updated"`
 	Ref           *Reference `json:"ref,omitempty" doc:"Set when the value is a reference to another key"`
 	ReferrerCount int        `json:"referrer_count" doc:"Live keys that reference this key"`
-	Can           SecretCan  `json:"can"`
+	// PendingRequest is the approval request holding a change to this key.
+	PendingRequest *int      `json:"pending_request,omitempty" doc:"Number of the approval request holding a change to this key"`
+	Can            SecretCan `json:"can"`
 }
 
 // Reference describes the source of a referenced value.
@@ -264,6 +270,15 @@ func (s *Service) getEnvironment(ctx context.Context, in *EnvParams) (*Environme
 	out.Body.Secrets, err = s.describeSecrets(ctx, sc, rows)
 	if err != nil {
 		return nil, err
+	}
+	pending, err := s.pendingRequests(ctx, sc.env.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	for i := range out.Body.Secrets {
+		if n, ok := pending[out.Body.Secrets[i].ID]; ok {
+			out.Body.Secrets[i].PendingRequest = &n
+		}
 	}
 	return out, nil
 }
@@ -446,6 +461,10 @@ func (s *Service) deleteFolder(ctx context.Context, in *DeleteFolderInput) (*Del
 		if err != nil {
 			return err
 		}
+		// Keys of a protected environment are deleted through approval only.
+		if sc.env.Protected && len(keys) > 0 {
+			return apierr.Conflict(CodeProtected, "delete the keys of the folder through an approval request first")
+		}
 		if len(keys) > 0 {
 			w := newWriter(ctx, q, sc, sc.env, "edit", nil)
 			for _, k := range keys {
@@ -466,6 +485,10 @@ func (s *Service) deleteFolder(ctx context.Context, in *DeleteFolderInput) (*Del
 			Resource: sc.project.Name + "/" + sc.env.Name + ":" + in.Path, Detail: map[string]any{"deleted_keys": len(keys)},
 		})
 	})
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

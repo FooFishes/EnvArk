@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/approvals"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
@@ -61,6 +63,8 @@ type writer struct {
 	// auditEach records one audit event per key.
 	auditEach bool
 	count     int
+	// onWrite, when set, hears about every key written.
+	onWrite func(op string, cur *keyState, next keyState)
 }
 
 func newWriter(ctx context.Context, q *gen.Queries, sc *scope, env gen.Environment, kind string, rollbackTo *time.Time) *writer {
@@ -120,6 +124,9 @@ func (w *writer) write(op string, cur *keyState, next keyState) error {
 	}
 	w.count++
 	w.sc.touch(w.env, cur, next)
+	if w.onWrite != nil {
+		w.onWrite(op, cur, next)
+	}
 	if !w.auditEach {
 		return nil
 	}
@@ -154,14 +161,18 @@ type ApplyChangesInput struct {
 	EnvParams
 	Body struct {
 		Changes []Change `json:"changes" minItems:"1" maxItems:"1000"`
+		Note    string   `json:"note,omitempty" maxLength:"500" doc:"Why the change is made; shown to approvers of a protected environment"`
 	}
 }
 
-// ApplyChangesOutput reports the result.
+// ApplyChangesOutput reports the result: the changes applied, or, in a
+// protected environment, the approval request that holds them (202).
 type ApplyChangesOutput struct {
-	Body struct {
-		ChangesetID string `json:"changeset_id" format:"uuid"`
-		Changed     int    `json:"changed"`
+	Status int
+	Body   struct {
+		ChangesetID string                 `json:"changeset_id,omitempty" format:"uuid"`
+		Changed     int                    `json:"changed"`
+		Approval    *approvals.ApprovalRef `json:"approval,omitempty" doc:"Set when the environment is protected: nothing changed yet"`
 	}
 }
 
@@ -199,10 +210,30 @@ func (s *Service) applyChanges(ctx context.Context, in *ApplyChangesInput) (*App
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ApplyChangesOutput{}
-	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+	out := &ApplyChangesOutput{Status: http.StatusOK}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, tx pgx.Tx) error {
 		if err := q.LockEnvironment(ctx, sc.env.ID.String()); err != nil {
 			return err
+		}
+		if sc.env.Protected {
+			items, err := dryRun(ctx, tx, q, sc, "edit", nil, func(q *gen.Queries, w *writer) error {
+				return s.applyBatch(ctx, q, sc, pk, w, in.Body.Changes)
+			})
+			if err != nil {
+				return err
+			}
+			payload, err := json.Marshal(changePayload{Changes: in.Body.Changes})
+			if err != nil {
+				return err
+			}
+			ref, err := s.submit(ctx, q, sc, approvals.KindSecretChange, in.Body.Note, items, func(sub *approvals.Submission) {
+				sub.Payload, sub.ProjectKey = payload, pk
+			})
+			if err != nil {
+				return err
+			}
+			out.Status, out.Body.Approval, out.Body.Changed = http.StatusAccepted, &ref, len(items)
+			return nil
 		}
 		w := newWriter(ctx, q, sc, sc.env, "edit", nil)
 		if err := s.applyBatch(ctx, q, sc, pk, w, in.Body.Changes); err != nil {

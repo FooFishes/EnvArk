@@ -11,6 +11,45 @@ import (
 	"uuid"
 )
 
+type ApprovalRequest struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	Number        int32
+	Kind          string
+	ProjectID     uuid.UUID
+	EnvironmentID *uuid.UUID
+	KmsKeyID      *uuid.UUID
+	Status        string
+	Note          string
+	SubmitterType string
+	SubmitterID   uuid.UUID
+	SubmitterName string
+	Payload       []byte
+	DataKey       []byte
+	Summary       json.RawMessage
+	BaseChangeset *uuid.UUID
+	DecidedBy     *uuid.UUID
+	DecidedByName string
+	DecidedAt     *time.Time
+	SelfApproved  bool
+	Reason        string
+	Failure       string
+	Result        []byte
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
+type ApprovalRequestItem struct {
+	RequestID   uuid.UUID
+	Position    int32
+	Op          string
+	SecretID    *uuid.UUID
+	Folder      string
+	Key         string
+	NewKey      *string
+	FromVersion *int32
+}
+
 type AuditEvent struct {
 	ID           uuid.UUID
 	OrgID        *uuid.UUID
@@ -192,6 +231,7 @@ type KmsKey struct {
 	CreatedByName string
 	CreatedAt     time.Time
 	LastUsedAt    *time.Time
+	Protected     bool
 }
 
 type KmsUsage struct {

@@ -229,3 +229,13 @@ group by ref_secret_id;
 -- name: LockEnvironment :exec
 -- Serializes writers of one environment until the transaction ends.
 select pg_advisory_xact_lock(hashtextextended(sqlc.arg(environment_key)::text, 0));
+
+-- name: LatestChangeset :one
+-- The newest change of an environment; no rows before the first change.
+select id from changesets where environment_id = $1 order by created_at desc, id desc limit 1;
+
+-- name: SetEnvironmentProtected :exec
+update environments set protected = $2 where id = $1;
+
+-- name: CountProtectedEnvironments :one
+select count(*)::int from environments where project_id = $1 and protected;

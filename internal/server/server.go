@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/FooFishes/EnvArk/internal/approvals"
 	"github.com/FooFishes/EnvArk/internal/audit/auditapi"
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/backup"
@@ -100,7 +101,21 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
-	kms.Register(api, &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
+	kmsSvc := &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
+	kms.Register(api, kmsSvc)
+	approvals.Register(api, &approvals.Service{
+		DB: d.DB, Access: access, Log: d.Log,
+		Handlers: map[string]approvals.Handler{
+			approvals.KindSecretChange:   secretSvc.ApprovalHandler(),
+			approvals.KindSecretRollback: secretSvc.ApprovalHandler(),
+			approvals.KindEnvRollback:    secretSvc.ApprovalHandler(),
+			approvals.KindKMSSign:        kmsSvc.ApprovalHandler(),
+		},
+		Readers: map[string]approvals.ValueReader{
+			approvals.KindSecretChange:   secretSvc.ApprovalValues(),
+			approvals.KindSecretRollback: secretSvc.ApprovalValues(),
+		},
+	})
 	changefeed.Register(api, changes)
 	cliLogins := devicelogin.New(d.DB, d.Redis, d.Log, public.URL)
 	devicelogin.Register(api, cliLogins)

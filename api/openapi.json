@@ -177,6 +177,11 @@
             "maxItems": 1000,
             "minItems": 1,
             "type": "array"
+          },
+          "note": {
+            "description": "Why the change is made; shown to approvers of a protected environment",
+            "maxLength": 500,
+            "type": "string"
           }
         },
         "required": [
@@ -187,6 +192,10 @@
       "ApplyChangesOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalRef",
+            "description": "Set when the environment is protected: nothing changed yet"
+          },
           "changed": {
             "format": "int64",
             "type": "integer"
@@ -197,8 +206,405 @@
           }
         },
         "required": [
-          "changeset_id",
           "changed"
+        ],
+        "type": "object"
+      },
+      "ApprovalCan": {
+        "additionalProperties": false,
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "reject": {
+            "type": "boolean"
+          },
+          "values": {
+            "description": "May ask for the values before and after; keys the caller cannot read are left out",
+            "type": "boolean"
+          },
+          "withdraw": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve",
+          "reject",
+          "withdraw",
+          "values"
+        ],
+        "type": "object"
+      },
+      "ApprovalDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Empty when the request expired",
+            "type": "string"
+          },
+          "failure": {
+            "description": "Error code when the approved operation could not apply",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was rejected",
+            "type": "string"
+          },
+          "self_approved": {
+            "description": "The approver submitted the request",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "self_approved"
+        ],
+        "type": "object"
+      },
+      "ApprovalItemValues": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/ApprovalValue",
+            "description": "Absent for a deleted key"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ApprovalValue",
+            "description": "Absent for a new key"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "ApprovalItemView": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "new_key": {
+            "description": "The new name when the change renames the key",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "rollback"
+            ],
+            "type": "string"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "op",
+          "folder",
+          "key"
+        ],
+        "type": "object"
+      },
+      "ApprovalRef": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "number": {
+            "description": "Shown as #12; open it with getApprovalRequest",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "withdrawn",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "status",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ApprovalRequestDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "description": "kms_sign: algorithm of the key",
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/ApprovalCan"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ApprovalDecision"
+          },
+          "digest": {
+            "description": "kms_sign: SHA-256 digest in hexadecimal",
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "item_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalItemView"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "secret_change",
+              "secret_rollback",
+              "environment_rollback",
+              "kms_sign"
+            ],
+            "type": "string"
+          },
+          "kms_key": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "rollback_to": {
+            "description": "environment_rollback: point in time to restore",
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "kms_sign: RSA signature scheme",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64; ASN.1 DER for ECDSA",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "withdrawn",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "submitter": {
+            "$ref": "#/components/schemas/ApprovalSubject"
+          },
+          "version": {
+            "description": "secret_rollback: version to restore",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "can",
+          "number",
+          "kind",
+          "status",
+          "note",
+          "project",
+          "submitter",
+          "submitted_at",
+          "expires_at",
+          "item_count"
+        ],
+        "type": "object"
+      },
+      "ApprovalRequestView": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "description": "kms_sign: algorithm of the key",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ApprovalDecision"
+          },
+          "digest": {
+            "description": "kms_sign: SHA-256 digest in hexadecimal",
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "item_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "secret_change",
+              "secret_rollback",
+              "environment_rollback",
+              "kms_sign"
+            ],
+            "type": "string"
+          },
+          "kms_key": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "rollback_to": {
+            "description": "environment_rollback: point in time to restore",
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "kms_sign: RSA signature scheme",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "withdrawn",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "submitter": {
+            "$ref": "#/components/schemas/ApprovalSubject"
+          },
+          "version": {
+            "description": "secret_rollback: version to restore",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "kind",
+          "status",
+          "note",
+          "project",
+          "submitter",
+          "submitted_at",
+          "expires_at",
+          "item_count"
+        ],
+        "type": "object"
+      },
+      "ApprovalSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "user",
+              "machine"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ApprovalValue": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "ref_label": {
+            "description": "Set when the value is a reference",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          },
+          "value_type": {
+            "enum": [
+              "text",
+              "multiline",
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "value_type",
+          "size"
         ],
         "type": "object"
       },
@@ -2459,6 +2865,10 @@
           "project": {
             "type": "string"
           },
+          "protected": {
+            "description": "Every signature waits for approval",
+            "type": "boolean"
+          },
           "purpose": {
             "enum": [
               "sign",
@@ -2473,6 +2883,7 @@
           "description",
           "purpose",
           "algorithm",
+          "protected",
           "created_by",
           "created_at",
           "can"
@@ -2539,6 +2950,10 @@
           "project": {
             "type": "string"
           },
+          "protected": {
+            "description": "Every signature waits for approval",
+            "type": "boolean"
+          },
           "public_key": {
             "description": "PEM; absent for symmetric keys",
             "type": "string"
@@ -2564,6 +2979,7 @@
           "description",
           "purpose",
           "algorithm",
+          "protected",
           "created_by",
           "created_at",
           "can"
@@ -2592,6 +3008,11 @@
             "description": "SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:",
             "type": "string"
           },
+          "note": {
+            "description": "Shown to approvers when the key is protected",
+            "maxLength": 500,
+            "type": "string"
+          },
           "scheme": {
             "description": "RSA keys only; pkcs1v15 by default",
             "enum": [
@@ -2612,6 +3033,10 @@
           "algorithm": {
             "type": "string"
           },
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalRef",
+            "description": "Set when the key is protected: read the request with getApprovalRequest until it is approved, then take its signature"
+          },
           "scheme": {
             "type": "string"
           },
@@ -2621,7 +3046,6 @@
           }
         },
         "required": [
-          "signature",
           "algorithm"
         ],
         "type": "object"
@@ -2707,6 +3131,25 @@
         "type": "object"
       },
       "ListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "next_before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRequestView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "type": "object"
+      },
+      "ListOutputBody1": {
         "additionalProperties": false,
         "properties": {
           "actions": {
@@ -3707,6 +4150,102 @@
         ],
         "type": "object"
       },
+      "ProtectedEnvironment": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "celadon",
+              "mist",
+              "gamboge",
+              "clay",
+              "graphite",
+              "indigo"
+            ],
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "color",
+          "protected"
+        ],
+        "type": "object"
+      },
+      "ProtectedKey": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project",
+          "key",
+          "algorithm",
+          "protected"
+        ],
+        "type": "object"
+      },
+      "ProtectionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "protected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "protected"
+        ],
+        "type": "object"
+      },
+      "ProtectionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "edit": {
+            "description": "May turn protection on and off",
+            "type": "boolean"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/ProtectedEnvironment"
+            },
+            "type": "array"
+          },
+          "kms_keys": {
+            "description": "Signing keys only",
+            "items": {
+              "$ref": "#/components/schemas/ProtectedKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "environments",
+          "kms_keys",
+          "edit"
+        ],
+        "type": "object"
+      },
       "Provider": {
         "additionalProperties": false,
         "properties": {
@@ -3989,6 +4528,19 @@
           "environment",
           "folder",
           "key"
+        ],
+        "type": "object"
+      },
+      "RejectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Shown to the submitter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -4343,6 +4895,11 @@
             "description": "Point in time to restore",
             "format": "date-time",
             "type": "string"
+          },
+          "note": {
+            "description": "Why; shown to approvers of a protected environment",
+            "maxLength": 500,
+            "type": "string"
           }
         },
         "required": [
@@ -4353,6 +4910,9 @@
       "RollbackEnvironmentOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalRef"
+          },
           "changed": {
             "format": "int64",
             "type": "integer"
@@ -4374,14 +4934,14 @@
       "RollbackOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalRef"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
           }
         },
-        "required": [
-          "version"
-        ],
         "type": "object"
       },
       "RollbackPreviewOutputBody": {
@@ -4406,6 +4966,11 @@
             "description": "Current version the client last saw",
             "format": "int64",
             "type": "integer"
+          },
+          "note": {
+            "description": "Why; shown to approvers of a protected environment",
+            "maxLength": 500,
+            "type": "string"
           },
           "version": {
             "description": "Version to restore",
@@ -4583,6 +5148,11 @@
           },
           "key": {
             "type": "string"
+          },
+          "pending_request": {
+            "description": "Number of the approval request holding a change to this key",
+            "format": "int64",
+            "type": "integer"
           },
           "ref": {
             "$ref": "#/components/schemas/Reference",
@@ -4989,6 +5559,40 @@
         },
         "required": [
           "subject"
+        ],
+        "type": "object"
+      },
+      "SummaryOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "decide": {
+            "description": "May approve and reject",
+            "type": "boolean"
+          },
+          "pending": {
+            "description": "Requests waiting for a decision; 0 without the 审批请求 permission",
+            "format": "int64",
+            "type": "integer"
+          },
+          "protect": {
+            "description": "May change approval protection",
+            "type": "boolean"
+          },
+          "protection": {
+            "description": "May see approval protection",
+            "type": "boolean"
+          },
+          "review": {
+            "description": "May see and decide requests",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pending",
+          "review",
+          "decide",
+          "protect",
+          "protection"
         ],
         "type": "object"
       },
@@ -5856,6 +6460,21 @@
           "key",
           "version",
           "value_type"
+        ],
+        "type": "object"
+      },
+      "ValuesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalItemValues"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -8351,6 +8970,598 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/approval-protection": {
+      "get": {
+        "operationId": "getApprovalProtection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Environments and KMS signing keys with their approval protection",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-protection/environments/{project}/{environment}": {
+      "put": {
+        "operationId": "setEnvironmentProtection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "environment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn approval protection of an environment on or off",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-protection/kms-keys/{project}/{key}": {
+      "put": {
+        "operationId": "setKMSKeyProtection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn approval protection of a KMS signing key on or off",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests": {
+      "get": {
+        "operationId": "listApprovalRequests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "pending and done need the 审批请求 permission",
+            "explode": false,
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "default": "pending",
+              "description": "pending and done need the 审批请求 permission",
+              "enum": [
+                "pending",
+                "done",
+                "mine"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Requests numbered below this, for the next page",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Requests numbered below this, for the next page",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List approval requests: waiting, decided or submitted by the caller",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests-summary": {
+      "get": {
+        "operationId": "getApprovalSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "How many requests wait for a decision, and what the caller may do",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests/{number}": {
+      "get": {
+        "description": "Machine identities and the command line may read the requests they submitted, to collect a signature once approved.",
+        "operationId": "getApprovalRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Get an approval request",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests/{number}/approve": {
+      "post": {
+        "operationId": "approveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approve a request and apply it as its submitter",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests/{number}/reject": {
+      "post": {
+        "operationId": "rejectRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Reject a request with a reason",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests/{number}/values": {
+      "post": {
+        "operationId": "readApprovalValues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Values before and after the change, for the keys the caller may read",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/approval-requests/{number}/withdraw": {
+      "post": {
+        "operationId": "withdrawRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Withdraw a request the caller submitted",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/audit": {
       "get": {
         "operationId": "listAuditEvents",
@@ -8443,7 +9654,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody"
+                  "$ref": "#/components/schemas/ListOutputBody1"
                 }
               }
             },

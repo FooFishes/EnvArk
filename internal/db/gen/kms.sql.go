@@ -58,7 +58,7 @@ func (q *Queries) DeleteKMSKey(ctx context.Context, id uuid.UUID) error {
 }
 
 const getKMSKey = `-- name: GetKMSKey :one
-select id, org_id, project_id, name, description, purpose, algorithm, public_key, material, created_by, created_by_name, created_at, last_used_at from kms_keys where project_id = $1 and name = $2
+select id, org_id, project_id, name, description, purpose, algorithm, public_key, material, created_by, created_by_name, created_at, last_used_at, protected from kms_keys where project_id = $1 and name = $2
 `
 
 type GetKMSKeyParams struct {
@@ -83,13 +83,40 @@ func (q *Queries) GetKMSKey(ctx context.Context, arg GetKMSKeyParams) (KmsKey, e
 		&i.CreatedByName,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.Protected,
+	)
+	return i, err
+}
+
+const getKMSKeyByID = `-- name: GetKMSKeyByID :one
+select id, org_id, project_id, name, description, purpose, algorithm, public_key, material, created_by, created_by_name, created_at, last_used_at, protected from kms_keys where id = $1
+`
+
+func (q *Queries) GetKMSKeyByID(ctx context.Context, id uuid.UUID) (KmsKey, error) {
+	row := q.db.QueryRow(ctx, getKMSKeyByID, id)
+	var i KmsKey
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Description,
+		&i.Purpose,
+		&i.Algorithm,
+		&i.PublicKey,
+		&i.Material,
+		&i.CreatedBy,
+		&i.CreatedByName,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.Protected,
 	)
 	return i, err
 }
 
 const listKMSKeys = `-- name: ListKMSKeys :many
 select k.id, k.project_id, p.name as project_name, k.name, k.description, k.purpose, k.algorithm,
-       k.public_key, k.created_by_name, k.created_at, k.last_used_at
+       k.public_key, k.protected, k.created_by_name, k.created_at, k.last_used_at
 from kms_keys k
 join projects p on p.id = k.project_id
 where k.org_id = $1
@@ -105,6 +132,7 @@ type ListKMSKeysRow struct {
 	Purpose       string
 	Algorithm     string
 	PublicKey     []byte
+	Protected     bool
 	CreatedByName string
 	CreatedAt     time.Time
 	LastUsedAt    *time.Time
@@ -128,6 +156,7 @@ func (q *Queries) ListKMSKeys(ctx context.Context, orgID uuid.UUID) ([]ListKMSKe
 			&i.Purpose,
 			&i.Algorithm,
 			&i.PublicKey,
+			&i.Protected,
 			&i.CreatedByName,
 			&i.CreatedAt,
 			&i.LastUsedAt,
@@ -223,5 +252,19 @@ func (q *Queries) RecordKMSUsage(ctx context.Context, arg RecordKMSUsageParams) 
 		arg.ActorName,
 		arg.Ip,
 	)
+	return err
+}
+
+const setKMSKeyProtected = `-- name: SetKMSKeyProtected :exec
+update kms_keys set protected = $2 where id = $1
+`
+
+type SetKMSKeyProtectedParams struct {
+	ID        uuid.UUID
+	Protected bool
+}
+
+func (q *Queries) SetKMSKeyProtected(ctx context.Context, arg SetKMSKeyProtectedParams) error {
+	_, err := q.db.Exec(ctx, setKMSKeyProtected, arg.ID, arg.Protected)
 	return err
 }

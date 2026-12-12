@@ -3,12 +3,14 @@ package secrets
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
+	"github.com/FooFishes/EnvArk/internal/approvals"
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -197,16 +199,63 @@ func (s *Service) reveal(ctx context.Context, in *RevealInput) (*RevealOutput, e
 type RollbackSecretInput struct {
 	SecretParams
 	Body struct {
-		Version         int `json:"version" minimum:"1" doc:"Version to restore"`
-		ExpectedVersion int `json:"expected_version" doc:"Current version the client last saw"`
+		Version         int    `json:"version" minimum:"1" doc:"Version to restore"`
+		ExpectedVersion int    `json:"expected_version" doc:"Current version the client last saw"`
+		Note            string `json:"note,omitempty" maxLength:"500" doc:"Why; shown to approvers of a protected environment"`
 	}
 }
 
-// RollbackOutput reports the new version.
+// RollbackOutput reports the new version, or, in a protected environment,
+// the approval request that holds the rollback (202).
 type RollbackOutput struct {
-	Body struct {
-		Version int `json:"version"`
+	Status int
+	Body   struct {
+		Version  int                    `json:"version,omitempty"`
+		Approval *approvals.ApprovalRef `json:"approval,omitempty"`
 	}
+}
+
+// secretRollback is what a held key rollback restores.
+type secretRollback struct {
+	SecretID        uuid.UUID `json:"secret_id"`
+	Version         int       `json:"version"`
+	ExpectedVersion int       `json:"expected_version"`
+}
+
+// rollbackKey restores one key to a version inside q's transaction.
+func rollbackKey(ctx context.Context, q *gen.Queries, sc *scope, w *writer, rb secretRollback) (int, error) {
+	cur, err := q.GetSecret(ctx, rb.SecretID)
+	if db.IsNotFound(err) || (err == nil && (cur.EnvironmentID != sc.env.ID || cur.DeletedAt != nil)) {
+		return 0, apierr.Conflict(apierr.CodeStale, "key no longer exists")
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, cur.FolderPath, cur.Key, policy.ActionRollback) {
+		return 0, apierr.Forbidden()
+	}
+	if int(cur.Version) != rb.ExpectedVersion {
+		return 0, apierr.Conflict(apierr.CodeStale, "key changed since it was loaded")
+	}
+	target, err := q.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: rb.SecretID, Version: int32(rb.Version)})
+	if db.IsNotFound(err) {
+		return 0, apierr.NotFound("version")
+	}
+	if err != nil {
+		return 0, err
+	}
+	if target.Op == "delete" {
+		return 0, apierr.Invalid(apierr.Field("body.version", "invalid_version", "cannot restore a deleted state; roll back to an earlier version"))
+	}
+	curState := stateFromRow(secretRow(cur))
+	next, err := restoreState(ctx, q, sc, curState, target)
+	if err != nil {
+		return 0, err
+	}
+	if err := w.write("rollback", &curState, next); err != nil {
+		return 0, err
+	}
+	return int(next.Version), nil
 }
 
 func (s *Service) rollbackSecret(ctx context.Context, in *RollbackSecretInput) (*RollbackOutput, error) {
@@ -217,39 +266,33 @@ func (s *Service) rollbackSecret(ctx context.Context, in *RollbackSecretInput) (
 	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, row.FolderPath, row.Key, policy.ActionRollback) {
 		return nil, apierr.Forbidden()
 	}
-	out := &RollbackOutput{}
-	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+	rb := secretRollback{SecretID: row.ID, Version: in.Body.Version, ExpectedVersion: in.Body.ExpectedVersion}
+	out := &RollbackOutput{Status: http.StatusOK}
+	err = s.DB.Tx(ctx, func(q *gen.Queries, tx pgx.Tx) error {
 		if err := q.LockEnvironment(ctx, sc.env.ID.String()); err != nil {
 			return err
 		}
-		cur, err := q.GetSecret(ctx, row.ID)
-		if err != nil {
-			return err
-		}
-		if int(cur.Version) != in.Body.ExpectedVersion {
-			return apierr.Conflict(apierr.CodeStale, "key changed since it was loaded")
-		}
-		target, err := q.GetSecretVersion(ctx, gen.GetSecretVersionParams{SecretID: row.ID, Version: int32(in.Body.Version)})
-		if db.IsNotFound(err) {
-			return apierr.NotFound("version")
-		}
-		if err != nil {
-			return err
-		}
-		if target.Op == "delete" {
-			return apierr.Invalid(apierr.Field("body.version", "invalid_version", "cannot restore a deleted state; roll back to an earlier version"))
-		}
-		curState := stateFromRow(secretRow(cur))
-		next, err := restoreState(ctx, q, sc, curState, target)
-		if err != nil {
-			return err
+		if sc.env.Protected {
+			items, err := dryRun(ctx, tx, q, sc, "secret_rollback", nil, func(q *gen.Queries, w *writer) error {
+				_, err := rollbackKey(ctx, q, sc, w, rb)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			ref, err := s.submit(ctx, q, sc, approvals.KindSecretRollback, in.Body.Note, items, func(sub *approvals.Submission) {
+				sub.Summary = map[string]any{"secret_id": rb.SecretID, "version": rb.Version, "expected_version": rb.ExpectedVersion}
+			})
+			if err != nil {
+				return err
+			}
+			out.Status, out.Body.Approval = http.StatusAccepted, &ref
+			return nil
 		}
 		w := newWriter(ctx, q, sc, sc.env, "secret_rollback", nil)
-		if err := w.write("rollback", &curState, next); err != nil {
-			return err
-		}
-		out.Body.Version = int(next.Version)
-		return nil
+		v, err := rollbackKey(ctx, q, sc, w, rb)
+		out.Body.Version = v
+		return err
 	})
 	var prob *apierr.Problem
 	if errors.As(err, &prob) {

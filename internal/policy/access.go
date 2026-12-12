@@ -39,6 +39,12 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	return l.ForPrincipal(ctx, org, p)
+}
+
+// ForPrincipal resolves the access of p in org, for the caller or for someone
+// acting later on their behalf, such as the submitter of an approved request.
+func (l *Loader) ForPrincipal(ctx context.Context, org gen.Org, p *auth.Principal) (*Access, error) {
 	if p.Machine != nil {
 		return l.forMachine(ctx, org, p)
 	}
@@ -73,6 +79,29 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 		return nil, apierr.Internal(err)
 	}
 	return &Access{Org: org, Principal: p, Settings: settings, Paths: NewPaths(toRules(rows)), GroupIDs: groups}, nil
+}
+
+// Subject rebuilds the principal of a user or machine identity recorded
+// earlier, as they are now. A deleted or disabled subject is an error.
+func (l *Loader) Subject(ctx context.Context, org gen.Org, subjectType string, id uuid.UUID) (*auth.Principal, error) {
+	if subjectType == "machine" {
+		m, err := l.DB.GetMachineIdentityByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if m.OrgID != org.ID {
+			return nil, apierr.Forbidden()
+		}
+		return &auth.Principal{Machine: &auth.Machine{ID: m.ID, OrgID: m.OrgID, Name: m.Name, Kind: m.Kind}}, nil
+	}
+	u, err := l.DB.GetUserByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if u.DisabledAt != nil {
+		return nil, apierr.Forbidden()
+	}
+	return &auth.Principal{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, IsInstanceAdmin: u.IsInstanceAdmin}, nil
 }
 
 // forMachine resolves a machine identity's access: no settings at all, and
