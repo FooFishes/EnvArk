@@ -98,7 +98,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
 
   return (
     <div className={d.layout}>
-      <section className={clsx(layout.island, d.info)} aria-label="用户信息">
+      <section className={clsx(layout.island, d.info)} aria-label="用户信息" data-surface>
         <div className={d.head}>
           <Avatar name={m.username} large muted={m.disabled} />
           <div className={d.headText}>

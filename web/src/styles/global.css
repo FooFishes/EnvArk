@@ -196,14 +196,14 @@ table {
  * The old page clears quickly and the new one fades in just after, so the two
  * are never both legible; movement runs on its own longer spring.
  */
-::view-transition-old(page),
+::view-transition-old(*.slide),
 ::view-transition-old(*.tab-content) {
   animation:
     envark-vt-fade-out var(--duration-instant) var(--ease-in) both,
     envark-vt-move-out var(--duration-base) var(--ease-in) both;
 }
 
-::view-transition-new(page),
+::view-transition-new(*.slide),
 ::view-transition-new(*.tab-content) {
   --from-x: 0;
   --from-y: 10px;
@@ -212,22 +212,84 @@ table {
     envark-vt-move-in var(--spring-page) both;
 }
 
-html:active-view-transition-type(push)::view-transition-old(page) {
+html:active-view-transition-type(push)::view-transition-old(*.slide) {
   --to-x: -32px;
 }
 
-html:active-view-transition-type(push)::view-transition-new(page) {
+html:active-view-transition-type(push)::view-transition-new(*.slide) {
   --from-x: 56px;
   --from-y: 0;
 }
 
-html:active-view-transition-type(pop)::view-transition-old(page) {
+html:active-view-transition-type(pop)::view-transition-old(*.slide) {
   --to-x: 32px;
 }
 
-html:active-view-transition-type(pop)::view-transition-new(page) {
+html:active-view-transition-type(pop)::view-transition-new(*.slide) {
   --from-x: -56px;
   --from-y: 0;
+}
+
+/*
+ * The white panel a page sits on (data-surface) is not part of what changes:
+ * it stays, or glides to its new place and size, and only the content moves
+ * inside it, clipped to it. Its background is drawn by the transition, so the
+ * snapshots hold the content alone. On a tab change the panel keeps its own
+ * look (the environment's outline) and cross-fades with itself, which leaves
+ * every unchanged pixel as it was.
+ */
+[data-surface] {
+  view-transition-name: surface;
+  view-transition-class: slide;
+}
+
+html:active-view-transition:not(:active-view-transition-type(tab)) [data-surface] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+::view-transition-old(surface),
+::view-transition-new(surface) {
+  inline-size: auto;
+  block-size: auto;
+}
+
+html:not(:active-view-transition-type(tab))::view-transition-image-pair(surface) {
+  overflow: clip;
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--island);
+}
+
+/* The environment panel: square corner under its tab, outlined in the environment's color. */
+html:not(:active-view-transition-type(tab)):has([data-surface-env])::view-transition-image-pair(surface) {
+  border-top-left-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--surface-edge);
+}
+
+html:has([data-surface-env="celadon"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-celadon);
+}
+
+html:has([data-surface-env="mist"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-mist);
+}
+
+html:has([data-surface-env="gamboge"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-gamboge);
+}
+
+html:has([data-surface-env="clay"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-clay);
+}
+
+html:has([data-surface-env="graphite"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-graphite);
+}
+
+html:has([data-surface-env="indigo"])::view-transition-image-pair(surface) {
+  --surface-edge: var(--env-indigo);
 }
 
 /*
@@ -302,12 +364,16 @@ html:active-view-transition-type(tab) [data-tab-content] {
   view-transition-class: tab-content;
 }
 
-html:active-view-transition-type(tab)::view-transition-old(page),
-html:active-view-transition-type(tab)::view-transition-new(page) {
-  animation: envark-vt-fade-in var(--duration-base) var(--ease-out) both;
+/*
+ * Around the tabs, the old and the new picture fade with the same timing, so
+ * what is the same in both (the panel, its outline, the buttons) never dims.
+ */
+html:active-view-transition-type(tab)::view-transition-old(*.slide),
+html:active-view-transition-type(tab)::view-transition-new(*.slide) {
+  animation: envark-vt-fade-in var(--duration-base) var(--ease-in-out) both;
 }
 
-html:active-view-transition-type(tab)::view-transition-old(page) {
+html:active-view-transition-type(tab)::view-transition-old(*.slide) {
   animation-name: envark-vt-fade-out;
 }
 

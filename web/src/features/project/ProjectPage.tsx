@@ -323,7 +323,12 @@ function EnvPage({
           onDelete={() => setDialog({ type: 'deleteEnv' })}
         />
         <div className={styles.row}>
-          <section className={clsx(styles.panel, envClass(env.color))} aria-label={`环境 ${env.name}`}>
+          <section
+            className={clsx(styles.panel, envClass(env.color))}
+            aria-label={`环境 ${env.name}`}
+            data-surface
+            data-surface-env={env.color}
+          >
             <FolderList
               org={org}
               project={projectName}

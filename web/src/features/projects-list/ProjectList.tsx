@@ -52,7 +52,7 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
     );
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="项目">
+    <section className={`${layout.island} ${styles.island}`} aria-label="项目" data-surface>
       <div className={layout.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
           筛选项目

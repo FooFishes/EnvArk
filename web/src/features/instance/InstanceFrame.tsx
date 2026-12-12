@@ -51,7 +51,7 @@ export function InstanceFrame({
   const tabs = visibleInstanceTabs(meta, access);
   const label = instanceTabs.find((t) => t.key === current)?.label;
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label={label}>
+    <section className={clsx(layout.island, styles.frame)} aria-label={label} data-surface>
       <div className={styles.frameHead}>
         <nav className={styles.tabs} aria-label="实例设置" data-tabs>
           {tabs.map((t) => (

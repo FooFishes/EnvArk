@@ -29,7 +29,7 @@ function Standalone({
   const navigate = useNavigate();
   return (
     <main className={styles.page}>
-      <section className={`${styles.card} ${layout.island}`} aria-label={title}>
+      <section className={`${styles.card} ${layout.island}`} aria-label={title} data-surface>
         <EmptyState
           icon={icon}
           title={title}
@@ -129,7 +129,7 @@ function InShell({
   const body = (
     <>
       <TopBar org={org} title={title} />
-      <section className={`${layout.island} ${styles.state}`} aria-label={heading}>
+      <section className={`${layout.island} ${styles.state}`} aria-label={heading} data-surface>
         <EmptyState icon={icon} title={heading} text={text} action={action} />
       </section>
     </>

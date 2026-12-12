@@ -17,8 +17,6 @@
   width: 400px;
   max-width: 100%;
   padding: var(--space-28) var(--space-28) var(--space-20);
-  /* Between steps the card reshapes instead of blinking (global.css). */
-  view-transition-name: page;
 }
 
 .wide {

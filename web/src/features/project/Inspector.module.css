@@ -6,7 +6,10 @@
   width: var(--size-inspector);
   padding: var(--space-16);
   overflow-y: auto;
-  /* Another key: the details settle in place; the panel itself slides in (ui/Reveal). */
+}
+
+/* Another key: the details settle in place; the panel under them stays (it slides in through ui/Reveal). */
+.inspector > * {
   animation: var(--enter-swap);
 }
 

@@ -157,7 +157,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
   const title = role ? role.name : '新建身份';
 
   return (
-    <section className={clsx(layout.island, r.page)} aria-label={role ? '编辑身份' : '新建身份'}>
+    <section className={clsx(layout.island, r.page)} aria-label={role ? '编辑身份' : '新建身份'} data-surface>
       <div className={r.head}>
         <h2 className={r.title}>{title}</h2>
         {role && <Tag variant="quiet">自定义</Tag>}
@@ -579,7 +579,7 @@ export function BuiltinRoleView({ role, catalog }: { role: BuiltinRole; catalog:
     for (const g of catalog) perms.groups[g.group] = role.id === 'org_admin' ? 'edit' : 'view';
   }
   return (
-    <section className={clsx(layout.island, r.page)} aria-label={name}>
+    <section className={clsx(layout.island, r.page)} aria-label={name} data-surface>
       <div className={r.head}>
         <h2 className={r.title}>{name}</h2>
         <Tag variant="quiet">内置</Tag>

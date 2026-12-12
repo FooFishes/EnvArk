@@ -10,6 +10,11 @@
   border-right: 1px solid var(--line-soft);
 }
 
+/* During an environment change the panel draws this line, so it stays while the folders slide. */
+:global(html:active-view-transition-type(tab)) .folders {
+  border-right-color: transparent;
+}
+
 .head {
   padding: 0 var(--space-8) var(--space-8);
   color: var(--ink-3);

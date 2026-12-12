@@ -106,7 +106,7 @@ export function MembersFrame({
   children: ReactNode;
 }) {
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label={label}>
+    <section className={clsx(layout.island, styles.frame)} aria-label={label} data-surface>
       <div className={styles.frameHead}>
         <MembersTabs org={org} current={current} />
         <span className={layout.spacer} />

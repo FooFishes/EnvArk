@@ -80,7 +80,7 @@ function exportEvents(scope: AuditScope, query: NonNullable<ExportAuditEventsDat
 /** 审计日志: filter, read and export the organization's audit events, in an island of its own. */
 export function AuditLog({ org, ...rest }: Omit<AuditEventsProps, 'scope'> & { org: string }) {
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志">
+    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志" data-surface>
       <AuditEvents scope={{ kind: 'org', org }} {...rest} />
     </section>
   );

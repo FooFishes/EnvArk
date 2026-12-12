@@ -12,7 +12,7 @@ export function EntryPage({ wide, children }: { wide?: boolean; children: ReactN
   return (
     <div className={styles.page}>
       <VersionNotice />
-      <main className={clsx(layout.island, styles.card, wide && styles.wide)}>
+      <main className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
         <div className={styles.brand}>
           <span className={styles.mark} aria-hidden>
             E

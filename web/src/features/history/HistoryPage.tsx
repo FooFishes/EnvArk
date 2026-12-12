@@ -111,7 +111,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
   }
 
   return (
-    <section className={clsx(layout.island, s.panel)} aria-label="环境历史">
+    <section className={clsx(layout.island, s.panel)} aria-label="环境历史" data-surface>
       <div className={s.toolbar}>
         {view && (
           <EnvChip

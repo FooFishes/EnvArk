@@ -16,7 +16,7 @@ export function Profile() {
   const name = user.display_name || user.username;
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="个人设置">
+    <section className={`${layout.island} ${styles.island}`} aria-label="个人设置" data-surface>
       <div className={styles.who}>
         <span className={styles.avatar} aria-hidden>
           {name.slice(0, 1).toUpperCase()}

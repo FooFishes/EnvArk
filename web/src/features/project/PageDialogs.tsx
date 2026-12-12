@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { deleteProjectMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { Project } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
+import { dialogPopup } from '@/lib/motion';
 import { Button, ConfirmDialog } from '@/ui';
 import dialogStyles from '@/ui/Dialog.module.css';
-import { dialogPopup } from '@/lib/motion';
 
 interface DeleteProjectDialogProps {
   open: boolean;

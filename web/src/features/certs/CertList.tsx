@@ -84,7 +84,7 @@ export function CertList({
   );
 
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="托管证书">
+    <section className={clsx(layout.island, styles.frame)} aria-label="托管证书" data-surface>
       <div className={styles.frameHead}>
         <nav className={styles.tabs} aria-label="证书">
           <span className={styles.tab} aria-current="page">

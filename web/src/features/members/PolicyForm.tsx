@@ -191,7 +191,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const groupMembers = group?.members.map((m) => m.username) ?? [];
 
   return (
-    <section className={clsx(layout.island, p.page)} aria-label="新建路径策略">
+    <section className={clsx(layout.island, p.page)} aria-label="新建路径策略" data-surface>
       <form
         className={p.form}
         noValidate

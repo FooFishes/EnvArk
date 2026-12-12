@@ -111,7 +111,7 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
   }
 
   return (
-    <section className={clsx(layout.island, s.panel)} aria-label="对比环境">
+    <section className={clsx(layout.island, s.panel)} aria-label="对比环境" data-surface>
       <div className={s.toolbar}>
         <FolderSelect folders={folders} value={search.folder} onChange={(folder) => filter({ folder })} />
         <label className="sr-only" htmlFor="compare-q">

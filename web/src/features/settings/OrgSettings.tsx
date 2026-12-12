@@ -158,7 +158,7 @@ export function OrgSettings({ org }: { org: string }) {
   };
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="组织设置">
+    <section className={`${layout.island} ${styles.island}`} aria-label="组织设置" data-surface>
       {editable && (
         <div className={layout.toolbar}>
           {formError && (

@@ -62,7 +62,7 @@ export function AppRoleDetail({ org, id }: { org: string; id: string }) {
   });
 
   return (
-    <section className={clsx(layout.island, m.page)} aria-label="AppRole">
+    <section className={clsx(layout.island, m.page)} aria-label="AppRole" data-surface>
       <Head
         name={r.name}
         kind="approle"
@@ -165,7 +165,7 @@ export function TrustRuleDetail({ org, id }: { org: string; id: string }) {
   });
 
   return (
-    <section className={clsx(layout.island, m.page)} aria-label="信任规则">
+    <section className={clsx(layout.island, m.page)} aria-label="信任规则" data-surface>
       <Head
         name={r.name}
         kind="oidc"

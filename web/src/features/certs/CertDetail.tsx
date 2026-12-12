@@ -57,7 +57,7 @@ export function CertDetail({ org, name }: { org: string; name: string }) {
 
   return (
     <div className={styles.page}>
-      <section className={clsx(layout.island, styles.main)} aria-label={name}>
+      <section className={clsx(layout.island, styles.main)} aria-label={name} data-surface>
         {leaf && !d.chain_complete && (
           <div className={styles.banner}>
             <strong>证书链不完整</strong>

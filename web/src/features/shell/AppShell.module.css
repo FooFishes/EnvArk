@@ -12,6 +12,7 @@
   min-width: 0;
   /* The part of the screen that moves when another page opens (global.css). */
   view-transition-name: page;
+  view-transition-class: slide;
 }
 
 /* The menu and the top bar stay put while the page under them changes. */
