@@ -188,6 +188,6 @@ type ApprovalValue struct {
 // ApprovalItemValues are the values on both sides of one item.
 type ApprovalItemValues struct {
 	Position int            `json:"position"`
-	Before   *ApprovalValue `json:"before" doc:"Absent for a new key"`
-	After    *ApprovalValue `json:"after" doc:"Absent for a deleted key"`
+	Before   *ApprovalValue `json:"before,omitempty" doc:"Absent for a new key"`
+	After    *ApprovalValue `json:"after,omitempty" doc:"Absent for a deleted key"`
 }

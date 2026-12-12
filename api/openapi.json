@@ -283,9 +283,7 @@
           }
         },
         "required": [
-          "position",
-          "before",
-          "after"
+          "position"
         ],
         "type": "object"
       },
