@@ -93,6 +93,12 @@ const (
 	ActionSyncTargetDelete        = "sync.target_delete"
 	ActionSyncRun                 = "sync.run"
 	ActionSyncPush                = "sync.push"
+	ActionKMSKeyCreate            = "kms.key_create"
+	ActionKMSKeyDelete            = "kms.key_delete"
+	ActionKMSSign                 = "kms.sign"
+	ActionKMSVerify               = "kms.verify"
+	ActionKMSEncrypt              = "kms.encrypt"
+	ActionKMSDecrypt              = "kms.decrypt"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -116,6 +122,7 @@ var AllActions = []string{
 	ActionBackupRetentionUpdate,
 	ActionMemberEmailChange,
 	ActionSyncTargetCreate, ActionSyncTargetUpdate, ActionSyncTargetDelete, ActionSyncRun, ActionSyncPush,
+	ActionKMSKeyCreate, ActionKMSKeyDelete, ActionKMSSign, ActionKMSVerify, ActionKMSEncrypt, ActionKMSDecrypt,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

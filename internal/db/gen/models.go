@@ -177,6 +177,34 @@ type Instance struct {
 	InitializedAt time.Time
 }
 
+type KmsKey struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	Name          string
+	Description   string
+	Purpose       string
+	Algorithm     string
+	PublicKey     []byte
+	Material      []byte
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+}
+
+type KmsUsage struct {
+	ID         uuid.UUID
+	KeyID      uuid.UUID
+	Operation  string
+	Digest     []byte
+	ActorType  string
+	ActorID    *uuid.UUID
+	ActorName  string
+	Ip         *string
+	OccurredAt time.Time
+}
+
 type MachineIdentity struct {
 	ID              uuid.UUID
 	OrgID           uuid.UUID

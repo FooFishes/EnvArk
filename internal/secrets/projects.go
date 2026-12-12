@@ -199,6 +199,17 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 		}); err != nil {
 			return err
 		}
+		// And every KMS key of it.
+		kmsActs := make([]string, len(policy.KMSActions))
+		for i, a := range policy.KMSActions {
+			kmsActs[i] = string(a)
+		}
+		if err := q.CreatePathPolicy(ctx, gen.CreatePathPolicyParams{
+			ID: uuid.NewV7(), OrgID: acc.Org.ID, ProjectID: projectID, SubjectType: "user", SubjectID: creator,
+			Scope: policy.KMSScope("*"), Actions: kmsActs, CreatedBy: &creator,
+		}); err != nil {
+			return err
+		}
 		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: audit.ActionProjectCreate, ResourceType: "project", Resource: name})
 	})
 	if db.IsUniqueViolation(err, "") {

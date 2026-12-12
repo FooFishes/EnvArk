@@ -1361,6 +1361,28 @@
         ],
         "type": "object"
       },
+      "CreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "description": "ecdsa-p256, ecdsa-p384, rsa-2048, rsa-3072, rsa-4096 sign; aes-256-gcm encrypts",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Lowercase letters, digits and hyphens, e.g. android-release",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm"
+        ],
+        "type": "object"
+      },
       "CreateMemberInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1438,7 +1460,7 @@
         "additionalProperties": false,
         "properties": {
           "actions": {
-            "description": "list, read, write, delete, rollback",
+            "description": "list, read, write, delete, rollback; for kms scopes sign, crypt, manage",
             "items": {
               "type": "string"
             },
@@ -1450,7 +1472,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/* or *:/*",
+            "description": "环境:路径, e.g. prod:/ai/* or *:/*; or kms:* or kms:\u003ckey name\u003e for the project's KMS keys",
             "type": "string"
           },
           "subject_id": {
@@ -1543,6 +1565,35 @@
         ],
         "type": "object"
       },
+      "DecryptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ciphertext": {
+            "type": "string"
+          },
+          "context": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ciphertext"
+        ],
+        "type": "object"
+      },
+      "DecryptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "plaintext": {
+            "description": "Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plaintext"
+        ],
+        "type": "object"
+      },
       "DeleteFolderOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1553,6 +1604,37 @@
         },
         "required": [
           "deleted_keys"
+        ],
+        "type": "object"
+      },
+      "EncryptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "description": "Must be given again to decrypt",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "plaintext": {
+            "description": "Base64, at most 64 KiB decoded",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plaintext"
+        ],
+        "type": "object"
+      },
+      "EncryptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ciphertext": {
+            "description": "envark:v1:… ; only this key decrypts it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ciphertext"
         ],
         "type": "object"
       },
@@ -2314,7 +2396,170 @@
         ],
         "type": "object"
       },
+      "Key": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "enum": [
+              "ecdsa-p256",
+              "ecdsa-p384",
+              "rsa-2048",
+              "rsa-3072",
+              "rsa-4096",
+              "aes-256-gcm"
+            ],
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/KeyCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sign",
+              "encrypt"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "description",
+          "purpose",
+          "algorithm",
+          "created_by",
+          "created_at",
+          "can"
+        ],
+        "type": "object"
+      },
+      "KeyCan": {
+        "additionalProperties": false,
+        "properties": {
+          "crypt": {
+            "description": "Encrypt and decrypt",
+            "type": "boolean"
+          },
+          "manage": {
+            "description": "Delete the key",
+            "type": "boolean"
+          },
+          "sign": {
+            "description": "Sign and verify",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sign",
+          "crypt",
+          "manage"
+        ],
+        "type": "object"
+      },
+      "KeyDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "enum": [
+              "ecdsa-p256",
+              "ecdsa-p384",
+              "rsa-2048",
+              "rsa-3072",
+              "rsa-4096",
+              "aes-256-gcm"
+            ],
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/KeyCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PEM; absent for symmetric keys",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sign",
+              "encrypt"
+            ],
+            "type": "string"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "usage",
+          "project",
+          "name",
+          "description",
+          "purpose",
+          "algorithm",
+          "created_by",
+          "created_at",
+          "can"
+        ],
+        "type": "object"
+      },
       "ListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/Key"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "ListOutputBody1": {
         "additionalProperties": false,
         "properties": {
           "actions": {
@@ -4329,6 +4574,47 @@
         ],
         "type": "object"
       },
+      "SignInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "RSA keys only; pkcs1v15 by default",
+            "enum": [
+              "pkcs1v15",
+              "pss"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest"
+        ],
+        "type": "object"
+      },
+      "SignOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64; ASN.1 DER for ECDSA",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "algorithm"
+        ],
+        "type": "object"
+      },
       "Snapshot": {
         "additionalProperties": false,
         "properties": {
@@ -5355,6 +5641,49 @@
         },
         "type": "object"
       },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "actor_type": {
+            "enum": [
+              "user",
+              "machine",
+              "system"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digest": {
+            "description": "SHA-256 digest in hexadecimal, for sign and verify",
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "sign",
+              "verify",
+              "encrypt",
+              "decrypt"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "actor",
+          "actor_type",
+          "at"
+        ],
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -5447,6 +5776,43 @@
           "key",
           "version",
           "value_type"
+        ],
+        "type": "object"
+      },
+      "VerifyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "SHA-256 digest in hexadecimal",
+            "type": "string"
+          },
+          "scheme": {
+            "enum": [
+              "pkcs1v15",
+              "pss"
+            ],
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "signature"
+        ],
+        "type": "object"
+      },
+      "VerifyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
         ],
         "type": "object"
       },
@@ -8034,7 +8400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody"
+                  "$ref": "#/components/schemas/ListOutputBody1"
                 }
               }
             },
@@ -9615,6 +9981,71 @@
         "summary": "Change a storage target",
         "tags": [
           "backup"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/kms/keys": {
+      "get": {
+        "operationId": "listKMSKeys",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project names; repeat for several",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Project names; repeat for several",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the KMS keys of some or all projects",
+        "tags": [
+          "kms"
         ]
       }
     },
@@ -11326,6 +11757,503 @@
         "summary": "Values of every readable key of an environment or folder",
         "tags": [
           "environments"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys": {
+      "post": {
+        "operationId": "createKMSKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyDetail"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create a KMS key in a project",
+        "tags": [
+          "kms"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys/{key}": {
+      "delete": {
+        "operationId": "deleteKMSKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a KMS key",
+        "tags": [
+          "kms"
+        ]
+      },
+      "get": {
+        "operationId": "getKMSKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Get a KMS key, its public key and recent uses",
+        "tags": [
+          "kms"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys/{key}/decrypt": {
+      "post": {
+        "operationId": "kmsDecrypt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecryptInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecryptOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Decrypt a ciphertext of this key",
+        "tags": [
+          "kms"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys/{key}/encrypt": {
+      "post": {
+        "operationId": "kmsEncrypt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Encrypt up to 64 KiB",
+        "tags": [
+          "kms"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys/{key}/sign": {
+      "post": {
+        "operationId": "kmsSign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Sign a SHA-256 digest",
+        "tags": [
+          "kms"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/kms/keys/{key}/verify": {
+      "post": {
+        "operationId": "kmsVerify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Verify a signature over a SHA-256 digest",
+        "tags": [
+          "kms"
         ]
       }
     },

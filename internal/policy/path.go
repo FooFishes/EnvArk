@@ -117,6 +117,9 @@ type Rule struct {
 	ProjectID uuid.UUID
 	Scope     Scope
 	Actions   []Action
+	// KMS is set for a policy on KMS keys: "*" or a key name. Scope is then
+	// unused and Actions holds KMS actions.
+	KMS string
 }
 
 // allows reports whether the rule grants want. Every action implies list.
@@ -130,31 +133,44 @@ func (r Rule) allows(want Action) bool {
 // Paths evaluates the path policies that apply to one subject.
 type Paths struct {
 	rules map[uuid.UUID][]Rule
+	kms   map[uuid.UUID][]kmsRule
 }
 
 // NewPaths groups rules by project. Rules whose scope fails to parse are skipped.
 func NewPaths(rules []Rule) *Paths {
-	p := &Paths{rules: map[uuid.UUID][]Rule{}}
+	p := &Paths{rules: map[uuid.UUID][]Rule{}, kms: map[uuid.UUID][]kmsRule{}}
 	for _, r := range rules {
+		if r.KMS != "" {
+			p.kms[r.ProjectID] = append(p.kms[r.ProjectID], kmsRule{key: r.KMS, actions: r.Actions})
+			continue
+		}
 		p.rules[r.ProjectID] = append(p.rules[r.ProjectID], r)
 	}
 	return p
 }
 
-// Projects returns the projects any rule mentions.
+// Projects returns the projects any rule mentions, KMS policies included.
 func (p *Paths) Projects() []uuid.UUID {
 	out := make([]uuid.UUID, 0, len(p.rules))
 	for id := range p.rules {
 		out = append(out, id)
 	}
+	for id := range p.kms {
+		if _, ok := p.rules[id]; !ok {
+			out = append(out, id)
+		}
+	}
 	return out
 }
 
 // Any reports whether the subject holds any rule at all.
-func (p *Paths) Any() bool { return len(p.rules) > 0 }
+func (p *Paths) Any() bool { return len(p.rules) > 0 || len(p.kms) > 0 }
 
-// SeesProject reports whether any rule names the project.
-func (p *Paths) SeesProject(project uuid.UUID) bool { return len(p.rules[project]) > 0 }
+// SeesProject reports whether any rule names the project, so a caller who
+// may only use its KMS keys still finds the project.
+func (p *Paths) SeesProject(project uuid.UUID) bool {
+	return len(p.rules[project]) > 0 || len(p.kms[project]) > 0
+}
 
 // SeesEnv reports whether any rule reaches into the environment.
 func (p *Paths) SeesEnv(project uuid.UUID, env string) bool {

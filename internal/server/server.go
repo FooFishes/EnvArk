@@ -24,6 +24,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/instance"
+	"github.com/FooFishes/EnvArk/internal/kms"
 	"github.com/FooFishes/EnvArk/internal/machine"
 	"github.com/FooFishes/EnvArk/internal/members"
 	"github.com/FooFishes/EnvArk/internal/notify"
@@ -99,6 +100,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
+	kms.Register(api, &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	changefeed.Register(api, changes)
 	cliLogins := devicelogin.New(d.DB, d.Redis, d.Log, public.URL)
 	devicelogin.Register(api, cliLogins)

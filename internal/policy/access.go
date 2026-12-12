@@ -94,6 +94,20 @@ func (l *Loader) forMachine(ctx context.Context, org gen.Org, p *auth.Principal)
 func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 	rules := make([]Rule, 0, len(rows))
 	for _, r := range rows {
+		if IsKMSScope(r.Scope) {
+			key, ok := ParseKMSScope(r.Scope)
+			if !ok {
+				continue
+			}
+			acts := make([]Action, 0, len(r.Actions))
+			for _, a := range r.Actions {
+				if slices.Contains(KMSActions, Action(a)) {
+					acts = append(acts, Action(a))
+				}
+			}
+			rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, KMS: key, Actions: acts})
+			continue
+		}
 		sc, err := ParseScope(r.Scope)
 		if err != nil {
 			continue
