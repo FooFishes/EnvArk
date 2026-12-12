@@ -57,6 +57,14 @@ type Error struct {
 	Code   string `json:"code"`
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
+	// Errors names the fields a validation failure is about.
+	Errors []FieldError `json:"errors,omitempty"`
+}
+
+// FieldError is one field of a validation failure.
+type FieldError struct {
+	Location string `json:"location"`
+	Code     string `json:"code"`
 }
 
 func (e *Error) Error() string {
@@ -77,6 +85,20 @@ func Code(err error) string {
 		return e.Code
 	}
 	return ""
+}
+
+// Codes returns the problem code of err followed by the codes of its
+// field errors, so a caller can match either.
+func Codes(err error) []string {
+	var e *Error
+	if !errors.As(err, &e) {
+		return nil
+	}
+	out := []string{e.Code}
+	for _, f := range e.Errors {
+		out = append(out, f.Code)
+	}
+	return out
 }
 
 // Status returns the HTTP status of err, or 0.

@@ -79,6 +79,8 @@ func (e *env) root(name string) *cobra.Command {
   envark activate [env]  开启带密钥的子 Shell
   envark run -- <cmd>    只为一条命令注入环境变量，不需要 envarkd
 
+envark kms 用 EnvArk 中的 KMS 密钥签名与加解密，签名私钥不离开服务端。
+
 CI 与服务器上用机器身份：设置 ENVARK_TOKEN，或 ENVARK_CLIENT_ID 与 ENVARK_CLIENT_SECRET，
 GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。`,
 		Version:       api.Version,
@@ -91,6 +93,7 @@ GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。`,
 		e.linkCmd(f), e.unlinkCmd(f),
 		e.activateCmd(f), e.runCmd(f),
 		e.statusCmd(f),
+		e.kmsCmd(f),
 	)
 	return root
 }
