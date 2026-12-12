@@ -41,6 +41,9 @@ const (
 	CodeRefNotReadable = "ref_not_readable"
 	CodeFolderNotFound = "folder_not_found"
 	CodeNothingToApply = "nothing_to_apply"
+	// CodeSyncTargetsBound refuses deleting a project or environment that
+	// sync targets are bound to; the detail names them.
+	CodeSyncTargetsBound = "sync_targets_bound"
 )
 
 // FieldError points at one invalid input field.

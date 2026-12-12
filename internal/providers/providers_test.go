@@ -131,6 +131,10 @@ func TestGitHubMapsStatusesToReasons(t *testing.T) {
 	if err := p.Test(context.Background()); ReasonOf(err) != ReasonDenied {
 		t.Fatalf("reason %q (%v)", ReasonOf(err), err)
 	}
+	// Without an environment, secrets belong to the repository.
+	if got := f.reqs[0].Path; got != "/repos/octo/app/actions/secrets/public-key" {
+		t.Fatalf("repository secrets at %s", got)
+	}
 }
 
 func TestJenkinsReplacesOrCreatesCredentials(t *testing.T) {

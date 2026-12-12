@@ -136,6 +136,9 @@ func (s *Service) deleteEnvironment(ctx context.Context, in *EnvParams) (*struct
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.refuseBoundTargets(ctx, sc.project.ID, &sc.env.Name); err != nil {
+		return nil, err
+	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		if err := q.DeleteEnvironment(ctx, sc.env.ID); err != nil {
 			return err

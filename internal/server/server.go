@@ -29,6 +29,8 @@ import (
 	"github.com/FooFishes/EnvArk/internal/notify"
 	"github.com/FooFishes/EnvArk/internal/pki"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/providers"
+	"github.com/FooFishes/EnvArk/internal/providers/extsync"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
 	"github.com/FooFishes/EnvArk/internal/sso"
@@ -92,7 +94,11 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	})
 	changes := changefeed.New(d.Redis, d.DB, access, d.Log)
 	changes.Recheck = authn.Recheck
-	secrets.Register(api, &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Changes: changes})
+	secretSvc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
+	syncSvc := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Providers: providers.Default(), Log: d.Log}
+	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
+	secrets.Register(api, secretSvc)
+	extsync.Register(api, syncSvc)
 	changefeed.Register(api, changes)
 	cliLogins := devicelogin.New(d.DB, d.Redis, d.Log, public.URL)
 	devicelogin.Register(api, cliLogins)
@@ -178,6 +184,10 @@ func Serve(ctx context.Context, d Deps) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 1)
+	// Sync targets are pushed in the background; replicas share the work.
+	go (&extsync.Service{
+		DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
+	}).Run(ctx)
 	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
 	go func() {
 		d.Log.Info("listening", "addr", srv.Addr, "version", Version)

@@ -327,6 +327,7 @@ type SyncTarget struct {
 	Config        json.RawMessage
 	Credential    []byte
 	DirtyAt       *time.Time
+	PushAll       bool
 	NextRunAt     *time.Time
 	Failures      int32
 	LeaseUntil    *time.Time

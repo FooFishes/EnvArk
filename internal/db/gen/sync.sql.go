@@ -23,16 +23,23 @@ where id = (
     limit 1
     for update skip locked
 )
-returning id
+returning id, push_all, now()::timestamptz as started_at
 `
+
+type ClaimDueSyncTargetRow struct {
+	ID        uuid.UUID
+	PushAll   bool
+	StartedAt time.Time
+}
 
 // Takes the target that is due first and holds it for the lease, so other
 // replicas skip it. A lease that ran out (a crashed worker) is taken over.
-func (q *Queries) ClaimDueSyncTarget(ctx context.Context, leaseSeconds float64) (uuid.UUID, error) {
+// started_at is the database clock, which dirty_at is compared with.
+func (q *Queries) ClaimDueSyncTarget(ctx context.Context, leaseSeconds float64) (ClaimDueSyncTargetRow, error) {
 	row := q.db.QueryRow(ctx, claimDueSyncTarget, leaseSeconds)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i ClaimDueSyncTargetRow
+	err := row.Scan(&i.ID, &i.PushAll, &i.StartedAt)
+	return i, err
 }
 
 const createSyncTarget = `-- name: CreateSyncTarget :exec
@@ -115,22 +122,28 @@ set lease_until = null,
     last_skipped = $5,
     failures = case when $2::text = 'failure' and coalesce($3::text, '') <> 'keys_skipped' then failures + 1 else 0 end,
     dirty_at = case when dirty_at > $1::timestamptz then dirty_at else null end,
-    next_run_at = case when dirty_at > $1::timestamptz then now() else $6::timestamptz end
+    -- The flag stays for the next run when this one failed, or when it was
+    -- set again while this one was going.
+    push_all = case
+        when dirty_at > $1::timestamptz then push_all
+        when $2::text = 'failure' and coalesce($3::text, '') <> 'keys_skipped' then push_all
+        else false end,
+    next_run_at = case when dirty_at > $1::timestamptz then now() else now() + make_interval(secs => $6::float8) end
 where id = $7
 `
 
 type FinishSyncRunParams struct {
-	StartedAt time.Time
-	Status    string
-	ErrorCode *string
-	Error     *string
-	Skipped   json.RawMessage
-	RetryAt   *time.Time
-	ID        uuid.UUID
+	StartedAt    time.Time
+	Status       string
+	ErrorCode    *string
+	Error        *string
+	Skipped      json.RawMessage
+	RetrySeconds *float64
+	ID           uuid.UUID
 }
 
 // Records a run. A change that arrived while the run was going keeps the
-// target dirty and due; otherwise retry_at decides (null: nothing due).
+// target dirty and due; otherwise retry_seconds decides (null: nothing due).
 func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) error {
 	_, err := q.db.Exec(ctx, finishSyncRun,
 		arg.StartedAt,
@@ -138,14 +151,25 @@ func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) er
 		arg.ErrorCode,
 		arg.Error,
 		arg.Skipped,
-		arg.RetryAt,
+		arg.RetrySeconds,
 		arg.ID,
 	)
 	return err
 }
 
+const forgetSyncPushed = `-- name: ForgetSyncPushed :exec
+delete from sync_pushed where target_id = $1
+`
+
+// The platform location changed: what was pushed to the old one is no longer
+// EnvArk's to delete.
+func (q *Queries) ForgetSyncPushed(ctx context.Context, targetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetSyncPushed, targetID)
+	return err
+}
+
 const getSyncTarget = `-- name: GetSyncTarget :one
-select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name
+select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.push_all, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name
 from sync_targets t
 join projects p on p.id = t.project_id
 join environments e on e.id = t.environment_id
@@ -168,6 +192,7 @@ type GetSyncTargetRow struct {
 	Config          json.RawMessage
 	Credential      []byte
 	DirtyAt         *time.Time
+	PushAll         bool
 	NextRunAt       *time.Time
 	Failures        int32
 	LeaseUntil      *time.Time
@@ -198,6 +223,7 @@ func (q *Queries) GetSyncTarget(ctx context.Context, arg GetSyncTargetParams) (G
 		&i.Config,
 		&i.Credential,
 		&i.DirtyAt,
+		&i.PushAll,
 		&i.NextRunAt,
 		&i.Failures,
 		&i.LeaseUntil,
@@ -217,7 +243,7 @@ func (q *Queries) GetSyncTarget(ctx context.Context, arg GetSyncTargetParams) (G
 }
 
 const getSyncTargetByID = `-- name: GetSyncTargetByID :one
-select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name, o.slug as org_slug
+select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.push_all, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name, o.slug as org_slug
 from sync_targets t
 join projects p on p.id = t.project_id
 join environments e on e.id = t.environment_id
@@ -236,6 +262,7 @@ type GetSyncTargetByIDRow struct {
 	Config          json.RawMessage
 	Credential      []byte
 	DirtyAt         *time.Time
+	PushAll         bool
 	NextRunAt       *time.Time
 	Failures        int32
 	LeaseUntil      *time.Time
@@ -267,6 +294,7 @@ func (q *Queries) GetSyncTargetByID(ctx context.Context, id uuid.UUID) (GetSyncT
 		&i.Config,
 		&i.Credential,
 		&i.DirtyAt,
+		&i.PushAll,
 		&i.NextRunAt,
 		&i.Failures,
 		&i.LeaseUntil,
@@ -351,7 +379,7 @@ func (q *Queries) ListSyncTargetNamesInScope(ctx context.Context, arg ListSyncTa
 }
 
 const listSyncTargets = `-- name: ListSyncTargets :many
-select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name
+select t.id, t.org_id, t.name, t.provider, t.project_id, t.environment_id, t.folder_path, t.config, t.credential, t.dirty_at, t.push_all, t.next_run_at, t.failures, t.lease_until, t.last_run_at, t.last_status, t.last_error_code, t.last_error, t.last_skipped, t.created_by, t.created_by_name, t.created_at, t.updated_at, p.name as project_name, e.name as environment_name
 from sync_targets t
 join projects p on p.id = t.project_id
 join environments e on e.id = t.environment_id
@@ -370,6 +398,7 @@ type ListSyncTargetsRow struct {
 	Config          json.RawMessage
 	Credential      []byte
 	DirtyAt         *time.Time
+	PushAll         bool
 	NextRunAt       *time.Time
 	Failures        int32
 	LeaseUntil      *time.Time
@@ -406,6 +435,7 @@ func (q *Queries) ListSyncTargets(ctx context.Context, orgID uuid.UUID) ([]ListS
 			&i.Config,
 			&i.Credential,
 			&i.DirtyAt,
+			&i.PushAll,
 			&i.NextRunAt,
 			&i.Failures,
 			&i.LeaseUntil,
@@ -467,7 +497,7 @@ func (q *Queries) MarkSyncTargetsDirty(ctx context.Context, arg MarkSyncTargetsD
 
 const requestSyncRun = `-- name: RequestSyncRun :execrows
 update sync_targets
-set dirty_at = now(), next_run_at = now(), failures = 0
+set dirty_at = now(), next_run_at = now(), failures = 0, push_all = true
 where org_id = $1 and id = $2
 `
 
@@ -476,7 +506,7 @@ type RequestSyncRunParams struct {
 	ID    uuid.UUID
 }
 
-// 立即同步: run soon, even when nothing changed.
+// 立即同步: run soon and push every key, even when nothing changed.
 func (q *Queries) RequestSyncRun(ctx context.Context, arg RequestSyncRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, requestSyncRun, arg.OrgID, arg.ID)
 	if err != nil {
@@ -488,7 +518,7 @@ func (q *Queries) RequestSyncRun(ctx context.Context, arg RequestSyncRunParams) 
 const updateSyncTarget = `-- name: UpdateSyncTarget :exec
 update sync_targets
 set name = $1, config = $2, credential = $3,
-    dirty_at = now(), next_run_at = now(), failures = 0, updated_at = now()
+    dirty_at = now(), next_run_at = now(), failures = 0, push_all = true, updated_at = now()
 where id = $4
 `
 
@@ -499,7 +529,8 @@ type UpdateSyncTargetParams struct {
 	ID         uuid.UUID
 }
 
-// A changed target runs again at once, comparing every key in scope.
+// A changed target runs again at once and pushes every key in scope: the
+// platform location may be a new one.
 func (q *Queries) UpdateSyncTarget(ctx context.Context, arg UpdateSyncTargetParams) error {
 	_, err := q.db.Exec(ctx, updateSyncTarget,
 		arg.Name,

@@ -56,7 +56,7 @@ func (Jenkins) Validate(raw json.RawMessage) (json.RawMessage, map[string]string
 
 // Key names are always valid credential IDs.
 func (Jenkins) CheckName(string) string { return "" }
-func (Jenkins) CheckValue(Value) string  { return "" }
+func (Jenkins) CheckValue(Value) string { return "" }
 
 func (Jenkins) Describe(raw json.RawMessage) string {
 	var c JenkinsConfig

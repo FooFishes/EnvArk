@@ -29,19 +29,25 @@ values (@id, @org_id, @name, @provider, @project_id, @environment_id, @folder_pa
         now(), now(), @created_by, @created_by_name);
 
 -- name: UpdateSyncTarget :exec
--- A changed target runs again at once, comparing every key in scope.
+-- A changed target runs again at once and pushes every key in scope: the
+-- platform location may be a new one.
 update sync_targets
 set name = @name, config = @config, credential = @credential,
-    dirty_at = now(), next_run_at = now(), failures = 0, updated_at = now()
+    dirty_at = now(), next_run_at = now(), failures = 0, push_all = true, updated_at = now()
 where id = @id;
+
+-- name: ForgetSyncPushed :exec
+-- The platform location changed: what was pushed to the old one is no longer
+-- EnvArk's to delete.
+delete from sync_pushed where target_id = $1;
 
 -- name: DeleteSyncTarget :execrows
 delete from sync_targets where org_id = $1 and id = $2;
 
 -- name: RequestSyncRun :execrows
--- 立即同步: run soon, even when nothing changed.
+-- 立即同步: run soon and push every key, even when nothing changed.
 update sync_targets
-set dirty_at = now(), next_run_at = now(), failures = 0
+set dirty_at = now(), next_run_at = now(), failures = 0, push_all = true
 where org_id = $1 and id = $2;
 
 -- name: MarkSyncTargetsDirty :execrows
@@ -60,6 +66,7 @@ where environment_id = (select e.id from environments e where e.project_id = @pr
 -- name: ClaimDueSyncTarget :one
 -- Takes the target that is due first and holds it for the lease, so other
 -- replicas skip it. A lease that ran out (a crashed worker) is taken over.
+-- started_at is the database clock, which dirty_at is compared with.
 update sync_targets
 set lease_until = now() + make_interval(secs => @lease_seconds::float8)
 where id = (
@@ -69,11 +76,11 @@ where id = (
     limit 1
     for update skip locked
 )
-returning id;
+returning id, push_all, now()::timestamptz as started_at;
 
 -- name: FinishSyncRun :exec
 -- Records a run. A change that arrived while the run was going keeps the
--- target dirty and due; otherwise retry_at decides (null: nothing due).
+-- target dirty and due; otherwise retry_seconds decides (null: nothing due).
 update sync_targets
 set lease_until = null,
     last_run_at = @started_at::timestamptz,
@@ -83,7 +90,13 @@ set lease_until = null,
     last_skipped = @skipped,
     failures = case when @status::text = 'failure' and coalesce(sqlc.narg(error_code)::text, '') <> 'keys_skipped' then failures + 1 else 0 end,
     dirty_at = case when dirty_at > @started_at::timestamptz then dirty_at else null end,
-    next_run_at = case when dirty_at > @started_at::timestamptz then now() else sqlc.narg(retry_at)::timestamptz end
+    -- The flag stays for the next run when this one failed, or when it was
+    -- set again while this one was going.
+    push_all = case
+        when dirty_at > @started_at::timestamptz then push_all
+        when @status::text = 'failure' and coalesce(sqlc.narg(error_code)::text, '') <> 'keys_skipped' then push_all
+        else false end,
+    next_run_at = case when dirty_at > @started_at::timestamptz then now() else now() + make_interval(secs => sqlc.narg(retry_seconds)::float8) end
 where id = @id;
 
 -- name: ListSyncPushed :many

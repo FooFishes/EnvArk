@@ -1177,6 +1177,22 @@
         ],
         "type": "object"
       },
+      "CloudflareConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "script"
+        ],
+        "type": "object"
+      },
       "CompareOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1823,6 +1839,24 @@
         ],
         "type": "object"
       },
+      "GitHubConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "api_url": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -2262,6 +2296,21 @@
           "value",
           "default",
           "editable"
+        ],
+        "type": "object"
+      },
+      "JenkinsConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -4534,6 +4583,186 @@
         ],
         "type": "object"
       },
+      "SyncSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "cloudflare": {
+            "$ref": "#/components/schemas/CloudflareConfig"
+          },
+          "github": {
+            "$ref": "#/components/schemas/GitHubConfig"
+          },
+          "jenkins": {
+            "$ref": "#/components/schemas/JenkinsConfig"
+          }
+        },
+        "type": "object"
+      },
+      "SyncSkipped": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "key",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SyncTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "error": {
+            "description": "What the platform answered",
+            "type": "string"
+          },
+          "error_code": {
+            "description": "platform_unreachable, platform_denied, platform_not_found, platform_failed, or keys_skipped",
+            "type": "string"
+          },
+          "folder": {
+            "description": "Bound folder with its subfolders; / for the whole environment",
+            "type": "string"
+          },
+          "has_credential": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "location": {
+            "description": "Where keys go, e.g. octo/app (production)",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_run_at": {
+            "description": "When the next run or retry is due",
+            "format": "date-time",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "jenkins",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SyncSettings"
+          },
+          "skipped": {
+            "description": "Keys left out of the last run",
+            "items": {
+              "$ref": "#/components/schemas/SyncSkipped"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "pending until the first run finishes",
+            "enum": [
+              "pending",
+              "success",
+              "failure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "project",
+          "environment",
+          "folder",
+          "location",
+          "settings",
+          "has_credential",
+          "status",
+          "skipped",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "SyncTargetBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "GitHub, Cloudflare: access token. Jenkins: user:API token",
+            "maxLength": 8192,
+            "minLength": 1,
+            "type": "string"
+          },
+          "environment": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "folder": {
+            "description": "Folder to bind with its subfolders; omit for the whole environment",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "Letters, digits, '.', '_' and '-'",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "jenkins",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SyncSettings"
+          }
+        },
+        "required": [
+          "name",
+          "provider",
+          "project",
+          "environment",
+          "settings",
+          "credential"
+        ],
+        "type": "object"
+      },
       "TOTPInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4661,6 +4890,50 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "TargetsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/SyncTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "type": "object"
+      },
+      "TestInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "id": {
+            "description": "SyncTarget being changed",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "jenkins",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SyncSettings"
+          }
+        },
+        "required": [
+          "provider",
+          "settings"
         ],
         "type": "object"
       },
@@ -4975,6 +5248,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "Leave empty to keep the stored credential",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SyncSettings"
+          }
+        },
+        "required": [
+          "name",
+          "settings"
+        ],
         "type": "object"
       },
       "UpdateOrgSettingsInputBody": {
@@ -11821,6 +12117,404 @@
         "summary": "Send a test event to a webhook",
         "tags": [
           "orgs"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/targets": {
+      "get": {
+        "operationId": "listSyncTargets",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List sync targets",
+        "tags": [
+          "sync"
+        ]
+      },
+      "post": {
+        "description": "The first run pushes every key in scope within seconds.",
+        "operationId": "createSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncTargetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTarget"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a sync target",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/targets/test": {
+      "post": {
+        "operationId": "testSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Check a platform and credential without saving or pushing anything",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/targets/{id}": {
+      "delete": {
+        "description": "With remove_pushed, the keys EnvArk pushed are deleted from the platform first; the target stays when that fails.",
+        "operationId": "deleteSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "SyncTarget id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "SyncTarget id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Delete the keys EnvArk pushed from the platform first",
+            "explode": false,
+            "in": "query",
+            "name": "remove_pushed",
+            "schema": {
+              "description": "Delete the keys EnvArk pushed from the platform first",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a sync target",
+        "tags": [
+          "sync"
+        ]
+      },
+      "get": {
+        "operationId": "getSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "SyncTarget id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "SyncTarget id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTarget"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get a sync target",
+        "tags": [
+          "sync"
+        ]
+      },
+      "patch": {
+        "operationId": "updateSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "SyncTarget id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "SyncTarget id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTarget"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the name, platform settings or credential of a sync target",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/targets/{id}/run": {
+      "post": {
+        "operationId": "runSyncTarget",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "SyncTarget id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "SyncTarget id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTarget"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Push every key in scope again now (立即同步)",
+        "tags": [
+          "sync"
         ]
       }
     },

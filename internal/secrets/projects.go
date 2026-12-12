@@ -299,6 +299,9 @@ func (s *Service) deleteProject(ctx context.Context, in *ProjectParams) (*struct
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.refuseBoundTargets(ctx, sc.project.ID, nil); err != nil {
+		return nil, err
+	}
 	var envs []string
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		rows, err := q.ListEnvironments(ctx, sc.project.ID)

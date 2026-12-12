@@ -88,6 +88,11 @@ const (
 	ActionCLILogout               = "cli.logout"
 	ActionCLIRevoke               = "cli.revoke"
 	ActionMemberEmailChange       = "member.email_change"
+	ActionSyncTargetCreate        = "sync.target_create"
+	ActionSyncTargetUpdate        = "sync.target_update"
+	ActionSyncTargetDelete        = "sync.target_delete"
+	ActionSyncRun                 = "sync.run"
+	ActionSyncPush                = "sync.push"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -110,6 +115,7 @@ var AllActions = []string{
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
 	ActionMemberEmailChange,
+	ActionSyncTargetCreate, ActionSyncTargetUpdate, ActionSyncTargetDelete, ActionSyncRun, ActionSyncPush,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

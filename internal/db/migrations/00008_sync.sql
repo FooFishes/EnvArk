@@ -18,6 +18,9 @@ create table sync_targets (
     -- Set when keys in scope changed and the platform has not caught up.
     -- A run clears it only when nothing changed after the run started.
     dirty_at        timestamptz,
+    -- The next run pushes every key, even those whose digest matches: set by
+    -- 立即同步 and when the platform settings change.
+    push_all        boolean     not null default false,
     -- When the worker next pushes; null when nothing is due.
     next_run_at     timestamptz,
     -- Failed runs in a row, for spacing out retries.

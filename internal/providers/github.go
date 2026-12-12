@@ -112,11 +112,11 @@ func (GitHub) Open(raw json.RawMessage, token string) (Pusher, error) {
 	if base == "" {
 		base = githubAPI
 	}
-	p := base + "/repos/" + c.Repository
+	p := base + "/repos/" + c.Repository + "/actions/secrets"
 	if c.Environment != "" {
-		p += "/environments/" + url.PathEscape(c.Environment)
+		p = base + "/repos/" + c.Repository + "/environments/" + url.PathEscape(c.Environment) + "/secrets"
 	}
-	return &githubPusher{secrets: p + "/secrets", token: token}, nil
+	return &githubPusher{secrets: p, token: token}, nil
 }
 
 // encodeText is how a value travels to a platform that only stores text:
