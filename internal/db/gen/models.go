@@ -309,6 +309,38 @@ type SecretVersion struct {
 	CreatedAt   time.Time
 }
 
+type SyncPushed struct {
+	TargetID uuid.UUID
+	Name     string
+	Digest   []byte
+	PushedAt time.Time
+}
+
+type SyncTarget struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	Name          string
+	Provider      string
+	ProjectID     uuid.UUID
+	EnvironmentID uuid.UUID
+	FolderPath    string
+	Config        json.RawMessage
+	Credential    []byte
+	DirtyAt       *time.Time
+	NextRunAt     *time.Time
+	Failures      int32
+	LeaseUntil    *time.Time
+	LastRunAt     *time.Time
+	LastStatus    *string
+	LastErrorCode *string
+	LastError     *string
+	LastSkipped   json.RawMessage
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type User struct {
 	ID                uuid.UUID
 	Username          string
