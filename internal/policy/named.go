@@ -1,0 +1,147 @@
+package policy
+
+import (
+	"slices"
+	"strings"
+	"uuid"
+)
+
+// Kind is a kind of named resource inside a project that path policies grant
+// by name rather than by path: KMS keys and hosted certificates. Its scope is
+// <kind>:* for every resource of the kind, or <kind>:<name> for one.
+type Kind string
+
+const (
+	KindKMS  Kind = "kms"
+	KindCert Kind = "cert"
+)
+
+// KMS actions a path policy grants on the KMS keys of its project.
+const (
+	// ActionSign signs digests and verifies signatures.
+	ActionSign Action = "sign"
+	// ActionCrypt encrypts and decrypts.
+	ActionCrypt Action = "crypt"
+	// ActionManage creates and deletes keys or certificates.
+	ActionManage Action = "manage"
+)
+
+// Certificate actions a path policy grants on the hosted certificates of its project.
+const (
+	// ActionView lists and shows certificates and downloads them without private keys.
+	ActionView Action = "view"
+	// ActionPrivateKey downloads certificates with their private keys.
+	ActionPrivateKey Action = "private_key"
+)
+
+// KMSActions in display order.
+var KMSActions = []Action{ActionSign, ActionCrypt, ActionManage}
+
+// CertActions in display order. Manage uploads, replaces and deletes.
+var CertActions = []Action{ActionView, ActionPrivateKey, ActionManage}
+
+// Actions lists the actions of each kind in display order.
+var Actions = map[Kind][]Action{KindKMS: KMSActions, KindCert: CertActions}
+
+// KMSPrefix starts the scope of a KMS policy: kms:* or kms:<key name>.
+const KMSPrefix = "kms:"
+
+// ResourceKind returns the kind a scope names, or "" for a secret scope. A
+// secret scope always holds a path starting with "/", these never do.
+func ResourceKind(s string) Kind {
+	s = strings.TrimSpace(s)
+	if strings.Contains(s, "/") {
+		return ""
+	}
+	for k := range Actions {
+		if strings.HasPrefix(s, string(k)+":") {
+			return k
+		}
+	}
+	return ""
+}
+
+// ParseResourceScope parses <kind>:* or <kind>:<name> and returns the kind
+// and "*" or the name.
+func ParseResourceScope(s string) (Kind, string, bool) {
+	k := ResourceKind(s)
+	if k == "" {
+		return "", "", false
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(s), string(k)+":")
+	if name != "*" && !validName(name) {
+		return "", "", false
+	}
+	return k, name, true
+}
+
+// ResourceScope is the scope string of a named resource, or of every
+// resource of the kind for "*".
+func ResourceScope(k Kind, name string) string { return string(k) + ":" + name }
+
+// IsKMSScope reports whether s names KMS keys.
+func IsKMSScope(s string) bool { return ResourceKind(s) == KindKMS }
+
+// KMSScope is the scope string of a key, or of every key for "*".
+func KMSScope(name string) string { return ResourceScope(KindKMS, name) }
+
+// CertScope is the scope string of a certificate, or of every certificate for "*".
+func CertScope(name string) string { return ResourceScope(KindCert, name) }
+
+// resourceRule is a policy on named resources: its name ("*" for all) and actions.
+type resourceRule struct {
+	name    string
+	actions []Action
+}
+
+func (p *Paths) named(k Kind, project uuid.UUID) []resourceRule { return p.resources[k][project] }
+
+// CanNamed reports whether action is allowed on the named resource of the project.
+func (p *Paths) CanNamed(k Kind, project uuid.UUID, name string, action Action) bool {
+	for _, r := range p.named(k, project) {
+		if (r.name == "*" || r.name == name) && slices.Contains(r.actions, action) {
+			return true
+		}
+	}
+	return false
+}
+
+// CanAllNamed reports whether action is allowed on every resource of the kind in
+// the project, including ones created later; creating one requires manage here.
+func (p *Paths) CanAllNamed(k Kind, project uuid.UUID, action Action) bool {
+	for _, r := range p.named(k, project) {
+		if r.name == "*" && slices.Contains(r.actions, action) {
+			return true
+		}
+	}
+	return false
+}
+
+// SeesNamed reports whether any policy names the resource.
+func (p *Paths) SeesNamed(k Kind, project uuid.UUID, name string) bool {
+	for _, r := range p.named(k, project) {
+		if r.name == "*" || r.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// SeesAnyNamed reports whether any policy of the kind names the project.
+func (p *Paths) SeesAnyNamed(k Kind, project uuid.UUID) bool { return len(p.named(k, project)) > 0 }
+
+// CanKMS reports whether action is allowed on the named key of the project.
+func (p *Paths) CanKMS(project uuid.UUID, key string, action Action) bool {
+	return p.CanNamed(KindKMS, project, key, action)
+}
+
+// CanKMSAll reports whether action is allowed on every key of the project.
+func (p *Paths) CanKMSAll(project uuid.UUID, action Action) bool {
+	return p.CanAllNamed(KindKMS, project, action)
+}
+
+// SeesKMSKey reports whether any KMS policy names the key.
+func (p *Paths) SeesKMSKey(project uuid.UUID, key string) bool { return p.SeesNamed(KindKMS, project, key) }
+
+// SeesKMS reports whether any KMS policy names the project.
+func (p *Paths) SeesKMS(project uuid.UUID) bool { return p.SeesAnyNamed(KindKMS, project) }

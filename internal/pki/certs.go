@@ -21,20 +21,43 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 )
 
-// CertOrgPath selects an organization.
-type CertOrgPath struct {
-	Org string `path:"org" doc:"Organization slug"`
+// ListCertsInput selects projects; none lists every project the caller sees.
+type ListCertsInput struct {
+	Org      string   `path:"org" doc:"Organization slug"`
+	Projects []string `query:"project" doc:"Project names; repeat for several"`
 }
 
-// CertPath selects a certificate.
+// CertProjectPath selects a project.
+type CertProjectPath struct {
+	Org     string `path:"org" doc:"Organization slug"`
+	Project string `path:"project" doc:"Project name"`
+}
+
+// CertPath selects a certificate of a project.
 type CertPath struct {
-	Org  string `path:"org" doc:"Organization slug"`
-	Cert string `path:"cert" doc:"Certificate name"`
+	Org     string `path:"org" doc:"Organization slug"`
+	Project string `path:"project" doc:"Project name"`
+	Cert    string `path:"cert" doc:"Certificate name"`
+}
+
+// CertCan is what the caller may do with a certificate besides viewing it
+// and downloading it without its private key.
+type CertCan struct {
+	PrivateKey bool `json:"private_key" doc:"Download with the private key"`
+	Manage     bool `json:"manage" doc:"Upload new versions and delete"`
+}
+
+func canOf(acc *policy.Access, project uuid.UUID, name string) CertCan {
+	return CertCan{
+		PrivateKey: can(acc, project, name, policy.ActionPrivateKey),
+		Manage:     can(acc, project, name, policy.ActionManage),
+	}
 }
 
 // CertSummary is a row of the certificate list.
 type CertSummary struct {
 	ID            string     `json:"id"`
+	Project       string     `json:"project"`
 	Name          string     `json:"name"`
 	Category      string     `json:"category" enum:"web,mobile,payment,client"`
 	Subject       string     `json:"subject" doc:"Subject of the leaf certificate; empty without a certificate"`
@@ -46,6 +69,7 @@ type CertSummary struct {
 	SourceFormat  string     `json:"source_format" enum:"pem,der,pkcs12,jks,pkcs8"`
 	Version       int        `json:"version"`
 	UpdatedAt     time.Time  `json:"updated_at"`
+	Can           CertCan    `json:"can"`
 }
 
 // CertListOutput lists the certificates of an organization.
@@ -56,8 +80,8 @@ type CertListOutput struct {
 	}
 }
 
-func (s *Service) list(ctx context.Context, in *CertOrgPath) (*CertListOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.View)
+func (s *Service) list(ctx context.Context, in *ListCertsInput) (*CertListOutput, error) {
+	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +95,17 @@ func (s *Service) list(ctx context.Context, in *CertOrgPath) (*CertListOutput, e
 	out.Body.ReminderDays = pts
 	out.Body.Certificates = make([]CertSummary, 0, len(rows))
 	for _, r := range rows {
+		if len(in.Projects) > 0 && !slices.Contains(in.Projects, r.ProjectName) {
+			continue
+		}
+		if !sees(acc, r.ProjectID, r.Name) {
+			continue
+		}
 		status, left := Status(r.NotAfter, at, pts)
 		out.Body.Certificates = append(out.Body.Certificates, CertSummary{
-			ID: r.ID.String(), Name: r.Name, Category: r.Category, Subject: r.Subject, NotAfter: utc(r.NotAfter),
+			ID: r.ID.String(), Project: r.ProjectName, Name: r.Name, Category: r.Category, Subject: r.Subject, NotAfter: utc(r.NotAfter),
 			Status: status, DaysLeft: left, HasPrivateKey: r.HasPrivateKey, ChainComplete: r.ChainComplete,
-			SourceFormat: r.SourceFormat, Version: int(r.CurrentVersion), UpdatedAt: r.UpdatedAt,
+			SourceFormat: r.SourceFormat, Version: int(r.CurrentVersion), UpdatedAt: r.UpdatedAt, Can: canOf(acc, r.ProjectID, r.Name),
 		})
 	}
 	return out, nil
@@ -111,18 +141,19 @@ type CertDetailOutput struct {
 }
 
 func (s *Service) get(ctx context.Context, in *CertPath) (*CertDetailOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.View)
+	acc, p, err := s.project(ctx, in.Org, in.Project)
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.load(ctx, acc.Org.ID, in.Cert)
+	c, err := s.load(ctx, acc, p, in.Cert)
 	if err != nil {
 		return nil, err
 	}
-	return s.detail(ctx, s.DB.Queries, acc.Org, c)
+	return s.detail(ctx, s.DB.Queries, acc, p, c)
 }
 
-func (s *Service) detail(ctx context.Context, q *gen.Queries, org gen.Org, c gen.Certificate) (*CertDetailOutput, error) {
+func (s *Service) detail(ctx context.Context, q *gen.Queries, acc *policy.Access, p gen.Project, c gen.Certificate) (*CertDetailOutput, error) {
+	org := acc.Org
 	versions, err := q.ListCertificateVersions(ctx, c.ID)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -154,9 +185,9 @@ func (s *Service) detail(ctx context.Context, q *gen.Queries, org gen.Org, c gen
 	}
 	cv := out.Body.Current
 	out.Body.Certificate = CertSummary{
-		ID: c.ID.String(), Name: c.Name, Category: c.Category, Subject: cv.Subject, NotAfter: cv.NotAfter,
+		ID: c.ID.String(), Project: p.Name, Name: c.Name, Category: c.Category, Subject: cv.Subject, NotAfter: cv.NotAfter,
 		Status: cv.Status, DaysLeft: cv.DaysLeft, HasPrivateKey: cv.HasPrivateKey, ChainComplete: cv.ChainComplete,
-		SourceFormat: cv.SourceFormat, Version: cv.Version, UpdatedAt: c.UpdatedAt,
+		SourceFormat: cv.SourceFormat, Version: cv.Version, UpdatedAt: c.UpdatedAt, Can: canOf(acc, p.ID, c.Name),
 	}
 	out.Body.Reminders = []CertReminder{}
 	if cur.NotAfter != nil {
@@ -202,7 +233,7 @@ type CertInspection struct {
 
 // InspectCertInput parses an upload without saving it.
 type InspectCertInput struct {
-	CertOrgPath
+	CertProjectPath
 	Body CertUploadBody
 }
 
@@ -244,8 +275,20 @@ func inspection(b *Bundle, pts []int) CertInspection {
 	return out
 }
 
+// uploader finds a project the caller may upload certificates to.
+func (s *Service) uploader(ctx context.Context, org, project string) (*policy.Access, gen.Project, error) {
+	acc, p, err := s.project(ctx, org, project)
+	if err != nil {
+		return nil, p, err
+	}
+	if !canUpload(acc, p.ID) {
+		return nil, p, apierr.Forbidden()
+	}
+	return acc, p, nil
+}
+
 func (s *Service) inspect(ctx context.Context, in *InspectCertInput) (*InspectCertOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
+	acc, _, err := s.uploader(ctx, in.Org, in.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +301,7 @@ func (s *Service) inspect(ctx context.Context, in *InspectCertInput) (*InspectCe
 
 // CreateCertInput uploads a new certificate.
 type CreateCertInput struct {
-	CertOrgPath
+	CertProjectPath
 	Body struct {
 		CertUploadBody
 		Name     string `json:"name" doc:"1 to 63 lowercase letters, digits and hyphens, not starting with a hyphen; others fail with invalid_name"`
@@ -267,7 +310,7 @@ type CreateCertInput struct {
 }
 
 func (s *Service) create(ctx context.Context, in *CreateCertInput) (*CertDetailOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
+	acc, p, err := s.uploader(ctx, in.Org, in.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -282,18 +325,21 @@ func (s *Service) create(ctx context.Context, in *CreateCertInput) (*CertDetailO
 	id := uuid.NewV7()
 	var c gen.Certificate
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		if err := q.CreateCertificate(ctx, gen.CreateCertificateParams{ID: id, OrgID: acc.Org.ID, Name: name, Category: in.Body.Category}); err != nil {
+		if err := q.CreateCertificate(ctx, gen.CreateCertificateParams{ID: id, OrgID: acc.Org.ID, ProjectID: p.ID, Name: name, Category: in.Body.Category}); err != nil {
 			return err
 		}
-		if err := s.insertVersion(ctx, q, acc.Org, id, 1, b, in.Body.CertUploadBody); err != nil {
+		if err := s.insertVersion(ctx, q, p, id, 1, b, in.Body.CertUploadBody); err != nil {
 			return err
 		}
 		var err error
 		if c, err = q.LockCertificate(ctx, gen.LockCertificateParams{OrgID: acc.Org.ID, ID: id}); err != nil {
 			return err
 		}
+		if err := grantUploader(ctx, q, acc, p.ID, name); err != nil {
+			return err
+		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionCertCreate, ResourceType: "certificate", Resource: name,
+			OrgID: &acc.Org.ID, Action: audit.ActionCertCreate, ResourceType: "certificate", Resource: p.Name + "/" + name,
 			Detail: map[string]any{"category": in.Body.Category, "format": b.Format, "private_key": b.Key != nil},
 		})
 	})
@@ -303,17 +349,48 @@ func (s *Service) create(ctx context.Context, in *CreateCertInput) (*CertDetailO
 	if err != nil {
 		return nil, fail(err)
 	}
-	return s.detail(ctx, s.DB.Queries, acc.Org, c)
+	if acc, err = s.Access.ForOrg(ctx, in.Org); err != nil {
+		return nil, err
+	}
+	return s.detail(ctx, s.DB.Queries, acc, p, c)
 }
 
-func (s *Service) insertVersion(ctx context.Context, q *gen.Queries, org gen.Org, certID uuid.UUID, version int32, b *Bundle, up CertUploadBody) error {
+// grantUploader gives a user who uploads a certificate every action on it,
+// unless a policy or 证书托管 already does, so the uploader keeps it in
+// view and in hand. Machine identities get no policy: an administrator
+// grants them.
+func grantUploader(ctx context.Context, q *gen.Queries, acc *policy.Access, project uuid.UUID, name string) error {
+	if acc.Principal.Machine != nil {
+		return nil
+	}
+	missing := false
+	for _, a := range policy.CertActions {
+		if !can(acc, project, name, a) {
+			missing = true
+		}
+	}
+	if !missing {
+		return nil
+	}
+	acts := make([]string, len(policy.CertActions))
+	for i, a := range policy.CertActions {
+		acts[i] = string(a)
+	}
+	creator := acc.Principal.UserID
+	return q.CreatePathPolicy(ctx, gen.CreatePathPolicyParams{
+		ID: uuid.NewV7(), OrgID: acc.Org.ID, ProjectID: project, SubjectType: "user", SubjectID: creator,
+		Scope: policy.CertScope(name), Actions: acts, CreatedBy: &creator,
+	})
+}
+
+func (s *Service) insertVersion(ctx context.Context, q *gen.Queries, p gen.Project, certID uuid.UUID, version int32, b *Bundle, up CertUploadBody) error {
 	id := uuid.NewV7()
 	plain, err := Encode(b)
 	if err != nil {
 		return err
 	}
 	defer clear(plain)
-	ct, dk, err := s.seal(org, id, plain)
+	ct, dk, err := s.seal(p, id, plain)
 	if err != nil {
 		return err
 	}
@@ -322,20 +399,23 @@ func (s *Service) insertVersion(ctx context.Context, q *gen.Queries, org gen.Org
 	if err != nil {
 		return err
 	}
-	p := gen.InsertCertificateVersionParams{
+	row := gen.InsertCertificateVersionParams{
 		ID: id, CertificateID: certID, Version: version, SourceFormat: b.Format, FileName: cleanFileName(up.FileName),
 		Size: int32(len(up.File) + len(up.KeyFile)), HasPrivateKey: b.Key != nil, Details: details, Ciphertext: ct, DataKey: dk,
 	}
 	if len(b.Certs) > 0 {
 		leaf := b.Certs[0]
-		p.Subject = d.Certificates[0].Subject.Text
-		p.NotBefore, p.NotAfter = ptr(leaf.NotBefore.UTC()), ptr(leaf.NotAfter.UTC())
-		p.ChainComplete = ptr(b.ChainComplete)
+		row.Subject = d.Certificates[0].Subject.Text
+		row.NotBefore, row.NotAfter = ptr(leaf.NotBefore.UTC()), ptr(leaf.NotAfter.UTC())
+		row.ChainComplete = ptr(b.ChainComplete)
 	}
 	if pr := auth.FromContext(ctx); pr != nil {
-		p.UploadedBy, p.UploadedByName = ptr(pr.UserID), pr.Name()
+		row.UploadedByName = pr.Name()
+		if pr.Machine == nil {
+			row.UploadedBy = ptr(pr.UserID)
+		}
 	}
-	return q.InsertCertificateVersion(ctx, p)
+	return q.InsertCertificateVersion(ctx, row)
 }
 
 func cleanFileName(n string) string {
@@ -356,12 +436,25 @@ type NewCertVersionInput struct {
 	Body CertUploadBody
 }
 
-func (s *Service) newVersion(ctx context.Context, in *NewCertVersionInput) (*CertDetailOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
+// manager finds a certificate the caller may manage: 404 when the caller
+// does not see it, 403 when they see it without manage.
+func (s *Service) manager(ctx context.Context, in *CertPath) (*policy.Access, gen.Project, gen.Certificate, error) {
+	acc, p, err := s.project(ctx, in.Org, in.Project)
 	if err != nil {
-		return nil, err
+		return nil, p, gen.Certificate{}, err
 	}
-	c, err := s.load(ctx, acc.Org.ID, in.Cert)
+	c, err := s.load(ctx, acc, p, in.Cert)
+	if err != nil {
+		return nil, p, c, err
+	}
+	if !can(acc, p.ID, c.Name, policy.ActionManage) {
+		return nil, p, c, apierr.Forbidden()
+	}
+	return acc, p, c, nil
+}
+
+func (s *Service) newVersion(ctx context.Context, in *NewCertVersionInput) (*CertDetailOutput, error) {
+	acc, p, c, err := s.manager(ctx, &in.CertPath)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +471,7 @@ func (s *Service) newVersion(ctx context.Context, in *NewCertVersionInput) (*Cer
 			return err
 		}
 		next := locked.CurrentVersion + 1
-		if err := s.insertVersion(ctx, q, acc.Org, c.ID, next, b, in.Body); err != nil {
+		if err := s.insertVersion(ctx, q, p, c.ID, next, b, in.Body); err != nil {
 			return err
 		}
 		if err := q.SetCertificateVersion(ctx, gen.SetCertificateVersionParams{ID: c.ID, CurrentVersion: next}); err != nil {
@@ -388,22 +481,18 @@ func (s *Service) newVersion(ctx context.Context, in *NewCertVersionInput) (*Cer
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionCertVersion, ResourceType: "certificate", Resource: c.Name,
+			OrgID: &acc.Org.ID, Action: audit.ActionCertVersion, ResourceType: "certificate", Resource: p.Name + "/" + c.Name,
 			Detail: map[string]any{"version": next, "format": b.Format, "private_key": b.Key != nil},
 		})
 	})
 	if err != nil {
 		return nil, fail(err)
 	}
-	return s.detail(ctx, s.DB.Queries, acc.Org, c)
+	return s.detail(ctx, s.DB.Queries, acc, p, c)
 }
 
 func (s *Service) delete(ctx context.Context, in *CertPath) (*struct{}, error) {
-	acc, err := s.access(ctx, in.Org, policy.Edit)
-	if err != nil {
-		return nil, err
-	}
-	c, err := s.load(ctx, acc.Org.ID, in.Cert)
+	acc, p, c, err := s.manager(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -415,8 +504,12 @@ func (s *Service) delete(ctx context.Context, in *CertPath) (*struct{}, error) {
 		if n == 0 {
 			return apierr.NotFound("certificate")
 		}
+		// Policies on this one certificate go with it.
+		if err := q.DeleteScopePolicies(ctx, gen.DeleteScopePoliciesParams{ProjectID: p.ID, Scope: policy.CertScope(c.Name)}); err != nil {
+			return err
+		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &acc.Org.ID, Action: audit.ActionCertDelete, ResourceType: "certificate", Resource: c.Name,
+			OrgID: &acc.Org.ID, Action: audit.ActionCertDelete, ResourceType: "certificate", Resource: p.Name + "/" + c.Name,
 			Detail: map[string]any{"versions": c.CurrentVersion},
 		})
 	})
@@ -441,16 +534,16 @@ type ExportCertOutput struct {
 	Body struct {
 		FileName   string `json:"file_name"`
 		Content    []byte `json:"content"`
-		PrivateKey bool   `json:"private_key" doc:"Whether the file includes the private key; only callers who may change certificates get it"`
+		PrivateKey bool   `json:"private_key" doc:"Whether the file includes the private key; only callers granted private_key get it"`
 	}
 }
 
 func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertOutput, error) {
-	acc, err := s.access(ctx, in.Org, policy.View)
+	acc, p, err := s.project(ctx, in.Org, in.Project)
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.load(ctx, acc.Org.ID, in.Cert)
+	c, err := s.load(ctx, acc, p, in.Cert)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +558,7 @@ func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertO
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	b, err := s.open(acc.Org, v)
+	b, err := s.open(p, v)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -481,7 +574,7 @@ func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertO
 			return nil, apierr.Invalid(apierr.Field("body.password", CodeExportPasswordTooShort, "at least 6 characters"))
 		}
 	}
-	withKey := b.Key != nil && acc.Settings.Can(itemHosted, policy.Edit)
+	withKey := b.Key != nil && can(acc, p.ID, c.Name, policy.ActionPrivateKey)
 	if len(b.Certs) == 0 && !withKey {
 		return nil, apierr.Forbidden()
 	}
@@ -493,7 +586,7 @@ func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertO
 		return nil, apierr.Internal(err)
 	}
 	err = audit.Record(ctx, s.DB.Queries, audit.Event{
-		OrgID: &acc.Org.ID, Action: audit.ActionCertExport, ResourceType: "certificate", Resource: c.Name,
+		OrgID: &acc.Org.ID, Action: audit.ActionCertExport, ResourceType: "certificate", Resource: p.Name + "/" + c.Name,
 		Detail: map[string]any{"version": v.Version, "format": format, "private_key": withKey},
 	})
 	if err != nil {

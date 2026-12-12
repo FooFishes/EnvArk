@@ -18,7 +18,7 @@ import (
 
 func reminderRow(notAfter time.Time) gen.ListReminderCandidatesRow {
 	return gen.ListReminderCandidatesRow{
-		CertificateID: uuid.NewV7(), OrgID: uuid.NewV7(), Name: "api-example-com", Category: CategoryWeb,
+		CertificateID: uuid.NewV7(), OrgID: uuid.NewV7(), ProjectID: uuid.NewV7(), ProjectName: "web", Name: "api-example-com", Category: CategoryWeb,
 		VersionID: uuid.NewV7(), Version: 3, NotAfter: &notAfter, Subject: "CN=api.example.com",
 		OrgSlug: "k7m2xq9p", OrgName: "Acme",
 	}
@@ -32,7 +32,7 @@ func TestReminderEvent(t *testing.T) {
 	if ev.Event != EventExpiring || ev.DaysLeft != 7 || ev.ReminderDays != 7 || ev.Certificate.Version != 3 {
 		t.Fatalf("event %+v", ev)
 	}
-	if ev.URL != "https://envark.example.com/o/k7m2xq9p/certs/api-example-com" {
+	if ev.URL != "https://envark.example.com/o/k7m2xq9p/certs/web/api-example-com" {
 		t.Fatalf("url %q", ev.URL)
 	}
 	raw, _ := json.Marshal(ev)
@@ -46,7 +46,7 @@ func TestReminderEvent(t *testing.T) {
 		t.Fatalf("url %q", ev.URL)
 	}
 	subject, text := ReminderMail(s.event(r, 7, now))
-	if subject != "证书 api-example-com 将在 7 天后到期" || !strings.Contains(text, "https://envark.example.com/o/k7m2xq9p/certs/api-example-com") || !strings.Contains(text, "CN=api.example.com") {
+	if subject != "证书 web/api-example-com 将在 7 天后到期" || !strings.Contains(text, "https://envark.example.com/o/k7m2xq9p/certs/web/api-example-com") || !strings.Contains(text, "CN=api.example.com") {
 		t.Fatalf("mail %q %q", subject, text)
 	}
 }
@@ -93,7 +93,7 @@ func TestWebhookChannel(t *testing.T) {
 	settings, _ := json.Marshal(identity.OrgSettings{ExpiryWebhooks: []identity.StoredWebhook{{ID: "h1", URL: srv.URL}}})
 	org := gen.Org{ID: uuid.NewV7(), Slug: "k7m2xq9p", Settings: settings}
 	ch := &WebhookChannel{}
-	targets, err := ch.Targets(context.Background(), nil, org)
+	targets, err := ch.Targets(context.Background(), nil, org, CertRef{})
 	if err != nil || len(targets) != 1 || targets[0] != "h1" {
 		t.Fatalf("targets %v %v", targets, err)
 	}

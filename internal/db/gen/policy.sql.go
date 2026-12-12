@@ -73,6 +73,21 @@ func (q *Queries) CreateRoleBinding(ctx context.Context, arg CreateRoleBindingPa
 	return err
 }
 
+const deleteScopePolicies = `-- name: DeleteScopePolicies :exec
+delete from path_policies where project_id = $1 and scope = $2
+`
+
+type DeleteScopePoliciesParams struct {
+	ProjectID uuid.UUID
+	Scope     string
+}
+
+// Removes the policies naming one KMS key or certificate when it is deleted.
+func (q *Queries) DeleteScopePolicies(ctx context.Context, arg DeleteScopePoliciesParams) error {
+	_, err := q.db.Exec(ctx, deleteScopePolicies, arg.ProjectID, arg.Scope)
+	return err
+}
+
 const listPathPoliciesForSubjects = `-- name: ListPathPoliciesForSubjects :many
 select p.id, p.project_id, p.scope, p.actions
 from path_policies p

@@ -282,7 +282,10 @@ func certsSetup(t *testing.T) (*httptest.Server, Deps, *client, string) {
 		} `json:"orgs"`
 	}
 	alice.must("GET", "/me", nil, &me)
-	return srv, d, alice, "/orgs/" + me.Orgs[0].Slug
+	o := "/orgs/" + me.Orgs[0].Slug
+	// Certificates live in a project.
+	alice.must("POST", o+"/projects", map[string]any{"name": "web", "environments": []map[string]string{{"name": "dev", "color": "celadon"}}}, nil)
+	return srv, d, alice, o
 }
 
 const certsPW = "correct horse battery"
@@ -459,7 +462,7 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 
 	// Inspecting parses without saving.
 	var in certInspectionView
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": selfPEM, "file_name": "self.pem"})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": selfPEM, "file_name": "self.pem"})
 	if in.SourceFormat != "pem" || in.SuggestedCategory != "web" || in.Status != "expiring" || in.DaysLeft != 10 || in.NotAfter == nil {
 		t.Fatalf("inspection = %+v", in)
 	}
@@ -497,34 +500,34 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	chainLeaf, chainKey := p.leaf("api.example.com", days(200))
 	chainPEM := certsPEM(t, []*x509.Certificate{chainLeaf, p.inter}, nil)
 	keyPEM := certsPEM(t, nil, chainKey)
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": chainPEM, "key_file": keyPEM})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": chainPEM, "key_file": keyPEM})
 	if in.Details.ChainComplete || in.Details.ChainLength != 2 || in.Details.MissingIssuer == nil ||
 		in.Details.MissingIssuer.Text != "CN=EnvArk IT Root, O=EnvArk IT, C=CN" || in.Details.PrivateKey == nil {
 		t.Fatalf("chain details = %+v", in.Details)
 	}
 	// With the root it is complete, whatever the order of the upload.
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": certsPEM(t, []*x509.Certificate{p.root, chainLeaf, p.inter}, nil)})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": certsPEM(t, []*x509.Certificate{p.root, chainLeaf, p.inter}, nil)})
 	if !in.Details.ChainComplete || in.Details.ChainLength != 3 || in.Details.Certificates[0].Subject.Text != "CN=api.example.com, O=Acme" {
 		t.Fatalf("full chain details = %+v", in.Details)
 	}
 
 	// Upload errors name the field and the cause.
 	otherKey := certsPEM(t, nil, certsECKey(t))
-	certsExpectField(alice, 422, "body.key_file", "cert_key_mismatch", "POST", o+"/inspect-certificate", map[string]any{"file": chainPEM, "key_file": otherKey})
-	certsExpectField(alice, 422, "body.file", "cert_key_mismatch", "POST", o+"/inspect-certificate", map[string]any{"file": append(slices.Clone(chainPEM), otherKey...)})
-	certsExpectField(alice, 422, "body.key_file", "cert_key_present", "POST", o+"/inspect-certificate", map[string]any{"file": selfPEM, "key_file": keyPEM})
-	certsExpectField(alice, 422, "body.file", "cert_unreadable", "POST", o+"/inspect-certificate", map[string]any{"file": []byte("not a certificate at all")})
-	certsExpectField(alice, 422, "body.file", "cert_empty", "POST", o+"/inspect-certificate", map[string]any{"file": []byte("  \n")})
-	certsExpectField(alice, 422, "body.file", "file_too_large", "POST", o+"/inspect-certificate", map[string]any{"file": bytes.Repeat([]byte("A"), pki.MaxFileSize+1)})
+	certsExpectField(alice, 422, "body.key_file", "cert_key_mismatch", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": chainPEM, "key_file": otherKey})
+	certsExpectField(alice, 422, "body.file", "cert_key_mismatch", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": append(slices.Clone(chainPEM), otherKey...)})
+	certsExpectField(alice, 422, "body.key_file", "cert_key_present", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": selfPEM, "key_file": keyPEM})
+	certsExpectField(alice, 422, "body.file", "cert_unreadable", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": []byte("not a certificate at all")})
+	certsExpectField(alice, 422, "body.file", "cert_empty", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": []byte("  \n")})
+	certsExpectField(alice, 422, "body.file", "file_too_large", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": bytes.Repeat([]byte("A"), pki.MaxFileSize+1)})
 	//nolint:staticcheck // Legacy encrypted PEM keys are what OpenSSL 1.x writes.
 	encBlock, err := x509.EncryptPEMBlock(rand.Reader, "EC PRIVATE KEY", func() []byte { b, _ := x509.MarshalECPrivateKey(chainKey); return b }(), []byte("key-pass"), x509.PEMCipherAES256)
 	if err != nil {
 		t.Fatal(err)
 	}
 	encKey := pem.EncodeToMemory(encBlock)
-	certsExpectField(alice, 422, "body.key_password", "cert_key_password_required", "POST", o+"/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey})
-	certsExpectField(alice, 422, "body.key_password", "cert_key_password_incorrect", "POST", o+"/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey, "key_password": "wrong"})
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey, "key_password": "key-pass"})
+	certsExpectField(alice, 422, "body.key_password", "cert_key_password_required", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey})
+	certsExpectField(alice, 422, "body.key_password", "cert_key_password_incorrect", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey, "key_password": "wrong"})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": chainPEM, "key_file": encKey, "key_password": "key-pass"})
 
 	// A PKCS#12 file with a password, holding the chain.
 	p12Leaf, p12Key := p.leaf("pay.example.com", days(45))
@@ -532,9 +535,9 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	certsExpectField(alice, 422, "body.password", "cert_password_required", "POST", o+"/inspect-certificate", map[string]any{"file": p12, "file_name": "pay.p12"})
-	certsExpectField(alice, 422, "body.password", "cert_password_incorrect", "POST", o+"/inspect-certificate", map[string]any{"file": p12, "password": "nope"})
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": p12, "password": "p12-pass"})
+	certsExpectField(alice, 422, "body.password", "cert_password_required", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": p12, "file_name": "pay.p12"})
+	certsExpectField(alice, 422, "body.password", "cert_password_incorrect", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": p12, "password": "nope"})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": p12, "password": "p12-pass"})
 	if in.SourceFormat != "pkcs12" || !in.Details.ChainComplete || in.Details.ChainLength != 3 || in.Details.PrivateKey == nil || in.Details.PrivateKey.Algorithm != "ECDSA P-256" {
 		t.Fatalf("pkcs12 inspection = %+v", in)
 	}
@@ -543,19 +546,19 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	expiredCert, expiredKey := p.leaf("old.example.com", time.Now().Add(-72*time.Hour))
 	apnsKey := certsPEM(t, nil, certsECKey(t))
 	var created certDetailView
-	alice.must("POST", o+"/certs", map[string]any{"name": "web-leaf", "category": "web", "file": selfPEM, "file_name": `C:\certs\self.pem`}, &created)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "web-leaf", "category": "web", "file": selfPEM, "file_name": `C:\certs\self.pem`}, &created)
 	if created.Certificate.Version != 1 || created.Current.FileName != "self.pem" || created.Current.UploadedBy != "alice" || created.Current.Size != len(selfPEM) {
 		t.Fatalf("created = %+v", created)
 	}
-	alice.must("POST", o+"/certs", map[string]any{"name": "chain-cert", "category": "client", "file": chainPEM, "key_file": keyPEM}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "pay-p12", "category": "payment", "file": p12, "password": "p12-pass", "file_name": "pay.p12"}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "old-cert", "category": "web", "file": certsPEM(t, []*x509.Certificate{expiredCert, p.inter, p.root}, expiredKey)}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "apns-key", "category": "mobile", "file": apnsKey, "file_name": "AuthKey.p8"}, nil)
-	certsExpectField(alice, 409, "body.name", "name_taken", "POST", o+"/certs", map[string]any{"name": "web-leaf", "category": "web", "file": selfPEM})
-	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/certs", map[string]any{"name": "Web Leaf", "category": "web", "file": selfPEM})
-	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/certs", map[string]any{"name": strings.Repeat("a", 64), "category": "web", "file": selfPEM})
-	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/certs", map[string]any{"name": "", "category": "web", "file": selfPEM})
-	certsExpectField(alice, 422, "body.password", "cert_password_required", "POST", o+"/certs", map[string]any{"name": "bad-p12", "category": "mobile", "file": p12})
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "chain-cert", "category": "client", "file": chainPEM, "key_file": keyPEM}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "pay-p12", "category": "payment", "file": p12, "password": "p12-pass", "file_name": "pay.p12"}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "old-cert", "category": "web", "file": certsPEM(t, []*x509.Certificate{expiredCert, p.inter, p.root}, expiredKey)}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "apns-key", "category": "mobile", "file": apnsKey, "file_name": "AuthKey.p8"}, nil)
+	certsExpectField(alice, 409, "body.name", "name_taken", "POST", o+"/projects/web/certs", map[string]any{"name": "web-leaf", "category": "web", "file": selfPEM})
+	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/projects/web/certs", map[string]any{"name": "Web Leaf", "category": "web", "file": selfPEM})
+	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/projects/web/certs", map[string]any{"name": strings.Repeat("a", 64), "category": "web", "file": selfPEM})
+	certsExpectField(alice, 422, "body.name", "invalid_name", "POST", o+"/projects/web/certs", map[string]any{"name": "", "category": "web", "file": selfPEM})
+	certsExpectField(alice, 422, "body.password", "cert_password_required", "POST", o+"/projects/web/certs", map[string]any{"name": "bad-p12", "category": "mobile", "file": p12})
 
 	// The list: nearest expiry first, no expiry last, with the expiry marks.
 	list = certsCall[certListView](alice, "GET", o+"/certs", nil)
@@ -576,22 +579,22 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	// The detail: every point that passed before the upload is skipped, the
 	// most recent one is about to be sent.
 	var detail certDetailView
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/web-leaf", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/web-leaf", nil)
 	if got := detail.states(); got != "30:skipped 14:pending 7:scheduled 1:scheduled" {
 		t.Fatalf("web-leaf reminders = %s", got)
 	}
 	if !slices.Equal(detail.Formats, []string{"pem", "pkcs12", "jks", "base64"}) || len(detail.Versions) != 1 {
 		t.Fatalf("web-leaf detail = %+v", detail)
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/old-cert", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/old-cert", nil)
 	if detail.Certificate.Status != "expired" || detail.states() != "30:skipped 14:skipped 7:skipped 1:skipped" {
 		t.Fatalf("old-cert = %s %s", detail.Certificate.Status, detail.states())
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/apns-key", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/apns-key", nil)
 	if len(detail.Reminders) != 0 || !slices.Equal(detail.Formats, []string{"pem", "base64"}) || detail.Certificate.Status != "none" {
 		t.Fatalf("apns-key detail = %+v", detail)
 	}
-	alice.expect(http.StatusNotFound, "not_found", "GET", o+"/certs/nope", nil)
+	alice.expect(http.StatusNotFound, "not_found", "GET", o+"/projects/web/certs/nope", nil)
 
 	// Members: bob may view certificates only, carol has no certificate permission.
 	viewer := certsRole(alice, o, "cert-viewer", map[string]string{"certificates.hosted": "view"})
@@ -601,35 +604,38 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	if len(list.Certificates) != 5 {
 		t.Fatalf("bob sees %d certificates", len(list.Certificates))
 	}
-	detail = certsCall[certDetailView](bob, "GET", o+"/certs/web-leaf", nil)
-	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/inspect-certificate", map[string]any{"file": selfPEM})
-	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/certs", map[string]any{"name": "bobs", "category": "web", "file": selfPEM})
-	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/certs/web-leaf/versions", map[string]any{"file": selfPEM})
-	bob.expect(http.StatusForbidden, "forbidden", "DELETE", o+"/certs/web-leaf", nil)
-	carol.expect(http.StatusForbidden, "forbidden", "GET", o+"/certs", nil)
-	carol.expect(http.StatusForbidden, "forbidden", "GET", o+"/certs/web-leaf", nil)
-	carol.expect(http.StatusForbidden, "forbidden", "POST", o+"/certs/web-leaf/export", map[string]any{"format": "pem"})
+	detail = certsCall[certDetailView](bob, "GET", o+"/projects/web/certs/web-leaf", nil)
+	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": selfPEM})
+	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/projects/web/certs", map[string]any{"name": "bobs", "category": "web", "file": selfPEM})
+	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/projects/web/certs/web-leaf/versions", map[string]any{"file": selfPEM})
+	bob.expect(http.StatusForbidden, "forbidden", "DELETE", o+"/projects/web/certs/web-leaf", nil)
+	// Without any grant the list is empty and the certificates are not found.
+	if list = certsCall[certListView](carol, "GET", o+"/certs", nil); len(list.Certificates) != 0 {
+		t.Fatalf("carol sees %d certificates", len(list.Certificates))
+	}
+	carol.expect(http.StatusNotFound, "not_found", "GET", o+"/projects/web/certs/web-leaf", nil)
+	carol.expect(http.StatusNotFound, "not_found", "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "pem"})
 
 	// Exports with the private key for alice, without it for bob.
 	var ex certExportView
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/web-leaf/export", map[string]any{"format": "pem"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "pem"})
 	certs, key := certsReadPEM(t, ex.Content)
 	if ex.FileName != "web-leaf.pem" || !ex.PrivateKey || len(certs) != 1 || !certs[0].Equal(self) || !rsaKey.Equal(key) {
 		t.Fatalf("pem export = %s %v %d certs", ex.FileName, ex.PrivateKey, len(certs))
 	}
 	pemContent := ex.Content
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/web-leaf/export", map[string]any{"format": "base64"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "base64"})
 	if decoded, err := base64.StdEncoding.DecodeString(string(ex.Content)); err != nil || !bytes.Equal(decoded, pemContent) || ex.FileName != "web-leaf.txt" {
 		t.Fatalf("base64 export %s does not decode to the PEM export: %v", ex.FileName, err)
 	}
-	certsExpectField(alice, 422, "body.password", "export_password_required", "POST", o+"/certs/pay-p12/export", map[string]any{"format": "pkcs12"})
-	certsExpectField(alice, 422, "body.password", "export_password_too_short", "POST", o+"/certs/pay-p12/export", map[string]any{"format": "jks", "password": "12345"})
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/pay-p12/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
+	certsExpectField(alice, 422, "body.password", "export_password_required", "POST", o+"/projects/web/certs/pay-p12/export", map[string]any{"format": "pkcs12"})
+	certsExpectField(alice, 422, "body.password", "export_password_too_short", "POST", o+"/projects/web/certs/pay-p12/export", map[string]any{"format": "jks", "password": "12345"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/pay-p12/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
 	gotKey, gotLeaf, gotCAs, err := pkcs12.DecodeChain(ex.Content, "export-pw")
 	if err != nil || ex.FileName != "pay-p12.p12" || !gotLeaf.Equal(p12Leaf) || !p12Key.Equal(gotKey) || len(gotCAs) != 2 {
 		t.Fatalf("pkcs12 export %s: %v, %d CAs", ex.FileName, err, len(gotCAs))
 	}
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/chain-cert/export", map[string]any{"format": "jks", "password": "export-pw"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/chain-cert/export", map[string]any{"format": "jks", "password": "export-pw"})
 	ks := keystore.New()
 	if err := ks.Load(bytes.NewReader(ex.Content), []byte("export-pw")); err != nil {
 		t.Fatalf("jks export: %v", err)
@@ -644,70 +650,70 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 
 	// Exports read back as uploads: a JKS keeps its alias; DER and the Base64
 	// text of a PKCS#12, as kept in CI variables, are recognized.
-	detail = certsCall[certDetailView](alice, "POST", o+"/certs", map[string]any{"name": "chain-jks", "category": "mobile", "file": ex.Content, "password": "export-pw", "file_name": "chain.jks"})
+	detail = certsCall[certDetailView](alice, "POST", o+"/projects/web/certs", map[string]any{"name": "chain-jks", "category": "mobile", "file": ex.Content, "password": "export-pw", "file_name": "chain.jks"})
 	if detail.Certificate.SourceFormat != "jks" || detail.Details.Alias != "chain-cert" || !detail.Certificate.HasPrivateKey || detail.Details.ChainLength != 2 {
 		t.Fatalf("jks upload = %+v %+v", detail.Certificate, detail.Details)
 	}
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/chain-jks/export", map[string]any{"format": "jks", "password": "export-pw"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/chain-jks/export", map[string]any{"format": "jks", "password": "export-pw"})
 	ks = keystore.New()
 	if err := ks.Load(bytes.NewReader(ex.Content), []byte("export-pw")); err != nil || !ks.IsPrivateKeyEntry("chain-cert") {
 		t.Fatalf("jks re-export: %v, aliases %v", err, ks.Aliases())
 	}
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": self.Raw})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": self.Raw})
 	if in.SourceFormat != "der" || in.Details.PrivateKey != nil || len(in.Details.Certificates) != 1 {
 		t.Fatalf("der inspection = %+v", in)
 	}
-	in = certsCall[certInspectionView](alice, "POST", o+"/inspect-certificate", map[string]any{"file": []byte(base64.StdEncoding.EncodeToString(p12)), "password": "p12-pass"})
+	in = certsCall[certInspectionView](alice, "POST", o+"/projects/web/inspect-certificate", map[string]any{"file": []byte(base64.StdEncoding.EncodeToString(p12)), "password": "p12-pass"})
 	if in.SourceFormat != "pkcs12" || in.Details.PrivateKey == nil {
 		t.Fatalf("base64 pkcs12 inspection = %+v", in)
 	}
 
-	ex = certsCall[certExportView](bob, "POST", o+"/certs/web-leaf/export", map[string]any{"format": "pem"})
+	ex = certsCall[certExportView](bob, "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "pem"})
 	certs, key = certsReadPEM(t, ex.Content)
 	if ex.PrivateKey || key != nil || len(certs) != 1 {
 		t.Fatalf("bob's export has a key: %v %v", ex.PrivateKey, key != nil)
 	}
-	ex = certsCall[certExportView](bob, "POST", o+"/certs/pay-p12/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
+	ex = certsCall[certExportView](bob, "POST", o+"/projects/web/certs/pay-p12/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
 	if trust, err := pkcs12.DecodeTrustStore(ex.Content, "export-pw"); err != nil || len(trust) != 3 || ex.PrivateKey {
 		t.Fatalf("bob's pkcs12 export: %v, %d certificates", err, len(trust))
 	}
-	ex = certsCall[certExportView](bob, "POST", o+"/certs/chain-cert/export", map[string]any{"format": "jks", "password": "export-pw"})
+	ex = certsCall[certExportView](bob, "POST", o+"/projects/web/certs/chain-cert/export", map[string]any{"format": "jks", "password": "export-pw"})
 	ks = keystore.New()
 	if err := ks.Load(bytes.NewReader(ex.Content), []byte("export-pw")); err != nil || slices.ContainsFunc(ks.Aliases(), ks.IsPrivateKeyEntry) || len(ks.Aliases()) != 2 {
 		t.Fatalf("bob's jks export: %v, aliases %v", err, ks.Aliases())
 	}
 
 	// A key without certificate: PEM or Base64, and only for those who may have the key.
-	certsExpectField(alice, 422, "body.format", "format_unavailable", "POST", o+"/certs/apns-key/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/apns-key/export", map[string]any{"format": "pem"})
+	certsExpectField(alice, 422, "body.format", "format_unavailable", "POST", o+"/projects/web/certs/apns-key/export", map[string]any{"format": "pkcs12", "password": "export-pw"})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/apns-key/export", map[string]any{"format": "pem"})
 	if certs, key := certsReadPEM(t, ex.Content); len(certs) != 0 || key == nil || !ex.PrivateKey {
 		t.Fatalf("apns-key export: %d certs, key %v", len(certs), key != nil)
 	}
-	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/certs/apns-key/export", map[string]any{"format": "pem"})
+	bob.expect(http.StatusForbidden, "forbidden", "POST", o+"/projects/web/certs/apns-key/export", map[string]any{"format": "pem"})
 
 	// A new version replaces the current one; the old one stays downloadable.
 	renewed := p.sign(&x509.Certificate{
 		Subject: pkix.Name{CommonName: "self.example.com"}, DNSNames: []string{"self.example.com"},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: days(300),
 	}, nil, &rsaKey.PublicKey, rsaKey)
-	detail = certsCall[certDetailView](alice, "POST", o+"/certs/web-leaf/versions", map[string]any{"file": certsPEM(t, []*x509.Certificate{renewed}, rsaKey), "file_name": "renewed.pem"})
+	detail = certsCall[certDetailView](alice, "POST", o+"/projects/web/certs/web-leaf/versions", map[string]any{"file": certsPEM(t, []*x509.Certificate{renewed}, rsaKey), "file_name": "renewed.pem"})
 	if detail.Certificate.Version != 2 || detail.Certificate.Status != "valid" || detail.Certificate.DaysLeft != 300 ||
 		len(detail.Versions) != 2 || detail.Versions[0].Version != 2 || detail.Versions[1].Version != 1 || detail.Versions[1].Status != "expiring" ||
 		detail.states() != "30:scheduled 14:scheduled 7:scheduled 1:scheduled" {
 		t.Fatalf("after a new version: %+v %s", detail.Certificate, detail.states())
 	}
-	ex = certsCall[certExportView](alice, "POST", o+"/certs/web-leaf/export", map[string]any{"format": "pem", "version": 1})
+	ex = certsCall[certExportView](alice, "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "pem", "version": 1})
 	if certs, _ := certsReadPEM(t, ex.Content); ex.FileName != "web-leaf-v1.pem" || len(certs) != 1 || !certs[0].Equal(self) {
 		t.Fatalf("version 1 export = %s", ex.FileName)
 	}
-	alice.expect(http.StatusNotFound, "not_found", "POST", o+"/certs/web-leaf/export", map[string]any{"format": "pem", "version": 9})
-	alice.expect(http.StatusNotFound, "not_found", "POST", o+"/certs/nope/versions", map[string]any{"file": selfPEM})
-	certsExpectField(alice, 422, "body.file", "cert_unreadable", "POST", o+"/certs/web-leaf/versions", map[string]any{"file": []byte("garbage")})
+	alice.expect(http.StatusNotFound, "not_found", "POST", o+"/projects/web/certs/web-leaf/export", map[string]any{"format": "pem", "version": 9})
+	alice.expect(http.StatusNotFound, "not_found", "POST", o+"/projects/web/certs/nope/versions", map[string]any{"file": selfPEM})
+	certsExpectField(alice, 422, "body.file", "cert_unreadable", "POST", o+"/projects/web/certs/web-leaf/versions", map[string]any{"file": []byte("garbage")})
 
 	// Deleting takes every version and the key with it.
-	alice.must("DELETE", o+"/certs/chain-cert", nil, nil)
-	alice.expect(http.StatusNotFound, "not_found", "GET", o+"/certs/chain-cert", nil)
-	alice.expect(http.StatusNotFound, "not_found", "DELETE", o+"/certs/chain-cert", nil)
+	alice.must("DELETE", o+"/projects/web/certs/chain-cert", nil, nil)
+	alice.expect(http.StatusNotFound, "not_found", "GET", o+"/projects/web/certs/chain-cert", nil)
+	alice.expect(http.StatusNotFound, "not_found", "DELETE", o+"/projects/web/certs/chain-cert", nil)
 	var left int
 	if err := d.DB.Pool.QueryRow(ctx, "select count(*) from certificate_versions v join certificates c on c.id = v.certificate_id where c.name = 'chain-cert'").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d versions of a deleted certificate remain: %v", left, err)
@@ -738,13 +744,13 @@ func TestIntegrationCertsUploadAndExport(t *testing.T) {
 	}
 	if got := audited("cert.create"); len(got) != 6 {
 		t.Fatalf("cert.create events = %v", got)
-	} else if last := got[len(got)-1]; last["resource"] != "web-leaf" || last["format"] != "pem" || last["private_key"] != true || last["category"] != "web" || last["actor"] != "alice" {
+	} else if last := got[len(got)-1]; last["resource"] != "web/web-leaf" || last["format"] != "pem" || last["private_key"] != true || last["category"] != "web" || last["actor"] != "alice" {
 		t.Fatalf("first cert.create = %v", last)
 	}
-	if got := audited("cert.version"); len(got) != 1 || got[0]["resource"] != "web-leaf" || got[0]["version"] != float64(2) {
+	if got := audited("cert.version"); len(got) != 1 || got[0]["resource"] != "web/web-leaf" || got[0]["version"] != float64(2) {
 		t.Fatalf("cert.version events = %v", got)
 	}
-	if got := audited("cert.delete"); len(got) != 1 || got[0]["resource"] != "chain-cert" || got[0]["versions"] != float64(1) {
+	if got := audited("cert.delete"); len(got) != 1 || got[0]["resource"] != "web/chain-cert" || got[0]["versions"] != float64(1) {
 		t.Fatalf("cert.delete events = %v", got)
 	}
 	exports := audited("cert.export")
@@ -1039,6 +1045,7 @@ type certsReminderBody struct {
 	} `json:"org"`
 	Certificate struct {
 		ID      string `json:"id"`
+		Project string `json:"project"`
 		Name    string `json:"name"`
 		Subject string `json:"subject"`
 		Version int    `json:"version"`
@@ -1065,6 +1072,9 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	certsMember(t, srv, alice, o, "frank", "", editor)
 	carol := certsMember(t, srv, alice, o, "carol", "carol@example.com")
 	alice.must("POST", o+"/members/erin/disable", nil, nil)
+	// gina may manage soon through a path policy, hank only views every certificate of web.
+	ginaID, _ := addUser(srv, alice, org, "gina")
+	hankID, _ := addUser(srv, alice, org, "hank")
 
 	// Reminder points: defaults, validation, sorting, reset.
 	var st orgSettingsView
@@ -1095,10 +1105,15 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	soonCert, soonKey := p.leaf("soon.example.com", days(10))
 	midCert, midKey := p.leaf("mid.example.com", days(45))
 	oldCert, oldKey := p.leaf("old.example.com", time.Now().Add(-time.Hour))
-	alice.must("POST", o+"/certs", map[string]any{"name": "soon", "category": "web", "file": certsPEM(t, []*x509.Certificate{soonCert, p.inter}, soonKey)}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "mid", "category": "web", "file": certsPEM(t, []*x509.Certificate{midCert}, midKey)}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "old", "category": "web", "file": certsPEM(t, []*x509.Certificate{oldCert}, oldKey)}, nil)
-	alice.must("POST", o+"/certs", map[string]any{"name": "apns", "category": "mobile", "file": certsPEM(t, nil, certsECKey(t))}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "soon", "category": "web", "file": certsPEM(t, []*x509.Certificate{soonCert, p.inter}, soonKey)}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "mid", "category": "web", "file": certsPEM(t, []*x509.Certificate{midCert}, midKey)}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "old", "category": "web", "file": certsPEM(t, []*x509.Certificate{oldCert}, oldKey)}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "apns", "category": "mobile", "file": certsPEM(t, nil, certsECKey(t))}, nil)
+	for who, grant := range map[string][]string{ginaID: {"cert:soon", "manage"}, hankID: {"cert:*", "view"}} {
+		alice.must("POST", o+"/policies", map[string]any{
+			"subject_type": "user", "subject_id": who, "project": "web", "scope": grant[0], "actions": grant[1:],
+		}, nil)
+	}
 
 	// With 60 days as the earliest point, both future certificates are expiring.
 	expiring := func(c *client) []string {
@@ -1117,7 +1132,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("expiring with 60 days = %v", got)
 	}
 	var detail certDetailView
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/mid", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/mid", nil)
 	if got := detail.states(); got != "60:pending 20:scheduled 5:scheduled" {
 		t.Fatalf("mid with 60/20/5 = %s", got)
 	}
@@ -1129,7 +1144,9 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if got := expiring(bob); !slices.Equal(got, []string{"soon"}) {
 		t.Fatalf("expiring with the defaults = %v", got)
 	}
-	carol.expect(http.StatusForbidden, "forbidden", "GET", o+"/certs", nil)
+	if got := expiring(carol); len(got) != 0 {
+		t.Fatalf("carol sees expiring %v", got)
+	}
 
 	// Webhooks: secrets are write-only, addresses are checked, ten at most.
 	hooks := startCertsHooks(t, http.StatusNoContent)
@@ -1229,11 +1246,11 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if err := json.Unmarshal(c.Body, &ev); err != nil {
 		t.Fatal(err)
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/soon", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/soon", nil)
 	if c.Event != "certificate.expiring" || !certsSigned("s3cret-hook", c.Body, c.Signature) || c.Delivery != detail.Certificate.ID+":v1:14" ||
 		ev.Event != "certificate.expiring" || ev.Org.Slug != org || ev.Certificate.Name != "soon" || ev.Certificate.ID != detail.Certificate.ID ||
 		ev.Certificate.Version != 1 || ev.DaysLeft != 10 || ev.ReminderDays != 14 || ev.Certificate.Subject != "CN=soon.example.com, O=Acme" ||
-		ev.URL != "https://envark.example.com/o/"+org+"/certs/soon" || !ev.ExpiresAt.Equal(soonCert.NotAfter) {
+		ev.Certificate.Project != "web" || ev.URL != "https://envark.example.com/o/"+org+"/certs/web/soon" || !ev.ExpiresAt.Equal(soonCert.NotAfter) {
 		t.Fatalf("reminder webhook %+v\n%s", c, c.Body)
 	}
 	brokenCalls := broken.take()
@@ -1241,17 +1258,17 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("broken webhook calls = %+v", brokenCalls)
 	}
 	mails := smtp.take()
-	if got := certsRecipients(mails); !slices.Equal(got, []string{"alice@example.com", "dave@example.com"}) {
+	if got := certsRecipients(mails); !slices.Equal(got, []string{"alice@example.com", "dave@example.com", "gina@example.com"}) {
 		t.Fatalf("reminder email went to %v", got)
 	}
-	if s := certsSubject(t, mails[0]); s != "证书 soon 将在 10 天后到期" || mails[0].From != "envark@example.com" {
+	if s := certsSubject(t, mails[0]); s != "证书 web/soon 将在 10 天后到期" || mails[0].From != "envark@example.com" {
 		t.Fatalf("reminder mail from %s: %q", mails[0].From, s)
 	}
 	if got := detail.states(); got != "30:skipped 14:sent 7:scheduled 1:scheduled" {
 		t.Fatalf("soon after the scan = %s", got)
 	}
 	// One webhook failed and waits for a retry; the other channels went out.
-	if got := detail.delivered(14); got != "console=1/0/0 webhook=1/1/0 email=2/0/0" {
+	if got := detail.delivered(14); got != "console=1/0/0 webhook=1/1/0 email=3/0/0" {
 		t.Fatalf("soon deliveries = %s", got)
 	}
 
@@ -1278,8 +1295,8 @@ func TestIntegrationCertsReminders(t *testing.T) {
 			t.Fatalf("retry delivery id %s, want %s", b.Delivery, c.Delivery)
 		}
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/soon", nil)
-	if got := detail.delivered(14); got != "console=1/0/0 webhook=1/0/1 email=2/0/0" {
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/soon", nil)
+	if got := detail.delivered(14); got != "console=1/0/0 webhook=1/0/1 email=3/0/0" {
 		t.Fatalf("soon deliveries after giving up = %s", got)
 	}
 
@@ -1290,14 +1307,14 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if len(calls) != 1 || calls[0].Delivery != detail.Certificate.ID+":v1:7" {
 		t.Fatalf("7-day reminder = %+v", calls)
 	}
-	if got := certsRecipients(smtp.take()); len(got) != 2 {
+	if got := certsRecipients(smtp.take()); len(got) != 3 {
 		t.Fatalf("7-day reminder email went to %v", got)
 	}
 	broken.take()
 
 	// A new version recomputes the reminders: mid now expires in 12 days.
 	renewed, renewedKey := p.leaf("mid.example.com", days(12))
-	detail = certsCall[certDetailView](alice, "POST", o+"/certs/mid/versions", map[string]any{"file": certsPEM(t, []*x509.Certificate{renewed}, renewedKey)})
+	detail = certsCall[certDetailView](alice, "POST", o+"/projects/web/certs/mid/versions", map[string]any{"file": certsPEM(t, []*x509.Certificate{renewed}, renewedKey)})
 	if got := detail.states(); got != "30:skipped 14:pending 7:scheduled 1:scheduled" {
 		t.Fatalf("mid v2 = %s", got)
 	}
@@ -1313,7 +1330,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if mails := smtp.take(); len(mails) != 0 {
 		t.Fatalf("%d mails without mail settings", len(mails))
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/mid", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/mid", nil)
 	if got := detail.delivered(14); got != "console=1/0/0 webhook=2/0/0" {
 		t.Fatalf("mid v2 deliveries = %s", got)
 	}
@@ -1344,7 +1361,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 		t.Fatalf("%d cert.expiry_reminder events, want 3", len(events.Events))
 	}
 	for _, e := range events.Events {
-		if e.ActorType != "system" || (e.Resource != "soon" && e.Resource != "mid") {
+		if e.ActorType != "system" || (e.Resource != "web/soon" && e.Resource != "web/mid") {
 			t.Fatalf("reminder event = %+v", e)
 		}
 	}
@@ -1356,7 +1373,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	// The scheduler as the server starts it: default channels, a scan right
 	// away, stopped with its context.
 	runCert, runKey := p.leaf("run.example.com", days(3))
-	alice.must("POST", o+"/certs", map[string]any{"name": "run", "category": "web", "file": certsPEM(t, []*x509.Certificate{runCert}, runKey)}, nil)
+	alice.must("POST", o+"/projects/web/certs", map[string]any{"name": "run", "category": "web", "file": certsPEM(t, []*x509.Certificate{runCert}, runKey)}, nil)
 	stop, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	done := make(chan struct{})
@@ -1372,7 +1389,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if err := sched.Deliver(ctx, time.Now().Add(5*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	detail = certsCall[certDetailView](alice, "GET", o+"/certs/run", nil)
+	detail = certsCall[certDetailView](alice, "GET", o+"/projects/web/certs/run", nil)
 	if got := detail.delivered(7); got != "console=1/0/0 webhook=2/0/0" {
 		t.Fatalf("run deliveries = %s (%s)", got, detail.states())
 	}
@@ -1380,7 +1397,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	broken.take()
 
 	// A certificate with sent reminders deletes with them.
-	alice.must("DELETE", o+"/certs/soon", nil, nil)
+	alice.must("DELETE", o+"/projects/web/certs/soon", nil, nil)
 	var leftover int
 	if err := d.DB.Pool.QueryRow(ctx, "select (select count(*) from certificate_reminders) + (select count(*) from certificate_reminder_deliveries d join certificate_versions v on v.id = d.version_id join certificates c on c.id = v.certificate_id where c.name = 'soon')").Scan(&leftover); err != nil || leftover != 2 {
 		t.Fatalf("%d reminders left, want those of mid and run: %v", leftover, err)

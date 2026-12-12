@@ -70,20 +70,22 @@ func (q *Queries) CountReminderDeliveries(ctx context.Context, versionID uuid.UU
 }
 
 const createCertificate = `-- name: CreateCertificate :exec
-insert into certificates (id, org_id, name, category, current_version) values ($1, $2, $3, $4, 1)
+insert into certificates (id, org_id, project_id, name, category, current_version) values ($1, $2, $3, $4, $5, 1)
 `
 
 type CreateCertificateParams struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Name     string
-	Category string
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	ProjectID uuid.UUID
+	Name      string
+	Category  string
 }
 
 func (q *Queries) CreateCertificate(ctx context.Context, arg CreateCertificateParams) error {
 	_, err := q.db.Exec(ctx, createCertificate,
 		arg.ID,
 		arg.OrgID,
+		arg.ProjectID,
 		arg.Name,
 		arg.Category,
 	)
@@ -133,16 +135,16 @@ func (q *Queries) FinishReminderDelivery(ctx context.Context, arg FinishReminder
 }
 
 const getCertificateByName = `-- name: GetCertificateByName :one
-select id, org_id, name, category, current_version, created_at, updated_at from certificates where org_id = $1 and name = $2
+select id, org_id, name, category, current_version, created_at, updated_at, project_id from certificates where project_id = $1 and name = $2
 `
 
 type GetCertificateByNameParams struct {
-	OrgID uuid.UUID
-	Name  string
+	ProjectID uuid.UUID
+	Name      string
 }
 
 func (q *Queries) GetCertificateByName(ctx context.Context, arg GetCertificateByNameParams) (Certificate, error) {
-	row := q.db.QueryRow(ctx, getCertificateByName, arg.OrgID, arg.Name)
+	row := q.db.QueryRow(ctx, getCertificateByName, arg.ProjectID, arg.Name)
 	var i Certificate
 	err := row.Scan(
 		&i.ID,
@@ -152,6 +154,7 @@ func (q *Queries) GetCertificateByName(ctx context.Context, arg GetCertificateBy
 		&i.CurrentVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -409,16 +412,19 @@ func (q *Queries) ListCertificateVersions(ctx context.Context, certificateID uui
 }
 
 const listCertificates = `-- name: ListCertificates :many
-select c.id, c.name, c.category, c.current_version, c.created_at, c.updated_at,
+select c.id, c.project_id, p.name as project_name, c.name, c.category, c.current_version, c.created_at, c.updated_at,
        v.source_format, v.subject, v.not_before, v.not_after, v.has_private_key, v.chain_complete
 from certificates c
+join projects p on p.id = c.project_id
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
 where c.org_id = $1
-order by v.not_after asc nulls last, c.name
+order by v.not_after asc nulls last, p.name, c.name
 `
 
 type ListCertificatesRow struct {
 	ID             uuid.UUID
+	ProjectID      uuid.UUID
+	ProjectName    string
 	Name           string
 	Category       string
 	CurrentVersion int32
@@ -443,6 +449,8 @@ func (q *Queries) ListCertificates(ctx context.Context, orgID uuid.UUID) ([]List
 		var i ListCertificatesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ProjectID,
+			&i.ProjectName,
 			&i.Name,
 			&i.Category,
 			&i.CurrentVersion,
@@ -466,12 +474,13 @@ func (q *Queries) ListCertificates(ctx context.Context, orgID uuid.UUID) ([]List
 }
 
 const listReminderCandidates = `-- name: ListReminderCandidates :many
-select c.id as certificate_id, c.org_id, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
+select c.id as certificate_id, c.org_id, c.project_id, p.name as project_name, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
        o.slug as org_slug, o.name as org_name, o.settings as org_settings,
        coalesce((select array_agg(r.days order by r.days) from certificate_reminders r where r.version_id = v.id), '{}')::int[] as sent
 from certificates c
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
 join orgs o on o.id = c.org_id
+join projects p on p.id = c.project_id
 where v.not_after is not null and v.not_after > $1::timestamptz and v.not_after <= $2::timestamptz
 `
 
@@ -483,6 +492,8 @@ type ListReminderCandidatesParams struct {
 type ListReminderCandidatesRow struct {
 	CertificateID uuid.UUID
 	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	ProjectName   string
 	Name          string
 	Category      string
 	VersionID     uuid.UUID
@@ -509,6 +520,8 @@ func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCa
 		if err := rows.Scan(
 			&i.CertificateID,
 			&i.OrgID,
+			&i.ProjectID,
+			&i.ProjectName,
 			&i.Name,
 			&i.Category,
 			&i.VersionID,
@@ -531,7 +544,7 @@ func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCa
 }
 
 const lockCertificate = `-- name: LockCertificate :one
-select id, org_id, name, category, current_version, created_at, updated_at from certificates where org_id = $1 and id = $2 for update
+select id, org_id, name, category, current_version, created_at, updated_at, project_id from certificates where org_id = $1 and id = $2 for update
 `
 
 type LockCertificateParams struct {
@@ -550,6 +563,7 @@ func (q *Queries) LockCertificate(ctx context.Context, arg LockCertificateParams
 		&i.CurrentVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }

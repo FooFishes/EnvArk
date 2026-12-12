@@ -72,6 +72,7 @@ type Certificate struct {
 	CurrentVersion int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProjectID      uuid.UUID
 }
 
 type CertificateReminder struct {

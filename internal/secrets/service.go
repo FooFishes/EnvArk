@@ -178,6 +178,19 @@ func seesKMS(acc *policy.Access, project uuid.UUID) bool {
 	return acc.Settings.Can(kmsItem, policy.View) || acc.Paths.SeesKMS(project) || canCreateKMSKey(acc, project)
 }
 
+// certItem is 证书 › 证书托管, which shows and manages the certificates of every project.
+const certItem = "certificates.hosted"
+
+// canUploadCert reports whether the caller may upload certificates to the
+// project. Machine identities may, so a renewal job can replace a certificate.
+func canUploadCert(acc *policy.Access, project uuid.UUID) bool {
+	return acc.Settings.Can(certItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindCert, project, policy.ActionManage)
+}
+
+func seesCerts(acc *policy.Access, project uuid.UUID) bool {
+	return acc.Settings.Can(certItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindCert, project) || canUploadCert(acc, project)
+}
+
 func canSeeProject(acc *policy.Access, id uuid.UUID) bool {
 	return acc.Paths.SeesProject(id) || acc.Settings.Can("secrets.projects", policy.View)
 }

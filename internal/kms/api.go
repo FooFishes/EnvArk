@@ -352,7 +352,7 @@ func (s *Service) delete(ctx context.Context, in *KMSKeyInput) (*struct{}, error
 		}
 		// Grants on the key alone go with it; a key created later under the
 		// same name starts without them.
-		if err := q.DeleteKMSKeyPolicies(ctx, gen.DeleteKMSKeyPoliciesParams{ProjectID: p.ID, Scope: policy.KMSScope(k.Name)}); err != nil {
+		if err := q.DeleteScopePolicies(ctx, gen.DeleteScopePoliciesParams{ProjectID: p.ID, Scope: policy.KMSScope(k.Name)}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{

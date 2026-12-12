@@ -16,9 +16,6 @@ values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 -- name: DeleteKMSKey :exec
 delete from kms_keys where id = $1;
 
--- name: DeleteKMSKeyPolicies :exec
-delete from path_policies where project_id = $1 and scope = $2;
-
 -- name: RecordKMSUsage :exec
 with used as (
     update kms_keys set last_used_at = now() where id = @key_id

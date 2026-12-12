@@ -91,21 +91,25 @@ func (l *Loader) forMachine(ctx context.Context, org gen.Org, p *auth.Principal)
 	return &Access{Org: org, Principal: p, Settings: NewSettings(), Paths: NewPaths(toRules(rows)), GroupIDs: []uuid.UUID{}}, nil
 }
 
+// PathsFromRows evaluates path policies loaded outside a request, such as
+// those of every member when choosing who gets an expiry reminder.
+func PathsFromRows(rows []gen.ListPathPoliciesForSubjectsRow) *Paths { return NewPaths(toRules(rows)) }
+
 func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 	rules := make([]Rule, 0, len(rows))
 	for _, r := range rows {
-		if IsKMSScope(r.Scope) {
-			key, ok := ParseKMSScope(r.Scope)
+		if ResourceKind(r.Scope) != "" {
+			kind, name, ok := ParseResourceScope(r.Scope)
 			if !ok {
 				continue
 			}
 			acts := make([]Action, 0, len(r.Actions))
 			for _, a := range r.Actions {
-				if slices.Contains(KMSActions, Action(a)) {
+				if slices.Contains(Actions[kind], Action(a)) {
 					acts = append(acts, Action(a))
 				}
 			}
-			rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, KMS: key, Actions: acts})
+			rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Kind: kind, Name: name, Actions: acts})
 			continue
 		}
 		sc, err := ParseScope(r.Scope)

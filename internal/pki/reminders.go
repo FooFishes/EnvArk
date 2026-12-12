@@ -62,18 +62,25 @@ type ReminderEvent struct {
 // EventCertificate names the certificate of an event.
 type EventCertificate struct {
 	ID       string `json:"id"`
+	Project  string `json:"project"`
 	Name     string `json:"name"`
 	Category string `json:"category"`
 	Subject  string `json:"subject,omitempty"`
 	Version  int    `json:"version"`
 }
 
+// CertRef is the certificate a reminder is about.
+type CertRef struct {
+	ProjectID uuid.UUID
+	Name      string
+}
+
 // Channel delivers reminders one way.
 type Channel interface {
 	Name() string
-	// Targets lists where a reminder of the organization goes. It runs when
-	// the point is claimed; an empty list skips the channel.
-	Targets(ctx context.Context, q *gen.Queries, org gen.Org) ([]string, error)
+	// Targets lists where a reminder about the certificate goes. It runs
+	// when the point is claimed; an empty list skips the channel.
+	Targets(ctx context.Context, q *gen.Queries, org gen.Org, cert CertRef) ([]string, error)
 	// Deliver sends the event to one target.
 	Deliver(ctx context.Context, org gen.Org, target string, ev ReminderEvent) error
 }
@@ -157,7 +164,7 @@ func (s *Scheduler) event(r gen.ListReminderCandidatesRow, days int, now time.Ti
 		Event: EventExpiring,
 		Org:   identity.EventOrg{Slug: r.OrgSlug, Name: r.OrgName},
 		Certificate: EventCertificate{
-			ID: r.CertificateID.String(), Name: r.Name, Category: r.Category, Subject: r.Subject, Version: int(r.Version),
+			ID: r.CertificateID.String(), Project: r.ProjectName, Name: r.Name, Category: r.Category, Subject: r.Subject, Version: int(r.Version),
 		},
 		ExpiresAt:    r.NotAfter.UTC(),
 		DaysLeft:     DaysLeft(*r.NotAfter, now),
@@ -165,7 +172,7 @@ func (s *Scheduler) event(r gen.ListReminderCandidatesRow, days int, now time.Ti
 		OccurredAt:   now.UTC(),
 	}
 	if base := strings.TrimRight(s.PublicURL, "/"); base != "" {
-		ev.URL = base + "/o/" + url.PathEscape(r.OrgSlug) + "/certs/" + url.PathEscape(r.Name)
+		ev.URL = base + "/o/" + url.PathEscape(r.OrgSlug) + "/certs/" + url.PathEscape(r.ProjectName) + "/" + url.PathEscape(r.Name)
 	}
 	return ev
 }
@@ -173,12 +180,12 @@ func (s *Scheduler) event(r gen.ListReminderCandidatesRow, days int, now time.Ti
 // target is one delivery to create.
 type target struct{ channel, to string }
 
-// targets lists every delivery of a reminder of the organization. A channel
-// that fails to list its targets is skipped; the others still deliver.
-func (s *Scheduler) targets(ctx context.Context, org gen.Org) []target {
+// targets lists every delivery of a reminder about the certificate. A
+// channel that fails to list its targets is skipped; the others still deliver.
+func (s *Scheduler) targets(ctx context.Context, org gen.Org, cert CertRef) []target {
 	var out []target
 	for _, ch := range s.Channels {
-		list, err := ch.Targets(ctx, s.DB.Queries, org)
+		list, err := ch.Targets(ctx, s.DB.Queries, org, cert)
 		if err != nil {
 			s.Log.ErrorContext(ctx, "list reminder targets", "channel", ch.Name(), "err", err)
 			continue
@@ -200,7 +207,7 @@ func (s *Scheduler) claim(ctx context.Context, r gen.ListReminderCandidatesRow, 
 	if err != nil {
 		return err
 	}
-	targets := s.targets(ctx, org)
+	targets := s.targets(ctx, org, CertRef{ProjectID: r.ProjectID, Name: r.Name})
 	return s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		n, err := q.ClaimReminder(ctx, gen.ClaimReminderParams{VersionID: r.VersionID, Days: int32(days)})
 		if err != nil || n == 0 {
@@ -215,7 +222,7 @@ func (s *Scheduler) claim(ctx context.Context, r gen.ListReminderCandidatesRow, 
 			}
 		}
 		return audit.Record(ctx, q, audit.Event{
-			OrgID: &r.OrgID, Action: audit.ActionCertExpiryReminder, ResourceType: "certificate", Resource: r.Name,
+			OrgID: &r.OrgID, Action: audit.ActionCertExpiryReminder, ResourceType: "certificate", Resource: r.ProjectName + "/" + r.Name,
 			Detail: map[string]any{"version": r.Version, "days": days, "expires_at": ev.ExpiresAt},
 		})
 	})
@@ -315,7 +322,7 @@ type ConsoleChannel struct{}
 
 func (ConsoleChannel) Name() string { return ChannelConsole }
 
-func (ConsoleChannel) Targets(context.Context, *gen.Queries, gen.Org) ([]string, error) {
+func (ConsoleChannel) Targets(context.Context, *gen.Queries, gen.Org, CertRef) ([]string, error) {
 	return []string{ChannelConsole}, nil
 }
 
@@ -331,7 +338,7 @@ type WebhookChannel struct {
 
 func (*WebhookChannel) Name() string { return ChannelWebhook }
 
-func (*WebhookChannel) Targets(_ context.Context, _ *gen.Queries, org gen.Org) ([]string, error) {
+func (*WebhookChannel) Targets(_ context.Context, _ *gen.Queries, org gen.Org, _ CertRef) ([]string, error) {
 	hooks := identity.ParseOrgSettings(org.Settings).ExpiryWebhooks
 	out := make([]string, 0, len(hooks))
 	for _, h := range hooks {
@@ -372,16 +379,17 @@ type EmailChannel struct {
 
 func (*EmailChannel) Name() string { return ChannelEmail }
 
-func (c *EmailChannel) Targets(ctx context.Context, q *gen.Queries, org gen.Org) ([]string, error) {
+func (c *EmailChannel) Targets(ctx context.Context, q *gen.Queries, org gen.Org, cert CertRef) ([]string, error) {
 	cfg, err := notify.LoadMail(ctx, q, c.Keys)
 	if err != nil || cfg == nil {
 		return nil, err
 	}
-	return Editors(ctx, q, org.ID)
+	return Managers(ctx, q, org.ID, cert)
 }
 
-// Editors returns the email addresses of active members who hold edit on hosted certificates.
-func Editors(ctx context.Context, q *gen.Queries, orgID uuid.UUID) ([]string, error) {
+// Managers returns the email addresses of active members who may manage the
+// certificate: edit on 证书托管, or manage granted by a path policy.
+func Managers(ctx context.Context, q *gen.Queries, orgID uuid.UUID, cert CertRef) ([]string, error) {
 	members, err := q.ListOrgMembers(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -407,7 +415,17 @@ func Editors(ctx context.Context, q *gen.Queries, orgID uuid.UUID) ([]string, er
 				st.AddCustom(b.Permissions)
 			}
 		}
-		if st.Can(itemHosted, policy.Edit) && !slices.Contains(out, *m.Email) {
+		manages := st.Can(itemHosted, policy.Edit)
+		if !manages {
+			rows, err := q.ListPathPoliciesForSubjects(ctx, gen.ListPathPoliciesForSubjectsParams{
+				OrgID: orgID, UserID: m.ID, GroupIds: groups, MachineID: uuid.Nil(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			manages = policy.PathsFromRows(rows).CanNamed(policy.KindCert, cert.ProjectID, cert.Name, policy.ActionManage)
+		}
+		if manages && !slices.Contains(out, *m.Email) {
 			out = append(out, *m.Email)
 		}
 	}
@@ -428,9 +446,10 @@ func (c *EmailChannel) Deliver(ctx context.Context, _ gen.Org, target string, ev
 
 // ReminderMail writes the subject and text of a reminder email.
 func ReminderMail(ev ReminderEvent) (subject, text string) {
-	subject = fmt.Sprintf("证书 %s 将在 %d 天后到期", ev.Certificate.Name, ev.DaysLeft)
+	name := ev.Certificate.Project + "/" + ev.Certificate.Name
+	subject = fmt.Sprintf("证书 %s 将在 %d 天后到期", name, ev.DaysLeft)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s 的证书 %s 将于 %s（UTC）到期，还剩 %d 天。\n", ev.Org.Name, ev.Certificate.Name, ev.ExpiresAt.UTC().Format("2006-01-02 15:04"), ev.DaysLeft)
+	fmt.Fprintf(&b, "%s 的证书 %s 将于 %s（UTC）到期，还剩 %d 天。\n", ev.Org.Name, name, ev.ExpiresAt.UTC().Format("2006-01-02 15:04"), ev.DaysLeft)
 	if ev.Certificate.Subject != "" {
 		fmt.Fprintf(&b, "\n主题：%s\n", ev.Certificate.Subject)
 	}

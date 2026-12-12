@@ -117,9 +117,11 @@ type Rule struct {
 	ProjectID uuid.UUID
 	Scope     Scope
 	Actions   []Action
-	// KMS is set for a policy on KMS keys: "*" or a key name. Scope is then
-	// unused and Actions holds KMS actions.
-	KMS string
+	// Kind is set for a policy on named resources (KMS keys, certificates),
+	// with Name "*" or a resource name. Scope is then unused and Actions
+	// holds actions of the kind.
+	Kind Kind
+	Name string
 }
 
 // allows reports whether the rule grants want. Every action implies list.
@@ -132,16 +134,19 @@ func (r Rule) allows(want Action) bool {
 
 // Paths evaluates the path policies that apply to one subject.
 type Paths struct {
-	rules map[uuid.UUID][]Rule
-	kms   map[uuid.UUID][]kmsRule
+	rules     map[uuid.UUID][]Rule
+	resources map[Kind]map[uuid.UUID][]resourceRule
 }
 
 // NewPaths groups rules by project. Rules whose scope fails to parse are skipped.
 func NewPaths(rules []Rule) *Paths {
-	p := &Paths{rules: map[uuid.UUID][]Rule{}, kms: map[uuid.UUID][]kmsRule{}}
+	p := &Paths{rules: map[uuid.UUID][]Rule{}, resources: map[Kind]map[uuid.UUID][]resourceRule{}}
 	for _, r := range rules {
-		if r.KMS != "" {
-			p.kms[r.ProjectID] = append(p.kms[r.ProjectID], kmsRule{key: r.KMS, actions: r.Actions})
+		if r.Kind != "" {
+			if p.resources[r.Kind] == nil {
+				p.resources[r.Kind] = map[uuid.UUID][]resourceRule{}
+			}
+			p.resources[r.Kind][r.ProjectID] = append(p.resources[r.Kind][r.ProjectID], resourceRule{name: r.Name, actions: r.Actions})
 			continue
 		}
 		p.rules[r.ProjectID] = append(p.rules[r.ProjectID], r)
@@ -149,27 +154,43 @@ func NewPaths(rules []Rule) *Paths {
 	return p
 }
 
-// Projects returns the projects any rule mentions, KMS policies included.
+// Projects returns the projects any rule mentions, policies on KMS keys and
+// certificates included.
 func (p *Paths) Projects() []uuid.UUID {
 	out := make([]uuid.UUID, 0, len(p.rules))
-	for id := range p.rules {
-		out = append(out, id)
-	}
-	for id := range p.kms {
-		if _, ok := p.rules[id]; !ok {
+	seen := map[uuid.UUID]bool{}
+	add := func(id uuid.UUID) {
+		if !seen[id] {
+			seen[id] = true
 			out = append(out, id)
+		}
+	}
+	for id := range p.rules {
+		add(id)
+	}
+	for _, byProject := range p.resources {
+		for id := range byProject {
+			add(id)
 		}
 	}
 	return out
 }
 
 // Any reports whether the subject holds any rule at all.
-func (p *Paths) Any() bool { return len(p.rules) > 0 || len(p.kms) > 0 }
+func (p *Paths) Any() bool { return len(p.Projects()) > 0 }
 
 // SeesProject reports whether any rule names the project, so a caller who
-// may only use its KMS keys still finds the project.
+// may only use its KMS keys or certificates still finds the project.
 func (p *Paths) SeesProject(project uuid.UUID) bool {
-	return len(p.rules[project]) > 0 || len(p.kms[project]) > 0
+	if len(p.rules[project]) > 0 {
+		return true
+	}
+	for _, byProject := range p.resources {
+		if len(byProject[project]) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // SeesEnv reports whether any rule reaches into the environment.

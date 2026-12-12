@@ -38,6 +38,10 @@ type ProjectSummary struct {
 	ReferrerCount int                  `json:"referrer_count" doc:"Other projects that reference keys of this project"`
 	KMS           bool                 `json:"kms" doc:"The caller sees KMS keys of the project or may create some"`
 	CreateKMSKey  bool                 `json:"create_kms_key"`
+	// Certificates is true when the caller sees certificates of the project
+	// or may upload some.
+	Certificates      bool `json:"certificates"`
+	UploadCertificate bool `json:"upload_certificate"`
 }
 
 // ProjectList is the project list.
@@ -89,7 +93,8 @@ func (s *Service) listProjects(ctx context.Context, in *OrgParam) (*ProjectList,
 			continue
 		}
 		sum := ProjectSummary{ID: p.ID.String(), Name: p.Name, Description: p.Description, Environments: []EnvironmentSummary{}, ReferrerCount: refBy[p.ID],
-			KMS: seesKMS(acc, p.ID), CreateKMSKey: canCreateKMSKey(acc, p.ID)}
+			KMS: seesKMS(acc, p.ID), CreateKMSKey: canCreateKMSKey(acc, p.ID),
+			Certificates: seesCerts(acc, p.ID), UploadCertificate: canUploadCert(acc, p.ID)}
 		for _, e := range byProject[p.ID] {
 			if !canSeeEnv(acc, p.ID, e.Name) {
 				continue
@@ -145,10 +150,6 @@ type ProjectCan struct {
 	Update             bool `json:"update"`
 	Delete             bool `json:"delete"`
 	ManageEnvironments bool `json:"manage_environments" doc:"Create and delete environments"`
-	// KMS is true when the caller sees KMS keys of the project or may
-	// create some: the project page then shows its KMS entry.
-	KMS          bool `json:"kms"`
-	CreateKMSKey bool `json:"create_kms_key"`
 }
 
 func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*ProjectOutput, error) {
@@ -206,16 +207,18 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 		}); err != nil {
 			return err
 		}
-		// And every KMS key of it.
-		kmsActs := make([]string, len(policy.KMSActions))
-		for i, a := range policy.KMSActions {
-			kmsActs[i] = string(a)
-		}
-		if err := q.CreatePathPolicy(ctx, gen.CreatePathPolicyParams{
-			ID: uuid.NewV7(), OrgID: acc.Org.ID, ProjectID: projectID, SubjectType: "user", SubjectID: creator,
-			Scope: policy.KMSScope("*"), Actions: kmsActs, CreatedBy: &creator,
-		}); err != nil {
-			return err
+		// And every KMS key and certificate of it.
+		for _, kind := range []policy.Kind{policy.KindKMS, policy.KindCert} {
+			named := make([]string, len(policy.Actions[kind]))
+			for i, a := range policy.Actions[kind] {
+				named[i] = string(a)
+			}
+			if err := q.CreatePathPolicy(ctx, gen.CreatePathPolicyParams{
+				ID: uuid.NewV7(), OrgID: acc.Org.ID, ProjectID: projectID, SubjectType: "user", SubjectID: creator,
+				Scope: policy.ResourceScope(kind, "*"), Actions: named, CreatedBy: &creator,
+			}); err != nil {
+				return err
+			}
 		}
 		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: audit.ActionProjectCreate, ResourceType: "project", Resource: name})
 	})
@@ -257,8 +260,6 @@ func (s *Service) projectOutput(ctx context.Context, org, name string) (*Project
 			Update:             canManageProjects(sc.acc),
 			Delete:             canManageProjects(sc.acc),
 			ManageEnvironments: canManageEnvironments(sc.acc, sc.project.ID),
-			KMS:                seesKMS(sc.acc, sc.project.ID),
-			CreateKMSKey:       canCreateKMSKey(sc.acc, sc.project.ID),
 		},
 	}}
 	for _, e := range envs {

@@ -442,6 +442,24 @@
         ],
         "type": "object"
       },
+      "CertCan": {
+        "additionalProperties": false,
+        "properties": {
+          "manage": {
+            "description": "Upload new versions and delete",
+            "type": "boolean"
+          },
+          "private_key": {
+            "description": "Download with the private key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "private_key",
+          "manage"
+        ],
+        "type": "object"
+      },
       "CertDN": {
         "additionalProperties": false,
         "properties": {
@@ -878,6 +896,9 @@
       "CertSummary": {
         "additionalProperties": false,
         "properties": {
+          "can": {
+            "$ref": "#/components/schemas/CertCan"
+          },
           "category": {
             "enum": [
               "web",
@@ -907,6 +928,9 @@
           "not_after": {
             "description": "Absent when the upload holds no X.509 certificate",
             "format": "date-time",
+            "type": "string"
+          },
+          "project": {
             "type": "string"
           },
           "source_format": {
@@ -944,6 +968,7 @@
         },
         "required": [
           "id",
+          "project",
           "name",
           "category",
           "subject",
@@ -952,7 +977,8 @@
           "has_private_key",
           "source_format",
           "version",
-          "updated_at"
+          "updated_at",
+          "can"
         ],
         "type": "object"
       },
@@ -1460,7 +1486,7 @@
         "additionalProperties": false,
         "properties": {
           "actions": {
-            "description": "list, read, write, delete, rollback; for kms scopes sign, crypt, manage",
+            "description": "list, read, write, delete, rollback; for kms scopes sign, crypt, manage; for cert scopes view, private_key, manage",
             "items": {
               "type": "string"
             },
@@ -1472,7 +1498,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/* or *:/*; or kms:* or kms:\u003ckey name\u003e for the project's KMS keys",
+            "description": "环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:\u003ckey name\u003e for the project's KMS keys; cert:* or cert:\u003cname\u003e for its certificates",
             "type": "string"
           },
           "subject_id": {
@@ -1765,7 +1791,7 @@
             "type": "string"
           },
           "private_key": {
-            "description": "Whether the file includes the private key; only callers who may change certificates get it",
+            "description": "Whether the file includes the private key; only callers granted private_key get it",
             "type": "boolean"
           }
         },
@@ -3584,13 +3610,7 @@
       "ProjectCan": {
         "additionalProperties": false,
         "properties": {
-          "create_kms_key": {
-            "type": "boolean"
-          },
           "delete": {
-            "type": "boolean"
-          },
-          "kms": {
             "type": "boolean"
           },
           "manage_environments": {
@@ -3604,9 +3624,7 @@
         "required": [
           "update",
           "delete",
-          "manage_environments",
-          "kms",
-          "create_kms_key"
+          "manage_environments"
         ],
         "type": "object"
       },
@@ -3632,6 +3650,9 @@
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "certificates": {
+            "type": "boolean"
+          },
           "create_kms_key": {
             "type": "boolean"
           },
@@ -3667,6 +3688,9 @@
             "description": "Other projects that reference keys of this project",
             "format": "int64",
             "type": "integer"
+          },
+          "upload_certificate": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3677,7 +3701,9 @@
           "key_count",
           "referrer_count",
           "kms",
-          "create_kms_key"
+          "create_kms_key",
+          "certificates",
+          "upload_certificate"
         ],
         "type": "object"
       },
@@ -8569,6 +8595,19 @@
               "description": "Organization slug",
               "type": "string"
             }
+          },
+          {
+            "description": "Project names; repeat for several",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Project names; repeat for several",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
           }
         ],
         "responses": {
@@ -8596,308 +8635,15 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
           }
         ],
-        "summary": "List hosted certificates, nearest expiry first",
-        "tags": [
-          "certificates"
-        ]
-      },
-      "post": {
-        "operationId": "createCertificate",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCertInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CertDetailOutputBody"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Upload a certificate",
-        "tags": [
-          "certificates"
-        ]
-      }
-    },
-    "/api/v1/orgs/{org}/certs/{cert}": {
-      "delete": {
-        "operationId": "deleteCertificate",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Certificate name",
-            "in": "path",
-            "name": "cert",
-            "required": true,
-            "schema": {
-              "description": "Certificate name",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Delete a certificate with all its versions and its private key",
-        "tags": [
-          "certificates"
-        ]
-      },
-      "get": {
-        "operationId": "getCertificate",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Certificate name",
-            "in": "path",
-            "name": "cert",
-            "required": true,
-            "schema": {
-              "description": "Certificate name",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CertDetailOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "A certificate with its parsed fields, versions and reminders",
-        "tags": [
-          "certificates"
-        ]
-      }
-    },
-    "/api/v1/orgs/{org}/certs/{cert}/export": {
-      "post": {
-        "operationId": "exportCertificate",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Certificate name",
-            "in": "path",
-            "name": "cert",
-            "required": true,
-            "schema": {
-              "description": "Certificate name",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExportCertInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportCertOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Download a certificate in a chosen format",
-        "tags": [
-          "certificates"
-        ]
-      }
-    },
-    "/api/v1/orgs/{org}/certs/{cert}/versions": {
-      "post": {
-        "operationId": "createCertificateVersion",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Certificate name",
-            "in": "path",
-            "name": "cert",
-            "required": true,
-            "schema": {
-              "description": "Certificate name",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CertUploadBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CertDetailOutputBody"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Upload a new version that replaces the current one",
+        "summary": "List the hosted certificates of some or all projects, nearest expiry first",
         "tags": [
           "certificates"
         ]
@@ -9359,64 +9105,6 @@
         "summary": "Remove a user from a group",
         "tags": [
           "groups"
-        ]
-      }
-    },
-    "/api/v1/orgs/{org}/inspect-certificate": {
-      "post": {
-        "operationId": "inspectCertificate",
-        "parameters": [
-          {
-            "description": "Organization slug",
-            "in": "path",
-            "name": "org",
-            "required": true,
-            "schema": {
-              "description": "Organization slug",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CertUploadBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CertInspection"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Parse an upload without saving it",
-        "tags": [
-          "certificates"
         ]
       }
     },
@@ -10953,6 +10641,387 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/projects/{project}/certs": {
+      "post": {
+        "operationId": "createCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCertInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Upload a certificate to a project",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/certs/{cert}": {
+      "delete": {
+        "operationId": "deleteCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Delete a certificate with all its versions and its private key",
+        "tags": [
+          "certificates"
+        ]
+      },
+      "get": {
+        "operationId": "getCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "A certificate with its parsed fields, versions and reminders",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/certs/{cert}/export": {
+      "post": {
+        "operationId": "exportCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCertInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportCertOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Download a certificate in a chosen format",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/certs/{cert}/versions": {
+      "post": {
+        "operationId": "createCertificateVersion",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Certificate name",
+            "in": "path",
+            "name": "cert",
+            "required": true,
+            "schema": {
+              "description": "Certificate name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertUploadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertDetailOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Upload a new version that replaces the current one",
+        "tags": [
+          "certificates"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/projects/{project}/compare": {
       "get": {
         "operationId": "compareEnvironments",
@@ -11774,6 +11843,80 @@
         "summary": "Values of every readable key of an environment or folder",
         "tags": [
           "environments"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/inspect-certificate": {
+      "post": {
+        "operationId": "inspectCertificate",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project name",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertUploadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertInspection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Parse an upload without saving it",
+        "tags": [
+          "certificates"
         ]
       }
     },

@@ -65,8 +65,8 @@ type CreatePolicyInput struct {
 		SubjectType string   `json:"subject_type" enum:"user,group,machine" doc:"machine: an AppRole or an OIDC trust rule"`
 		SubjectID   string   `json:"subject_id"`
 		Project     string   `json:"project" doc:"Project name"`
-		Scope       string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/* or *:/*; or kms:* or kms:<key name> for the project's KMS keys"`
-		Actions     []string `json:"actions" minItems:"1" doc:"list, read, write, delete, rollback; for kms scopes sign, crypt, manage"`
+		Scope       string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:<key name> for the project's KMS keys; cert:* or cert:<name> for its certificates"`
+		Actions     []string `json:"actions" minItems:"1" doc:"list, read, write, delete, rollback; for kms scopes sign, crypt, manage; for cert scopes view, private_key, manage"`
 	}
 }
 
@@ -99,21 +99,24 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 	if project == nil {
 		fields = append(fields, apierr.Field("body.project", apierr.CodeNotFound, "no such project"))
 	}
-	scopeText, kmsScope, scopeFields, err := s.checkScope(ctx, project, envs, in.Body.Scope)
+	scopeText, kind, scopeFields, err := s.checkScope(ctx, project, envs, in.Body.Scope)
 	if err != nil {
 		return nil, err
 	}
 	fields = append(fields, scopeFields...)
 	allowed, allowedText := policy.AllActions, "list, read, write, delete or rollback"
-	if kmsScope {
+	switch kind {
+	case policy.KindKMS:
 		allowed, allowedText = policy.KMSActions, "sign, crypt or manage"
+	case policy.KindCert:
+		allowed, allowedText = policy.CertActions, "view, private_key or manage"
 	}
 	var actions []string
 	for i, a := range in.Body.Actions {
 		switch {
 		case !slices.Contains(allowed, policy.Action(a)):
 			fields = append(fields, apierr.Field("body.actions["+strconv.Itoa(i)+"]", "invalid_action", allowedText))
-		case kmsScope && a == string(policy.ActionManage) && in.Body.SubjectType == "machine":
+		case kind == policy.KindKMS && a == string(policy.ActionManage) && in.Body.SubjectType == "machine":
 			fields = append(fields, apierr.Field("body.actions["+strconv.Itoa(i)+"]", "machine_cannot_manage", "machine identities only use KMS keys"))
 		}
 	}
@@ -153,34 +156,42 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 	return nil, apierr.Internal(errors.New("created path policy not found"))
 }
 
-// checkScope parses a secret scope (环境:路径) or a KMS scope (kms:* or
-// kms:<key name>) and checks that what it names exists in the project. It
-// returns the canonical scope and whether it is a KMS scope.
-func (s *Service) checkScope(ctx context.Context, project *gen.Project, envs []string, raw string) (string, bool, []apierr.FieldError, error) {
-	if policy.IsKMSScope(raw) {
-		key, ok := policy.ParseKMSScope(raw)
+// checkScope parses a secret scope (环境:路径) or a scope on named resources
+// (kms:* or kms:<key name>, cert:* or cert:<name>) and checks that what it
+// names exists in the project. It returns the canonical scope and its kind,
+// "" for a secret scope.
+func (s *Service) checkScope(ctx context.Context, project *gen.Project, envs []string, raw string) (string, policy.Kind, []apierr.FieldError, error) {
+	if k := policy.ResourceKind(raw); k != "" {
+		kind, name, ok := policy.ParseResourceScope(raw)
 		if !ok {
-			return "", true, []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", "kms:* or kms:<key name>")}, nil
+			return "", k, []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", string(k)+":* or "+string(k)+":<name>")}, nil
 		}
-		if project != nil && key != "*" {
-			_, err := s.DB.GetKMSKey(ctx, gen.GetKMSKeyParams{ProjectID: project.ID, Name: key})
+		if project != nil && name != "*" {
+			var err error
+			code := "kms_key_not_found"
+			if kind == policy.KindKMS {
+				_, err = s.DB.GetKMSKey(ctx, gen.GetKMSKeyParams{ProjectID: project.ID, Name: name})
+			} else {
+				code = "certificate_not_found"
+				_, err = s.DB.GetCertificateByName(ctx, gen.GetCertificateByNameParams{ProjectID: project.ID, Name: name})
+			}
 			if db.IsNotFound(err) {
-				return "", true, []apierr.FieldError{apierr.Field("body.scope", "kms_key_not_found", "no such KMS key in the project")}, nil
+				return "", kind, []apierr.FieldError{apierr.Field("body.scope", code, "nothing of this name in the project")}, nil
 			}
 			if err != nil {
-				return "", true, nil, apierr.Internal(err)
+				return "", kind, nil, apierr.Internal(err)
 			}
 		}
-		return policy.KMSScope(key), true, nil, nil
+		return policy.ResourceScope(kind, name), kind, nil, nil
 	}
 	scope, err := policy.ParseScope(raw)
 	switch {
 	case err != nil:
-		return "", false, []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", "环境:路径, e.g. prod:/ai/*")}, nil
+		return "", "", []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", "环境:路径, e.g. prod:/ai/*")}, nil
 	case project != nil && scope.Env != "*" && !slices.Contains(envs, scope.Env):
-		return "", false, []apierr.FieldError{apierr.Field("body.scope", "environment_not_found", "no such environment in the project")}, nil
+		return "", "", []apierr.FieldError{apierr.Field("body.scope", "environment_not_found", "no such environment in the project")}, nil
 	}
-	return scope.String(), false, nil, nil
+	return scope.String(), "", nil, nil
 }
 
 // projectEnvs returns the project and its environment names, or a nil

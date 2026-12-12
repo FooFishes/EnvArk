@@ -57,20 +57,6 @@ func (q *Queries) DeleteKMSKey(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const deleteKMSKeyPolicies = `-- name: DeleteKMSKeyPolicies :exec
-delete from path_policies where project_id = $1 and scope = $2
-`
-
-type DeleteKMSKeyPoliciesParams struct {
-	ProjectID uuid.UUID
-	Scope     string
-}
-
-func (q *Queries) DeleteKMSKeyPolicies(ctx context.Context, arg DeleteKMSKeyPoliciesParams) error {
-	_, err := q.db.Exec(ctx, deleteKMSKeyPolicies, arg.ProjectID, arg.Scope)
-	return err
-}
-
 const getKMSKey = `-- name: GetKMSKey :one
 select id, org_id, project_id, name, description, purpose, algorithm, public_key, material, created_by, created_by_name, created_at, last_used_at from kms_keys where project_id = $1 and name = $2
 `

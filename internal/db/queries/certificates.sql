@@ -1,19 +1,20 @@
 -- name: ListCertificates :many
-select c.id, c.name, c.category, c.current_version, c.created_at, c.updated_at,
+select c.id, c.project_id, p.name as project_name, c.name, c.category, c.current_version, c.created_at, c.updated_at,
        v.source_format, v.subject, v.not_before, v.not_after, v.has_private_key, v.chain_complete
 from certificates c
+join projects p on p.id = c.project_id
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
 where c.org_id = $1
-order by v.not_after asc nulls last, c.name;
+order by v.not_after asc nulls last, p.name, c.name;
 
 -- name: GetCertificateByName :one
-select * from certificates where org_id = $1 and name = $2;
+select * from certificates where project_id = $1 and name = $2;
 
 -- name: LockCertificate :one
 select * from certificates where org_id = $1 and id = $2 for update;
 
 -- name: CreateCertificate :exec
-insert into certificates (id, org_id, name, category, current_version) values ($1, $2, $3, $4, 1);
+insert into certificates (id, org_id, project_id, name, category, current_version) values ($1, $2, $3, $4, $5, 1);
 
 -- name: SetCertificateVersion :exec
 update certificates set current_version = $2, updated_at = now() where id = $1;
@@ -45,12 +46,13 @@ select days, sent_at from certificate_reminders where version_id = $1 order by d
 -- name: ListReminderCandidates :many
 -- Current versions that expire after now and within the horizon, with the
 -- reminder points already sent for them.
-select c.id as certificate_id, c.org_id, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
+select c.id as certificate_id, c.org_id, c.project_id, p.name as project_name, c.name, c.category, v.id as version_id, v.version, v.not_after, v.subject,
        o.slug as org_slug, o.name as org_name, o.settings as org_settings,
        coalesce((select array_agg(r.days order by r.days) from certificate_reminders r where r.version_id = v.id), '{}')::int[] as sent
 from certificates c
 join certificate_versions v on v.certificate_id = c.id and v.version = c.current_version
 join orgs o on o.id = c.org_id
+join projects p on p.id = c.project_id
 where v.not_after is not null and v.not_after > sqlc.arg(now)::timestamptz and v.not_after <= sqlc.arg(horizon)::timestamptz;
 
 -- name: ClaimReminder :execrows

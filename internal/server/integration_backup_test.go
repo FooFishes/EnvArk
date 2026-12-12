@@ -1214,7 +1214,7 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	}, nil)
 
 	certFile, certKey := selfSigned(t)
-	c.must("POST", o+"/certs", map[string]any{"name": "www", "category": "web", "file": certFile, "file_name": "www.pem"}, nil)
+	c.must("POST", o+"/projects/payment-api/certs", map[string]any{"name": "www", "category": "web", "file": certFile, "file_name": "www.pem"}, nil)
 
 	cliToken := cliLogin(t, src.Server, c)
 	machineClient(t, src.Server, cliToken).must("GET", "/auth/cli/whoami", nil, nil)
@@ -1383,7 +1383,7 @@ func TestIntegrationBackupRestore(t *testing.T) {
 		Content    []byte `json:"content"`
 		PrivateKey bool   `json:"private_key"`
 	}
-	alice.must("POST", o+"/certs/www/export", map[string]string{"format": "pem"}, &export)
+	alice.must("POST", o+"/projects/payment-api/certs/www/export", map[string]string{"format": "pem"}, &export)
 	if !export.PrivateKey || !bytes.Contains(export.Content, certFile[:bytes.Index(certFile, []byte("-----END CERTIFICATE-----"))]) {
 		t.Fatalf("exported certificate:\n%s", export.Content)
 	}
