@@ -169,6 +169,11 @@ func (e *env) certIssueCmd(f *rootFlags) *cobra.Command {
 				return fmt.Errorf("证书已写入，但记录自动续期失败：%w", err)
 			}
 			fmt.Fprintf(e.stdout, "envarkd 会在 %s 之后自动续期（剩余有效期少于 30%% 时）\n", entry.RenewAfter().Local().Format("2006-01-02 15:04"))
+			if e.ensureDaemon != nil {
+				if err := e.ensureDaemon(cmd.Context()); err != nil {
+					fmt.Fprintf(e.stderr, "注意：%v。envarkd 运行后才会自动续期\n", err)
+				}
+			}
 			return nil
 		},
 	}

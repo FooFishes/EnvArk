@@ -14,6 +14,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
+	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
 )
 
@@ -32,6 +33,8 @@ type env struct {
 	wd     func() (string, error)
 	// openBrowser opens a page, or fails when there is no browser.
 	openBrowser func(string) error
+	// ensureDaemon starts envarkd when it does not run; nil leaves it alone.
+	ensureDaemon func(context.Context) error
 }
 
 // Execute runs envark and returns the process exit code.
@@ -39,6 +42,10 @@ func Execute(ctx context.Context, args []string) int {
 	e := &env{
 		getenv: os.Getenv, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr,
 		wd: os.Getwd, openBrowser: openBrowser,
+	}
+	e.ensureDaemon = func(ctx context.Context) error {
+		_, err := e.callDaemon(ctx, ipc.Request{Op: ipc.OpStatus})
+		return err
 	}
 	return e.execute(ctx, args)
 }

@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"crypto"
 	"crypto/x509"
 	"encoding/pem"
@@ -66,8 +67,10 @@ func TestIntegrationCLICert(t *testing.T) {
 		creds.EnvClientID: created.AppRole.ClientID, creds.EnvClientSecret: created.Secret,
 	}
 	dir := t.TempDir()
+	daemonStarts := 0
 	run := func(args ...string) (int, string, string) {
 		e, out, errOut := testEnv(t, dir, vars)
+		e.ensureDaemon = func(context.Context) error { daemonStarts++; return errors.New("找不到 envarkd") }
 		code := e.execute(context.Background(), append([]string{"envark", "cert"}, args...))
 		return code, out.String(), errOut.String()
 	}
@@ -87,8 +90,12 @@ func TestIntegrationCLICert(t *testing.T) {
 	// The key is made here; the three files verify without EnvArk.
 	tls := filepath.Join(dir, "tls")
 	out := must("issue", "mtls", "-p", "web", "--dns", "api.svc.internal", "--ip", "10.0.0.7", "--days", "10", "-o", tls)
-	if !strings.Contains(out, "envarkd 会在") {
-		t.Fatalf("issue:\n%s", out)
+	if !strings.Contains(out, "envarkd 会在") || daemonStarts != 1 {
+		t.Fatalf("issue (envarkd started %d times):\n%s", daemonStarts, out)
+	}
+	// Without renewal, envarkd is left alone; the files are written all the same.
+	if code, _, errOut := run("issue", "mtls", "-p", "web", "--dns", "once.svc.internal", "--no-renew", "-o", tls); code != 0 || daemonStarts != 1 {
+		t.Fatalf("--no-renew: %d %d %s", code, daemonStarts, errOut)
 	}
 	certPath := filepath.Join(tls, "api.svc.internal.crt")
 	chain := pemCerts(t, certPath)
