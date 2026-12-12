@@ -1,0 +1,131 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORG, renderApp } from '@/features/shell/testing';
+
+const PAGE = `/o/${ORG}/ca`;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ca');
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+const frame = () => screen.findByRole('region', { name: '私有 CA' });
+
+describe('private CA list', () => {
+  it('lists each root with the CAs below it and switches tabs', async () => {
+    const { user, router } = renderApp(PAGE);
+    const region = await frame();
+    const tabs = within(region).getByRole('navigation', { name: '证书' });
+    expect(within(tabs).getByRole('link', { name: '私有 CA' }).getAttribute('aria-current')).toBe('page');
+    const table = await within(region).findByRole('table');
+    const names = within(table)
+      .getAllByRole('rowheader')
+      .map((c) => c.textContent);
+    expect(names).toEqual(['acme-root', 'dev-https', 'services']);
+    const root = within(table).getByRole('link', { name: 'acme-root' }).closest('tr') as HTMLElement;
+    expect(within(root).getByText('根 CA')).toBeTruthy();
+    expect(within(root).getByText('CN=Acme Internal Root CA, O=Acme')).toBeTruthy();
+    // The 证书 menu entry stays current on the CA pages.
+    expect(screen.getByRole('link', { name: '证书' }).getAttribute('aria-current')).toBe('page');
+
+    await user.click(within(tabs).getByRole('link', { name: '托管证书' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/certs`));
+  });
+
+  it('creates a root CA and opens it', async () => {
+    const { user, router } = renderApp(PAGE);
+    const region = await frame();
+    await user.click(await within(region).findByRole('button', { name: '新建 CA' }));
+    const dialog = await screen.findByRole('dialog', { name: '新建 CA' });
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    expect(within(dialog).getByText('仅限小写字母、数字与连字符（-），以字母或数字开头')).toBeTruthy();
+    expect(within(dialog).getByText('填写通用名称')).toBeTruthy();
+
+    await user.type(within(dialog).getByLabelText('名称'), 'lab-root');
+    await user.type(within(dialog).getByLabelText('通用名称（CN）'), 'Lab Root CA');
+    await user.click(within(dialog).getByRole('radio', { name: 'RSA 4096' }));
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${PAGE}/lab-root`));
+    const page = await screen.findByRole('region', { name: 'lab-root' });
+    expect(within(page).getByText('根 CA')).toBeTruthy();
+    expect(within(page).getAllByText('CN=Lab Root CA')).toHaveLength(2);
+    expect(screen.getByRole('complementary', { name: 'CA 概况' }).textContent).toContain('RSA 4096');
+  });
+
+  it('shows the list read-only without edit', async () => {
+    renderApp(PAGE, 'carol');
+    const region = await frame();
+    expect(await within(region).findByRole('table')).toBeTruthy();
+    expect(within(region).queryByRole('button', { name: '新建 CA' })).toBeNull();
+  });
+
+  it('forbids members without 私有 CA and hides the tab', async () => {
+    renderApp(PAGE, 'bob');
+    expect(await screen.findByText('无权访问')).toBeTruthy();
+  });
+});
+
+describe('private CA detail', () => {
+  it('shows the chain and creates an intermediate CA within the parent validity', async () => {
+    const { user, router } = renderApp(`${PAGE}/services`);
+    const page = await screen.findByRole('region', { name: 'services' });
+    expect(within(page).getByText('中间 CA')).toBeTruthy();
+    const aside = screen.getByRole('complementary', { name: 'CA 概况' });
+    expect(within(aside).getByRole('link', { name: 'acme-root' })).toBeTruthy();
+
+    await user.click(within(page).getByRole('button', { name: '新建中间 CA' }));
+    const dialog = await screen.findByRole('dialog', { name: '新建 CA' });
+    expect((within(dialog).getByLabelText('上级 CA') as HTMLSelectElement).value).toBe('services');
+    await user.type(within(dialog).getByLabelText('名称'), 'payments');
+    await user.type(within(dialog).getByLabelText('通用名称（CN）'), 'Acme Payments CA');
+    await user.type(within(dialog).getByLabelText('有效期（天）'), '5000');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    expect(await within(dialog).findByText('有效期不能超过上级 CA 的到期时间')).toBeTruthy();
+
+    await user.clear(within(dialog).getByLabelText('有效期（天）'));
+    await user.type(within(dialog).getByLabelText('有效期（天）'), '365');
+    await user.click(within(dialog).getByRole('button', { name: '新建' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${PAGE}/payments`));
+    const chain = within(await screen.findByRole('complementary', { name: 'CA 概况' }));
+    expect(chain.getByRole('link', { name: 'services' })).toBeTruthy();
+    expect(chain.getByRole('link', { name: 'acme-root' })).toBeTruthy();
+  });
+
+  it('downloads the certificate and the chain', async () => {
+    const { user } = renderApp(`${PAGE}/services`, 'carol');
+    const page = await screen.findByRole('region', { name: 'services' });
+    expect(within(page).queryByRole('button', { name: '删除' })).toBeNull();
+    const blob = vi.mocked(URL.createObjectURL);
+    await user.click(within(page).getByRole('button', { name: '下载证书链' }));
+    await waitFor(() => expect(blob).toHaveBeenCalledTimes(1));
+    const text = await (blob.mock.calls[0]?.[0] as Blob).text();
+    expect(text.match(/BEGIN CERTIFICATE/g)).toHaveLength(2);
+  });
+
+  it('keeps a CA with CAs below it and deletes a leaf CA after typing its name', async () => {
+    const { user, router } = renderApp(`${PAGE}/acme-root`);
+    let page = await screen.findByRole('region', { name: 'acme-root' });
+    await user.click(within(page).getByRole('button', { name: '删除' }));
+    let dialog = await screen.findByRole('alertdialog', { name: '删除 CA acme-root？' });
+    expect(within(dialog).getByText('先删除下级 CA：dev-https、services。')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: '删除' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard('{Escape}');
+
+    await user.click(within(page).getByRole('link', { name: 'dev-https' }));
+    page = await screen.findByRole('region', { name: 'dev-https' });
+    await user.click(within(page).getByRole('button', { name: '删除' }));
+    dialog = await screen.findByRole('alertdialog', { name: '删除 CA dev-https？' });
+    await user.type(within(dialog).getByRole('textbox'), 'dev-https');
+    await user.click(within(dialog).getByRole('button', { name: '删除' }));
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByText('已删除 CA dev-https')).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe(PAGE));
+    const table = await within(await frame()).findByRole('table');
+    await waitFor(() => expect(within(table).queryByRole('link', { name: 'dev-https' })).toBeNull());
+  });
+});

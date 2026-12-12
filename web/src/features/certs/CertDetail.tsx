@@ -287,7 +287,7 @@ function List({ items, mono }: { items: string[]; mono?: boolean }) {
 }
 
 /** The 解析项 of the leaf certificate. */
-function CertItems({ cert: x, alias }: { cert: CertInfo; alias?: string }) {
+export function CertItems({ cert: x, alias }: { cert: CertInfo; alias?: string }) {
   const san = [
     ...x.san.dns.map((v) => `DNS ${v}`),
     ...x.san.ip.map((v) => `IP ${v}`),
@@ -349,7 +349,7 @@ function CertItems({ cert: x, alias }: { cert: CertInfo; alias?: string }) {
   );
 }
 
-function Extension({ ext: x }: { ext: CertInfo['extensions'][number] }) {
+export function Extension({ ext: x }: { ext: CertInfo['extensions'][number] }) {
   const label = extensionLabel(x.name);
   const value = label
     ? x.count !== undefined

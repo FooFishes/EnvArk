@@ -40,6 +40,8 @@ interface NavEntry {
   visible: boolean;
   /** Items waiting, such as requests for approval; shown when above zero. */
   count?: number;
+  /** Other pages that belong to the entry, such as 私有 CA under 证书. */
+  also?: string[];
 }
 
 /** True below an AppShell; error pages use it to avoid drawing a second frame. */
@@ -132,6 +134,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       label: '证书',
       icon: FileBadge,
       visible: canViewCerts(meta, access, projects),
+      also: [`${base}/ca`],
     },
     { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: canViewKMS(meta, access, projects) },
     {
@@ -217,7 +220,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
                 key={e.to}
                 entry={e}
                 gap={Boolean(e.group && i > 0)}
-                current={path === e.to || path.startsWith(`${e.to}/`)}
+                current={[e.to, ...(e.also ?? [])].some((to) => path === to || path.startsWith(`${to}/`))}
               />
             ))}
           </nav>

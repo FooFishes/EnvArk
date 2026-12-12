@@ -12,6 +12,7 @@ import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, FilterChip, Input, layout } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
+import { CertsTabs } from './CertsTabs';
 import { ExpiryMark } from './ExpiryMark';
 import { categoryLabels } from './labels';
 import { UploadDialog } from './UploadDialog';
@@ -97,11 +98,7 @@ export function CertList({
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="托管证书" data-surface>
       <div className={styles.frameHead}>
-        <nav className={styles.tabs} aria-label="证书">
-          <span className={styles.tab} aria-current="page">
-            托管证书
-          </span>
-        </nav>
+        <CertsTabs org={org} current="hosted" />
         <ProjectPicker
           projects={projects.visible}
           value={selection}

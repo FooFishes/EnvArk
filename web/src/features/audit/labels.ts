@@ -80,6 +80,8 @@ const actions: Record<string, string> = {
   'kms.verify': '验签',
   'kms.encrypt': '加密',
   'kms.decrypt': '解密',
+  'ca.create': '新建 CA',
+  'ca.delete': '删除 CA',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -108,6 +110,7 @@ const resourceTypes: Record<string, string> = {
   cli: '命令行设备',
   sync_target: '同步目标',
   kms_key: 'KMS 密钥',
+  ca: 'CA',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

@@ -1,4 +1,4 @@
-import type { CertSummary, ExportCertInputBody } from '@/api/gen/types.gen';
+import type { Ca, CertSummary, CreateCaInputBody, ExportCertInputBody } from '@/api/gen/types.gen';
 
 export type CertCategory = CertSummary['category'];
 export type CertStatus = CertSummary['status'];
@@ -97,3 +97,27 @@ export const channelLabels: Record<string, string> = {
   webhook: 'Webhook',
   email: '邮件',
 };
+
+export type CAAlgorithm = NonNullable<CreateCaInputBody['algorithm']>;
+
+/** CA key algorithms in the order the form offers them. */
+export const caAlgorithms: { id: CAAlgorithm; label: string }[] = [
+  { id: 'ecdsa-p256', label: 'ECDSA P-256' },
+  { id: 'ecdsa-p384', label: 'ECDSA P-384' },
+  { id: 'rsa-2048', label: 'RSA 2048' },
+  { id: 'rsa-3072', label: 'RSA 3072' },
+  { id: 'rsa-4096', label: 'RSA 4096' },
+];
+
+export const caAlgorithmLabel = (id: string) => caAlgorithms.find((a) => a.id === id)?.label ?? id;
+
+export const caKindLabels: Record<Ca['kind'], string> = {
+  root: '根 CA',
+  intermediate: '中间 CA',
+};
+
+/** Days a CA certificate has left, and whether it is expiring within {30} days. */
+export function caExpiry(notAfter: string, now = Date.now()): { status: CertStatus; days: number } {
+  const days = Math.floor((Date.parse(notAfter) - now) / 86_400_000);
+  return { status: days < 0 ? 'expired' : days <= 30 ? 'expiring' : 'valid', days };
+}

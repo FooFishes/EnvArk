@@ -74,13 +74,13 @@ export function statusOf(notAfter: string | undefined, now = Date.now()): CertSu
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-function dn(cn: string, org?: string) {
+export function dn(cn: string, org?: string) {
   const attributes = [{ type: 'CN', value: cn }];
   if (org) attributes.push({ type: 'O', value: org });
   return { text: attributes.map((a) => `${a.type}=${a.value}`).join(', '), attributes };
 }
 
-function hex(n: number, seed: string): string {
+export function hex(n: number, seed: string): string {
   let h = 0;
   for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const out: string[] = [];

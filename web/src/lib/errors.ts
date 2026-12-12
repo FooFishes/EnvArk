@@ -115,6 +115,12 @@ const messages: Record<string, string> = {
   // 审批
   environment_protected: '环境已开启审批保护，先关闭审批保护',
   kms_key_protected: 'KMS 密钥已开启审批保护，先关闭审批保护',
+  invalid_ca_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
+  ca_not_found: '上级 CA 不存在',
+  invalid_validity: '有效期为 1 至 7300 天',
+  validity_exceeds_parent: '有效期不能超过上级 CA 的到期时间',
+  parent_expired: '上级 CA 已过期',
+  ca_has_children: '先删除这个 CA 下的中间 CA',
   request_decided: '请求已被处理',
   reason_required: '请填写拒绝原因',
   not_signing_key: '只有签名密钥可以开启审批保护',
