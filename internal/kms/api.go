@@ -77,15 +77,15 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, use(huma.Operation{OperationID: "kmsDecrypt", Method: http.MethodPost, Path: k + "/{key}/decrypt", Summary: "Decrypt a ciphertext of this key"}), s.decrypt)
 }
 
-// KeyCan is what the caller may do with a key.
-type KeyCan struct {
+// KMSKeyCan is what the caller may do with a key.
+type KMSKeyCan struct {
 	Sign   bool `json:"sign" doc:"Sign and verify"`
 	Crypt  bool `json:"crypt" doc:"Encrypt and decrypt"`
 	Manage bool `json:"manage" doc:"Delete the key"`
 }
 
 // Key is a KMS key as listed.
-type Key struct {
+type KMSKey struct {
 	Project     string     `json:"project"`
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
@@ -94,11 +94,11 @@ type Key struct {
 	CreatedBy   string     `json:"created_by"`
 	CreatedAt   time.Time  `json:"created_at"`
 	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
-	Can         KeyCan     `json:"can"`
+	Can         KMSKeyCan  `json:"can"`
 }
 
-// Usage is one use of a key.
-type Usage struct {
+// KMSUsage is one use of a key.
+type KMSUsage struct {
 	Operation string    `json:"operation" enum:"sign,verify,encrypt,decrypt"`
 	Digest    string    `json:"digest,omitempty" doc:"SHA-256 digest in hexadecimal, for sign and verify"`
 	Actor     string    `json:"actor"`
@@ -107,23 +107,23 @@ type Usage struct {
 	At        time.Time `json:"at"`
 }
 
-// KeyDetail is a key with its public key and recent uses.
-type KeyDetail struct {
-	Key
-	PublicKey string  `json:"public_key,omitempty" doc:"PEM; absent for symmetric keys"`
-	Usage     []Usage `json:"usage"`
+// KMSKeyDetail is a key with its public key and recent uses.
+type KMSKeyDetail struct {
+	KMSKey
+	PublicKey string     `json:"public_key,omitempty" doc:"PEM; absent for symmetric keys"`
+	Usage     []KMSUsage `json:"usage"`
 }
 
-// ListInput selects projects; none lists every project the caller sees.
-type ListInput struct {
+// ListKMSKeysInput selects projects; none lists every project the caller sees.
+type ListKMSKeysInput struct {
 	Org      string   `path:"org"`
 	Projects []string `query:"project" doc:"Project names; repeat for several"`
 }
 
-// ListOutput lists keys.
-type ListOutput struct {
+// KMSKeysOutput lists keys.
+type KMSKeysOutput struct {
 	Body struct {
-		Keys []Key `json:"keys"`
+		Keys []KMSKey `json:"keys"`
 	}
 }
 
@@ -132,16 +132,16 @@ func visible(acc *policy.Access, project uuid.UUID, name string) bool {
 	return acc.Settings.Can(SettingsItem, policy.View) || acc.Paths.SeesKMSKey(project, name)
 }
 
-func canOf(acc *policy.Access, project uuid.UUID, name string) KeyCan {
+func canOf(acc *policy.Access, project uuid.UUID, name string) KMSKeyCan {
 	machine := acc.Principal.Machine != nil
-	return KeyCan{
+	return KMSKeyCan{
 		Sign:   acc.Paths.CanKMS(project, name, policy.ActionSign),
 		Crypt:  acc.Paths.CanKMS(project, name, policy.ActionCrypt),
 		Manage: !machine && (acc.Settings.Can(SettingsItem, policy.Edit) || acc.Paths.CanKMS(project, name, policy.ActionManage)),
 	}
 }
 
-func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
+func (s *Service) list(ctx context.Context, in *ListKMSKeysInput) (*KMSKeysOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -150,8 +150,8 @@ func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) 
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ListOutput{}
-	out.Body.Keys = []Key{}
+	out := &KMSKeysOutput{}
+	out.Body.Keys = []KMSKey{}
 	for _, r := range rows {
 		if len(in.Projects) > 0 && !slices.Contains(in.Projects, r.ProjectName) {
 			continue
@@ -159,7 +159,7 @@ func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) 
 		if !visible(acc, r.ProjectID, r.Name) {
 			continue
 		}
-		out.Body.Keys = append(out.Body.Keys, Key{
+		out.Body.Keys = append(out.Body.Keys, KMSKey{
 			Project: r.ProjectName, Name: r.Name, Description: r.Description, Purpose: r.Purpose, Algorithm: r.Algorithm,
 			CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, Can: canOf(acc, r.ProjectID, r.Name),
 		})
@@ -167,15 +167,15 @@ func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) 
 	return out, nil
 }
 
-// ProjectInput names a project.
-type ProjectInput struct {
+// KMSProjectInput names a project.
+type KMSProjectInput struct {
 	Org     string `path:"org"`
 	Project string `path:"project"`
 }
 
-// CreateInput creates a key.
-type CreateInput struct {
-	ProjectInput
+// CreateKMSKeyInput creates a key.
+type CreateKMSKeyInput struct {
+	KMSProjectInput
 	Body struct {
 		Name        string `json:"name" doc:"Lowercase letters, digits and hyphens, e.g. android-release"`
 		Description string `json:"description,omitempty" maxLength:"500"`
@@ -183,8 +183,8 @@ type CreateInput struct {
 	}
 }
 
-// KeyOutput is one key.
-type KeyOutput struct{ Body KeyDetail }
+// KMSKeyOutput is one key.
+type KMSKeyOutput struct{ Body KMSKeyDetail }
 
 // project finds a project the caller sees; 404 otherwise.
 func (s *Service) project(ctx context.Context, acc *policy.Access, name string) (gen.Project, error) {
@@ -201,7 +201,7 @@ func (s *Service) project(ctx context.Context, acc *policy.Access, name string) 
 	return p, nil
 }
 
-func (s *Service) create(ctx context.Context, in *CreateInput) (*KeyOutput, error) {
+func (s *Service) create(ctx context.Context, in *CreateKMSKeyInput) (*KMSKeyOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -270,8 +270,8 @@ func (s *Service) create(ctx context.Context, in *CreateInput) (*KeyOutput, erro
 	return s.detail(ctx, in.Org, p.Name, name)
 }
 
-// KeyInput names a key.
-type KeyInput struct {
+// KMSKeyInput names a key.
+type KMSKeyInput struct {
 	Org     string `path:"org"`
 	Project string `path:"project"`
 	Key     string `path:"key"`
@@ -293,11 +293,11 @@ func (s *Service) load(ctx context.Context, acc *policy.Access, project, name st
 	return p, k, nil
 }
 
-func (s *Service) get(ctx context.Context, in *KeyInput) (*KeyOutput, error) {
+func (s *Service) get(ctx context.Context, in *KMSKeyInput) (*KMSKeyOutput, error) {
 	return s.detail(ctx, in.Org, in.Project, in.Key)
 }
 
-func (s *Service) detail(ctx context.Context, org, project, name string) (*KeyOutput, error) {
+func (s *Service) detail(ctx context.Context, org, project, name string) (*KMSKeyOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, org)
 	if err != nil {
 		return nil, err
@@ -310,16 +310,16 @@ func (s *Service) detail(ctx context.Context, org, project, name string) (*KeyOu
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &KeyOutput{Body: KeyDetail{
-		Key: Key{
+	out := &KMSKeyOutput{Body: KMSKeyDetail{
+		KMSKey: KMSKey{
 			Project: p.Name, Name: k.Name, Description: k.Description, Purpose: k.Purpose, Algorithm: k.Algorithm,
 			CreatedBy: k.CreatedByName, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, Can: canOf(acc, p.ID, k.Name),
 		},
 		PublicKey: PublicKeyPEM(k.PublicKey),
-		Usage:     make([]Usage, 0, len(rows)),
+		Usage:     make([]KMSUsage, 0, len(rows)),
 	}}
 	for _, r := range rows {
-		u := Usage{Operation: r.Operation, Actor: r.ActorName, ActorType: r.ActorType, At: r.OccurredAt}
+		u := KMSUsage{Operation: r.Operation, Actor: r.ActorName, ActorType: r.ActorType, At: r.OccurredAt}
 		if len(r.Digest) > 0 {
 			u.Digest = hex.EncodeToString(r.Digest)
 		}
@@ -331,7 +331,7 @@ func (s *Service) detail(ctx context.Context, org, project, name string) (*KeyOu
 	return out, nil
 }
 
-func (s *Service) delete(ctx context.Context, in *KeyInput) (*struct{}, error) {
+func (s *Service) delete(ctx context.Context, in *KMSKeyInput) (*struct{}, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -367,7 +367,7 @@ func (s *Service) delete(ctx context.Context, in *KeyInput) (*struct{}, error) {
 
 // operation prepares one use of a key: the caller must hold action, and the
 // key must serve purpose. Refusals of a key the caller sees are audited.
-func (s *Service) operation(ctx context.Context, in *KeyInput, action policy.Action, purpose, op string) (*policy.Access, gen.Project, gen.KmsKey, error) {
+func (s *Service) operation(ctx context.Context, in *KMSKeyInput, action policy.Action, purpose, op string) (*policy.Access, gen.Project, gen.KmsKey, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, gen.Project{}, gen.KmsKey{}, err
@@ -425,17 +425,17 @@ func (s *Service) record(ctx context.Context, acc *policy.Access, p gen.Project,
 	})
 }
 
-// SignInput signs a digest.
-type SignInput struct {
-	KeyInput
+// KMSSignInput signs a digest.
+type KMSSignInput struct {
+	KMSKeyInput
 	Body struct {
 		Digest string `json:"digest" doc:"SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:"`
 		Scheme string `json:"scheme,omitempty" enum:"pkcs1v15,pss" doc:"RSA keys only; pkcs1v15 by default"`
 	}
 }
 
-// SignOutput is a signature.
-type SignOutput struct {
+// KMSSignOutput is a signature.
+type KMSSignOutput struct {
 	Body struct {
 		Signature string `json:"signature" doc:"Base64; ASN.1 DER for ECDSA"`
 		Algorithm string `json:"algorithm"`
@@ -455,12 +455,12 @@ func badRequest(err error) error {
 	return apierr.Internal(err)
 }
 
-func (s *Service) sign(ctx context.Context, in *SignInput) (*SignOutput, error) {
+func (s *Service) sign(ctx context.Context, in *KMSSignInput) (*KMSSignOutput, error) {
 	digest, err := ParseDigest(in.Body.Digest)
 	if err != nil {
 		return nil, badRequest(err)
 	}
-	acc, p, k, err := s.operation(ctx, &in.KeyInput, policy.ActionSign, PurposeSign, "sign")
+	acc, p, k, err := s.operation(ctx, &in.KMSKeyInput, policy.ActionSign, PurposeSign, "sign")
 	if err != nil {
 		return nil, err
 	}
@@ -475,16 +475,16 @@ func (s *Service) sign(ctx context.Context, in *SignInput) (*SignOutput, error) 
 	if err := s.record(ctx, acc, p, k, "sign", digest); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &SignOutput{}
+	out := &KMSSignOutput{}
 	out.Body.Signature = base64.StdEncoding.EncodeToString(sig)
 	out.Body.Algorithm = k.Algorithm
 	out.Body.Scheme = scheme
 	return out, nil
 }
 
-// VerifyInput checks a signature.
-type VerifyInput struct {
-	KeyInput
+// KMSVerifyInput checks a signature.
+type KMSVerifyInput struct {
+	KMSKeyInput
 	Body struct {
 		Digest    string `json:"digest" doc:"SHA-256 digest in hexadecimal"`
 		Signature string `json:"signature" doc:"Base64"`
@@ -492,14 +492,14 @@ type VerifyInput struct {
 	}
 }
 
-// VerifyOutput says whether the signature is valid.
-type VerifyOutput struct {
+// KMSVerifyOutput says whether the signature is valid.
+type KMSVerifyOutput struct {
 	Body struct {
 		Valid bool `json:"valid"`
 	}
 }
 
-func (s *Service) verify(ctx context.Context, in *VerifyInput) (*VerifyOutput, error) {
+func (s *Service) verify(ctx context.Context, in *KMSVerifyInput) (*KMSVerifyOutput, error) {
 	digest, err := ParseDigest(in.Body.Digest)
 	if err != nil {
 		return nil, badRequest(err)
@@ -508,7 +508,7 @@ func (s *Service) verify(ctx context.Context, in *VerifyInput) (*VerifyOutput, e
 	if err != nil {
 		return nil, apierr.Invalid(apierr.Field("body.signature", CodeInvalidSig, "signature must be Base64"))
 	}
-	acc, p, k, err := s.operation(ctx, &in.KeyInput, policy.ActionSign, PurposeSign, "verify")
+	acc, p, k, err := s.operation(ctx, &in.KMSKeyInput, policy.ActionSign, PurposeSign, "verify")
 	if err != nil {
 		return nil, err
 	}
@@ -519,28 +519,28 @@ func (s *Service) verify(ctx context.Context, in *VerifyInput) (*VerifyOutput, e
 	if err := s.record(ctx, acc, p, k, "verify", digest); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &VerifyOutput{}
+	out := &KMSVerifyOutput{}
 	out.Body.Valid = ok
 	return out, nil
 }
 
-// EncryptInput encrypts data.
-type EncryptInput struct {
-	KeyInput
+// KMSEncryptInput encrypts data.
+type KMSEncryptInput struct {
+	KMSKeyInput
 	Body struct {
 		Plaintext string `json:"plaintext" doc:"Base64, at most 64 KiB decoded"`
 		Context   string `json:"context,omitempty" maxLength:"256" doc:"Must be given again to decrypt"`
 	}
 }
 
-// EncryptOutput is a ciphertext.
-type EncryptOutput struct {
+// KMSEncryptOutput is a ciphertext.
+type KMSEncryptOutput struct {
 	Body struct {
 		Ciphertext string `json:"ciphertext" doc:"envark:v1:… ; only this key decrypts it"`
 	}
 }
 
-func (s *Service) encrypt(ctx context.Context, in *EncryptInput) (*EncryptOutput, error) {
+func (s *Service) encrypt(ctx context.Context, in *KMSEncryptInput) (*KMSEncryptOutput, error) {
 	pt, err := base64.StdEncoding.DecodeString(in.Body.Plaintext)
 	if err != nil {
 		return nil, apierr.Invalid(apierr.Field("body.plaintext", "invalid_base64", "plaintext must be Base64"))
@@ -548,7 +548,7 @@ func (s *Service) encrypt(ctx context.Context, in *EncryptInput) (*EncryptOutput
 	if len(pt) > MaxPlaintext {
 		return nil, apierr.Invalid(apierr.Field("body.plaintext", CodeTooLarge, "at most 64 KiB"))
 	}
-	acc, p, k, err := s.operation(ctx, &in.KeyInput, policy.ActionCrypt, PurposeEncrypt, "encrypt")
+	acc, p, k, err := s.operation(ctx, &in.KMSKeyInput, policy.ActionCrypt, PurposeEncrypt, "encrypt")
 	if err != nil {
 		return nil, err
 	}
@@ -563,29 +563,29 @@ func (s *Service) encrypt(ctx context.Context, in *EncryptInput) (*EncryptOutput
 	if err := s.record(ctx, acc, p, k, "encrypt", nil); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &EncryptOutput{}
+	out := &KMSEncryptOutput{}
 	out.Body.Ciphertext = ct
 	return out, nil
 }
 
-// DecryptInput decrypts a ciphertext.
-type DecryptInput struct {
-	KeyInput
+// KMSDecryptInput decrypts a ciphertext.
+type KMSDecryptInput struct {
+	KMSKeyInput
 	Body struct {
 		Ciphertext string `json:"ciphertext"`
 		Context    string `json:"context,omitempty" maxLength:"256"`
 	}
 }
 
-// DecryptOutput is the plaintext.
-type DecryptOutput struct {
+// KMSDecryptOutput is the plaintext.
+type KMSDecryptOutput struct {
 	Body struct {
 		Plaintext string `json:"plaintext" doc:"Base64"`
 	}
 }
 
-func (s *Service) decrypt(ctx context.Context, in *DecryptInput) (*DecryptOutput, error) {
-	acc, p, k, err := s.operation(ctx, &in.KeyInput, policy.ActionCrypt, PurposeEncrypt, "decrypt")
+func (s *Service) decrypt(ctx context.Context, in *KMSDecryptInput) (*KMSDecryptOutput, error) {
+	acc, p, k, err := s.operation(ctx, &in.KMSKeyInput, policy.ActionCrypt, PurposeEncrypt, "decrypt")
 	if err != nil {
 		return nil, err
 	}
@@ -600,7 +600,7 @@ func (s *Service) decrypt(ctx context.Context, in *DecryptInput) (*DecryptOutput
 	if err := s.record(ctx, acc, p, k, "decrypt", nil); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &DecryptOutput{}
+	out := &KMSDecryptOutput{}
 	out.Body.Plaintext = base64.StdEncoding.EncodeToString(pt)
 	return out, nil
 }

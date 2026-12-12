@@ -1361,7 +1361,7 @@
         ],
         "type": "object"
       },
-      "CreateInputBody": {
+      "CreateKMSKeyInputBody": {
         "additionalProperties": false,
         "properties": {
           "algorithm": {
@@ -1565,35 +1565,6 @@
         ],
         "type": "object"
       },
-      "DecryptInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "ciphertext": {
-            "type": "string"
-          },
-          "context": {
-            "maxLength": 256,
-            "type": "string"
-          }
-        },
-        "required": [
-          "ciphertext"
-        ],
-        "type": "object"
-      },
-      "DecryptOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "plaintext": {
-            "description": "Base64",
-            "type": "string"
-          }
-        },
-        "required": [
-          "plaintext"
-        ],
-        "type": "object"
-      },
       "DeleteFolderOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1604,37 +1575,6 @@
         },
         "required": [
           "deleted_keys"
-        ],
-        "type": "object"
-      },
-      "EncryptInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "description": "Must be given again to decrypt",
-            "maxLength": 256,
-            "type": "string"
-          },
-          "plaintext": {
-            "description": "Base64, at most 64 KiB decoded",
-            "type": "string"
-          }
-        },
-        "required": [
-          "plaintext"
-        ],
-        "type": "object"
-      },
-      "EncryptOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "ciphertext": {
-            "description": "envark:v1:… ; only this key decrypts it",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ciphertext"
         ],
         "type": "object"
       },
@@ -2396,7 +2336,67 @@
         ],
         "type": "object"
       },
-      "Key": {
+      "KMSDecryptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ciphertext": {
+            "type": "string"
+          },
+          "context": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ciphertext"
+        ],
+        "type": "object"
+      },
+      "KMSDecryptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "plaintext": {
+            "description": "Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plaintext"
+        ],
+        "type": "object"
+      },
+      "KMSEncryptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "description": "Must be given again to decrypt",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "plaintext": {
+            "description": "Base64, at most 64 KiB decoded",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plaintext"
+        ],
+        "type": "object"
+      },
+      "KMSEncryptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ciphertext": {
+            "description": "envark:v1:… ; only this key decrypts it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ciphertext"
+        ],
+        "type": "object"
+      },
+      "KMSKey": {
         "additionalProperties": false,
         "properties": {
           "algorithm": {
@@ -2411,7 +2411,7 @@
             "type": "string"
           },
           "can": {
-            "$ref": "#/components/schemas/KeyCan"
+            "$ref": "#/components/schemas/KMSKeyCan"
           },
           "created_at": {
             "format": "date-time",
@@ -2453,7 +2453,7 @@
         ],
         "type": "object"
       },
-      "KeyCan": {
+      "KMSKeyCan": {
         "additionalProperties": false,
         "properties": {
           "crypt": {
@@ -2476,7 +2476,7 @@
         ],
         "type": "object"
       },
-      "KeyDetail": {
+      "KMSKeyDetail": {
         "additionalProperties": false,
         "properties": {
           "algorithm": {
@@ -2491,7 +2491,7 @@
             "type": "string"
           },
           "can": {
-            "$ref": "#/components/schemas/KeyCan"
+            "$ref": "#/components/schemas/KMSKeyCan"
           },
           "created_at": {
             "format": "date-time",
@@ -2526,7 +2526,7 @@
           },
           "usage": {
             "items": {
-              "$ref": "#/components/schemas/Usage"
+              "$ref": "#/components/schemas/KMSUsage"
             },
             "type": "array"
           }
@@ -2544,12 +2544,12 @@
         ],
         "type": "object"
       },
-      "ListOutputBody": {
+      "KMSKeysOutputBody": {
         "additionalProperties": false,
         "properties": {
           "keys": {
             "items": {
-              "$ref": "#/components/schemas/Key"
+              "$ref": "#/components/schemas/KMSKey"
             },
             "type": "array"
           }
@@ -2559,7 +2559,128 @@
         ],
         "type": "object"
       },
-      "ListOutputBody1": {
+      "KMSSignInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "RSA keys only; pkcs1v15 by default",
+            "enum": [
+              "pkcs1v15",
+              "pss"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest"
+        ],
+        "type": "object"
+      },
+      "KMSSignOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64; ASN.1 DER for ECDSA",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "algorithm"
+        ],
+        "type": "object"
+      },
+      "KMSUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "actor_type": {
+            "enum": [
+              "user",
+              "machine",
+              "system"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digest": {
+            "description": "SHA-256 digest in hexadecimal, for sign and verify",
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "sign",
+              "verify",
+              "encrypt",
+              "decrypt"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "actor",
+          "actor_type",
+          "at"
+        ],
+        "type": "object"
+      },
+      "KMSVerifyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "SHA-256 digest in hexadecimal",
+            "type": "string"
+          },
+          "scheme": {
+            "enum": [
+              "pkcs1v15",
+              "pss"
+            ],
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "signature"
+        ],
+        "type": "object"
+      },
+      "KMSVerifyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
+        ],
+        "type": "object"
+      },
+      "ListOutputBody": {
         "additionalProperties": false,
         "properties": {
           "actions": {
@@ -3463,7 +3584,13 @@
       "ProjectCan": {
         "additionalProperties": false,
         "properties": {
+          "create_kms_key": {
+            "type": "boolean"
+          },
           "delete": {
+            "type": "boolean"
+          },
+          "kms": {
             "type": "boolean"
           },
           "manage_environments": {
@@ -3477,7 +3604,9 @@
         "required": [
           "update",
           "delete",
-          "manage_environments"
+          "manage_environments",
+          "kms",
+          "create_kms_key"
         ],
         "type": "object"
       },
@@ -3503,6 +3632,9 @@
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "create_kms_key": {
+            "type": "boolean"
+          },
           "description": {
             "type": "string"
           },
@@ -3520,6 +3652,10 @@
             "description": "Keys across every environment",
             "format": "int64",
             "type": "integer"
+          },
+          "kms": {
+            "description": "The caller sees KMS keys of the project or may create some",
+            "type": "boolean"
           },
           "last_change": {
             "$ref": "#/components/schemas/Stamp"
@@ -3539,7 +3675,9 @@
           "description",
           "environments",
           "key_count",
-          "referrer_count"
+          "referrer_count",
+          "kms",
+          "create_kms_key"
         ],
         "type": "object"
       },
@@ -4574,47 +4712,6 @@
         ],
         "type": "object"
       },
-      "SignInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "digest": {
-            "description": "SHA-256 digest of the artifact in hexadecimal, optionally prefixed with sha256:",
-            "type": "string"
-          },
-          "scheme": {
-            "description": "RSA keys only; pkcs1v15 by default",
-            "enum": [
-              "pkcs1v15",
-              "pss"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "digest"
-        ],
-        "type": "object"
-      },
-      "SignOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "algorithm": {
-            "type": "string"
-          },
-          "scheme": {
-            "type": "string"
-          },
-          "signature": {
-            "description": "Base64; ASN.1 DER for ECDSA",
-            "type": "string"
-          }
-        },
-        "required": [
-          "signature",
-          "algorithm"
-        ],
-        "type": "object"
-      },
       "Snapshot": {
         "additionalProperties": false,
         "properties": {
@@ -5641,49 +5738,6 @@
         },
         "type": "object"
       },
-      "Usage": {
-        "additionalProperties": false,
-        "properties": {
-          "actor": {
-            "type": "string"
-          },
-          "actor_type": {
-            "enum": [
-              "user",
-              "machine",
-              "system"
-            ],
-            "type": "string"
-          },
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "digest": {
-            "description": "SHA-256 digest in hexadecimal, for sign and verify",
-            "type": "string"
-          },
-          "ip": {
-            "type": "string"
-          },
-          "operation": {
-            "enum": [
-              "sign",
-              "verify",
-              "encrypt",
-              "decrypt"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation",
-          "actor",
-          "actor_type",
-          "at"
-        ],
-        "type": "object"
-      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -5776,43 +5830,6 @@
           "key",
           "version",
           "value_type"
-        ],
-        "type": "object"
-      },
-      "VerifyInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "digest": {
-            "description": "SHA-256 digest in hexadecimal",
-            "type": "string"
-          },
-          "scheme": {
-            "enum": [
-              "pkcs1v15",
-              "pss"
-            ],
-            "type": "string"
-          },
-          "signature": {
-            "description": "Base64",
-            "type": "string"
-          }
-        },
-        "required": [
-          "digest",
-          "signature"
-        ],
-        "type": "object"
-      },
-      "VerifyOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "valid": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "valid"
         ],
         "type": "object"
       },
@@ -8400,7 +8417,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody1"
+                  "$ref": "#/components/schemas/ListOutputBody"
                 }
               }
             },
@@ -10015,7 +10032,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody"
+                  "$ref": "#/components/schemas/KMSKeysOutputBody"
                 }
               }
             },
@@ -11785,7 +11802,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInputBody"
+                "$ref": "#/components/schemas/CreateKMSKeyInputBody"
               }
             }
           },
@@ -11796,7 +11813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/KeyDetail"
+                  "$ref": "#/components/schemas/KMSKeyDetail"
                 }
               }
             },
@@ -11911,7 +11928,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/KeyDetail"
+                  "$ref": "#/components/schemas/KMSKeyDetail"
                 }
               }
             },
@@ -11978,7 +11995,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecryptInputBody"
+                "$ref": "#/components/schemas/KMSDecryptInputBody"
               }
             }
           },
@@ -11989,7 +12006,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DecryptOutputBody"
+                  "$ref": "#/components/schemas/KMSDecryptOutputBody"
                 }
               }
             },
@@ -12056,7 +12073,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EncryptInputBody"
+                "$ref": "#/components/schemas/KMSEncryptInputBody"
               }
             }
           },
@@ -12067,7 +12084,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EncryptOutputBody"
+                  "$ref": "#/components/schemas/KMSEncryptOutputBody"
                 }
               }
             },
@@ -12134,7 +12151,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SignInputBody"
+                "$ref": "#/components/schemas/KMSSignInputBody"
               }
             }
           },
@@ -12145,7 +12162,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignOutputBody"
+                  "$ref": "#/components/schemas/KMSSignOutputBody"
                 }
               }
             },
@@ -12212,7 +12229,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VerifyInputBody"
+                "$ref": "#/components/schemas/KMSVerifyInputBody"
               }
             }
           },
@@ -12223,7 +12240,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VerifyOutputBody"
+                  "$ref": "#/components/schemas/KMSVerifyOutputBody"
                 }
               }
             },

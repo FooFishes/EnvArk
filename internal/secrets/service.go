@@ -167,6 +167,17 @@ func canManageProjects(acc *policy.Access) bool {
 	return acc.Settings.Can("secrets.projects", policy.Edit)
 }
 
+// kmsItem is KMS › 签名密钥, which shows and manages the KMS keys of every project.
+const kmsItem = "kms.signing_keys"
+
+func canCreateKMSKey(acc *policy.Access, project uuid.UUID) bool {
+	return acc.Principal.Machine == nil && (acc.Settings.Can(kmsItem, policy.Edit) || acc.Paths.CanKMSAll(project, policy.ActionManage))
+}
+
+func seesKMS(acc *policy.Access, project uuid.UUID) bool {
+	return acc.Settings.Can(kmsItem, policy.View) || acc.Paths.SeesKMS(project) || canCreateKMSKey(acc, project)
+}
+
 func canSeeProject(acc *policy.Access, id uuid.UUID) bool {
 	return acc.Paths.SeesProject(id) || acc.Settings.Can("secrets.projects", policy.View)
 }
