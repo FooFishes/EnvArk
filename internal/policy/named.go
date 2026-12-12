@@ -141,7 +141,9 @@ func (p *Paths) CanKMSAll(project uuid.UUID, action Action) bool {
 }
 
 // SeesKMSKey reports whether any KMS policy names the key.
-func (p *Paths) SeesKMSKey(project uuid.UUID, key string) bool { return p.SeesNamed(KindKMS, project, key) }
+func (p *Paths) SeesKMSKey(project uuid.UUID, key string) bool {
+	return p.SeesNamed(KindKMS, project, key)
+}
 
 // SeesKMS reports whether any KMS policy names the project.
 func (p *Paths) SeesKMS(project uuid.UUID) bool { return p.SeesAnyNamed(KindKMS, project) }
