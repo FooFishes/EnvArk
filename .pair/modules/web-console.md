@@ -12,18 +12,15 @@ sections:
   layout:
     confirmed_hash: "69321af178f0"
   menus:
-    confirmed_hash: "10f09c705f94"
-    pending: ["9b6d9fc65291", "51d8e1644462", "a11e68cf0220", "7403f870b8d0", "13aae319e82d", "bc25079b2ab4", "f6ca35b89eaa"]
+    confirmed_hash: "5a16534e5006"
   common:
     confirmed_hash: "cec55a27c9ad"
   secrets:
     confirmed_hash: "6b6302b218aa"
   certificates:
-    confirmed_hash: "7a139070b31f"
-    pending: ["52d1864e1be7", "6611b912377e", "807b6f860561", "d7548dc70cec", "768638f797fe", "c8a44002f9a5", "f88add6a15cd"]
+    confirmed_hash: "c0a69d106621"
   kms:
-    confirmed_hash: "afbf829c3baf"
-    pending: ["1a8498144850", "56541dcaeb87", "91f94ab0a873", "0d7e63b408fa", "d9df1d5b0f09"]
+    confirmed_hash: "54c20b7d9dab"
   sync:
     confirmed_hash: "5f4c8a7711e5"
   approvals:

@@ -6,11 +6,9 @@ scope:
   - internal/members/**
 sections:
   path-policy:
-    confirmed_hash: "c9d9f71b7077"
-    pending: ["f33bb1e38906", "4f6dd2b1227c", "9d6b43d8b0f1", "ebf00b1bab4f", "c13eac20414a", "b1e8b0505fbc", "5c0a313b2361", "c9bbd55810ac", "358ec4079d35", "25052d00233a", "71b329e51403", "da8524b02370", "04981f10e992", "3562ee5c881a", "6f23dd1932b0", "96bf567c278e", "a6c67bd91dbb"]
+    confirmed_hash: "c3c3821eb398"
   actions:
-    confirmed_hash: "0889a9a7b271"
-    pending: ["dc82ad6d0e9f", "9984de479cc7", "65a8fb4c78fd"]
+    confirmed_hash: "b566c649b25e"
   jit:
     confirmed_hash: "90454cf71194"
   change-request:

@@ -4,10 +4,11 @@ scope:
   - internal/kms/**
 sections:
   operations:
-    confirmed_hash: "592c10755e8d"
-    pending: ["6bc33ec36025", "bbba7ad72a07", "3847227efc64", "7385e309a53a", "d41213325108", "0e8bdfc904ff", "ad0bbf5032c0", "b9dab71dc6b8", "53e89f14120b"]
+    confirmed_hash: "7255667c1fbf"
   remote-signing:
     confirmed_hash: "240fecbb030d"
+  cli:
+    confirmed_hash: "878df1992bdb"
 ---
 # 轻量 KMS 与远程签名
 
