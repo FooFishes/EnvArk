@@ -146,15 +146,15 @@ type OrgParam struct {
 	Org string `path:"org"`
 }
 
-// ListInput selects one view of the requests.
-type ListInput struct {
+// ApprovalListInput selects one view of the requests.
+type ApprovalListInput struct {
 	OrgParam
 	View   string `query:"view" enum:"pending,done,mine" default:"pending" doc:"pending and done need the 审批请求 permission"`
 	Before int    `query:"before" doc:"Requests numbered below this, for the next page"`
 }
 
-// ListOutput is one page.
-type ListOutput struct {
+// ApprovalListOutput is one page.
+type ApprovalListOutput struct {
 	Body struct {
 		Requests []ApprovalRequestView `json:"requests"`
 		// NextBefore continues the list; absent on the last page.
@@ -174,7 +174,7 @@ func (s *Service) access(ctx context.Context, org string) (*policy.Access, error
 	return acc, nil
 }
 
-func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
+func (s *Service) list(ctx context.Context, in *ApprovalListInput) (*ApprovalListOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -203,7 +203,7 @@ func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) 
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ListOutput{}
+	out := &ApprovalListOutput{}
 	out.Body.Requests = make([]ApprovalRequestView, 0, len(rows))
 	for i, r := range rows {
 		if i == pageSize {
@@ -217,8 +217,8 @@ func (s *Service) list(ctx context.Context, in *ListInput) (*ListOutput, error) 
 	return out, nil
 }
 
-// SummaryOutput feeds the 审批 menu.
-type SummaryOutput struct {
+// ApprovalSummaryOutput feeds the 审批 menu.
+type ApprovalSummaryOutput struct {
 	Body struct {
 		Pending    int  `json:"pending" doc:"Requests waiting for a decision; 0 without the 审批请求 permission"`
 		Review     bool `json:"review" doc:"May see and decide requests"`
@@ -228,12 +228,12 @@ type SummaryOutput struct {
 	}
 }
 
-func (s *Service) summary(ctx context.Context, in *OrgParam) (*SummaryOutput, error) {
+func (s *Service) summary(ctx context.Context, in *OrgParam) (*ApprovalSummaryOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
-	out := &SummaryOutput{}
+	out := &ApprovalSummaryOutput{}
 	out.Body.Review = acc.Settings.Can(ItemRequests, policy.View)
 	out.Body.Decide = acc.Settings.Can(ItemRequests, policy.Edit)
 	out.Body.Protection = acc.Settings.Can(ItemProtection, policy.View)
@@ -280,8 +280,8 @@ type ApprovalRequestDetail struct {
 	Can       ApprovalCan `json:"can"`
 }
 
-// DetailOutput returns one request.
-type DetailOutput struct {
+// ApprovalDetailOutput returns one request.
+type ApprovalDetailOutput struct {
 	Body ApprovalRequestDetail
 }
 
@@ -309,12 +309,12 @@ func own(acc *policy.Access, subjectType string, id uuid.UUID) bool {
 	return subjectType == "user" && p.UserID == id
 }
 
-func (s *Service) detail(ctx context.Context, acc *policy.Access, r gen.GetApprovalRequestRow) (*DetailOutput, error) {
+func (s *Service) detail(ctx context.Context, acc *policy.Access, r gen.GetApprovalRequestRow) (*ApprovalDetailOutput, error) {
 	items, err := s.DB.ListApprovalItems(ctx, r.ID)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &DetailOutput{}
+	out := &ApprovalDetailOutput{}
 	b := &out.Body
 	b.ApprovalRequestView = requestView(r.Number, r.Kind, r.Status, r.Note, r.ProjectName, r.EnvironmentName, r.KmsKeyName, r.SubmitterType, r.SubmitterName,
 		r.CreatedAt, r.ExpiresAt, r.DecidedByName, r.DecidedAt, r.SelfApproved, r.Reason, r.Failure, r.Summary, len(items))
@@ -341,7 +341,7 @@ func (s *Service) detail(ctx context.Context, acc *policy.Access, r gen.GetAppro
 	return out, nil
 }
 
-func (s *Service) get(ctx context.Context, in *NumberParam) (*DetailOutput, error) {
+func (s *Service) get(ctx context.Context, in *NumberParam) (*ApprovalDetailOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -353,14 +353,14 @@ func (s *Service) get(ctx context.Context, in *NumberParam) (*DetailOutput, erro
 	return s.detail(ctx, acc, r)
 }
 
-// ValuesOutput holds the values of the keys the caller may read.
-type ValuesOutput struct {
+// ApprovalValuesOutput holds the values of the keys the caller may read.
+type ApprovalValuesOutput struct {
 	Body struct {
 		Items []ApprovalItemValues `json:"items"`
 	}
 }
 
-func (s *Service) values(ctx context.Context, in *NumberParam) (*ValuesOutput, error) {
+func (s *Service) values(ctx context.Context, in *NumberParam) (*ApprovalValuesOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -385,7 +385,7 @@ func (s *Service) values(ctx context.Context, in *NumberParam) (*ValuesOutput, e
 		}
 		return nil, apierr.Internal(err)
 	}
-	out := &ValuesOutput{}
+	out := &ApprovalValuesOutput{}
 	out.Body.Items = vals
 	return out, nil
 }
@@ -401,7 +401,7 @@ func request(r gen.GetApprovalRequestRow) gen.ApprovalRequest {
 	}
 }
 
-func (s *Service) approve(ctx context.Context, in *NumberParam) (*DetailOutput, error) {
+func (s *Service) approve(ctx context.Context, in *NumberParam) (*ApprovalDetailOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -524,7 +524,7 @@ type RejectInput struct {
 	}
 }
 
-func (s *Service) reject(ctx context.Context, in *RejectInput) (*DetailOutput, error) {
+func (s *Service) reject(ctx context.Context, in *RejectInput) (*ApprovalDetailOutput, error) {
 	reason := strings.TrimSpace(in.Body.Reason)
 	if reason == "" {
 		return nil, apierr.Invalid(apierr.Field("body.reason", CodeReasonRequired, "a reason is required"))
@@ -535,12 +535,12 @@ func (s *Service) reject(ctx context.Context, in *RejectInput) (*DetailOutput, e
 	return s.decide(ctx, in.NumberParam, StatusRejected, reason)
 }
 
-func (s *Service) withdraw(ctx context.Context, in *NumberParam) (*DetailOutput, error) {
+func (s *Service) withdraw(ctx context.Context, in *NumberParam) (*ApprovalDetailOutput, error) {
 	return s.decide(ctx, *in, StatusWithdrawn, "")
 }
 
 // decide rejects or withdraws a waiting request.
-func (s *Service) decide(ctx context.Context, in NumberParam, status, reason string) (*DetailOutput, error) {
+func (s *Service) decide(ctx context.Context, in NumberParam, status, reason string) (*ApprovalDetailOutput, error) {
 	acc, err := s.access(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -610,8 +610,8 @@ type ProtectedKey struct {
 	Protected bool   `json:"protected"`
 }
 
-// ProtectionOutput lists what can be protected.
-type ProtectionOutput struct {
+// ApprovalProtectionOutput lists what can be protected.
+type ApprovalProtectionOutput struct {
 	Body struct {
 		Environments []ProtectedEnvironment `json:"environments"`
 		KMSKeys      []ProtectedKey         `json:"kms_keys" doc:"Signing keys only"`
@@ -619,7 +619,7 @@ type ProtectionOutput struct {
 	}
 }
 
-func (s *Service) protection(ctx context.Context, in *OrgParam) (*ProtectionOutput, error) {
+func (s *Service) protection(ctx context.Context, in *OrgParam) (*ApprovalProtectionOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
@@ -635,7 +635,7 @@ func (s *Service) protection(ctx context.Context, in *OrgParam) (*ProtectionOutp
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ProtectionOutput{}
+	out := &ApprovalProtectionOutput{}
 	out.Body.Edit = acc.Settings.Can(ItemProtection, policy.Edit)
 	out.Body.Environments = make([]ProtectedEnvironment, len(envs))
 	for i, e := range envs {
@@ -650,8 +650,8 @@ func (s *Service) protection(ctx context.Context, in *OrgParam) (*ProtectionOutp
 	return out, nil
 }
 
-// ProtectionBody turns protection on or off.
-type ProtectionBody struct {
+// ApprovalProtectionBody turns protection on or off.
+type ApprovalProtectionBody struct {
 	Protected bool `json:"protected"`
 }
 
@@ -660,7 +660,7 @@ type ProtectEnvInput struct {
 	OrgParam
 	Project     string `path:"project"`
 	Environment string `path:"environment"`
-	Body        ProtectionBody
+	Body        ApprovalProtectionBody
 }
 
 // ProtectKeyInput names a KMS key.
@@ -668,7 +668,7 @@ type ProtectKeyInput struct {
 	OrgParam
 	Project string `path:"project"`
 	Key     string `path:"key"`
-	Body    ProtectionBody
+	Body    ApprovalProtectionBody
 }
 
 func (s *Service) protectEnv(ctx context.Context, in *ProtectEnvInput) (*struct{}, error) {

@@ -324,6 +324,65 @@
         ],
         "type": "object"
       },
+      "ApprovalListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "next_before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRequestView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "type": "object"
+      },
+      "ApprovalProtectionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "protected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "protected"
+        ],
+        "type": "object"
+      },
+      "ApprovalProtectionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "edit": {
+            "description": "May turn protection on and off",
+            "type": "boolean"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/ProtectedEnvironment"
+            },
+            "type": "array"
+          },
+          "kms_keys": {
+            "description": "Signing keys only",
+            "items": {
+              "$ref": "#/components/schemas/ProtectedKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "environments",
+          "kms_keys",
+          "edit"
+        ],
+        "type": "object"
+      },
       "ApprovalRef": {
         "additionalProperties": false,
         "properties": {
@@ -576,6 +635,40 @@
         ],
         "type": "object"
       },
+      "ApprovalSummaryOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "decide": {
+            "description": "May approve and reject",
+            "type": "boolean"
+          },
+          "pending": {
+            "description": "Requests waiting for a decision; 0 without the 审批请求 permission",
+            "format": "int64",
+            "type": "integer"
+          },
+          "protect": {
+            "description": "May change approval protection",
+            "type": "boolean"
+          },
+          "protection": {
+            "description": "May see approval protection",
+            "type": "boolean"
+          },
+          "review": {
+            "description": "May see and decide requests",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pending",
+          "review",
+          "decide",
+          "protect",
+          "protection"
+        ],
+        "type": "object"
+      },
       "ApprovalValue": {
         "additionalProperties": false,
         "properties": {
@@ -605,6 +698,21 @@
         "required": [
           "value_type",
           "size"
+        ],
+        "type": "object"
+      },
+      "ApprovalValuesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalItemValues"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -3133,25 +3241,6 @@
       "ListOutputBody": {
         "additionalProperties": false,
         "properties": {
-          "next_before": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "requests": {
-            "items": {
-              "$ref": "#/components/schemas/ApprovalRequestView"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "requests"
-        ],
-        "type": "object"
-      },
-      "ListOutputBody1": {
-        "additionalProperties": false,
-        "properties": {
           "actions": {
             "description": "Every action this log can hold, for the filter",
             "items": {
@@ -4203,46 +4292,6 @@
           "key",
           "algorithm",
           "protected"
-        ],
-        "type": "object"
-      },
-      "ProtectionBody": {
-        "additionalProperties": false,
-        "properties": {
-          "protected": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "protected"
-        ],
-        "type": "object"
-      },
-      "ProtectionOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "edit": {
-            "description": "May turn protection on and off",
-            "type": "boolean"
-          },
-          "environments": {
-            "items": {
-              "$ref": "#/components/schemas/ProtectedEnvironment"
-            },
-            "type": "array"
-          },
-          "kms_keys": {
-            "description": "Signing keys only",
-            "items": {
-              "$ref": "#/components/schemas/ProtectedKey"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "environments",
-          "kms_keys",
-          "edit"
         ],
         "type": "object"
       },
@@ -5562,40 +5611,6 @@
         ],
         "type": "object"
       },
-      "SummaryOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "decide": {
-            "description": "May approve and reject",
-            "type": "boolean"
-          },
-          "pending": {
-            "description": "Requests waiting for a decision; 0 without the 审批请求 permission",
-            "format": "int64",
-            "type": "integer"
-          },
-          "protect": {
-            "description": "May change approval protection",
-            "type": "boolean"
-          },
-          "protection": {
-            "description": "May see approval protection",
-            "type": "boolean"
-          },
-          "review": {
-            "description": "May see and decide requests",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "pending",
-          "review",
-          "decide",
-          "protect",
-          "protection"
-        ],
-        "type": "object"
-      },
       "SyncSettings": {
         "additionalProperties": false,
         "properties": {
@@ -6460,21 +6475,6 @@
           "key",
           "version",
           "value_type"
-        ],
-        "type": "object"
-      },
-      "ValuesOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ApprovalItemValues"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
         ],
         "type": "object"
       },
@@ -8988,7 +8988,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProtectionOutputBody"
+                  "$ref": "#/components/schemas/ApprovalProtectionOutputBody"
                 }
               }
             },
@@ -9049,7 +9049,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProtectionBody"
+                "$ref": "#/components/schemas/ApprovalProtectionBody"
               }
             }
           },
@@ -9114,7 +9114,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProtectionBody"
+                "$ref": "#/components/schemas/ApprovalProtectionBody"
               }
             }
           },
@@ -9191,7 +9191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody"
+                  "$ref": "#/components/schemas/ApprovalListOutputBody"
                 }
               }
             },
@@ -9237,7 +9237,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SummaryOutputBody"
+                  "$ref": "#/components/schemas/ApprovalSummaryOutputBody"
                 }
               }
             },
@@ -9478,7 +9478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValuesOutputBody"
+                  "$ref": "#/components/schemas/ApprovalValuesOutputBody"
                 }
               }
             },
@@ -9654,7 +9654,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody1"
+                  "$ref": "#/components/schemas/ListOutputBody"
                 }
               }
             },
