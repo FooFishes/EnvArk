@@ -213,7 +213,7 @@ func (s *Service) finish(ctx context.Context, t gen.GetSyncTargetByIDRow, starte
 	}
 	if res.Err != nil {
 		reason := providers.ReasonOf(res.Err)
-		p.Status, p.ErrorCode, p.Error = "failure", &reason, ptr(res.Err.Error())
+		p.Status, p.ErrorCode, p.Error = "failure", &reason, ptr(providers.DetailOf(res.Err))
 		p.RetrySeconds = ptr(RetryAfter(int(t.Failures) + 1).Seconds())
 		s.Log.WarnContext(ctx, "sync run failed", "target", t.Name, "reason", reason, "err", res.Err)
 	}

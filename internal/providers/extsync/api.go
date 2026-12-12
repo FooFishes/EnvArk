@@ -520,7 +520,7 @@ func (s *Service) open(acc *policy.Access, provider string, id uuid.UUID, cfg js
 
 // platformProblem answers 422 with the platform's reason as the code.
 func platformProblem(err error) error {
-	return apierr.New(http.StatusUnprocessableEntity, providers.ReasonOf(err), err.Error())
+	return apierr.New(http.StatusUnprocessableEntity, providers.ReasonOf(err), providers.DetailOf(err))
 }
 
 // TestSyncTargetInput checks settings before they are saved. With id, an empty

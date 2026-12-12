@@ -101,6 +101,16 @@ func ReasonOf(err error) string {
 	return ReasonFailed
 }
 
+// DetailOf returns what the platform or the network said, without the reason,
+// which the Web console shows as text of its own.
+func DetailOf(err error) string {
+	var pe *Error
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
 // Fail wraps err with a reason.
 func Fail(reason string, err error) error { return &Error{Reason: reason, Err: err} }
 

@@ -208,7 +208,12 @@ func TestCloudflarePutsWorkerSecrets(t *testing.T) {
 
 func TestUnreachablePlatform(t *testing.T) {
 	p := open(t, Jenkins{}, JenkinsConfig{URL: "http://127.0.0.1:1"}, "u:t")
-	if err := p.Test(context.Background()); ReasonOf(err) != ReasonUnreachable {
+	err := p.Test(context.Background())
+	if ReasonOf(err) != ReasonUnreachable {
 		t.Fatalf("reason %q (%v)", ReasonOf(err), err)
+	}
+	// The detail is what the network said; the console words the reason itself.
+	if d := DetailOf(err); strings.Contains(d, ReasonUnreachable) || !strings.Contains(d, "127.0.0.1:1") {
+		t.Fatalf("detail %q", d)
 	}
 }
