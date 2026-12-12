@@ -57,3 +57,25 @@ KMS 对外提供加密、解密、签名与验签四种操作，每种操作都�
   - 制品文件本身不上传到 EnvArk。
 - 每次签名都在审计日志中记录制品摘要、调用方与时间。
 - 签名密钥开启审批保护时，签名请求进入待审批列表，等待组织管理员批准，见 @access-control#change-request。
+
+## 命令行 {#cli}
+
+`envark kms` 在命令行中调用 KMS 密钥，用于 CI 流水线与开发者本地的发版签名。
+
+| 命令 | 输入 | 输出 |
+|---|---|---|
+| `envark kms sign <密钥>` | `--file` 或 `--digest` | Base64 签名值；带 `-o` 时把签名值的原始字节写入文件 |
+| `envark kms verify <密钥>` | `--file` 或 `--digest`，加上 `--signature` 或 `--signature-file` | 「签名有效」或「签名无效」 |
+| `envark kms public-key <密钥>` | — | 公钥（PEM）；带 `-o` 时写入文件 |
+| `envark kms encrypt <密钥>` | 标准输入或 `--in` 文件 | `envark:v1:` 开头的密文 |
+| `envark kms decrypt <密钥>` | 标准输入或 `--in` 文件中的密文 | 明文；带 `-o` 时写入权限为 0600 的文件 |
+
+- 开发者给出 `--file` 时，`envark` 在本地计算文件的 SHA-256 摘要，只把摘要提交给 EnvArk。
+- `envark kms` 按 `--project`、当前目录的 `.envark.yaml` 的顺序确定密钥所在的项目。
+- `envark kms` 的认证方式与 `envark run` 相同，见 @local-access#run。
+- 签名无效时，`envark kms verify` 以退出码 1 结束。
+- 开发者给出 `--pss` 时，RSA 密钥改用 PSS 签名与验签。
+- `envark kms encrypt` 读到的明文超过 {64} KiB 时，`envark` 不提交请求，直接报错。
+- 调用方没有权限时，`envark` 写明密钥名称与缺少的权限，例如「没有 KMS 密钥 conf 的签名权限」。
+- 调用方看不到密钥时，`envark` 提示「找不到项目 web 中的 KMS 密钥 cosign，或没有查看权限」。
+- 解密失败时，`envark` 提示密文不正确、不是这把密钥加密的，或上下文与加密时不同。
