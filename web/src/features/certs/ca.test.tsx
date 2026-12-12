@@ -101,7 +101,8 @@ describe('private CA detail', () => {
     const blob = vi.mocked(URL.createObjectURL);
     await user.click(within(page).getByRole('button', { name: '下载证书链' }));
     await waitFor(() => expect(blob).toHaveBeenCalledTimes(1));
-    const text = await (blob.mock.calls[0]?.[0] as Blob).text();
+    const [saved] = blob.mock.calls[0] ?? [];
+    const text = await (saved as Blob).text();
     expect(text.match(/BEGIN CERTIFICATE/g)).toHaveLength(2);
   });
 
@@ -127,5 +128,37 @@ describe('private CA detail', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(PAGE));
     const table = await within(await frame()).findByRole('table');
     await waitFor(() => expect(within(table).queryByRole('link', { name: 'dev-https' })).toBeNull());
+  });
+
+  it('revokes an intermediate CA, which its parent then lists', async () => {
+    const { user } = renderApp(`${PAGE}/dev-https`);
+    const page = await screen.findByRole('region', { name: 'dev-https' });
+    await user.click(within(page).getByRole('button', { name: '吊销' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '吊销 CA dev-https？' });
+    await user.selectOptions(within(dialog).getByLabelText('吊销原因'), 'key_compromise');
+    const confirm = within(dialog).getByRole('button', { name: '吊销' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText('输入 dev-https 以确认'), 'dev-https');
+    await user.click(confirm);
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByText('已吊销 CA dev-https')).toBeTruthy();
+    expect(within(page).getByText('已吊销')).toBeTruthy();
+    expect(within(page).queryByRole('button', { name: '吊销' })).toBeNull();
+    expect(within(page).queryByRole('button', { name: '新建中间 CA' })).toBeNull();
+    const facts = screen.getByRole('complementary', { name: 'CA 概况' });
+    expect(within(facts).getByText('私钥泄露')).toBeTruthy();
+
+    await user.click(within(facts).getByRole('link', { name: 'acme-root' }));
+    const root = await screen.findByRole('region', { name: 'acme-root' });
+    const crl = within(root).getByRole('region', { name: '吊销列表' });
+    expect(within(crl).getByRole('rowheader', { name: 'dev-https' })).toBeTruthy();
+    expect(within(crl).getByText('私钥泄露')).toBeTruthy();
+    expect(within(crl).getByRole('link', { name: '下载 CRL' }).getAttribute('href')).toMatch(
+      /^\/api\/v1\/crl\//,
+    );
+    // Root CAs have no issuer to revoke them.
+    expect(within(root).queryByRole('button', { name: '吊销' })).toBeNull();
   });
 });

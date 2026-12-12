@@ -7,10 +7,13 @@ import { HttpResponse, http } from 'msw';
 import type {
   Ca,
   CaDetailOutputBody,
+  CaRevocation,
   CertInfo,
   CreateCaInputBody,
   FieldError,
   Problem,
+  RevokeCaInputBody,
+  RevokedEntry,
 } from '@/api/gen/types.gen';
 import { dn, hex } from './certsDb';
 import type { MUser } from './db';
@@ -32,9 +35,14 @@ const KEY_NAMES: Record<string, string> = {
 };
 
 interface MCA extends Ca {
+  id: string;
   commonName: string;
   organization: string;
+  revocation?: CaRevocation;
 }
+
+/** What each CA revoked, by issuer id. */
+let revocations: Record<string, RevokedEntry[]> = {};
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -50,6 +58,7 @@ function make(
 ): MCA {
   const start = Date.now() - ageDays * DAY;
   return {
+    id: crypto.randomUUID(),
     name,
     description,
     kind: parent ? 'intermediate' : 'root',
@@ -88,6 +97,7 @@ let cas = seed();
 
 export function resetCA() {
   cas = seed();
+  revocations = {};
 }
 
 function problem(status: number, code: string, fields: FieldError[] = []) {
@@ -106,7 +116,7 @@ function caller(org: unknown): MUser | Response {
 }
 
 function listed(c: MCA): Ca {
-  const { commonName: _, organization: __, ...rest } = c;
+  const { id: _, commonName: __, organization: ___, revocation: ____, ...rest } = c;
   return rest;
 }
 
@@ -149,6 +159,9 @@ function detail(u: MUser, c: MCA): CaDetailOutputBody {
       .sort(),
     certificate: info(c),
     manage: can(u, ITEM, 'edit'),
+    revocation: c.revocation,
+    revoked: revocations[c.id] ?? [],
+    crl_path: `/crl/${c.id}`,
   };
 }
 
@@ -178,6 +191,7 @@ export const caHandlers = [
       fields.push({ location: 'body.algorithm', code: 'invalid_algorithm' });
     const parent = b.parent ? cas.find((x) => x.name === b.parent) : undefined;
     if (b.parent && !parent) fields.push({ location: 'body.parent', code: 'ca_not_found' });
+    if (parent?.revoked_at) fields.push({ location: 'body.parent', code: 'parent_revoked' });
     const days = b.validity_days || (parent ? 1825 : 3650);
     if (days < 1 || days > 7300) fields.push({ location: 'body.validity_days', code: 'invalid_validity' });
     else if (parent && Date.now() + days * DAY > Date.parse(parent.not_after))
@@ -222,6 +236,43 @@ export const caHandlers = [
     return HttpResponse.json({
       pem: names.map(PEM).join(''),
       file_name: chain ? `${c.name}-chain.crt` : `${c.name}.crt`,
+    });
+  }),
+
+  http.post(`${ORG}/cas/:ca/revoke`, async ({ params, request }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
+    const c = cas.find((x) => x.name === params.ca);
+    if (!c) return problem(404, 'not_found');
+    const parent = cas.find((x) => x.name === c.parent);
+    if (!parent) return problem(409, 'root_not_revocable');
+    if (c.revoked_at) return problem(409, 'ca_revoked');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const { reason = 'unspecified' } = (await request.json()) as RevokeCaInputBody;
+    const at = new Date().toISOString();
+    c.revoked_at = at;
+    c.revocation = { reason, revoked_at: at, revoked_by: u.username };
+    revocations[parent.id] = [
+      {
+        kind: 'ca',
+        name: c.name,
+        subject: c.subject,
+        serial: c.serial,
+        reason,
+        revoked_at: at,
+        revoked_by: u.username,
+      },
+      ...(revocations[parent.id] ?? []),
+    ];
+    return HttpResponse.json(detail(u, c));
+  }),
+
+  http.get('/api/v1/crl/:id', ({ params }) => {
+    if (!cas.some((x) => x.id === params.id)) return problem(404, 'not_found');
+    return new HttpResponse(new Uint8Array([0x30, 0x00]), {
+      headers: { 'Content-Type': 'application/pkix-crl' },
     });
   }),
 

@@ -5,7 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import { type CSSProperties, type MouseEvent, useState } from 'react';
 import { listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca } from '@/api/gen/types.gen';
-import { Button, EmptyState, layout } from '@/ui';
+import { Button, EmptyState, layout, Tag } from '@/ui';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -111,7 +111,11 @@ export function CAList({ org }: { org: string }) {
                     </td>
                     <td>{shortDate(ca.not_after)}</td>
                     <td>
-                      <ExpiryMark status={e.status} daysLeft={e.days} />
+                      {ca.revoked_at ? (
+                        <Tag variant="danger">已吊销</Tag>
+                      ) : (
+                        <ExpiryMark status={e.status} daysLeft={e.days} />
+                      )}
                     </td>
                   </tr>
                 );

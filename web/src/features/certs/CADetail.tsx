@@ -9,6 +9,7 @@ import {
   getCaQueryKey,
   listCasOptions,
   listCasQueryKey,
+  revokeCaMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { getCaCertificate } from '@/api/gen/sdk.gen';
 import { useReauth } from '@/features/project/Reauth';
@@ -18,7 +19,14 @@ import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
 import { CertItems, Extension } from './CertDetail';
 import styles from './Certs.module.css';
 import { ExpiryMark } from './ExpiryMark';
-import { caAlgorithmLabel, caExpiry, caKindLabels } from './labels';
+import {
+  caAlgorithmLabel,
+  caExpiry,
+  caKindLabels,
+  type RevokeReason,
+  revokeReasonLabel,
+  revokeReasons,
+} from './labels';
 import { NewCADialog } from './NewCADialog';
 
 /** Saves text as a file through a temporary link. */
@@ -40,11 +48,16 @@ export function CADetail({ org, name }: { org: string; name: string }) {
   const { data: list } = useQuery({ ...listCasOptions({ path: { org } }), enabled: c.manage });
   const [deleting, setDeleting] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [reason, setReason] = useState<RevokeReason>('unspecified');
   const [error, setError] = useState<string>();
   const { guard, dialog } = useReauth();
   const remove = useMutation(deleteCaMutation());
+  const revoke = useMutation(revokeCaMutation());
+  const reasonId = useId();
   const expiry = caExpiry(c.not_after);
   const expired = expiry.status === 'expired';
+  const revoked = Boolean(c.revocation);
 
   const download = async (chain: boolean) => {
     try {
@@ -76,6 +89,23 @@ export function CADetail({ org, name }: { org: string; name: string }) {
     }
   };
 
+  const confirmRevoke = async () => {
+    setError(undefined);
+    try {
+      const done = await guard(`吊销 CA ${c.name}`, async () => {
+        const next = await revoke.mutateAsync({ path: { org, ca: name }, body: { reason } });
+        qc.setQueryData(getCaQueryKey({ path: { org, ca: name } }), next);
+        void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
+        if (c.parent) void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: c.parent } }) });
+        toast(`已吊销 CA ${c.name}`);
+        setRevoking(false);
+      });
+      if (!done) setRevoking(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
   const x = c.certificate;
   return (
     <div className={styles.page}>
@@ -83,7 +113,11 @@ export function CADetail({ org, name }: { org: string; name: string }) {
         <div className={styles.head}>
           <h1 className={styles.title}>{c.name}</h1>
           <Tag variant="outline">{caKindLabels[c.kind]}</Tag>
-          <ExpiryMark status={expiry.status} daysLeft={expiry.days} />
+          {revoked ? (
+            <Tag variant="danger">已吊销</Tag>
+          ) : (
+            <ExpiryMark status={expiry.status} daysLeft={expiry.days} />
+          )}
           <span className={layout.spacer} />
           <Button
             variant="secondary"
@@ -97,9 +131,20 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               下载证书链
             </Button>
           )}
-          {c.manage && !expired && (
+          {c.manage && !expired && !revoked && (
             <Button variant="secondary" onClick={() => setCreating(true)}>
               新建中间 CA
+            </Button>
+          )}
+          {c.manage && c.parent && !revoked && (
+            <Button
+              variant="dangerText"
+              onClick={() => {
+                setReason('unspecified');
+                setRevoking(true);
+              }}
+            >
+              吊销
             </Button>
           )}
           {c.manage && (
@@ -122,6 +167,46 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             </dl>
           </Section>
         )}
+
+        <Section
+          title="吊销列表"
+          actions={
+            <a className={styles.link} href={`/api/v1${c.crl_path}`} download={`${c.name}.crl`}>
+              下载 CRL
+            </a>
+          }
+        >
+          {c.revoked.length === 0 ? (
+            <span className={styles.none}>{EMPTY}</span>
+          ) : (
+            <div className={styles.scroll}>
+              <table className={clsx(layout.table, layout.dense)}>
+                <thead>
+                  <tr>
+                    <th scope="col">名称</th>
+                    <th scope="col">类型</th>
+                    <th scope="col">原因</th>
+                    <th scope="col">吊销</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.revoked.map((r) => (
+                    <tr key={r.serial}>
+                      <th scope="row" className={styles.mono}>
+                        {r.name}
+                      </th>
+                      <td>{r.kind === 'ca' ? '中间 CA' : '证书'}</td>
+                      <td>{revokeReasonLabel(r.reason)}</td>
+                      <td>
+                        {dateTime(r.revoked_at)} <span className={styles.caption}>{r.revoked_by}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
 
         <Section title="下级 CA">
           {c.children.length === 0 ? (
@@ -178,6 +263,17 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             <dd>用组织密钥加密保存，不能下载</dd>
             <dt>说明</dt>
             <dd className={c.description ? undefined : styles.none}>{c.description || EMPTY}</dd>
+            {c.revocation && (
+              <>
+                <dt>吊销</dt>
+                <dd>
+                  {dateTime(c.revocation.revoked_at)}{' '}
+                  <span className={styles.caption}>{c.revocation.revoked_by}</span>
+                </dd>
+                <dt>吊销原因</dt>
+                <dd>{revokeReasonLabel(c.revocation.reason)}</dd>
+              </>
+            )}
             <dt>创建</dt>
             <dd>
               {dateTime(c.created_at)} <span className={styles.caption}>{c.created_by}</span>
@@ -196,6 +292,39 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             onOpenChange={setCreating}
             onCreated={(ca) => void navigate({ to: '/o/$org/ca/$ca', params: { org, ca } })}
           />
+          <ConfirmDialog
+            open={revoking}
+            onOpenChange={(o) => {
+              if (!o) setError(undefined);
+              setRevoking(o);
+            }}
+            title={`吊销 CA ${c.name}？`}
+            description={`吊销后不能撤销，${c.parent} 的吊销列表立即列出这个 CA，它签发的证书都不再受信任。`}
+            confirmLabel="吊销"
+            danger
+            confirmName={c.name}
+            pending={revoke.isPending}
+            error={error}
+            onConfirm={() => void confirmRevoke()}
+          >
+            <div className={styles.fieldRow}>
+              <label className={styles.label} htmlFor={reasonId}>
+                吊销原因
+              </label>
+              <select
+                id={reasonId}
+                className={styles.select}
+                value={reason}
+                onChange={(e) => setReason(e.target.value as RevokeReason)}
+              >
+                {revokeReasons.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </ConfirmDialog>
           <ConfirmDialog
             open={deleting}
             onOpenChange={(o) => {
@@ -223,13 +352,17 @@ export function CADetail({ org, name }: { org: string; name: string }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
     <section className={styles.section} aria-labelledby={id}>
-      <h2 id={id} className={layout.sectionLabel}>
-        {title}
-      </h2>
+      <div className={styles.sectionHead}>
+        <h2 id={id} className={layout.sectionLabel}>
+          {title}
+        </h2>
+        <span className={layout.spacer} />
+        {actions}
+      </div>
       {children}
     </section>
   );

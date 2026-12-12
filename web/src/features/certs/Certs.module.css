@@ -609,3 +609,9 @@
   clip-path: inset(50%);
   opacity: 0;
 }
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}

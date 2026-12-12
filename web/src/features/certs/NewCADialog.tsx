@@ -41,7 +41,7 @@ export function NewCADialog({
   const [days, setDays] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const create = useMutation(createCaMutation());
-  const parents = cas.filter((c) => Date.parse(c.not_after) > Date.now());
+  const parents = cas.filter((c) => !c.revoked_at && Date.parse(c.not_after) > Date.now());
   const upper = cas.find((c) => c.name === parent);
 
   useEffect(() => {

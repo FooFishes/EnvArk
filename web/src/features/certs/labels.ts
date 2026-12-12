@@ -1,4 +1,10 @@
-import type { Ca, CertSummary, CreateCaInputBody, ExportCertInputBody } from '@/api/gen/types.gen';
+import type {
+  Ca,
+  CertSummary,
+  CreateCaInputBody,
+  ExportCertInputBody,
+  RevokeCaInputBody,
+} from '@/api/gen/types.gen';
 
 export type CertCategory = CertSummary['category'];
 export type CertStatus = CertSummary['status'];
@@ -121,3 +127,17 @@ export function caExpiry(notAfter: string, now = Date.now()): { status: CertStat
   const days = Math.floor((Date.parse(notAfter) - now) / 86_400_000);
   return { status: days < 0 ? 'expired' : days <= 30 ? 'expiring' : 'valid', days };
 }
+
+export type RevokeReason = NonNullable<RevokeCaInputBody['reason']>;
+
+/** Revocation reasons in the order the form offers them. */
+export const revokeReasons: { id: RevokeReason; label: string }[] = [
+  { id: 'unspecified', label: '未说明' },
+  { id: 'key_compromise', label: '私钥泄露' },
+  { id: 'ca_compromise', label: '上级 CA 泄露' },
+  { id: 'affiliation_changed', label: '归属变更' },
+  { id: 'superseded', label: '已被替换' },
+  { id: 'cessation_of_operation', label: '停止使用' },
+];
+
+export const revokeReasonLabel = (id: string) => revokeReasons.find((r) => r.id === id)?.label ?? id;
