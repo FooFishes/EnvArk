@@ -71,6 +71,48 @@ func (s *Store) Write(rel string, data []byte) error {
 	return nil
 }
 
+// Rewrite replaces the content of a file in the store in place, keeping the
+// file itself, so a container that bind-mounted it sees the new content.
+// A reader may see a partial file while it is written; a new file is
+// written as Write does.
+func (s *Store) Rewrite(rel string, data []byte) error {
+	target := s.Path(rel)
+	if !s.inside(target) {
+		return fmt.Errorf("%s is outside the store", rel)
+	}
+	fi, err := os.Lstat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s.Write(rel, data)
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", rel)
+	}
+	if cur, err := os.ReadFile(target); err == nil && string(cur) == string(data) {
+		return nil
+	}
+	f, err := os.OpenFile(target, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	// Zero the old content first, so a shorter value leaves nothing behind.
+	if err := zeroFile(f, fi.Size()); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Truncate(0); err != nil {
+		f.Close()
+		return err
+	}
+	_, err = f.WriteAt(data, 0)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
 // WipeDir overwrites and deletes every file under rel, then the directory.
 func (s *Store) WipeDir(rel string) error {
 	dir := s.Path(rel)
@@ -150,13 +192,18 @@ func overwrite(p string) error {
 	if err != nil {
 		return err
 	}
+	return zeroFile(f, fi.Size())
+}
+
+// zeroFile writes size zeros from the start of f and flushes them.
+func zeroFile(f *os.File, size int64) error {
 	zeros := make([]byte, 32<<10)
-	for left := fi.Size(); left > 0; {
-		n := min(left, int64(len(zeros)))
-		if _, err := f.Write(zeros[:n]); err != nil {
+	for off := int64(0); off < size; {
+		n := min(size-off, int64(len(zeros)))
+		if _, err := f.WriteAt(zeros[:n], off); err != nil {
 			return err
 		}
-		left -= n
+		off += n
 	}
 	return f.Sync()
 }

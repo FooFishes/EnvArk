@@ -384,9 +384,10 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 		t.Fatalf("whoami: %d\n%s\n%s", code, out, errOut)
 	}
 
-	// envark link: .envark.yaml, the exclude rule and a .env link into the store.
+	// envark link: .envark.yaml, the exclude rules, a .env link into the store
+	// and a directory of one file per key for Docker Compose.
 	out.Reset()
-	if code := e.execute(context.Background(), []string{"envark", "link", "--org", org, "-p", "web", "-e", "dev"}); code != 0 {
+	if code := e.execute(context.Background(), []string{"envark", "link", "--org", org, "-p", "web", "-e", "dev", "--secrets-dir", "./secrets"}); code != 0 {
 		t.Fatalf("link: %d\n%s\n%s", code, out, errOut)
 	}
 	if !strings.Contains(out.String(), "已绑定 "+org+"/web 的 dev 环境（文件夹 /），2 个键") {
@@ -407,7 +408,7 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	exclude, _ := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
-	if !strings.Contains(string(exclude), "/.env") {
+	if !strings.Contains(string(exclude), "/.env") || !strings.Contains(string(exclude), "/secrets") {
 		t.Fatalf(".git/info/exclude:\n%s", exclude)
 	}
 	read := func() string {
@@ -415,6 +416,13 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 		return string(data)
 	}
 	eventually(t, 5*time.Second, ".env shows the change made right after linking", func() bool { return strings.Contains(read(), "API_KEY='two'") })
+	eventually(t, 5*time.Second, "secrets/API_KEY holds the value", func() bool {
+		data, _ := os.ReadFile(filepath.Join(repo, "secrets", "API_KEY"))
+		return string(data) == "two"
+	})
+	if cfg, _ := os.ReadFile(filepath.Join(repo, ".envark.yaml")); !strings.Contains(string(cfg), "secrets_dir: secrets\n") {
+		t.Fatalf(".envark.yaml:\n%s", cfg)
+	}
 
 	// Later changes, too.
 	setKey(alice, org, "PORT", "9090")
@@ -424,7 +432,7 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 	if code := e.execute(context.Background(), []string{"envark", "status"}); code != 0 {
 		t.Fatalf("status: %d\n%s", code, errOut)
 	}
-	for _, want := range []string{"凭据：命令行登录，账号 alice，设备 test-box", "项目：" + org + "/web，默认环境 dev", "2 个键", "实时同步已连接"} {
+	for _, want := range []string{"凭据：命令行登录，账号 alice，设备 test-box", "项目：" + org + "/web，默认环境 dev", "2 个键", "实时同步已连接", "Docker Compose 文件密钥："} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("status lacks %q:\n%s", want, out)
 		}

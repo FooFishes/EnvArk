@@ -65,7 +65,11 @@ func (e *env) statusCmd(f *rootFlags) *cobra.Command {
 				if l.SyncedAt != nil {
 					synced = l.SyncedAt.Local().Format(time.DateTime)
 				}
-				fmt.Fprintf(out, "托管 .env：%s → %s\n%d 个键，最近同步 %s，%s\n", l.EnvFile, l.Target, l.Keys, synced, live)
+				fmt.Fprintf(out, "托管 .env：%s → %s\n", l.EnvFile, l.Target)
+				if l.SecretsDir != "" {
+					fmt.Fprintf(out, "Docker Compose 文件密钥：%s → %s\n", l.SecretsDir, l.SecretsTarget)
+				}
+				fmt.Fprintf(out, "%d 个键，最近同步 %s，%s\n", l.Keys, synced, live)
 				if l.Error != "" {
 					fmt.Fprintf(out, "最近一次同步失败：%s\n", l.Error)
 				}

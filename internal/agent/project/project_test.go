@@ -78,6 +78,10 @@ func TestLoadRejectsBadFiles(t *testing.T) {
 		"absolute cert":    "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: /etc/tls.pem\n",
 		"cert on env file": "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: .env\n",
 		"bad cert key":     "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: 1TLS\n    path: tls.pem\n",
+		"secrets outside":  "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: ../secrets\n",
+		"secrets on env":   "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: .env\n",
+		"env in secrets":   "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: secrets/.env\nsecrets_dir: secrets\n",
+		"cert in secrets":  "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: secrets\ncerts:\n  - key: TLS\n    path: secrets/tls.pem\n",
 	}
 	for name, body := range cases {
 		dir := t.TempDir()

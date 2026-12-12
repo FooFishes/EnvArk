@@ -39,6 +39,29 @@ func TestWriteReplacesAtomically(t *testing.T) {
 	}
 }
 
+func TestRewriteKeepsTheFile(t *testing.T) {
+	s := testStore(t)
+	rel := filepath.Join("ab", "compose", "DB_PASSWORD")
+	if err := s.Rewrite(rel, []byte("a-long-first-value")); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(s.Path(rel))
+	if err := s.Rewrite(rel, []byte("short")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(s.Path(rel))
+	if err != nil || string(data) != "short" {
+		t.Fatalf("read %q, %v", data, err)
+	}
+	after, _ := os.Stat(s.Path(rel))
+	if !os.SameFile(before, after) {
+		t.Fatal("the file was replaced; a container that mounted it keeps the old value")
+	}
+	if err := s.Rewrite(filepath.Join("..", "escape"), []byte("x")); err == nil {
+		t.Fatal("wrote outside the store")
+	}
+}
+
 func TestWipe(t *testing.T) {
 	s := testStore(t)
 	for _, p := range []string{"a/.env", "a/files/TLS/tls.pem", "b/.env"} {

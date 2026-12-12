@@ -221,6 +221,55 @@ func TestLinkSyncsAndFollowsChanges(t *testing.T) {
 	}
 }
 
+func TestSecretsDirHoldsOneFilePerKey(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	cfg, err := project.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SecretsDir = "secrets"
+	if err := project.Save(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if !res.OK {
+		if strings.Contains(res.Error, "privilege") || strings.Contains(res.Error, "symlink") {
+			t.Skip("symbolic links are not allowed here: " + res.Error)
+		}
+		t.Fatalf("link: %+v", res)
+	}
+	if res.Links[0].SecretsDir != filepath.Join(dir, "secrets") {
+		t.Fatalf("status %+v", res.Links[0])
+	}
+	read := func(key string) string {
+		data, _ := os.ReadFile(filepath.Join(dir, "secrets", key))
+		return string(data)
+	}
+	if read("API_KEY") != "one" || read("TLS") != "PEM-1" {
+		t.Fatalf("files: %q %q", read("API_KEY"), read("TLS"))
+	}
+	before, _ := os.Stat(filepath.Join(dir, "secrets", "API_KEY"))
+
+	// A changed value is written into the same file; a removed key's file goes.
+	fs.set(text("/", "API_KEY", "two"))
+	fs.events <- "id: 7-0\nevent: change\ndata: {\"project\":\"web\",\"environment\":\"dev\",\"keys\":[{\"folder\":\"/\",\"key\":\"API_KEY\"}],\"at\":\"2026-12-11T00:00:00Z\"}\n\n"
+	eventually(t, 5*time.Second, func() bool { return read("API_KEY") == "two" }, "secret file updated")
+	after, _ := os.Stat(filepath.Join(dir, "secrets", "API_KEY"))
+	if !os.SameFile(before, after) {
+		t.Fatal("the secret file was replaced instead of rewritten")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "secrets", "TLS")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed key still has a file: %v", err)
+	}
+
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpUnlink, Dir: dir}); !res.OK {
+		t.Fatalf("unlink: %+v", res)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "secrets")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("secrets link left behind: %v", err)
+	}
+}
+
 func TestLockWipesAndUnlockRewrites(t *testing.T) {
 	d, _, dir, ctx := setup(t)
 	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {

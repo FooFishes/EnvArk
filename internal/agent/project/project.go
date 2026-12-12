@@ -37,6 +37,9 @@ type Config struct {
 	EnvFile string `yaml:"env_file,omitempty"`
 	// Certs places file values (certificates, keys) at paths in the project.
 	Certs []CertExport `yaml:"certs,omitempty"`
+	// SecretsDir is a directory in the project holding one file per key,
+	// for the file secrets of Docker Compose; empty for none.
+	SecretsDir string `yaml:"secrets_dir,omitempty"`
 }
 
 // CertExport places the file value of a key at a path in the project
@@ -83,7 +86,17 @@ func (c *Config) Validate() error {
 	if err := validRelPath("env_file", c.EnvFileOrDefault()); err != nil {
 		return err
 	}
-	seen := map[string]bool{c.EnvFileOrDefault(): true}
+	seen := map[string]bool{path.Clean(c.EnvFileOrDefault()): true}
+	dir := ""
+	if c.SecretsDir != "" {
+		if err := validRelPath("secrets_dir", c.SecretsDir); err != nil {
+			return err
+		}
+		dir = path.Clean(c.SecretsDir)
+		if under(path.Clean(c.EnvFileOrDefault()), dir) {
+			return fmt.Errorf("env_file: %q is inside secrets_dir", c.EnvFileOrDefault())
+		}
+	}
 	for _, ce := range c.Certs {
 		if !ValidKey(ce.Key) {
 			return fmt.Errorf("certs: %q is not a valid key", ce.Key)
@@ -92,12 +105,20 @@ func (c *Config) Validate() error {
 			return err
 		}
 		p := path.Clean(ce.Path)
+		if dir != "" && under(p, dir) {
+			return fmt.Errorf("certs.%s: path %q is inside secrets_dir", ce.Key, ce.Path)
+		}
 		if seen[p] {
 			return fmt.Errorf("certs.%s: path %q is used twice", ce.Key, ce.Path)
 		}
 		seen[p] = true
 	}
 	return nil
+}
+
+// under reports whether p is dir or a path inside it; both are cleaned.
+func under(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+"/")
 }
 
 // ValidServer checks a server address: http or https, a host, nothing else.

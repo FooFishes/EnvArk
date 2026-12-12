@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ import (
 const devModeMessage = "Windows 未开启开发者模式，无法在项目目录创建 .env 软链接，没有写入任何文件。开启开发者模式（设置 → 系统 → 开发者选项），或改用 envark run 与 envark activate"
 
 type linkFlags struct {
-	org, project, env, folder, envFile string
+	org, project, env, folder, envFile, secretsDir string
 }
 
 func (e *env) linkCmd(f *rootFlags) *cobra.Command {
@@ -42,6 +43,7 @@ func (e *env) linkCmd(f *rootFlags) *cobra.Command {
 	cmd.Flags().StringVarP(&lf.env, "env", "e", "", "默认环境，例如 dev")
 	cmd.Flags().StringVar(&lf.folder, "folder", "", "只取该文件夹及其子文件夹中的键，例如 /api（默认 /）")
 	cmd.Flags().StringVar(&lf.envFile, "env-file", "", ".env 软链接相对项目目录的位置（默认 .env）")
+	cmd.Flags().StringVar(&lf.secretsDir, "secrets-dir", "", "另把每个密钥写成该目录中的一个文件，供 Docker Compose 的文件密钥使用，例如 secrets")
 	return cmd
 }
 
@@ -75,6 +77,9 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	for _, ce := range cfg.Certs {
 		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(ce.Path)))
 	}
+	if cfg.SecretsDir != "" {
+		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(cfg.SecretsDir)))
+	}
 	switch added, err := gitexclude.Add(excluded...); {
 	case errors.Is(err, gitexclude.ErrNoRepository):
 		fmt.Fprintln(e.stdout, "不在 Git 仓库中，没有写入排除规则")
@@ -94,6 +99,9 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	s := res.Links[0]
 	fmt.Fprintf(e.stdout, "已绑定 %s/%s 的 %s 环境（文件夹 %s），%d 个键\n%s → %s\n",
 		s.Org, s.Project, s.Environment, s.Folder, s.Keys, s.EnvFile, s.Target)
+	if s.SecretsDir != "" {
+		fmt.Fprintf(e.stdout, "%s → %s（每个键一个文件，供 Docker Compose 的文件密钥使用）\n", s.SecretsDir, s.SecretsTarget)
+	}
 	return nil
 }
 
@@ -101,7 +109,8 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 func sameConfig(a, b *project.Config) bool {
 	return a != nil && a.Server == b.Server && a.Org == b.Org && a.Project == b.Project &&
 		a.Environment == b.Environment && a.FolderOrRoot() == b.FolderOrRoot() &&
-		a.EnvFileOrDefault() == b.EnvFileOrDefault() && slices.Equal(a.Certs, b.Certs)
+		a.EnvFileOrDefault() == b.EnvFileOrDefault() && slices.Equal(a.Certs, b.Certs) &&
+		path.Clean(a.SecretsDir) == path.Clean(b.SecretsDir)
 }
 
 // linkConfig merges the flags into the existing binding and checks the
@@ -120,7 +129,7 @@ func (e *env) linkConfig(ctx context.Context, f *rootFlags, cur *project.Config,
 	for _, s := range []struct {
 		dst *string
 		v   string
-	}{{&cfg.Org, lf.org}, {&cfg.Project, lf.project}, {&cfg.Environment, lf.env}, {&cfg.Folder, lf.folder}, {&cfg.EnvFile, lf.envFile}} {
+	}{{&cfg.Org, lf.org}, {&cfg.Project, lf.project}, {&cfg.Environment, lf.env}, {&cfg.Folder, lf.folder}, {&cfg.EnvFile, lf.envFile}, {&cfg.SecretsDir, strings.TrimPrefix(lf.secretsDir, "./")}} {
 		if s.v != "" {
 			*s.dst = s.v
 		}

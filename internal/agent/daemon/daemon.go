@@ -227,6 +227,10 @@ func (d *Daemon) status() ipc.Response {
 			EnvFile: filepath.Join(l.dir, filepath.FromSlash(l.cfg.EnvFileOrDefault())),
 			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live,
 		}
+		if l.cfg.SecretsDir != "" {
+			s.SecretsDir = filepath.Join(l.dir, filepath.FromSlash(l.cfg.SecretsDir))
+			s.SecretsTarget = d.Store.Path(l.id, composeDir)
+		}
 		if c := d.clients[l.cfg.Server]; c != nil {
 			s.Credentials = string(c.kind)
 		}
@@ -323,6 +327,11 @@ func (d *Daemon) placeLinks(l *link) error {
 			return err
 		}
 	}
+	if cfg.SecretsDir != "" {
+		if err := secretstore.Link(d.Store.Path(l.id, composeDir), filepath.Join(l.dir, filepath.FromSlash(cfg.SecretsDir))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -352,6 +361,9 @@ func (d *Daemon) unlink(dir string) bool {
 		if target, err := d.certFile(l, ce.Key); err == nil {
 			_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(ce.Path)), target)
 		}
+	}
+	if cfg.SecretsDir != "" {
+		_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(cfg.SecretsDir)), d.Store.Path(l.id, composeDir))
 	}
 	l.syncMu.Lock() // let a running read finish before wiping
 	if err := d.Store.WipeDir(l.id); err != nil {

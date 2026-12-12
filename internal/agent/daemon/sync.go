@@ -55,6 +55,9 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
 		}
 		d.removeOthers(filepath.Join(filesDir, key), f.Name)
 	}
+	if err := d.writeSecretsDir(l, cfg, vars); err != nil {
+		return 0, err
+	}
 	if err := d.Store.Write(filepath.Join(l.id, ".env"), dotenv.Render(vars.Vars)); err != nil {
 		return 0, err
 	}
@@ -66,6 +69,38 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
 		d.Log.Warn("keys without read access left out", "dir", l.dir, "count", len(values.Unreadable))
 	}
 	return len(vars.Vars), nil
+}
+
+// composeDir is the store directory the project's secrets_dir links to.
+const composeDir = "compose"
+
+// writeSecretsDir writes one file per key for Docker Compose: the text of a
+// text value, the content of a file value. Files are rewritten in place, so
+// running containers that mounted them see the new values.
+func (d *Daemon) writeSecretsDir(l *link, cfg *project.Config, vars runenv.Vars) error {
+	dir := d.Store.Path(l.id, composeDir)
+	if cfg.SecretsDir == "" {
+		if _, err := os.Stat(dir); err == nil {
+			return d.Store.WipeDir(filepath.Join(l.id, composeDir))
+		}
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(vars.Vars))
+	for _, v := range vars.Vars {
+		data := []byte(v.Value)
+		if f, ok := vars.Files[v.Name]; ok {
+			data = f.Content
+		}
+		if err := d.Store.Rewrite(filepath.Join(l.id, composeDir, v.Name), data); err != nil {
+			return err
+		}
+		names = append(names, v.Name)
+	}
+	d.removeOthers(dir, names...)
+	return nil
 }
 
 func keysOf(m map[string]runenv.File) []string {

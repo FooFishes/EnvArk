@@ -71,6 +71,10 @@ type LinkStatus struct {
 	// file it points to.
 	EnvFile string `json:"env_file"`
 	Target  string `json:"target"`
+	// SecretsDir is the directory of one file per key, linked to
+	// SecretsTarget; empty when the binding names none.
+	SecretsDir    string `json:"secrets_dir,omitempty"`
+	SecretsTarget string `json:"secrets_target,omitempty"`
 	// Credentials says what envarkd signs in with, e.g. 命令行登录 or AppRole.
 	Credentials string     `json:"credentials,omitempty"`
 	Keys        int        `json:"keys"`
