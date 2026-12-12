@@ -104,8 +104,8 @@ type CAParam struct {
 	CA string `path:"ca"`
 }
 
-// ListOutput lists the CAs, roots and intermediates alike, by name.
-type ListOutput struct {
+// CAListOutput lists the CAs, roots and intermediates alike, by name.
+type CAListOutput struct {
 	Body struct {
 		CAs    []CA `json:"cas"`
 		Manage bool `json:"manage" doc:"May create and delete CAs"`
@@ -123,7 +123,7 @@ func (s *Service) access(ctx context.Context, org string, level policy.Level) (*
 	return acc, nil
 }
 
-func (s *Service) list(ctx context.Context, in *OrgParam) (*ListOutput, error) {
+func (s *Service) list(ctx context.Context, in *OrgParam) (*CAListOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.View)
 	if err != nil {
 		return nil, err
@@ -132,7 +132,7 @@ func (s *Service) list(ctx context.Context, in *OrgParam) (*ListOutput, error) {
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &ListOutput{}
+	out := &CAListOutput{}
 	out.Body.CAs = make([]CA, len(rows))
 	for i, r := range rows {
 		out.Body.CAs[i] = CA{
@@ -153,8 +153,8 @@ func view(c gen.CertificateAuthority, parent *string) CA {
 	}
 }
 
-// CreateInput creates a CA.
-type CreateInput struct {
+// CreateCAInput creates a CA.
+type CreateCAInput struct {
 	OrgParam
 	Body struct {
 		Name         string `json:"name" maxLength:"63" doc:"Lowercase letters, digits and hyphens; unique in the organization"`
@@ -167,8 +167,8 @@ type CreateInput struct {
 	}
 }
 
-// DetailOutput is a CA with its certificate.
-type DetailOutput struct {
+// CADetailOutput is a CA with its certificate.
+type CADetailOutput struct {
 	Body struct {
 		CA
 		// Chain lists the CAs from this one up to its root, by name.
@@ -180,7 +180,7 @@ type DetailOutput struct {
 	}
 }
 
-func (s *Service) create(ctx context.Context, in *CreateInput) (*DetailOutput, error) {
+func (s *Service) create(ctx context.Context, in *CreateCAInput) (*CADetailOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.Edit)
 	if err != nil {
 		return nil, err
@@ -322,7 +322,7 @@ func (s *Service) load(ctx context.Context, acc *policy.Access, name string) (ge
 	return c, nil
 }
 
-func (s *Service) detail(ctx context.Context, acc *policy.Access, c gen.CertificateAuthority, parent *string) (*DetailOutput, error) {
+func (s *Service) detail(ctx context.Context, acc *policy.Access, c gen.CertificateAuthority, parent *string) (*CADetailOutput, error) {
 	cert, err := x509.ParseCertificate(c.Certificate)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -331,7 +331,7 @@ func (s *Service) detail(ctx context.Context, acc *policy.Access, c gen.Certific
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	out := &DetailOutput{}
+	out := &CADetailOutput{}
 	b := &out.Body
 	b.CA = view(c, parent)
 	b.Certificate = pki.DescribeCert(cert)
@@ -367,7 +367,7 @@ func (s *Service) parentName(ctx context.Context, c gen.CertificateAuthority) (*
 	return &p.Name, nil
 }
 
-func (s *Service) get(ctx context.Context, in *CAParam) (*DetailOutput, error) {
+func (s *Service) get(ctx context.Context, in *CAParam) (*CADetailOutput, error) {
 	acc, err := s.access(ctx, in.Org, policy.View)
 	if err != nil {
 		return nil, err
@@ -383,21 +383,21 @@ func (s *Service) get(ctx context.Context, in *CAParam) (*DetailOutput, error) {
 	return s.detail(ctx, acc, c, parent)
 }
 
-// CertificateInput asks for a CA certificate, alone or with its chain.
-type CertificateInput struct {
+// CACertificateInput asks for a CA certificate, alone or with its chain.
+type CACertificateInput struct {
 	CAParam
 	Chain bool `query:"chain" doc:"Append the certificates of the CAs above, up to the root"`
 }
 
-// CertificateOutput is PEM text.
-type CertificateOutput struct {
+// CACertificateOutput is PEM text.
+type CACertificateOutput struct {
 	Body struct {
 		PEM      string `json:"pem"`
 		FileName string `json:"file_name" doc:"A file name to save it under, such as acme-root.crt"`
 	}
 }
 
-func (s *Service) certificate(ctx context.Context, in *CertificateInput) (*CertificateOutput, error) {
+func (s *Service) certificate(ctx context.Context, in *CACertificateInput) (*CACertificateOutput, error) {
 	// CA certificates are public: anyone in the organization reads them.
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
@@ -416,7 +416,7 @@ func (s *Service) certificate(ctx context.Context, in *CertificateInput) (*Certi
 		ders = append(ders, up.Certificate)
 		p = up.ParentID
 	}
-	out := &CertificateOutput{}
+	out := &CACertificateOutput{}
 	out.Body.PEM = PEM(ders...)
 	out.Body.FileName = c.Name + ".crt"
 	if in.Chain && len(ders) > 1 {
