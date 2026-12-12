@@ -5,12 +5,14 @@ interface ChangeBarProps {
   count: number;
   /** Some rows have problems that keep the changes from being saved. */
   blocked: boolean;
+  /** The environment is protected: saving submits the changes for approval. */
+  review?: boolean;
   onDiscard: () => void;
   onSave: () => void;
 }
 
 /** The bar at the bottom of the panel while there are unsaved changes. */
-export function ChangeBar({ count, blocked, onDiscard, onSave }: ChangeBarProps) {
+export function ChangeBar({ count, blocked, review, onDiscard, onSave }: ChangeBarProps) {
   return (
     <Reveal show={count > 0} className={styles.changeDock} fromBottom>
       <div className={styles.changebar} role="status">
@@ -21,7 +23,7 @@ export function ChangeBar({ count, blocked, onDiscard, onSave }: ChangeBarProps)
           放弃
         </Button>
         <Button variant="accent" disabled={blocked} onClick={onSave}>
-          保存
+          {review ? '提交审批' : '保存'}
         </Button>
       </div>
     </Reveal>

@@ -103,6 +103,22 @@
   visibility: visible;
 }
 
+/* Requests waiting for approval, at the end of the entry. */
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--surface);
+  font: var(--text-count);
+  font-weight: 600;
+}
+
 .group {
   margin-top: var(--space-10);
 }

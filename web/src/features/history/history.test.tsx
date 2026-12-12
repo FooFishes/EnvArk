@@ -2,6 +2,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
+import { findEnv } from '@/mocks/handlers';
 import { server } from '@/test/setup';
 import { renderAt } from './renderAt';
 
@@ -30,6 +31,8 @@ describe('environment history', () => {
   });
 
   it('previews the keys a rollback changes, then applies it', async () => {
+    const prod = findEnv('payment-api', 'prod');
+    if (prod) prod.e.protected = false;
     const posted: unknown[] = [];
     server.use(
       http.post('/api/v1/orgs/:org/projects/:project/environments/:env/rollback', async ({ request }) => {
@@ -61,6 +64,25 @@ describe('environment history', () => {
     await settled();
   });
 
+  it('submits the rollback of a protected environment for approval', async () => {
+    const user = userEvent.setup();
+    const { settled } = renderAt(URL);
+    const buttons = await screen.findAllByRole('button', { name: '回滚到此时间点' }, { timeout: 3000 });
+    const target = buttons[0];
+    if (!target) throw new Error('no rollback button');
+    await user.click(target);
+
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('/db/DATABASE_URL');
+    expect(within(dialog).getByText(/^prod 已开启审批保护/)).toBeTruthy();
+    const submit = within(dialog).getByRole('button', { name: '提交审批' });
+    expect(submit.hasAttribute('disabled')).toBe(true);
+    await user.type(within(dialog).getByLabelText('变更说明'), '撤回错误的改动');
+    await user.click(submit);
+    expect(await screen.findByText('已提交审批 #5')).toBeTruthy();
+    await settled();
+  });
+
   it('disables the rollback when nothing would change', async () => {
     server.use(
       http.get('/api/v1/orgs/:org/projects/:project/environments/:env/rollback', () =>
@@ -75,7 +97,8 @@ describe('environment history', () => {
     await user.click(target);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('当前内容与该时间点相同，没有需要回滚的键。')).toBeTruthy();
-    const confirm = within(dialog).getByRole('button', { name: '回滚' }) as HTMLButtonElement;
+    // prod is protected: the button submits the rollback for approval.
+    const confirm = within(dialog).getByRole('button', { name: '提交审批' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     await settled();
   });

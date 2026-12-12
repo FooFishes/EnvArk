@@ -104,6 +104,28 @@
   font-weight: 700;
 }
 
+/* After saving to a protected environment: the changes wait for approval. */
+.submitted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin-bottom: var(--space-8);
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-14);
+  border-radius: var(--radius-lg);
+  background: var(--chip);
+  color: var(--ink);
+  font: var(--text-body-sm);
+}
+
+.submitted strong {
+  font-weight: 700;
+}
+
+.submittedLink {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .titleButton {
   display: inline-flex;
   align-items: center;

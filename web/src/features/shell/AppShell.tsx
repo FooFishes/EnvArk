@@ -19,6 +19,7 @@ import {
   listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { onSessionExpired } from '@/api/query';
+import { useApprovalSummary } from '@/features/approvals/access';
 import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { visibleInstanceTabs } from '@/features/instance/access';
@@ -26,7 +27,7 @@ import { canViewKMS } from '@/features/kms/access';
 import { groupPermission, hasCapability, permission } from '@/features/session/session';
 import { canViewSync } from '@/features/sync/access';
 import { useGlide } from '@/lib/glide';
-import { layout } from '@/ui';
+import { Count, layout } from '@/ui';
 import styles from './AppShell.module.css';
 import { canViewOrgSettings } from './access';
 
@@ -37,6 +38,8 @@ interface NavEntry {
   /** Starts a new group in the menu. */
   group?: boolean;
   visible: boolean;
+  /** Items waiting, such as requests for approval; shown when above zero. */
+  count?: number;
 }
 
 /** True below an AppShell; error pages use it to avoid drawing a second frame. */
@@ -65,6 +68,14 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
     >
       <Icon size={17} strokeWidth={1.7} aria-hidden />
       {entry.label}
+      {Boolean(entry.count) && (
+        <>
+          <span className={styles.count} aria-hidden>
+            <Count value={entry.count ?? 0} />
+          </span>
+          <span className="sr-only">，{entry.count} 条待审批</span>
+        </>
+      )}
     </Link>
   );
 }
@@ -80,6 +91,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     ...listProjectsOptions({ path: { org } }),
     enabled: hasCapability(meta, 'certificates') || hasCapability(meta, 'kms'),
   });
+  const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(path);
   const navRef = useRef<HTMLElement>(null);
@@ -129,7 +141,13 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       group: true,
       visible: canViewSync(meta, access),
     },
-    { to: `${base}/approvals`, label: '审批', icon: Stamp, visible: hasCapability(meta, 'approvals') },
+    {
+      to: `${base}/approvals`,
+      label: '审批',
+      icon: Stamp,
+      visible: hasCapability(meta, 'approvals'),
+      count: approvals?.pending,
+    },
     {
       to: `${base}/audit`,
       label: '审计日志',

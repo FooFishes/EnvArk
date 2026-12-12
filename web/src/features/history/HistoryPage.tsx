@@ -164,6 +164,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
         at={point}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
+        review={view?.environment.protected}
       />
     </section>
   );

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useBlocker, useNavigate } from '@tanstack/react-router';
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { KeyRound, Plus, SearchX } from 'lucide-react';
+import { KeyRound, Plus, SearchX, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
@@ -13,6 +13,7 @@ import {
   listProjectsQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Secret, Version } from '@/api/gen/types.gen';
+import { invalidateApprovals } from '@/features/approvals/access';
 import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
 import { errorMessage, messageFor } from '@/lib/errors';
@@ -24,6 +25,7 @@ import {
   EmptyState,
   envClass,
   FilterChip,
+  IconButton,
   Input,
   layout,
   Reveal,
@@ -126,6 +128,9 @@ function EnvPage({
   const [filter, setFilter] = useState<'all' | 'changed'>('all');
   const [query, setQuery] = useState('');
   const [saveError, setSaveError] = useState<ReactNode>();
+  const [note, setNote] = useState('');
+  // The request the last save to a protected environment became.
+  const [submitted, setSubmitted] = useState<number>();
   const apply = useMutation(applyChangesMutation());
 
   useEffect(() => {
@@ -236,14 +241,25 @@ function EnvPage({
     const { changes, rows: rowIds } = buildChanges(staged, secrets);
     setSaveError(undefined);
     apply.mutate(
-      { path: { org, project: projectName, env: envName }, body: { changes } },
       {
-        onSuccess: () => {
+        path: { org, project: projectName, env: envName },
+        body: { changes, note: env.protected ? note.trim() : undefined },
+      },
+      {
+        onSuccess: (out) => {
           const removed = selected && changed.some((d) => d.secretId === selected && d.deleted);
           dispatch({ type: 'discard' });
           setDialog(null);
-          toast(`已保存 ${changes.length} 项改动`);
-          if (removed) go({ folder });
+          setNote('');
+          if (out.approval) {
+            // Nothing changed yet: the keys keep their values until approved.
+            setSubmitted(out.approval.number);
+            toast(`已提交审批 #${out.approval.number}`);
+            void invalidateApprovals(qc, org);
+          } else {
+            toast(`已保存 ${changes.length} 项改动`);
+            if (removed) go({ folder });
+          }
           void refresh();
         },
         onError: (err) => {
@@ -310,6 +326,23 @@ function EnvPage({
       />
       <Reveal show={offline}>
         <OfflineBanner />
+      </Reveal>
+      <Reveal show={submitted !== undefined}>
+        <div role="status" className={styles.submitted}>
+          <strong>已提交审批</strong>
+          <span>改动经批准后生效</span>
+          <Link
+            to="/o/$org/approvals/$number"
+            params={{ org, number: String(submitted ?? '') }}
+            className={styles.submittedLink}
+          >
+            查看请求 #{submitted}
+          </Link>
+          <span className={layout.spacer} />
+          <IconButton size="sm" label="关闭" onClick={() => setSubmitted(undefined)}>
+            <X size={15} aria-hidden />
+          </IconButton>
+        </div>
       </Reveal>
       <div className={styles.page}>
         <EnvTabs
@@ -406,6 +439,7 @@ function EnvPage({
               <ChangeBar
                 count={count}
                 blocked={Object.keys(clientIssues).length > 0}
+                review={env.protected}
                 onDiscard={() => dispatch({ type: 'discard' })}
                 onSave={() => {
                   setSaveError(undefined);
@@ -450,6 +484,7 @@ function EnvPage({
         pending={apply.isPending}
         error={saveError}
         onConfirm={save}
+        review={env.protected ? { note, onNoteChange: setNote } : undefined}
       />
       <ImportDialog
         open={d?.type === 'import'}
@@ -510,6 +545,7 @@ function EnvPage({
         version={d?.type === 'rollback' ? d.version : null}
         onOpenChange={(o) => !o && setDialog(null)}
         onDone={() => void refresh()}
+        review={env.protected}
       />
       {project.can.manage_environments && (
         <NewEnvDialog

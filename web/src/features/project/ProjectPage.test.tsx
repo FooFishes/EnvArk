@@ -44,6 +44,28 @@ function mockKey(project: string, env: string, key: string) {
 }
 
 describe('project page', () => {
+  it('submits changes to a protected environment for approval', async () => {
+    const user = userEvent.setup();
+    renderAt(`/o/${ORG}/projects/payment-api/e/prod`);
+    // APP_ENV already has a change waiting: request #3.
+    expect(await screen.findByRole('link', { name: '待审批，请求 #3' }, slow)).toBeTruthy();
+
+    await user.click(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow));
+    await user.type(screen.getByRole('textbox', { name: 'LOG_LEVEL 的值' }), 'warn');
+    await user.click(screen.getByRole('button', { name: '提交审批' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '提交 prod 的 1 项改动？' });
+    const confirm = within(dialog).getByRole('button', { name: '提交审批' });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    await user.type(within(dialog).getByLabelText('变更说明'), '降低日志级别');
+    await user.click(confirm);
+
+    expect(await screen.findByText('已提交审批 #5', undefined, slow)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '查看请求 #5' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '待审批，请求 #5' }, slow)).toBeTruthy();
+    // Nothing changes until the request is approved.
+    expect(mockKey('payment-api', 'prod', 'LOG_LEVEL')?.value).toBe('info');
+  });
+
   it('edits a value, saves after confirming and shows a toast', async () => {
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);

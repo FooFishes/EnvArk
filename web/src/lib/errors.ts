@@ -112,6 +112,14 @@ const messages: Record<string, string> = {
   invalid_key_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
   invalid_algorithm: '不支持的算法',
   key_purpose_mismatch: '密钥的用途与操作不符',
+  // 审批
+  environment_protected: '环境已开启审批保护，先关闭审批保护',
+  kms_key_protected: 'KMS 密钥已开启审批保护，先关闭审批保护',
+  request_decided: '请求已被处理',
+  reason_required: '请填写拒绝原因',
+  not_signing_key: '只有签名密钥可以开启审批保护',
+  submitter_unavailable: '提交人已被停用或移除',
+  kind_unsupported: '服务端不支持这类请求',
 };
 
 /** The message for an error code. */

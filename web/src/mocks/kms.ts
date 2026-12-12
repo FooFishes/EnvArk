@@ -64,6 +64,7 @@ function seed(): MKey[] {
       description: 'Google Play 发版签名',
       purpose: 'sign',
       algorithm: 'rsa-4096',
+      protected: true,
       created_by: 'alice',
       created_at: ago(90 * 24 * HOUR),
       last_used_at: ago(5 * HOUR),
@@ -76,6 +77,7 @@ function seed(): MKey[] {
       description: '',
       purpose: 'sign',
       algorithm: 'ecdsa-p256',
+      protected: false,
       created_by: 'alice',
       created_at: ago(40 * 24 * HOUR),
       last_used_at: ago(26 * HOUR),
@@ -88,6 +90,7 @@ function seed(): MKey[] {
       description: '',
       purpose: 'sign',
       algorithm: 'ecdsa-p384',
+      protected: false,
       created_by: 'bob',
       created_at: ago(12 * 24 * HOUR),
       public_key: PUBLIC_KEY,
@@ -99,6 +102,7 @@ function seed(): MKey[] {
       description: '加密下发到边缘节点的配置',
       purpose: 'encrypt',
       algorithm: 'aes-256-gcm',
+      protected: false,
       created_by: 'alice',
       created_at: ago(60 * 24 * HOUR),
       last_used_at: ago(3 * HOUR),
@@ -120,6 +124,11 @@ let keys = seed();
 
 export function resetKMS() {
   keys = seed();
+}
+
+/** The keys, for approval protection. */
+export function kmsKeys(): MKey[] {
+  return keys;
 }
 
 function problem(status: number, code: string, fields: FieldError[] = []) {
@@ -207,6 +216,7 @@ export const kmsHandlers = [
       description: body.description?.trim() ?? '',
       purpose: purpose ?? 'sign',
       algorithm: body.algorithm as Key['algorithm'],
+      protected: false,
       created_by: u.username,
       created_at: new Date().toISOString(),
       public_key: purpose === 'sign' ? PUBLIC_KEY : undefined,
@@ -230,6 +240,7 @@ export const kmsHandlers = [
     const k = keys.find((x) => x.project === params.project && x.name === params.key);
     if (!k || !canIn(u, k.project).see) return problem(404, 'not_found');
     if (!canIn(u, k.project).manage) return problem(403, 'forbidden');
+    if (k.protected) return problem(409, 'kms_key_protected');
     const stale = requireRecentAuth();
     if (stale) return stale;
     keys = keys.filter((x) => x !== k);

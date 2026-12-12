@@ -1,12 +1,14 @@
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { useState } from 'react';
 import {
   previewEnvironmentRollbackOptions,
   rollbackEnvironmentMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { invalidateApprovals } from '@/features/approvals/access';
 import { errorMessage } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
-import { Button, CancelButton, Dialog, layout, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, layout, Textarea, useToast } from '@/ui';
 import { pointInTime, rollbackChangeLabels } from './format';
 import r from './RollbackDialog.module.css';
 
@@ -24,10 +26,12 @@ interface RollbackDialogProps {
   at: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The environment is protected: the rollback is submitted for approval with a note. */
+  review?: boolean;
 }
 
 /** Lists the keys a rollback to a point in time would change, then applies it. */
-export function RollbackDialog({ org, project, env, at, open, onOpenChange }: RollbackDialogProps) {
+export function RollbackDialog({ org, project, env, at, open, onOpenChange, review }: RollbackDialogProps) {
   const path = { org, project, env };
   const qc = useQueryClient();
   const toast = useToast();
@@ -39,11 +43,18 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange }: Ro
   const rollback = useMutation({
     ...rollbackEnvironmentMutation(),
     onSuccess: async (res) => {
-      toast(res.changed > 0 ? `已回滚 ${res.changed} 项` : '没有需要回滚的键');
       onOpenChange(false);
+      setNote('');
+      if (res.approval) {
+        toast(`已提交审批 #${res.approval.number}`);
+        await invalidateApprovals(qc, org);
+        return;
+      }
+      toast(res.changed > 0 ? `已回滚 ${res.changed} 项` : '没有需要回滚的键');
       await qc.invalidateQueries({ predicate: (q) => affected(q.queryKey, project) });
     },
   });
+  const [note, setNote] = useState('');
 
   const close = (o: boolean) => {
     if (!o) rollback.reset();
@@ -58,7 +69,8 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange }: Ro
       width={480}
       title={at ? `把 ${env} 回滚到 ${pointInTime(at)}？` : ''}
       onSubmit={() => {
-        if (at && changes?.length && !rollback.isPending) rollback.mutate({ path, body: { at } });
+        if (at && changes?.length && !rollback.isPending && (!review || note.trim()))
+          rollback.mutate({ path, body: { at, note: review ? note.trim() : undefined } });
       }}
       actions={
         <>
@@ -67,10 +79,10 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange }: Ro
             type="submit"
             variant="primary"
             size="lg"
-            disabled={!changes?.length}
+            disabled={!changes?.length || (review && !note.trim())}
             pending={preview.isFetching || rollback.isPending}
           >
-            回滚
+            {review ? '提交审批' : '回滚'}
           </Button>
         </>
       }
@@ -81,7 +93,11 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange }: Ro
         <p className={r.text}>当前内容与该时间点相同，没有需要回滚的键。</p>
       ) : changes ? (
         <>
-          <p className={r.text}>以下 {changes.length} 项将恢复为该时间点的内容，回滚本身也生成新版本。</p>
+          <p className={r.text}>
+            {review
+              ? `${env} 已开启审批保护，以下 ${changes.length} 项经批准后恢复为该时间点的内容。`
+              : `以下 ${changes.length} 项将恢复为该时间点的内容，回滚本身也生成新版本。`}
+          </p>
           <table className={clsx(layout.table, layout.dense, r.table)}>
             <colgroup>
               <col className={r.colKey} />
@@ -104,6 +120,20 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange }: Ro
               ))}
             </tbody>
           </table>
+          {review && (
+            <Field label="变更说明">
+              {(f) => (
+                <Textarea
+                  id={f.id}
+                  aria-describedby={f.describedBy}
+                  rows={2}
+                  maxLength={500}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              )}
+            </Field>
+          )}
         </>
       ) : null}
       {rollback.isError && <p className={layout.errorText}>{errorMessage(rollback.error)}</p>}

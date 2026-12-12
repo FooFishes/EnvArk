@@ -122,6 +122,18 @@
   animation: var(--enter-pop);
 }
 
+/* 待审批: the key has a change waiting for approval; opens the request. */
+.pendingMark {
+  display: inline-flex;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+
+.pendingMark:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
 .folder {
   flex: none;
   color: var(--ink-4);

@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Undo2, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type MouseEvent, useRef, useState } from 'react';
@@ -110,6 +111,20 @@ function folderPrefix(folder: string) {
   return folder === '/' ? '/' : `${folder}/`;
 }
 
+/** The key has a change waiting for approval; opens the request. */
+function PendingMark({ org, number }: { org: string; number: number }) {
+  return (
+    <Link
+      to="/o/$org/approvals/$number"
+      params={{ org, number: String(number) }}
+      className={styles.pendingMark}
+      aria-label={`待审批，请求 #${number}`}
+    >
+      <Tag variant="outline">待审批</Tag>
+    </Link>
+  );
+}
+
 function KeyRow({
   org,
   row,
@@ -192,6 +207,7 @@ function KeyRow({
               </span>
             )}
             {s?.ref?.broken && <Tag variant="danger">来源已删除</Tag>}
+            {s?.pending_request && <PendingMark org={org} number={s.pending_request} />}
           </div>
         )}
       </th>

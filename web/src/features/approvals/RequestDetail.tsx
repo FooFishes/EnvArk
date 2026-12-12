@@ -1,0 +1,403 @@
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import clsx from 'clsx';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { ApiError } from '@/api/client';
+import {
+  approveRequestMutation,
+  getApprovalRequestOptions,
+  getApprovalRequestQueryKey,
+  readApprovalValuesMutation,
+  rejectRequestMutation,
+  withdrawRequestMutation,
+} from '@/api/gen/@tanstack/react-query.gen';
+import type { ApprovalItemValues, ApprovalRequestDetail, ApprovalValue } from '@/api/gen/types.gen';
+import { Dots } from '@/features/project/bits';
+import { errorMessage, messageFor } from '@/lib/errors';
+import { bytes, dateTime, EMPTY, keyPath } from '@/lib/format';
+import { Button, ConfirmDialog, Field, layout, Tag, Textarea, useToast } from '@/ui';
+import styles from './Approvals.module.css';
+import { invalidateApprovals, POLL_MS } from './access';
+import { failureLabel, kindLabels, opLabels, statusLabels, statusVariants, targetLabel } from './labels';
+
+/** Shown values go back to dots after this long, and when the tab is hidden. */
+const SHOW_FOR = 30_000;
+
+type Open = 'approve' | 'reject' | 'withdraw' | null;
+
+/** One approval request: what it changes, who asked, and how it was decided. */
+export function RequestDetail({ org, number }: { org: string; number: number }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const path = { org, number };
+  const { data: r } = useSuspenseQuery({
+    ...getApprovalRequestOptions({ path }),
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? POLL_MS : false),
+  });
+  const [open, setOpen] = useState<Open>(null);
+  const [reason, setReason] = useState('');
+  const close = () => setOpen(null);
+
+  const done = (next: ApprovalRequestDetail, message: string) => {
+    qc.setQueryData(getApprovalRequestQueryKey({ path }), next);
+    void invalidateApprovals(qc, org);
+    close();
+    toast(message);
+  };
+  const approve = useMutation({
+    ...approveRequestMutation(),
+    onSuccess: (next) =>
+      done(
+        next,
+        next.status === 'failed'
+          ? `#${number} 无法执行：${failureLabel(next.decision?.failure)}`
+          : `已批准 #${number}`,
+      ),
+  });
+  const reject = useMutation({
+    ...rejectRequestMutation(),
+    onSuccess: (next) => done(next, `已拒绝 #${number}`),
+  });
+  const withdraw = useMutation({
+    ...withdrawRequestMutation(),
+    onSuccess: (next) => done(next, `已撤回 #${number}`),
+  });
+
+  // The submitter who may also approve is approving their own request.
+  const own = r.can.withdraw;
+  const secret = r.kind !== 'kms_sign';
+  const rejectError =
+    reject.error instanceof ApiError && reject.error.fields.some((f) => f.code === 'reason_required')
+      ? messageFor('reason_required')
+      : undefined;
+
+  return (
+    <div className={styles.page}>
+      <section className={clsx(layout.island, styles.main)} aria-label={`请求 #${number}`} data-surface>
+        <div className={styles.head}>
+          <h1 className={styles.title}>#{number}</h1>
+          <Tag variant="outline">{kindLabels[r.kind]}</Tag>
+          <Tag variant={statusVariants[r.status]}>{statusLabels[r.status]}</Tag>
+          <span className={layout.spacer} />
+          {r.can.withdraw && (
+            <Button variant="secondary" onClick={() => setOpen('withdraw')}>
+              撤回
+            </Button>
+          )}
+          {r.can.reject && (
+            <Button variant="dangerText" onClick={() => setOpen('reject')}>
+              拒绝
+            </Button>
+          )}
+          {r.can.approve && (
+            <Button variant="primary" onClick={() => setOpen('approve')}>
+              批准
+            </Button>
+          )}
+        </div>
+
+        <Outcome request={r} />
+
+        <dl className={styles.dl}>
+          <dt>对象</dt>
+          <dd className={styles.mono}>{targetLabel(r)}</dd>
+          <dt>提交人</dt>
+          <dd>
+            {r.submitter.name}
+            {r.submitter.type === 'machine' && <span className={styles.muted}>（机器身份）</span>}
+          </dd>
+          <dt>提交时间</dt>
+          <dd>{dateTime(r.submitted_at)}</dd>
+          {r.status === 'pending' && (
+            <>
+              <dt>到期时间</dt>
+              <dd>{dateTime(r.expires_at)}</dd>
+            </>
+          )}
+          <dt>变更说明</dt>
+          <dd>{r.note || EMPTY}</dd>
+          {r.kind === 'kms_sign' && (
+            <>
+              <dt>签名密钥</dt>
+              <dd>
+                <Link
+                  to="/o/$org/kms/$project/$key"
+                  params={{ org, project: r.project, key: r.kms_key ?? '' }}
+                  className={styles.mono}
+                >
+                  {r.kms_key}
+                </Link>
+              </dd>
+              <dt>算法</dt>
+              <dd className={styles.mono}>
+                {r.algorithm}
+                {r.scheme && r.algorithm?.startsWith('rsa')
+                  ? ` ${r.scheme === 'pss' ? 'PSS' : 'PKCS #1 v1.5'}`
+                  : ''}
+              </dd>
+              <dt>制品摘要</dt>
+              <dd className={styles.mono}>sha256:{r.digest}</dd>
+            </>
+          )}
+          {r.kind === 'environment_rollback' && r.rollback_to && (
+            <>
+              <dt>回滚到</dt>
+              <dd>{dateTime(r.rollback_to)}</dd>
+            </>
+          )}
+          {r.kind === 'secret_rollback' && r.version !== undefined && (
+            <>
+              <dt>回滚到</dt>
+              <dd>版本 {r.version}</dd>
+            </>
+          )}
+        </dl>
+
+        {secret && r.items.length > 0 && <Items org={org} request={r} />}
+
+        {r.signature && (
+          <Section title="签名值">
+            <code className={styles.signature}>{r.signature}</code>
+          </Section>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={open === 'approve'}
+        onOpenChange={(o) => !o && close()}
+        title={`批准请求 #${number}？`}
+        description={
+          own
+            ? '这条请求由你提交，批准后标记为自行批准并立即执行。'
+            : secret
+              ? '批准后改动以提交人的身份立即生效。'
+              : '批准后调用方取回签名值。'
+        }
+        confirmLabel="批准"
+        pending={approve.isPending}
+        error={approve.error ? errorMessage(approve.error) : undefined}
+        onConfirm={() => approve.mutate({ path })}
+      />
+      <ConfirmDialog
+        open={open === 'reject'}
+        onOpenChange={(o) => {
+          if (o) return;
+          close();
+          setReason('');
+          reject.reset();
+        }}
+        title={`拒绝请求 #${number}？`}
+        description="提交人在「我提交的」中看到拒绝原因。"
+        confirmLabel="拒绝"
+        danger
+        confirmDisabled={reason.trim() === ''}
+        pending={reject.isPending}
+        error={reject.error && !rejectError ? errorMessage(reject.error) : undefined}
+        onConfirm={() => reject.mutate({ path, body: { reason: reason.trim() } })}
+      >
+        <Field label="拒绝原因" error={rejectError}>
+          {(f) => (
+            <Textarea
+              id={f.id}
+              aria-describedby={f.describedBy}
+              invalid={f.invalid}
+              rows={3}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Field>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={open === 'withdraw'}
+        onOpenChange={(o) => !o && close()}
+        title={`撤回请求 #${number}？`}
+        description={secret ? '撤回后改动不会生效。' : '撤回后调用方取不到签名值。'}
+        confirmLabel="撤回"
+        pending={withdraw.isPending}
+        error={withdraw.error ? errorMessage(withdraw.error) : undefined}
+        onConfirm={() => withdraw.mutate({ path })}
+      />
+    </div>
+  );
+}
+
+/** How the request ended, above its facts. */
+function Outcome({ request: r }: { request: ApprovalRequestDetail }) {
+  const d = r.decision;
+  if (!d) return null;
+  const at = <span className={styles.meta}>{dateTime(d.at)}</span>;
+  switch (r.status) {
+    case 'approved':
+      return (
+        <div className={styles.outcome}>
+          <span>
+            由 {d.by} 批准 {d.self_approved && <Tag variant="weak">自行批准</Tag>}
+          </span>
+          {at}
+        </div>
+      );
+    case 'rejected':
+      return (
+        <div className={clsx(styles.outcome, styles.outcomeDanger)}>
+          <span>
+            由 {d.by} 拒绝：{d.reason}
+          </span>
+          {at}
+        </div>
+      );
+    case 'failed':
+      return (
+        <div className={clsx(styles.outcome, styles.outcomeDanger)}>
+          <span>
+            由 {d.by} 批准，但无法执行：{failureLabel(d.failure)}
+            {d.self_approved && <Tag variant="weak">自行批准</Tag>}
+          </span>
+          {at}
+        </div>
+      );
+    case 'withdrawn':
+      return (
+        <div className={styles.outcome}>
+          <span>提交人已撤回</span>
+          {at}
+        </div>
+      );
+    case 'expired':
+      return (
+        <div className={styles.outcome}>
+          <span>到期时无人处理，请求已过期</span>
+          {at}
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section className={styles.section} aria-labelledby={id}>
+      <div className={styles.sectionHead}>
+        <h2 id={id} className={layout.sectionLabel}>
+          {title}
+        </h2>
+        <span className={layout.spacer} />
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Value({ value }: { value: ApprovalValue | undefined }) {
+  if (!value) return <span className={styles.muted}>{EMPTY}</span>;
+  if (value.ref_label) return <span className={styles.value}>引用 {value.ref_label}</span>;
+  if (value.value_type === 'file')
+    return (
+      <span className={styles.value}>
+        文件 {value.file_name ?? ''}（{bytes(value.size)}）
+      </span>
+    );
+  return <span className={styles.value}>{value.value}</span>;
+}
+
+/** The keys a secret request touches; the values show briefly on request. */
+function Items({ org, request: r }: { org: string; request: ApprovalRequestDetail }) {
+  const toast = useToast();
+  const read = useMutation(readApprovalValuesMutation());
+  const [shown, setShown] = useState<Map<number, ApprovalItemValues> | null>(null);
+
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setShown(null), SHOW_FOR);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') setShown(null);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [shown]);
+
+  const show = () =>
+    read.mutate(
+      { path: { org, number: r.number } },
+      {
+        onSuccess: (out) => setShown(new Map(out.items.map((v) => [v.position, v]))),
+        onError: (err) => toast(errorMessage(err)),
+      },
+    );
+  const rollback = r.kind === 'secret_rollback';
+
+  return (
+    <Section
+      title="改动"
+      action={
+        r.can.values &&
+        (shown ? (
+          <Button size="sm" onClick={() => setShown(null)}>
+            隐藏值
+          </Button>
+        ) : (
+          <Button size="sm" pending={read.isPending} onClick={show}>
+            显示值
+          </Button>
+        ))
+      }
+    >
+      <div className={styles.scroll}>
+        <table className={clsx(layout.table, layout.dense, styles.items)}>
+          <thead>
+            <tr>
+              <th scope="col">键名</th>
+              <th scope="col" className={styles.colOp}>
+                改动
+              </th>
+              {r.can.values && (
+                <>
+                  <th scope="col">{rollback ? '当前值' : '改动前'}</th>
+                  {!rollback && <th scope="col">改动后</th>}
+                </>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {r.items.map((it) => {
+              const v = shown?.get(it.position);
+              const cell = (side: 'before' | 'after') => {
+                if (!shown) return <Dots />;
+                if (!v) return <span className={styles.muted}>无权查看</span>;
+                return <Value value={v[side]} />;
+              };
+              return (
+                <tr key={it.position}>
+                  <th scope="row" className={styles.mono}>
+                    {keyPath(it.folder, it.key)}
+                    {it.new_key && <span className={styles.muted}> 改名为 {it.new_key}</span>}
+                  </th>
+                  <td>{opLabels[it.op]}</td>
+                  {r.can.values && (
+                    <>
+                      <td>
+                        {it.op === 'create' ? <span className={styles.muted}>{EMPTY}</span> : cell('before')}
+                      </td>
+                      {!rollback && (
+                        <td>
+                          {it.op === 'delete' ? <span className={styles.muted}>{EMPTY}</span> : cell('after')}
+                        </td>
+                      )}
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}

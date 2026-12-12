@@ -1,0 +1,237 @@
+/* 审批: one island with the tab row, then the requests or the protection switches. */
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+}
+
+.frameHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.tabs {
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tab:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+/* The current tab's pill, which glides from the tab left behind (lib/glide.ts). */
+.tab::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chip);
+  visibility: hidden;
+}
+
+.tab[aria-current="page"] {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.tab[aria-current="page"]::before {
+  visibility: visible;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 860px;
+}
+
+.table tbody th {
+  font-weight: 500;
+}
+
+.table tbody th,
+.table tbody td {
+  height: var(--size-row-project);
+}
+
+.colNumber {
+  width: 7%;
+}
+
+.colKind {
+  width: 11%;
+}
+
+.colTarget {
+  width: 20%;
+}
+
+.colWho {
+  width: 13%;
+}
+
+.colWhen {
+  width: 12%;
+}
+
+.colStatus {
+  width: 12%;
+}
+
+.number {
+  color: inherit;
+  font-family: var(--font-mono);
+  text-decoration: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.note {
+  max-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.meta {
+  color: var(--ink-3);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+/* Protection ------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.section + .section {
+  margin-top: var(--space-10);
+}
+
+/* Request detail --------------------------------------------------------- */
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-14) var(--space-16) var(--space-20);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.title {
+  margin: 0;
+  font: var(--text-page);
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.outcomeDanger {
+  background: var(--danger-tint);
+}
+
+.dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-8) var(--space-20);
+  margin: 0;
+}
+
+.dl dt {
+  color: var(--ink-3);
+}
+
+.dl dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.items {
+  min-width: 640px;
+}
+
+.colOp {
+  width: 12%;
+}
+
+.value {
+  font: var(--text-value-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.signature {
+  display: block;
+  font: var(--text-value-sm);
+  overflow-wrap: anywhere;
+}

@@ -6,9 +6,10 @@ import { useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getSecretOptions, rollbackSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, Secret, Version } from '@/api/gen/types.gen';
+import { invalidateApprovals } from '@/features/approvals/access';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { dateTime, EMPTY, keyPath } from '@/lib/format';
-import { Button, ConfirmDialog, Dialog, EnvChip, layout, useToast } from '@/ui';
+import { Button, ConfirmDialog, Dialog, EnvChip, Field, layout, Textarea, useToast } from '@/ui';
 import { Dots, Stamp } from './bits';
 import styles from './dialogs.module.css';
 import { opLabel } from './Inspector';
@@ -81,33 +82,54 @@ interface RollbackConfirmProps {
   version: Version | null;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
+  /** The environment is protected: the rollback is submitted for approval with a note. */
+  review?: boolean;
 }
 
-/** 把 KEY 回滚到 v5？ Takes effect at once and creates a new version. */
-export function RollbackConfirm({ org, secret, version, onOpenChange, onDone }: RollbackConfirmProps) {
+/**
+ * 把 KEY 回滚到 v5？ Takes effect at once and creates a new version; in a
+ * protected environment it becomes a request for approval.
+ */
+export function RollbackConfirm({
+  org,
+  secret,
+  version,
+  onOpenChange,
+  onDone,
+  review,
+}: RollbackConfirmProps) {
   const toast = useToast();
+  const qc = useQueryClient();
   const rollback = useMutation(rollbackSecretMutation());
   const [error, setError] = useState<string>();
+  const [note, setNote] = useState('');
   const open = secret !== null && version !== null;
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) setError(undefined);
+        if (!o) {
+          setError(undefined);
+          setNote('');
+        }
         onOpenChange(o);
       }}
       title={`把 ${secret?.key ?? ''} 回滚到 v${version?.version ?? ''}？`}
       description={
         version &&
-        secret && (
+        secret &&
+        (review ? (
+          <>已开启审批保护，值经批准后恢复为 v{version.version} 的内容。</>
+        ) : (
           <>
             值恢复为 v{version.version}（{format(new Date(version.at), 'M 月 d 日')}
             <span className={layout.by}>{version.by}</span>）的内容，回滚本身生成新版本 v{secret.version + 1}
             。
           </>
-        )
+        ))
       }
-      confirmLabel="回滚"
+      confirmLabel={review ? '提交审批' : '回滚'}
+      confirmDisabled={review && !note.trim()}
       pending={rollback.isPending}
       error={error}
       onConfirm={() => {
@@ -116,11 +138,19 @@ export function RollbackConfirm({ org, secret, version, onOpenChange, onDone }: 
         rollback.mutate(
           {
             path: { org, secret: secret.id },
-            body: { version: version.version, expected_version: secret.version },
+            body: {
+              version: version.version,
+              expected_version: secret.version,
+              note: review ? note.trim() : undefined,
+            },
           },
           {
-            onSuccess: () => {
-              toast(`已回滚到 v${version.version}`);
+            onSuccess: (out) => {
+              if (out.approval) {
+                toast(`已提交审批 #${out.approval.number}`);
+                void invalidateApprovals(qc, org);
+              } else toast(`已回滚到 v${version.version}`);
+              setNote('');
               onOpenChange(false);
               onDone();
             },
@@ -131,7 +161,22 @@ export function RollbackConfirm({ org, secret, version, onOpenChange, onDone }: 
           },
         );
       }}
-    />
+    >
+      {review && (
+        <Field label="变更说明">
+          {(f) => (
+            <Textarea
+              id={f.id}
+              aria-describedby={f.describedBy}
+              rows={2}
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
+        </Field>
+      )}
+    </ConfirmDialog>
   );
 }
 

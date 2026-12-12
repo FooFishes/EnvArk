@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import { getSecretOptions } from '@/api/gen/@tanstack/react-query.gen';
-import { ConfirmDialog, layout } from '@/ui';
+import { ConfirmDialog, Field, layout, Textarea } from '@/ui';
 import { type Op, OpTag, RefLink } from './bits';
 import styles from './dialogs.module.css';
 
@@ -26,6 +26,8 @@ interface SaveConfirmProps {
   pending: boolean;
   error?: ReactNode;
   onConfirm: () => void;
+  /** The environment is protected: the changes are submitted with a note. */
+  review?: { note: string; onNoteChange: (note: string) => void };
 }
 
 /** Lists the key paths and change types (never values) before saving. */
@@ -38,6 +40,7 @@ export function SaveConfirm({
   pending,
   error,
   onConfirm,
+  review,
 }: SaveConfirmProps) {
   const referenced = items.filter((i) => i.secretId && i.referrers > 0 && i.op !== 'create');
   const details = useQueries({
@@ -51,9 +54,14 @@ export function SaveConfirm({
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={`保存 ${env} 的 ${n} 项改动？`}
-      description={`确认后 ${n} 项改动同时生效，每条密钥各生成一个新版本。`}
-      confirmLabel="确认"
+      title={review ? `提交 ${env} 的 ${n} 项改动？` : `保存 ${env} 的 ${n} 项改动？`}
+      description={
+        review
+          ? `${env} 已开启审批保护，${n} 项改动经批准后同时生效。`
+          : `确认后 ${n} 项改动同时生效，每条密钥各生成一个新版本。`
+      }
+      confirmLabel={review ? '提交审批' : '确认'}
+      confirmDisabled={review !== undefined && review.note.trim() === ''}
       pending={pending}
       error={error}
       onConfirm={onConfirm}
@@ -84,6 +92,20 @@ export function SaveConfirm({
           </tbody>
         </table>
       </div>
+      {review && (
+        <Field label="变更说明">
+          {(f) => (
+            <Textarea
+              id={f.id}
+              aria-describedby={f.describedBy}
+              rows={2}
+              maxLength={500}
+              value={review.note}
+              onChange={(e) => review.onNoteChange(e.target.value)}
+            />
+          )}
+        </Field>
+      )}
       {referenced.length > 0 && (
         <div className={styles.affected}>
           <span className={layout.sectionLabel}>受影响的项目</span>

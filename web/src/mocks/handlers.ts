@@ -29,6 +29,7 @@ import type {
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
 import { isEmail } from '@/lib/email';
+import { holdChanges, holdRollback, pendingRequestOf } from './approvals';
 import { applyWebhooks, certFlags, webhookSetting } from './certs';
 import {
   ancestors,
@@ -181,7 +182,7 @@ function audit(
   });
 }
 
-function liveKeys(envId: string) {
+export function liveKeys(envId: string) {
   return db.keys.filter((k) => k.envId === envId && !k.deleted);
 }
 
@@ -198,7 +199,7 @@ function findProject(name: string) {
   return db.projects.find((p) => p.name === name);
 }
 
-function findEnv(projectName: string, envName: string) {
+export function findEnv(projectName: string, envName: string) {
   const p = findProject(projectName);
   const e = p && db.envs.find((x) => x.projectId === p.id && x.name === envName);
   return p && e ? { p, e } : null;
@@ -298,6 +299,7 @@ export const handlers = [
         'instance_audit',
         'sync',
         'kms',
+        'approvals',
       ],
     }),
   ),
@@ -648,6 +650,8 @@ export const handlers = [
     const p = findProject(String(params.project));
     if (!p) return problem(404, 'not_found');
     if (u.role !== 'org_admin') return problem(403, 'forbidden');
+    if (db.envs.some((e) => e.projectId === p.id && e.protected))
+      return problem(409, 'environment_protected');
     const stale = requireRecentAuth();
     if (stale) return stale;
     const bound = boundTargets(p.name);
@@ -775,7 +779,7 @@ export const handlers = [
       })),
       secrets: keys
         .sort((a, b) => a.folder.localeCompare(b.folder) || a.key.localeCompare(b.key))
-        .map((k) => describe(u, k)),
+        .map((k) => ({ ...describe(u, k), pending_request: pendingRequestOf(k.id) })),
       can: { rollback: access === 'write', delete: u.role === 'org_admin' || access === 'write' },
       file_size_limit: db.org.fileSizeLimit ?? 1 << 20,
     };
@@ -787,6 +791,7 @@ export const handlers = [
     const found = findEnv(String(params.project), String(params.env));
     if (!found) return problem(404, 'not_found');
     if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
+    if (found.e.protected) return problem(409, 'environment_protected');
     const stale = requireRecentAuth();
     if (stale) return stale;
     const bound = boundTargets(found.p.name, found.e.name);
@@ -846,7 +851,9 @@ export const handlers = [
     const found = findEnv(String(params.project), String(params.env));
     if (!found) return problem(404, 'not_found');
     if (keyAccess(u, found.p.name) !== 'write') return problem(403, 'forbidden');
-    return applyChanges(u, found.p.name, found.e, (await request.json()) as ApplyChangesInputBody);
+    const body = (await request.json()) as ApplyChangesInputBody;
+    if (found.e.protected) return holdChanges(u, found.p.name, found.e, body);
+    return applyChanges(u, found.p.name, found.e, body);
   }),
   http.get(`${API}/orgs/:org/projects/:project/environments/:env/history`, ({ params, request }) => {
     const u = requireUser();
@@ -892,6 +899,14 @@ export const handlers = [
     const body = (await request.json()) as RollbackEnvironmentInputBody;
     const steps = planRollback(found.e, body.at);
     if (!steps.length) return HttpResponse.json({ changeset_id: null, changed: 0 });
+    if (found.e.protected)
+      return holdRollback(
+        u,
+        found.p.name,
+        found.e,
+        { at: body.at, note: body.note },
+        { changed: steps.length },
+      );
     const now = new Date().toISOString();
     const cs: MChangeset = {
       id: newId(),
@@ -1007,6 +1022,9 @@ export const handlers = [
     const target = k.versions.find((v) => v.version === body.version);
     if (!target || target.op === 'delete')
       return problem(422, 'validation_failed', [{ location: 'body.version', code: 'invalid_version' }]);
+    const { e, p } = locate(k);
+    if (e?.protected && p)
+      return holdRollback(u, p.name, e, { key: k, version: body.version, note: body.note }, {});
     const now = new Date().toISOString();
     const cs: MChangeset = {
       id: newId(),
@@ -1196,7 +1214,7 @@ function planRollback(e: MEnv, at: string) {
   return steps;
 }
 
-function applyChanges(u: MUser, projectName: string, e: MEnv, body: ApplyChangesInputBody) {
+export function applyChanges(u: MUser, projectName: string, e: MEnv, body: ApplyChangesInputBody) {
   const errors: FieldError[] = [];
   let conflict = false;
   const plan: (() => void)[] = [];
