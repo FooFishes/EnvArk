@@ -72,6 +72,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
         <div className={styles.head}>
           <h1 className={styles.title}>{k.name}</h1>
           <Tag variant="outline">{purposeLabels[k.purpose]}</Tag>
+          {k.protected && <Tag variant="ink">受保护</Tag>}
           <span className={layout.spacer} />
           {k.can.manage && (
             <Button variant="dangerText" onClick={() => setDeleting(true)}>

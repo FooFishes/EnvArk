@@ -72,6 +72,8 @@ describe('KMS', () => {
     expect(within(page).getByRole('button', { name: '下载' })).toBeTruthy();
     expect(within(page).getAllByText('release-ci')).toHaveLength(6);
     expect(within(page).getAllByText('机器身份')).toHaveLength(6);
+    // Every signature with this key waits for approval.
+    expect(within(page).getByText('受保护')).toBeTruthy();
     const facts = screen.getByRole('complementary', { name: '密钥概况' });
     expect(within(facts).getByText('RSA 4096')).toBeTruthy();
   });
