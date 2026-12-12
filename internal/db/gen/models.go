@@ -114,6 +114,25 @@ type Certificate struct {
 	ProjectID      uuid.UUID
 }
 
+type CertificateAuthority struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ParentID      *uuid.UUID
+	Name          string
+	Description   string
+	Kind          string
+	Algorithm     string
+	Certificate   []byte
+	PrivateKey    []byte
+	Subject       string
+	Serial        string
+	NotBefore     time.Time
+	NotAfter      time.Time
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+}
+
 type CertificateReminder struct {
 	VersionID uuid.UUID
 	Days      int32

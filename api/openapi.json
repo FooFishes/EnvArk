@@ -739,6 +739,65 @@
         ],
         "type": "object"
       },
+      "CA": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "root",
+              "intermediate"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "parent": {
+            "description": "The CA that signed this one; absent for root CAs",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "kind",
+          "algorithm",
+          "subject",
+          "serial",
+          "not_before",
+          "not_after",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "CLIDevice": {
         "additionalProperties": false,
         "properties": {
@@ -1603,6 +1662,23 @@
         ],
         "type": "object"
       },
+      "CertificateOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "description": "A file name to save it under, such as acme-root.crt",
+            "type": "string"
+          },
+          "pem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pem",
+          "file_name"
+        ],
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -1899,6 +1975,54 @@
         ],
         "type": "object"
       },
+      "CreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "default": "ecdsa-p256",
+            "enum": [
+              "ecdsa-p256",
+              "ecdsa-p384",
+              "rsa-2048",
+              "rsa-3072",
+              "rsa-4096"
+            ],
+            "type": "string"
+          },
+          "common_name": {
+            "description": "The subject common name, such as Acme Internal Root CA",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Lowercase letters, digits and hyphens; unique in the organization",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "organization": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "parent": {
+            "description": "The CA to sign this one; empty for a root CA",
+            "type": "string"
+          },
+          "validity_days": {
+            "description": "3650 for a root CA and 1825 for an intermediate CA by default; at most 7300, and never past the parent",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "common_name"
+        ],
+        "type": "object"
+      },
       "CreateKMSKeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2113,6 +2237,87 @@
         },
         "required": [
           "deleted_keys"
+        ],
+        "type": "object"
+      },
+      "DetailOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "children": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "root",
+              "intermediate"
+            ],
+            "type": "string"
+          },
+          "manage": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "parent": {
+            "description": "The CA that signed this one; absent for root CAs",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chain",
+          "children",
+          "certificate",
+          "manage",
+          "name",
+          "description",
+          "kind",
+          "algorithm",
+          "subject",
+          "serial",
+          "not_before",
+          "not_after",
+          "created_by",
+          "created_at"
         ],
         "type": "object"
       },
@@ -3237,6 +3442,26 @@
         "type": "object"
       },
       "ListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cas": {
+            "items": {
+              "$ref": "#/components/schemas/CA"
+            },
+            "type": "array"
+          },
+          "manage": {
+            "description": "May create and delete CAs",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cas",
+          "manage"
+        ],
+        "type": "object"
+      },
+      "ListOutputBody1": {
         "additionalProperties": false,
         "properties": {
           "actions": {
@@ -9652,7 +9877,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListOutputBody"
+                  "$ref": "#/components/schemas/ListOutputBody1"
                 }
               }
             },
@@ -9788,6 +10013,276 @@
         "summary": "Download the audit events matching a filter as CSV",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/cas": {
+      "get": {
+        "operationId": "listCAs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the private CAs of an organization",
+        "tags": [
+          "private-ca"
+        ]
+      },
+      "post": {
+        "operationId": "createCA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create a root CA, or an intermediate CA below an existing CA",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/cas/{ca}": {
+      "delete": {
+        "operationId": "deleteCA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a CA that has no CAs below it",
+        "tags": [
+          "private-ca"
+        ]
+      },
+      "get": {
+        "operationId": "getCA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A CA with its certificate and the CAs below it",
+        "tags": [
+          "private-ca"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/cas/{ca}/certificate": {
+      "get": {
+        "description": "Every member and machine identity of the organization may read CA certificates: they are public.",
+        "operationId": "getCACertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ca",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Append the certificates of the CAs above, up to the root",
+            "explode": false,
+            "in": "query",
+            "name": "chain",
+            "schema": {
+              "description": "Append the certificates of the CAs above, up to the root",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The certificate of a CA as PEM, for installing as trusted",
+        "tags": [
+          "private-ca"
         ]
       }
     },

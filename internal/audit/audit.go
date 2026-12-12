@@ -99,6 +99,8 @@ const (
 	ActionKMSVerify               = "kms.verify"
 	ActionKMSEncrypt              = "kms.encrypt"
 	ActionKMSDecrypt              = "kms.decrypt"
+	ActionCACreate                = "ca.create"
+	ActionCADelete                = "ca.delete"
 	ActionApprovalSubmit          = "approval.submit"
 	ActionApprovalApprove         = "approval.approve"
 	ActionApprovalReject          = "approval.reject"
@@ -131,6 +133,7 @@ var AllActions = []string{
 	ActionKMSKeyCreate, ActionKMSKeyDelete, ActionKMSSign, ActionKMSVerify, ActionKMSEncrypt, ActionKMSDecrypt,
 	ActionApprovalSubmit, ActionApprovalApprove, ActionApprovalReject, ActionApprovalWithdraw, ActionApprovalFail,
 	ActionProtectionUpdate,
+	ActionCACreate, ActionCADelete,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

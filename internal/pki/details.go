@@ -258,6 +258,9 @@ var extensionNames = map[string]string{
 	"2.16.840.1.113730.1.13":  "netscape_comment",
 }
 
+// DescribeCert lists the fields of one certificate as the console shows them.
+func DescribeCert(c *x509.Certificate) CertInfo { return describeCert(c) }
+
 func describeCert(c *x509.Certificate) CertInfo {
 	s1 := sha1.Sum(c.Raw)
 	s256 := sha256.Sum256(c.Raw)
