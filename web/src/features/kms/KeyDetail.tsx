@@ -59,7 +59,12 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
     }
   };
 
-  const can = [k.can.sign && '签名', k.can.crypt && '加解密', k.can.manage && '管理密钥'].filter(Boolean);
+  // Only the rights the key's purpose puts to use.
+  const can = [
+    k.purpose === 'sign' && k.can.sign && '签名',
+    k.purpose === 'encrypt' && k.can.crypt && '加解密',
+    k.can.manage && '管理密钥',
+  ].filter(Boolean);
 
   return (
     <div className={styles.page}>
