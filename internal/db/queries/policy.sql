@@ -25,5 +25,5 @@ where p.org_id = @org_id
        or (p.subject_type = 'machine' and p.subject_id = @machine_id));
 
 -- name: DeleteScopePolicies :exec
--- Removes the policies naming one KMS key or certificate when it is deleted.
+-- Removes the policies naming one KMS key, certificate or issuing template when it is deleted.
 delete from path_policies where project_id = $1 and scope = $2;

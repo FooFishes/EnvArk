@@ -82,7 +82,7 @@ type DeleteScopePoliciesParams struct {
 	Scope     string
 }
 
-// Removes the policies naming one KMS key or certificate when it is deleted.
+// Removes the policies naming one KMS key, certificate or issuing template when it is deleted.
 func (q *Queries) DeleteScopePolicies(ctx context.Context, arg DeleteScopePoliciesParams) error {
 	_, err := q.db.Exec(ctx, deleteScopePolicies, arg.ProjectID, arg.Scope)
 	return err

@@ -336,5 +336,9 @@ func TestIntegrationPrivateCAIssue(t *testing.T) {
 	a.must("PUT", o+"/projects/payment-api/cert-templates/mtls", map[string]any{"domains": []string{"api.internal"}, "usage": "both", "max_days": 90}, nil)
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.dns[0]", "domain_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"orders.svc.internal"}})
 	a.must("DELETE", o+"/projects/payment-api/cert-templates/mtls", nil, nil)
+	// The policy naming only the deleted template went with it.
+	a.must("POST", cas+"/services/templates", tpl, nil)
+	b.expect(http.StatusNotFound, "not_found", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"api.internal"}})
+	a.must("DELETE", o+"/projects/payment-api/cert-templates/mtls", nil, nil)
 	a.must("DELETE", cas+"/services", nil, nil)
 }

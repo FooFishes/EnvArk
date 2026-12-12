@@ -382,6 +382,10 @@ func (s *Service) deleteTemplate(ctx context.Context, in *TemplateParam) (*struc
 		if err := q.DeleteCertTemplate(ctx, t.ID); err != nil {
 			return err
 		}
+		// Policies naming only this template go with it.
+		if err := q.DeleteScopePolicies(ctx, gen.DeleteScopePoliciesParams{ProjectID: p.ID, Scope: policy.TemplateScope(t.Name)}); err != nil {
+			return err
+		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &acc.Org.ID, Action: audit.ActionCATemplateDelete, ResourceType: "cert_template", Resource: p.Name + "/" + t.Name,
 		})
