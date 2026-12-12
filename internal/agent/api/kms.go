@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"time"
 )
 
 // KMSKey is a KMS key with its public key (PEM, empty for symmetric keys).
@@ -15,10 +17,41 @@ type KMSKey struct {
 }
 
 // Signature is a signature over a digest, base64 encoded; ASN.1 DER for ECDSA.
+// For a protected key Approval names the request that holds the signing,
+// and Signature is empty.
 type Signature struct {
+	Signature string       `json:"signature"`
+	Algorithm string       `json:"algorithm"`
+	Scheme    string       `json:"scheme"`
+	Approval  *ApprovalRef `json:"approval"`
+}
+
+// ApprovalRef names an approval request.
+type ApprovalRef struct {
+	Number    int       `json:"number"`
+	Status    string    `json:"status"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// Approval is an approval request as its submitter sees it.
+type Approval struct {
+	Number    int    `json:"number"`
+	Status    string `json:"status"`
 	Signature string `json:"signature"`
-	Algorithm string `json:"algorithm"`
-	Scheme    string `json:"scheme"`
+	Decision  *struct {
+		By      string `json:"by"`
+		Reason  string `json:"reason"`
+		Failure string `json:"failure"`
+	} `json:"decision"`
+}
+
+// GetApproval reads an approval request the caller submitted.
+func (c *Client) GetApproval(ctx context.Context, org string, number int) (*Approval, error) {
+	var out Approval
+	if err := c.call(ctx, http.MethodGet, "/orgs/"+esc(org)+"/approval-requests/"+strconv.Itoa(number), nil, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func kmsPath(org, project, key string) string {
@@ -34,11 +67,15 @@ func (c *Client) GetKMSKey(ctx context.Context, org, project, key string) (*KMSK
 	return &out, nil
 }
 
-// KMSSign signs a SHA-256 digest (hex) with a key; scheme is "" or "pss" for RSA keys.
-func (c *Client) KMSSign(ctx context.Context, org, project, key, digest, scheme string) (*Signature, error) {
+// KMSSign signs a SHA-256 digest (hex) with a key; scheme is "" or "pss" for
+// RSA keys. note is shown to approvers when the key is protected.
+func (c *Client) KMSSign(ctx context.Context, org, project, key, digest, scheme, note string) (*Signature, error) {
 	body := map[string]string{"digest": digest}
 	if scheme != "" {
 		body["scheme"] = scheme
+	}
+	if note != "" {
+		body["note"] = note
 	}
 	var out Signature
 	if err := c.call(ctx, http.MethodPost, kmsPath(org, project, key)+"/sign", body, &out, true); err != nil {

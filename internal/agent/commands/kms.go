@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -164,15 +165,58 @@ func (d *digestFlags) scheme() string {
 	return ""
 }
 
+// approvalPoll is how often a held signing request is checked.
+var approvalPoll = 5 * time.Second
+
+// awaitSignature waits until the request holding a signature is decided.
+func (e *env) awaitSignature(ctx context.Context, c *api.Client, org, key string, ref *api.ApprovalRef, wait time.Duration) (string, error) {
+	fmt.Fprintf(e.stderr, "密钥 %s 开启了审批保护，已提交签名请求 #%d，等待批准…\n", key, ref.Number)
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	tick := time.NewTicker(approvalPoll)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("等待超时：签名请求 #%d 仍在等待审批，批准后重新运行本命令", ref.Number)
+		case <-tick.C:
+		}
+		r, err := c.GetApproval(ctx, org, ref.Number)
+		if err != nil {
+			if ctx.Err() != nil {
+				continue
+			}
+			return "", err
+		}
+		switch r.Status {
+		case "pending":
+			continue
+		case "approved":
+			fmt.Fprintf(e.stderr, "签名请求 #%d 已由 %s 批准\n", r.Number, r.Decision.By)
+			return r.Signature, nil
+		case "rejected":
+			return "", fmt.Errorf("签名请求 #%d 被拒绝：%s", r.Number, r.Decision.Reason)
+		case "withdrawn":
+			return "", fmt.Errorf("签名请求 #%d 已撤回", r.Number)
+		case "expired":
+			return "", fmt.Errorf("签名请求 #%d 已过期，没有人处理", r.Number)
+		default:
+			return "", fmt.Errorf("签名请求 #%d 已批准，但签名失败（%s）", r.Number, r.Decision.Failure)
+		}
+	}
+}
+
 func (e *env) kmsSignCmd(f *rootFlags) *cobra.Command {
 	var k kmsFlags
 	var d digestFlags
-	var out string
+	var out, note string
+	var wait time.Duration
 	cmd := &cobra.Command{
 		Use:   "sign <密钥>",
 		Short: "签名制品的 SHA-256 摘要，输出 Base64 签名值",
 		Long: `签名制品的 SHA-256 摘要。默认把 Base64 签名值输出到标准输出；
-用 -o 时写入原始字节（ECDSA 为 ASN.1 DER），可直接交给 openssl dgst -verify。`,
+用 -o 时写入原始字节（ECDSA 为 ASN.1 DER），可直接交给 openssl dgst -verify。
+密钥开启了审批保护时，命令提交签名请求并等待批准，最长等待 --wait。`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			digest, err := d.value()
@@ -183,9 +227,14 @@ func (e *env) kmsSignCmd(f *rootFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sig, err := call.c.KMSSign(cmd.Context(), call.org, call.project, call.key, digest, d.scheme())
+			sig, err := call.c.KMSSign(cmd.Context(), call.org, call.project, call.key, digest, d.scheme(), note)
 			if err != nil {
 				return call.explain(err, "签名")
+			}
+			if sig.Approval != nil {
+				if sig.Signature, err = e.awaitSignature(cmd.Context(), call.c, call.org, call.key, sig.Approval, wait); err != nil {
+					return err
+				}
 			}
 			if out == "" {
 				fmt.Fprintln(e.stdout, sig.Signature)
@@ -201,6 +250,8 @@ func (e *env) kmsSignCmd(f *rootFlags) *cobra.Command {
 	k.register(cmd)
 	d.register(cmd)
 	cmd.Flags().StringVarP(&out, "out", "o", "", "把签名值的原始字节写入文件")
+	cmd.Flags().StringVar(&note, "note", "", "签名请求的说明，密钥开启审批保护时审批人可以看到")
+	cmd.Flags().DurationVar(&wait, "wait", 30*time.Minute, "密钥开启审批保护时，等待批准的最长时间")
 	return cmd
 }
 

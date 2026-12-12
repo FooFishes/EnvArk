@@ -6,9 +6,11 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +125,62 @@ func TestIntegrationCLIToolsKMS(t *testing.T) {
 	}
 	if code, _, errOut := kms(strings.Repeat("x", 64<<10+1), "encrypt", "conf", "-p", "web"); code != 1 || !strings.Contains(errOut, "明文超过 64 KiB") {
 		t.Fatalf("too large: %d %s", code, errOut)
+	}
+
+	// A protected key: the command waits for approval, then prints the signature.
+	defer func(d time.Duration) { approvalPoll = d }(approvalPoll)
+	approvalPoll = 50 * time.Millisecond
+	alice.must("PUT", "/orgs/"+org+"/approval-protection/kms-keys/web/release", map[string]bool{"protected": true}, nil)
+	pending := func() int {
+		t.Helper()
+		var out struct {
+			Requests []struct {
+				Number int `json:"number"`
+			} `json:"requests"`
+		}
+		for range 100 {
+			alice.must("GET", "/orgs/"+org+"/approval-requests?view=pending", nil, &out)
+			if len(out.Requests) == 1 {
+				return out.Requests[0].Number
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("no pending request")
+		return 0
+	}
+	type result struct {
+		code        int
+		out, errOut string
+	}
+	signAsync := func(args ...string) chan result {
+		done := make(chan result, 1)
+		go func() {
+			code, out, errOut := kms("", append([]string{"sign", "release", "-p", "web", "--file", artifact}, args...)...)
+			done <- result{code, out, errOut}
+		}()
+		return done
+	}
+	done := signAsync("--note", "v1.2.0")
+	n := pending()
+	alice.must("POST", "/orgs/"+org+"/approval-requests/"+strconv.Itoa(n)+"/approve", nil, nil)
+	r := <-done
+	if r.code != 0 || !strings.Contains(r.errOut, "已提交签名请求 #"+strconv.Itoa(n)) || !strings.Contains(r.errOut, "已由 alice 批准") {
+		t.Fatalf("approved sign: %d %s", r.code, r.errOut)
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.out))
+	if err != nil || rsa.VerifyPKCS1v15(pub.(*rsa.PublicKey), crypto.SHA256, digest[:], raw) != nil {
+		t.Fatalf("approved signature %q: %v", r.out, err)
+	}
+
+	done = signAsync()
+	n = pending()
+	alice.must("POST", "/orgs/"+org+"/approval-requests/"+strconv.Itoa(n)+"/reject", map[string]string{"reason": "wrong build"}, nil)
+	if r = <-done; r.code != 1 || !strings.Contains(r.errOut, "签名请求 #"+strconv.Itoa(n)+" 被拒绝：wrong build") {
+		t.Fatalf("rejected sign: %d %s", r.code, r.errOut)
+	}
+
+	if r = <-signAsync("--wait", "200ms"); r.code != 1 || !strings.Contains(r.errOut, "等待超时") {
+		t.Fatalf("timed out sign: %d %s", r.code, r.errOut)
 	}
 }
 
