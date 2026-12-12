@@ -7,6 +7,7 @@ import {
   createPolicyMutation,
   getGroupOptions,
   listGroupsOptions,
+  listKmsKeysOptions,
   listMachineIdentitiesOptions,
   listMembersOptions,
   listProjectsOptions,
@@ -30,12 +31,12 @@ import {
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError, memberMessage } from './errors';
-import { actionInfo, sentence } from './labels';
+import { actionInfo, kmsActionInfo, sentence } from './labels';
 import styles from './Members.module.css';
 import { machineKindLabels } from './machines/labels';
 import { Picker } from './Picker';
 import p from './PolicyForm.module.css';
-import { parseScope } from './scope';
+import { isKMSScope, parseKMSScope, parseScope } from './scope';
 import { useDebounced } from './ui';
 
 type SubjectType = 'user' | 'group' | 'machine';
@@ -50,8 +51,10 @@ export interface PolicyFormInitial {
   project?: string;
 }
 
-const SCOPE_HINT = '按 环境:路径 书写；末尾的 * 匹配该文件夹下的全部密钥与子文件夹';
+const SCOPE_HINT =
+  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名';
 const DEFAULT_ACTIONS = ['list', 'read'];
+const DEFAULT_KMS_ACTIONS = ['sign'];
 
 /** 新建路径策略: subject, project, scope and actions, with the keys the scope matches. */
 export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormInitial }) {
@@ -106,6 +109,19 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   // The preview follows the scope once typing pauses.
   const settled = useDebounced(scope.trim(), 300);
   const settledScope = parseScope(settled);
+  const kms = isKMSScope(scope);
+  const settledKMS = parseKMSScope(settled);
+  const kmsKeys = useQuery({
+    ...listKmsKeysOptions({ path: { org }, query: { project: project ? [project] : [] } }),
+    enabled: Boolean(project && settledKMS !== null),
+  });
+  const kmsMatches =
+    project && settledKMS !== null
+      ? (kmsKeys.data?.keys ?? []).filter((k) => settledKMS === '*' || k.name === settledKMS)
+      : undefined;
+  const actionChoices = (kms ? kmsActionInfo : actionInfo).filter(
+    (a) => !(a.id === 'manage' && subjectType === 'machine'),
+  );
   const preview = useQuery({
     ...previewScopeOptions({ path: { org }, query: { project: project ?? '', scope: settled } }),
     enabled: Boolean(project && settledScope),
@@ -116,6 +132,14 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const scopeProblem = (text: string): string | undefined => {
     const t = text.trim();
     if (!t) return submitted ? '未填写授权范围' : undefined;
+    if (isKMSScope(t)) {
+      const name = parseKMSScope(t);
+      if (name === null) return memberMessage('invalid_scope');
+      if (name !== '*' && project && kmsKeys.data && !kmsKeys.data.keys.some((k) => k.name === name)) {
+        return sentence(project, '中没有 KMS 密钥', name);
+      }
+      return undefined;
+    }
     const parsed = parseScope(t);
     if (!parsed) return memberMessage('invalid_scope');
     if (projectInfo && parsed.env !== '*' && !envNames.includes(parsed.env)) {
@@ -145,6 +169,11 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     project !== (initial.project ?? null) ||
     scope !== '' ||
     actions.join() !== DEFAULT_ACTIONS.join();
+  // Switching between a secret scope and a KMS scope swaps the actions offered.
+  const setScopeText = (text: string) => {
+    if (isKMSScope(text) !== kms) setActions(isKMSScope(text) ? DEFAULT_KMS_ACTIONS : DEFAULT_ACTIONS);
+    setScope(text);
+  };
   const blocker = useBlocker({
     shouldBlockFn: () => dirty,
     enableBeforeUnload: () => dirty,
@@ -219,6 +248,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
                       if (t === subjectType) return;
                       setSubjectType(t);
                       setSubject(null);
+                      if (t === 'machine') setActions((list) => list.filter((x) => x !== 'manage'));
                       create.reset();
                     }}
                   >
@@ -292,15 +322,21 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               invalid={Boolean(scopeError)}
               aria-describedby={`${ids.scopeHint} ${ids.status}`}
               onChange={(e) => {
-                setScope(e.target.value);
+                setScopeText(e.target.value);
                 create.reset();
               }}
             />
             <span id={ids.status} role="status" className={p.status}>
-              {matches && !scopeError && (
+              {!kms && matches && !scopeError && (
                 <>
                   <KeyRound size={14} strokeWidth={2.2} aria-hidden />
                   匹配 {matches.count} 个密钥
+                </>
+              )}
+              {kms && kmsMatches && !scopeError && (
+                <>
+                  <KeyRound size={14} strokeWidth={2.2} aria-hidden />
+                  {settledKMS === '*' ? `全部 KMS 密钥（${kmsMatches.length}）` : '匹配 1 把 KMS 密钥'}
                 </>
               )}
             </span>
@@ -309,7 +345,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
 
         <Step n={4} labelId={ids.actions} label="动作权限" error={actionsError} group>
           <div className={p.actions}>
-            {actionInfo.map((a) => {
+            {actionChoices.map((a) => {
               const checked = actions.includes(a.id);
               return (
                 <div key={a.id} className={clsx(p.action, checked && p.actionOn)}>
@@ -343,13 +379,17 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
         </div>
       </form>
 
-      <MatchPanel
-        count={matches?.count}
-        keys={matches?.keys ?? []}
-        env={settledScope && settledScope.env !== '*' ? settledScope.env : undefined}
-        envOrder={matches?.environments ?? envNames}
-        color={envColor}
-      />
+      {kms ? (
+        <KMSPanel keys={kmsMatches} />
+      ) : (
+        <MatchPanel
+          count={matches?.count}
+          keys={matches?.keys ?? []}
+          env={settledScope && settledScope.env !== '*' ? settledScope.env : undefined}
+          envOrder={matches?.environments ?? envNames}
+          color={envColor}
+        />
+      )}
 
       <ConfirmDialog
         open={blocker.status === 'blocked'}
@@ -425,6 +465,31 @@ function Step({
       </span>
       {body}
     </div>
+  );
+}
+
+/** The KMS keys a kms: scope matches. */
+function KMSPanel({ keys }: { keys: { name: string; algorithm: string }[] | undefined }) {
+  const titleId = useId();
+  return (
+    <aside className={p.panel} aria-labelledby={titleId}>
+      <div className={p.panelHead}>
+        <h2 id={titleId} className={p.panelTitle}>
+          {keys === undefined ? '匹配的 KMS 密钥' : `匹配 ${keys.length} 把 KMS 密钥`}
+        </h2>
+      </div>
+      {!keys || keys.length === 0 ? (
+        <span className={styles.none}>{EMPTY}</span>
+      ) : (
+        <ul className={p.keys}>
+          {keys.map((k) => (
+            <li key={k.name} className={p.key}>
+              {k.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
   );
 }
 

@@ -42,6 +42,7 @@ import {
   newId,
   updateKey,
 } from './db';
+import { kmsFlags } from './kms';
 import { account } from './membersDb';
 import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
@@ -107,6 +108,7 @@ const ALL_SETTINGS = [
   'certificates.hosted',
   'certificates.expiry_reminders',
   'sync.targets',
+  'kms.signing_keys',
   'audit.logs',
 ];
 
@@ -259,7 +261,12 @@ function projectBody(u: MUser, name: string): Project | null {
     description: p.description,
     created_at: p.createdAt,
     environments: db.envs.filter((e) => e.projectId === p.id).map(envSummary),
-    can: { update: admin, delete: admin, manage_environments: admin || keyAccess(u, name) === 'write' },
+    can: {
+      update: admin,
+      delete: admin,
+      manage_environments: admin || keyAccess(u, name) === 'write',
+      ...kmsFlags(u, name),
+    },
   };
 }
 
@@ -291,6 +298,7 @@ export const handlers = [
         'cli',
         'instance_audit',
         'sync',
+        'kms',
       ],
     }),
   ),
@@ -584,6 +592,7 @@ export const handlers = [
             key_count: envs.reduce((n, e) => n + liveKeys(e.id).length, 0),
             last_change: sets[0] ? { at: sets[0].at, by: sets[0].by } : undefined,
             referrer_count: referrers.size,
+            ...kmsFlags(u, p.name),
           };
         }),
     };

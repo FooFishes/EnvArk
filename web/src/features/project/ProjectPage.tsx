@@ -319,6 +319,7 @@ function EnvPage({
           current={envName}
           canCreate={project.can.manage_environments}
           canDelete={view.can.delete}
+          kms={project.can.kms}
           onCreate={() => setDialog({ type: 'newEnv' })}
           onDelete={() => setDialog({ type: 'deleteEnv' })}
         />

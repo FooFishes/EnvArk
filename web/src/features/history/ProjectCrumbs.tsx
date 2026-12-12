@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import s from './shared.module.css';
 
 /** The page title after the organization: 密钥 / payment-api / 环境历史. */
-export function ProjectCrumbs({ org, project, title }: { org: string; project: string; title: string }) {
+export function ProjectCrumbs({ org, project, title }: { org: string; project: string; title: ReactNode }) {
   const sep = (
     <span className={s.crumbSep} aria-hidden>
       /

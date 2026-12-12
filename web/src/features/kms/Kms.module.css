@@ -1,0 +1,268 @@
+/* KMS: the key list of one or more projects, and a key's own page. */
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+}
+
+.frameHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.picker {
+  max-width: 320px;
+}
+
+.pickerText {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 640px;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table tbody th,
+.table tbody td {
+  height: var(--size-row-project);
+}
+
+.project {
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+}
+
+.name {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.description {
+  display: block;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.value {
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+  white-space: nowrap;
+}
+
+.none {
+  color: var(--ink-4);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.caption {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* A key's page ------------------------------------------------------------ */
+
+.page {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-8);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.main,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-14) var(--space-16) var(--space-20);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.title {
+  margin: 0;
+  font: var(--text-page);
+  font-family: var(--font-mono);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.pem {
+  margin: 0;
+  padding: var(--space-12) var(--space-14);
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-value-sm);
+  white-space: pre;
+}
+
+.actor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.dl {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-10) var(--space-12);
+  margin: 0;
+}
+
+.dl dt {
+  color: var(--ink-3);
+  font: var(--text-label);
+}
+
+.dl dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-ui);
+}
+
+/* Dialog ------------------------------------------------------------------ */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+  font: var(--text-body-sm);
+}
+
+.fieldRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.label {
+  color: var(--ink-2);
+  font: var(--text-label);
+  font-weight: 600;
+}
+
+.select {
+  width: 100%;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--control);
+  color: var(--ink);
+  font: var(--text-value-sm);
+}
+
+.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kindLegend {
+  padding: 0;
+  margin-bottom: var(--space-6);
+  color: var(--ink-2);
+  font: var(--text-label);
+}
+
+.kindOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-ui);
+  cursor: pointer;
+}
+
+.kind:hover {
+  background: var(--fill-active);
+}
+
+.kind:has(input:checked) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.kind:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.kind input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}

@@ -108,6 +108,10 @@ const messages: Record<string, string> = {
   platform_failed: '平台出错',
   keys_skipped: '部分键未推送',
   sync_targets_bound: '已绑定同步目标，先删除同步目标',
+  // KMS
+  invalid_key_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
+  invalid_algorithm: '不支持的算法',
+  key_purpose_mismatch: '密钥的用途与操作不符',
 };
 
 /** The message for an error code. */

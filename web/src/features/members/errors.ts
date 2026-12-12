@@ -11,6 +11,8 @@ const messages: Record<string, string> = {
   group_not_found: '用户组不存在或已被删除',
   invalid_scope: '授权范围格式不正确',
   environment_not_found: '项目中没有这个环境',
+  kms_key_not_found: '项目中没有这把 KMS 密钥',
+  machine_cannot_manage: '机器身份不能管理 KMS 密钥',
   password_too_short: '密码至少 10 位',
   invalid_username: '仅限字母、数字与 . _ -',
   invalid_email: '邮箱格式不正确',

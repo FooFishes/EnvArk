@@ -3,6 +3,7 @@ import { backupHandlers } from './backup';
 import { certsHandlers } from './certs';
 import { cliHandlers } from './cli';
 import { handlers } from './handlers';
+import { kmsHandlers } from './kms';
 import { machineHandlers } from './machines';
 import { memberHandlers } from './members';
 import { ssoHandlers } from './sso';
@@ -16,5 +17,6 @@ export const worker = setupWorker(
   ...ssoHandlers,
   ...cliHandlers,
   ...syncHandlers,
+  ...kmsHandlers,
   ...handlers,
 );

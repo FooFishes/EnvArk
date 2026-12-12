@@ -11,7 +11,7 @@ import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
 import { type MemberTab, memberTabs, useMembersAccess } from './access';
 import { actionLabel, sortActions } from './labels';
 import styles from './Members.module.css';
-import { splitScope } from './scope';
+import { parseKMSScope, splitScope } from './scope';
 
 /** Rows per page; longer lists are split into pages. */
 export const PAGE_SIZE = 50;
@@ -210,6 +210,15 @@ export function useEnvColors(org: string) {
 
 /** A scope as an environment chip and a path: [prod] /ai/*. */
 export function ScopeView({ scope, color }: { scope: string; color: (env: string) => string }) {
+  const kms = parseKMSScope(scope);
+  if (kms !== null) {
+    return (
+      <span className={styles.scope}>
+        <Tag variant="outline">KMS</Tag>
+        <span className={styles.path}>{kms === '*' ? '全部密钥' : kms}</span>
+      </span>
+    );
+  }
   const { env, path } = splitScope(scope);
   return (
     <span className={styles.scope}>

@@ -4,6 +4,7 @@ import { backupHandlers, resetBackup } from '@/mocks/backup';
 import { certsHandlers, resetCerts } from '@/mocks/certs';
 import { cliHandlers, resetCli } from '@/mocks/cli';
 import { handlers, resetDB } from '@/mocks/handlers';
+import { kmsHandlers, resetKMS } from '@/mocks/kms';
 import { machineHandlers, resetMachines } from '@/mocks/machines';
 import { memberHandlers, resetMembers } from '@/mocks/members';
 import { resetSso, ssoHandlers } from '@/mocks/sso';
@@ -17,6 +18,7 @@ export const server = setupServer(
   ...ssoHandlers,
   ...cliHandlers,
   ...syncHandlers,
+  ...kmsHandlers,
   ...handlers,
 );
 
@@ -31,5 +33,6 @@ afterEach(() => {
   resetSso();
   resetCli();
   resetSync();
+  resetKMS();
 });
 afterAll(() => server.close());

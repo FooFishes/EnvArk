@@ -63,6 +63,35 @@ export function MenuItem({
   );
 }
 
+/** An item that ticks on and off; the menu stays open so several can be ticked. */
+export function MenuCheckboxItem({
+  checked,
+  onCheckedChange,
+  mono,
+  children,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <BaseMenu.CheckboxItem
+      className={clsx(styles.item, mono && styles.mono)}
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      closeOnClick={false}
+    >
+      <span className={styles.box} aria-hidden>
+        <BaseMenu.CheckboxItemIndicator className={styles.tick}>
+          <Check size={12} strokeWidth={3} />
+        </BaseMenu.CheckboxItemIndicator>
+      </span>
+      {children}
+    </BaseMenu.CheckboxItem>
+  );
+}
+
 export function MenuSeparator() {
   return <BaseMenu.Separator className={styles.sep} />;
 }

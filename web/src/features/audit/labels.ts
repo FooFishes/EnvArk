@@ -74,6 +74,12 @@ const actions: Record<string, string> = {
   'sync.target_delete': '删除同步目标',
   'sync.run': '立即同步',
   'sync.push': '推送到同步目标',
+  'kms.key_create': '新建 KMS 密钥',
+  'kms.key_delete': '删除 KMS 密钥',
+  'kms.sign': '签名',
+  'kms.verify': '验签',
+  'kms.encrypt': '加密',
+  'kms.decrypt': '解密',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -101,6 +107,7 @@ const resourceTypes: Record<string, string> = {
   idp: '身份提供方',
   cli: '命令行设备',
   sync_target: '同步目标',
+  kms_key: 'KMS 密钥',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

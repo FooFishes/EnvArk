@@ -8,7 +8,6 @@ import {
   RefreshCw,
   ScrollText,
   Server,
-  ShieldCheck,
   Stamp,
   Users,
 } from 'lucide-react';
@@ -111,7 +110,6 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       icon: FileBadge,
       visible: canViewCerts(meta, access),
     },
-    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: hasCapability(meta, 'kms') },
     {
       to: `${base}/sync`,
       label: '同步与轮换',

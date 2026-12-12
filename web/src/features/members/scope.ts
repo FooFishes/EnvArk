@@ -65,6 +65,20 @@ export function scopeMatches(s: Scope, env: string, folder: string, key: string)
   return isWithin(folder, s.folder);
 }
 
+/** Whether a scope names KMS keys (kms:* or kms:<key name>) rather than secret paths. */
+export function isKMSScope(text: string): boolean {
+  const s = text.trim();
+  return s.startsWith('kms:') && !s.includes('/');
+}
+
+/** The key a KMS scope names, "*" for every key, or null when malformed. */
+export function parseKMSScope(text: string): string | null {
+  const s = text.trim();
+  if (!isKMSScope(s)) return null;
+  const name = s.slice(4);
+  return name === '*' || namePattern.test(name) ? name : null;
+}
+
 /** Splits a stored scope for display: the environment and the path after it. */
 export function splitScope(scope: string): { env: string; path: string } {
   const i = scope.indexOf(':');

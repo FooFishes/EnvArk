@@ -106,10 +106,17 @@ export const actionInfo = [
   { id: 'rollback', label: '回滚', hint: '回滚到历史版本' },
 ] as const;
 
-export const actionOrder: string[] = actionInfo.map((a) => a.id);
+/** Actions of a policy on KMS keys (kms:* or kms:<key name>). */
+export const kmsActionInfo = [
+  { id: 'sign', label: '签名', hint: '签名与验签' },
+  { id: 'crypt', label: '加解密', hint: '加密与解密' },
+  { id: 'manage', label: '管理密钥', hint: '新建与删除 KMS 密钥' },
+] as const;
+
+export const actionOrder: string[] = [...actionInfo, ...kmsActionInfo].map((a) => a.id);
 
 export function actionLabel(id: string): string {
-  return actionInfo.find((a) => a.id === id)?.label ?? id;
+  return [...actionInfo, ...kmsActionInfo].find((a) => a.id === id)?.label ?? id;
 }
 
 /** Actions sorted into display order. */

@@ -28,10 +28,11 @@ import type {
   Subject,
   UpdateGroupInputBody,
 } from '@/api/gen/types.gen';
-import { parseScope, scopeMatches, scopeString } from '@/features/members/scope';
+import { isKMSScope, parseKMSScope, parseScope, scopeMatches, scopeString } from '@/features/members/scope';
 import { isEmail } from '@/lib/email';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
+import { kmsKeyExists } from './kms';
 import { machineById } from './machines';
 import {
   account,
@@ -65,6 +66,7 @@ const API = '/api/v1/orgs/:org';
 const SESSION_KEY = 'envark.mock.session';
 const BUILTIN_ORDER = ['instance_admin', 'org_admin', 'member', 'auditor'];
 const ACTIONS = ['list', 'read', 'write', 'delete', 'rollback'];
+const KMS_ACTIONS = ['sign', 'crypt', 'manage'];
 
 function problem(status: number, code: string, fields: FieldError[] = []) {
   const body: Problem = { status, code, title: code, errors: fields };
@@ -735,22 +737,31 @@ export const memberHandlers = [
     const project = db.projects.find((p) => p.name === body.project);
     if (!project) fields.push(field('body.project', 'not_found'));
     const envs = project ? db.envs.filter((e) => e.projectId === project.id).map((e) => e.name) : [];
-    const scope = parseScope(body.scope ?? '');
-    if (!scope) fields.push(field('body.scope', 'invalid_scope'));
+    const kms = isKMSScope(body.scope ?? '');
+    const kmsKey = kms ? parseKMSScope(body.scope ?? '') : null;
+    const scope = kms ? null : parseScope(body.scope ?? '');
+    if (kms) {
+      if (kmsKey === null) fields.push(field('body.scope', 'invalid_scope'));
+      else if (project && kmsKey !== '*' && !kmsKeyExists(project.name, kmsKey))
+        fields.push(field('body.scope', 'kms_key_not_found'));
+    } else if (!scope) fields.push(field('body.scope', 'invalid_scope'));
     else if (project && scope.env !== '*' && !envs.includes(scope.env))
       fields.push(field('body.scope', 'environment_not_found'));
+    const allowed = kms ? KMS_ACTIONS : ACTIONS;
     (body.actions ?? []).forEach((a, i) => {
-      if (!ACTIONS.includes(a)) fields.push(field(`body.actions[${i}]`, 'invalid_action'));
+      if (!allowed.includes(a)) fields.push(field(`body.actions[${i}]`, 'invalid_action'));
+      else if (kms && a === 'manage' && body.subject_type === 'machine')
+        fields.push(field(`body.actions[${i}]`, 'machine_cannot_manage'));
     });
     if (!body.actions?.length) fields.push(field('body.actions', 'invalid_action'));
-    if (fields.length || !scope || !project) return invalid(fields);
+    if (fields.length || (!scope && kmsKey === null) || !project) return invalid(fields);
     const p: MPolicy = {
       id: memberId(),
       subjectType: body.subject_type,
       subjectId: body.subject_id,
       project: project.name,
-      scope: scopeString(scope),
-      actions: ACTIONS.filter((a) => body.actions.includes(a)),
+      scope: scope ? scopeString(scope) : `kms:${kmsKey}`,
+      actions: allowed.filter((a) => body.actions.includes(a)),
       createdAt: new Date().toISOString(),
     };
     st().policies.push(p);
