@@ -4614,7 +4614,6 @@
             "type": "string"
           },
           "database": {
-            "description": "PostgreSQL database; empty for Redis",
             "type": "string"
           },
           "database_kind": {
@@ -4622,6 +4621,10 @@
               "postgres",
               "redis"
             ],
+            "type": "string"
+          },
+          "dbname": {
+            "description": "PostgreSQL database to log in to; empty for Redis",
             "type": "string"
           },
           "error": {
@@ -4678,9 +4681,10 @@
           "password",
           "host",
           "port",
-          "database",
+          "dbname",
           "id",
           "project",
+          "database",
           "database_kind",
           "username",
           "requester",
@@ -5120,10 +5124,16 @@
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "add_database": {
+            "type": "boolean"
+          },
           "certificates": {
             "type": "boolean"
           },
           "create_kms_key": {
+            "type": "boolean"
+          },
+          "databases": {
             "type": "boolean"
           },
           "description": {
@@ -5173,7 +5183,9 @@
           "kms",
           "create_kms_key",
           "certificates",
-          "upload_certificate"
+          "upload_certificate",
+          "databases",
+          "add_database"
         ],
         "type": "object"
       },
@@ -6392,7 +6404,6 @@
           "size",
           "updated",
           "referrer_count",
-          "rotated",
           "can"
         ],
         "type": "object"

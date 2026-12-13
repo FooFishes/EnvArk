@@ -42,6 +42,10 @@ type ProjectSummary struct {
 	// or may upload some.
 	Certificates      bool `json:"certificates"`
 	UploadCertificate bool `json:"upload_certificate"`
+	// Databases is true when the caller sees database connections of the
+	// project or may add some.
+	Databases   bool `json:"databases"`
+	AddDatabase bool `json:"add_database"`
 }
 
 // ProjectList is the project list.
@@ -94,7 +98,8 @@ func (s *Service) listProjects(ctx context.Context, in *OrgParam) (*ProjectList,
 		}
 		sum := ProjectSummary{ID: p.ID.String(), Name: p.Name, Description: p.Description, Environments: []EnvironmentSummary{}, ReferrerCount: refBy[p.ID],
 			KMS: seesKMS(acc, p.ID), CreateKMSKey: canCreateKMSKey(acc, p.ID),
-			Certificates: seesCerts(acc, p.ID), UploadCertificate: canUploadCert(acc, p.ID)}
+			Certificates: seesCerts(acc, p.ID), UploadCertificate: canUploadCert(acc, p.ID),
+			Databases: seesDatabases(acc, p.ID), AddDatabase: canAddDatabase(acc, p.ID)}
 		for _, e := range byProject[p.ID] {
 			if !canSeeEnv(acc, p.ID, e.Name) {
 				continue

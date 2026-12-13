@@ -67,7 +67,7 @@ type NewCredential struct {
 	Password string `json:"password"`
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
-	Database string `json:"database" doc:"PostgreSQL database; empty for Redis"`
+	DBName   string `json:"dbname" doc:"PostgreSQL database to log in to; empty for Redis"`
 }
 
 // NewCredentialOutput is a new temporary account.
@@ -218,7 +218,7 @@ func (s *Service) createCredential(ctx context.Context, in *CreateCredentialInpu
 	if err != nil {
 		return nil, err
 	}
-	return &NewCredentialOutput{Body: NewCredential{Credential: c, Password: pw, Host: d.Host, Port: int(d.Port), Database: d.DatabaseName}}, nil
+	return &NewCredentialOutput{Body: NewCredential{Credential: c, Password: pw, Host: d.Host, Port: int(d.Port), DBName: d.DatabaseName}}, nil
 }
 
 func (s *Service) revokeCredential(ctx context.Context, in *CredentialInput) (*struct{}, error) {

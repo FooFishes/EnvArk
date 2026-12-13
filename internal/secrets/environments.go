@@ -188,7 +188,7 @@ type Secret struct {
 	PendingRequest *int `json:"pending_request,omitempty" doc:"Number of the approval request holding a change to this key"`
 	// Rotated keys are owned by automatic rotation: they cannot be changed,
 	// rolled back or deleted until it is turned off.
-	Rotated bool      `json:"rotated" doc:"Automatic rotation owns the value"`
+	Rotated bool      `json:"rotated,omitempty" doc:"Automatic rotation owns the value"`
 	Can     SecretCan `json:"can"`
 }
 
@@ -352,15 +352,17 @@ func (s *Service) describeSecrets(ctx context.Context, sc *scope, rows []secretR
 	paths, proj, env := sc.acc.Paths, sc.project.ID, sc.env.Name
 	out := make([]Secret, 0, len(rows))
 	for _, r := range rows {
+		// Automatic rotation alone changes a rotated key.
+		free := !rotated[r.ID]
 		sec := Secret{
 			ID: r.ID.String(), Folder: r.FolderPath, Key: r.Key, Version: int(r.Version), ValueType: r.ValueType,
 			FileName: r.FileName, Size: int(r.Size), Updated: Stamp{At: r.UpdatedAt, By: r.UpdatedByName},
 			ReferrerCount: counts[r.ID], Rotated: rotated[r.ID],
 			Can: SecretCan{
 				Read:     paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionRead),
-				Write:    paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionWrite),
-				Delete:   paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionDelete),
-				Rollback: paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionRollback),
+				Write:    free && paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionWrite),
+				Delete:   free && paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionDelete),
+				Rollback: free && paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionRollback),
 			},
 		}
 		if r.RefLabel != nil {
