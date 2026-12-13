@@ -7,9 +7,16 @@
 // On a developer's computer it signs in with the `envark login` kept in the
 // system keychain. On a server it signs in as a machine identity, from
 // ENVARK_TOKEN or ENVARK_CLIENT_ID with ENVARK_CLIENT_SECRET.
+//
+// With --gateway it runs instead as a gateway of a private network (内网网关):
+// registered once with a one-time token from the Web console, it keeps an
+// mTLS connection to the server and carries the server's connections to
+// databases in its network.
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -23,11 +30,15 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/certfiles"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/daemon"
+	"github.com/FooFishes/EnvArk/internal/agent/gateway"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 )
 
 func main() {
-	var verbose bool
+	var (
+		verbose bool
+		gw      gatewayFlags
+	)
 	root := &cobra.Command{
 		Use:           "envarkd",
 		Short:         "EnvArk 本地守护进程：托管已绑定项目的 .env 并实时同步",
@@ -45,6 +56,9 @@ func main() {
 			// or shutting down, all end envarkd, which then wipes its files.
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 			defer stop()
+			if gw.on {
+				return runGateway(ctx, log, gw)
+			}
 
 			store, err := secretstore.Open()
 			if err != nil {
@@ -69,8 +83,57 @@ func main() {
 		},
 	}
 	root.Flags().BoolVarP(&verbose, "verbose", "v", false, "输出调试日志")
+	root.Flags().BoolVar(&gw.on, "gateway", false, "作为内网网关运行，代服务端连接本网络中的数据库")
+	root.Flags().StringVar(&gw.server, "server", "", "注册时使用：EnvArk 服务端的地址，例如 https://envark.example.com")
+	root.Flags().StringVar(&gw.token, "token", "", "注册时使用：Web 控制台生成的一次性注册令牌；也可以用环境变量 ENVARK_GATEWAY_TOKEN")
+	root.Flags().StringSliceVar(&gw.allow, "allow", nil, "只允许连接这些地址，CIDR 或 IP，可重复；默认不限制")
+	root.Flags().StringVar(&gw.file, "file", "", "网关注册信息的保存位置，默认在 envarkd 的状态目录中")
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "envarkd:", err)
 		os.Exit(1)
 	}
+}
+
+type gatewayFlags struct {
+	on     bool
+	server string
+	token  string
+	allow  []string
+	file   string
+}
+
+// runGateway registers the gateway when given a token, then runs it.
+func runGateway(ctx context.Context, log *slog.Logger, f gatewayFlags) error {
+	allow, err := gateway.ParseAllow(f.allow)
+	if err != nil {
+		return err
+	}
+	path := f.file
+	if path == "" {
+		dir, err := creds.StateDir()
+		if err != nil {
+			return err
+		}
+		path = filepath.Join(dir, "gateway.json")
+	}
+	token := f.token
+	if token == "" {
+		token = os.Getenv("ENVARK_GATEWAY_TOKEN")
+	}
+	if token != "" {
+		if f.server == "" {
+			return errors.New("注册时需要 --server")
+		}
+		reg, err := gateway.Register(ctx, f.server, token)
+		if err != nil {
+			return err
+		}
+		if err := reg.Save(path); err != nil {
+			return err
+		}
+		log.Info("gateway registered", "name", reg.Name, "org", reg.Org, "file", path)
+	} else if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("还没有注册：先在 Web 控制台「同步与轮换 › 内网网关」添加网关，再带上 --server 与 --token 运行（注册信息保存在 %s）", path)
+	}
+	return (&gateway.Gateway{Path: path, Log: log, Version: api.Version, Allow: allow}).Run(ctx)
 }

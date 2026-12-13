@@ -52,3 +52,16 @@ delete from gateways where id = $1;
 
 -- name: CountGatewayDatabases :one
 select count(*)::int from databases where gateway_id = $1;
+
+-- name: CreateGatewayToken :exec
+insert into gateway_tokens (id, org_id, name, gateway_id, token_hash, expires_at, created_by, created_by_name)
+values (@id, @org_id, @name, @gateway_id, @token_hash, @expires_at, @created_by, @created_by_name);
+
+-- name: UseGatewayToken :one
+-- Takes a token once; an expired or used one matches nothing.
+update gateway_tokens set used_at = now()
+where token_hash = @token_hash and used_at is null and expires_at > now()
+returning *;
+
+-- name: DeleteStaleGatewayTokens :exec
+delete from gateway_tokens where expires_at < now() - interval '1 day';

@@ -123,6 +123,7 @@ const (
 	ActionCredentialCreate        = "database.credential_create"
 	ActionCredentialRevoke        = "database.credential_revoke"
 	ActionCredentialDrop          = "database.credential_drop"
+	ActionGatewayTokenCreate      = "gateway.token_create"
 	ActionGatewayRegister         = "gateway.register"
 	ActionGatewayDelete           = "gateway.delete"
 )
@@ -156,7 +157,7 @@ var AllActions = []string{
 	ActionDatabaseCreate, ActionDatabaseUpdate, ActionDatabaseDelete,
 	ActionRotationCreate, ActionRotationUpdate, ActionRotationDelete, ActionRotate,
 	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
-	ActionGatewayRegister, ActionGatewayDelete,
+	ActionGatewayTokenCreate, ActionGatewayRegister, ActionGatewayDelete,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

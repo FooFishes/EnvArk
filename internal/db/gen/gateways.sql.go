@@ -81,12 +81,51 @@ func (q *Queries) CreateGatewayCA(ctx context.Context, arg CreateGatewayCAParams
 	return err
 }
 
+const createGatewayToken = `-- name: CreateGatewayToken :exec
+insert into gateway_tokens (id, org_id, name, gateway_id, token_hash, expires_at, created_by, created_by_name)
+values ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreateGatewayTokenParams struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	Name          string
+	GatewayID     *uuid.UUID
+	TokenHash     []byte
+	ExpiresAt     time.Time
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+}
+
+func (q *Queries) CreateGatewayToken(ctx context.Context, arg CreateGatewayTokenParams) error {
+	_, err := q.db.Exec(ctx, createGatewayToken,
+		arg.ID,
+		arg.OrgID,
+		arg.Name,
+		arg.GatewayID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.CreatedBy,
+		arg.CreatedByName,
+	)
+	return err
+}
+
 const deleteGateway = `-- name: DeleteGateway :exec
 delete from gateways where id = $1
 `
 
 func (q *Queries) DeleteGateway(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteGateway, id)
+	return err
+}
+
+const deleteStaleGatewayTokens = `-- name: DeleteStaleGatewayTokens :exec
+delete from gateway_tokens where expires_at < now() - interval '1 day'
+`
+
+func (q *Queries) DeleteStaleGatewayTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteStaleGatewayTokens)
 	return err
 }
 
@@ -303,4 +342,29 @@ type RenewGatewayParams struct {
 func (q *Queries) RenewGateway(ctx context.Context, arg RenewGatewayParams) error {
 	_, err := q.db.Exec(ctx, renewGateway, arg.Serial, arg.NotAfter, arg.ID)
 	return err
+}
+
+const useGatewayToken = `-- name: UseGatewayToken :one
+update gateway_tokens set used_at = now()
+where token_hash = $1 and used_at is null and expires_at > now()
+returning id, org_id, name, gateway_id, token_hash, expires_at, used_at, created_by, created_by_name, created_at
+`
+
+// Takes a token once; an expired or used one matches nothing.
+func (q *Queries) UseGatewayToken(ctx context.Context, tokenHash []byte) (GatewayToken, error) {
+	row := q.db.QueryRow(ctx, useGatewayToken, tokenHash)
+	var i GatewayToken
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.GatewayID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedBy,
+		&i.CreatedByName,
+		&i.CreatedAt,
+	)
+	return i, err
 }

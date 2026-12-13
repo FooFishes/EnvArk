@@ -4817,6 +4817,19 @@
         ],
         "type": "object"
       },
+      "NewGatewayInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "OIDCLoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5622,6 +5635,57 @@
           "environment",
           "folder",
           "key"
+        ],
+        "type": "object"
+      },
+      "RegisterInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "csr": {
+            "contentEncoding": "base64",
+            "description": "DER certificate request of an ECDSA P-256 or P-384 key",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "csr"
+        ],
+        "type": "object"
+      },
+      "RegisterOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "ca": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "cert": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org": {
+            "description": "Organization slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org",
+          "name",
+          "addr",
+          "ca",
+          "cert"
         ],
         "type": "object"
       },
@@ -7560,6 +7624,33 @@
         ],
         "type": "object"
       },
+      "TokenOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server": {
+            "description": "Address envarkd registers with; empty when ENVARK_PUBLIC_URL is not set",
+            "type": "string"
+          },
+          "token": {
+            "description": "One-time registration token for envarkd --gateway; shown once",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "token",
+          "expires_at",
+          "server"
+        ],
+        "type": "object"
+      },
       "TrustRule": {
         "additionalProperties": false,
         "properties": {
@@ -9217,6 +9308,47 @@
         "summary": "The certificate revocation list of a CA, as DER",
         "tags": [
           "private-ca"
+        ]
+      }
+    },
+    "/api/v1/gateways/register": {
+      "post": {
+        "operationId": "registerGateway",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Register a gateway with a one-time token and get its certificate",
+        "tags": [
+          "gateways"
         ]
       }
     },
@@ -12486,6 +12618,62 @@
         "tags": [
           "gateways"
         ]
+      },
+      "post": {
+        "operationId": "createGateway",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGatewayInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a gateway: a one-time registration token for envarkd --gateway",
+        "tags": [
+          "gateways"
+        ]
       }
     },
     "/api/v1/orgs/{org}/gateways/{name}": {
@@ -12532,6 +12720,62 @@
           }
         ],
         "summary": "Delete a gateway: its certificate stops working and it disconnects",
+        "tags": [
+          "gateways"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/gateways/{name}/token": {
+      "post": {
+        "operationId": "reregisterGateway",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A one-time token that registers the gateway again, replacing its certificate",
         "tags": [
           "gateways"
         ]

@@ -7,6 +7,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -20,9 +21,12 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -361,4 +365,91 @@ func pipe(a, b net.Conn) {
 	<-done
 	_ = a.Close()
 	_ = b.Close()
+}
+
+// Register exchanges a one-time token for the gateway's certificate at the
+// EnvArk server at serverURL. Plain http is refused except on this machine,
+// since the token would travel in the clear.
+func Register(ctx context.Context, serverURL, token string) (*Registration, error) {
+	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(serverURL), "/"))
+	if err != nil || base.Host == "" || (base.Scheme != "https" && base.Scheme != "http") {
+		return nil, fmt.Errorf("--server must be the address of the EnvArk server, such as https://envark.example.com")
+	}
+	if base.Scheme == "http" && !loopback(base.Hostname()) {
+		return nil, fmt.Errorf("--server must use https: the registration token would travel in the clear")
+	}
+	key, csr, err := NewKey()
+	if err != nil {
+		return nil, err
+	}
+	body, _ := json.Marshal(map[string]any{"token": strings.TrimSpace(token), "csr": csr})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base.String()+"/api/v1/gateways/register", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		var p struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		switch p.Code {
+		case "invalid_gateway_token":
+			return nil, errors.New("注册令牌无效、已使用或已过期，请在 Web 控制台重新生成")
+		case "gateway_port_off":
+			return nil, errors.New("服务端没有开启网关端口（ENVARK_GATEWAY_ADDR）")
+		case "name_taken":
+			return nil, errors.New("同名的内网网关已存在，请在 Web 控制台对它「重新注册」")
+		}
+		return nil, fmt.Errorf("register: %s %s", res.Status, p.Detail)
+	}
+	var out struct {
+		Name string `json:"name"`
+		Org  string `json:"org"`
+		Addr string `json:"addr"`
+		CA   []byte `json:"ca"`
+		Cert []byte `json:"cert"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return &Registration{Server: base.String(), Org: out.Org, Name: out.Name, Addr: out.Addr, CA: out.CA, Cert: out.Cert, Key: key}, nil
+}
+
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
+}
+
+// ParseAllow reads --allow values: CIDR ranges or single addresses.
+func ParseAllow(values []string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, v := range values {
+		for part := range strings.SplitSeq(v, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			if p, err := netip.ParsePrefix(part); err == nil {
+				out = append(out, p.Masked())
+				continue
+			}
+			a, err := netip.ParseAddr(part)
+			if err != nil {
+				return nil, fmt.Errorf("--allow %q: a CIDR range or an IP address", part)
+			}
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	return out, nil
 }

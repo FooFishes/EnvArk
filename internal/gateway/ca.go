@@ -135,21 +135,10 @@ func serialText(n *big.Int) string { return n.Text(16) }
 // signGateway issues the client certificate of a gateway for a DER request.
 // The certificate names the gateway by its id.
 func (a *authority) signGateway(csrDER []byte, gatewayID uuid.UUID, now time.Time) (der []byte, serial string, notAfter time.Time, err error) {
-	csr, err := x509.ParseCertificateRequest(csrDER)
-	if err != nil {
+	if err := checkCSR(csrDER); err != nil {
 		return nil, "", time.Time{}, err
 	}
-	if err := csr.CheckSignature(); err != nil {
-		return nil, "", time.Time{}, err
-	}
-	switch k := csr.PublicKey.(type) {
-	case *ecdsa.PublicKey:
-		if k.Curve != elliptic.P256() && k.Curve != elliptic.P384() {
-			return nil, "", time.Time{}, errors.New("unsupported curve")
-		}
-	default:
-		return nil, "", time.Time{}, errors.New("the key must be ECDSA P-256 or P-384")
-	}
+	csr, _ := x509.ParseCertificateRequest(csrDER)
 	sn := newSerial()
 	notAfter = now.Add(wire.CertTTL)
 	tmpl := &x509.Certificate{
@@ -162,6 +151,22 @@ func (a *authority) signGateway(csrDER []byte, gatewayID uuid.UUID, now time.Tim
 	}
 	der, err = x509.CreateCertificate(rand.Reader, tmpl, a.cert, csr.PublicKey, a.key)
 	return der, serialText(sn), notAfter, err
+}
+
+// checkCSR accepts a request signed by its own ECDSA P-256 or P-384 key.
+func checkCSR(der []byte) error {
+	csr, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		return err
+	}
+	if err := csr.CheckSignature(); err != nil {
+		return err
+	}
+	k, ok := csr.PublicKey.(*ecdsa.PublicKey)
+	if !ok || (k.Curve != elliptic.P256() && k.Curve != elliptic.P384()) {
+		return errors.New("the key must be ECDSA P-256 or P-384")
+	}
+	return nil
 }
 
 // serverCert is the certificate of the gateway port, replaced before it

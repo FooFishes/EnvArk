@@ -27,10 +27,12 @@ import (
 	"github.com/hashicorp/yamux"
 
 	agentgw "github.com/FooFishes/EnvArk/internal/agent/gateway"
+	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/gateway/wire"
+	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
@@ -114,7 +116,7 @@ func (r *rig) enroll(t *testing.T, name string) (string, uuid.UUID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := r.svc.register(t.Context(), r.org, name, csr, nil, "alice")
+	reg, err := r.svc.register(t.Context(), r.org, name, nil, csr, nil, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +314,7 @@ func TestGatewayCertificates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := r.svc.register(t.Context(), r.org, "office", csr2, nil, "alice")
+	again, err := r.svc.register(t.Context(), r.org, "office", &id, csr2, nil, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,10 +326,98 @@ func TestGatewayCertificates(t *testing.T) {
 	}
 
 	// Requests that are not ECDSA, or not signed by their key, are refused.
-	if _, err := r.svc.register(t.Context(), r.org, "office", []byte("junk"), nil, "alice"); err == nil {
+	if _, err := r.svc.register(t.Context(), r.org, "office", &id, []byte("junk"), nil, "alice"); err == nil {
 		t.Fatal("junk request accepted")
 	}
-	if _, err := r.svc.register(t.Context(), r.org, "Bad Name", csr2, nil, "alice"); err == nil {
+	if _, err := r.svc.register(t.Context(), r.org, "Bad Name", nil, csr2, nil, "alice"); err == nil {
 		t.Fatal("invalid name accepted")
+	}
+}
+
+func TestGatewayTokens(t *testing.T) {
+	r := setup(t)
+	ctx := t.Context()
+	user := uuid.NewV7()
+	acc := &policy.Access{Org: gen.Org{ID: r.org, Slug: "acme"}, Principal: &auth.Principal{UserID: user, Username: "alice"}}
+	use := func(token string, csr []byte) (*RegisterOutput, error) {
+		in := &RegisterInput{}
+		in.Body.Token, in.Body.CSR = token, csr
+		return r.svc.registerWithToken(ctx, in)
+	}
+	_, csr, err := agentgw.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tok, err := r.svc.issueToken(ctx, acc, "office", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(tok.Body.Token, "egw_") || time.Until(tok.Body.ExpiresAt) > TokenTTL {
+		t.Fatalf("token %+v", tok.Body)
+	}
+	// A bad request leaves the token for the next try.
+	if _, err := use(tok.Body.Token, []byte("junk")); err == nil {
+		t.Fatal("junk request accepted")
+	}
+	out, err := use(tok.Body.Token, csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Body.Name != "office" || out.Body.Org != "acme" || out.Body.Addr != r.hub.PublicAddr || len(out.Body.Cert) == 0 {
+		t.Fatalf("registered %+v", out.Body)
+	}
+	// Used once only.
+	if _, err := use(tok.Body.Token, csr); err == nil || !strings.Contains(err.Error(), "unknown, used or expired") {
+		t.Fatalf("second use: %v", err)
+	}
+	// A token for a new gateway cannot take an existing name.
+	dup, err := r.svc.issueToken(ctx, acc, "office", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := use(dup.Body.Token, csr); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Fatalf("new token for an existing name: %v", err)
+	}
+	// A token for the gateway replaces its certificate.
+	g, err := r.db.GetGateway(ctx, gen.GetGatewayParams{OrgID: r.org, Name: "office"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.svc.issueToken(ctx, acc, "office", &g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := use(again.Body.Token, csr); err != nil {
+		t.Fatalf("re-register: %v", err)
+	}
+	after, err := r.db.GetGateway(ctx, gen.GetGatewayParams{OrgID: r.org, Name: "office"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.ID != g.ID || after.Serial == g.Serial {
+		t.Fatalf("re-register kept %s, serial %s -> %s", after.ID, g.Serial, after.Serial)
+	}
+	// Expired tokens are refused.
+	old, err := r.svc.issueToken(ctx, acc, "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Pool.Exec(ctx, "update gateway_tokens set expires_at = now() - interval '1 second' where name = 'lab'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := use(old.Body.Token, csr); err == nil {
+		t.Fatal("expired token accepted")
+	}
+	// Tokens of a deleted gateway go with it.
+	gone, err := r.svc.issueToken(ctx, acc, "office", &g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.db.DeleteGateway(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := use(gone.Body.Token, csr); err == nil {
+		t.Fatal("token of a deleted gateway accepted")
 	}
 }

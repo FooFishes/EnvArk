@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -111,7 +112,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	databases.Register(api, &databases.Service{
 		DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
 	})
-	(&gateway.Service{DB: d.DB, Access: access, Hub: d.Gateways}).Register(api)
+	(&gateway.Service{DB: d.DB, Access: access, Hub: d.Gateways, PublicURL: public.URL}).Register(api)
 	ca.Register(api, &ca.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, PublicURL: public.URL})
 	kmsSvc := &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
 	kms.Register(api, kmsSvc)
@@ -201,13 +202,18 @@ func checkRootKey(ctx context.Context, d *db.DB, root crypto.Key) error {
 	return nil
 }
 
-// gatewayDialer reaches databases through their gateway; nil when gateways
-// are off, so such databases are refused rather than dialed directly.
+// gatewayDialer reaches databases through their gateway. With the gateway
+// port off they are refused, never dialed directly.
 func gatewayDialer(d Deps) func(context.Context, gen.Database) dbcred.Dialer {
-	if !d.Gateways.Enabled() {
+	if d.Gateways == nil {
 		return nil
 	}
 	return func(ctx context.Context, x gen.Database) dbcred.Dialer {
+		if !d.Gateways.Enabled() {
+			return func(context.Context, string, string) (net.Conn, error) {
+				return nil, providers.Fail(providers.ReasonUnreachable, errors.New("the gateway port of this server is off"))
+			}
+		}
 		name := ""
 		if g, err := d.DB.GetGatewayByID(ctx, *x.GatewayID); err == nil {
 			name = g.Name

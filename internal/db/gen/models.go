@@ -330,6 +330,19 @@ type GatewayCa struct {
 	CreatedAt time.Time
 }
 
+type GatewayToken struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	Name          string
+	GatewayID     *uuid.UUID
+	TokenHash     []byte
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+}
+
 type IdentityProvider struct {
 	ID              uuid.UUID
 	Name            string
