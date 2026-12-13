@@ -230,6 +230,63 @@ type CliToken struct {
 	LastUsedAt time.Time
 }
 
+type Database struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	Name          string
+	Kind          string
+	Host          string
+	Port          int32
+	DatabaseName  string
+	Username      string
+	Password      []byte
+	Tls           string
+	GrantRoles    []string
+	GrantAcl      string
+	CreatedBy     *uuid.UUID
+	CreatedByName string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DbCredential struct {
+	ID            uuid.UUID
+	DatabaseID    uuid.UUID
+	Username      string
+	RequesterType string
+	RequesterID   uuid.UUID
+	RequesterName string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+	RevokedByName *string
+	DroppedAt     *time.Time
+	DropErrorCode *string
+	DropError     *string
+	NextAttemptAt *time.Time
+	LeaseUntil    *time.Time
+}
+
+type DbRotation struct {
+	ID              uuid.UUID
+	DatabaseID      uuid.UUID
+	SecretID        uuid.UUID
+	Username        string
+	PeriodDays      int32
+	NextAt          time.Time
+	LeaseUntil      *time.Time
+	PendingPassword []byte
+	LastRotatedAt   *time.Time
+	LastAttemptAt   *time.Time
+	LastStatus      *string
+	LastErrorCode   *string
+	LastError       *string
+	CreatedBy       *uuid.UUID
+	CreatedByName   string
+	CreatedAt       time.Time
+}
+
 type Environment struct {
 	ID        uuid.UUID
 	ProjectID uuid.UUID

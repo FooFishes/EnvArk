@@ -273,6 +273,63 @@ func (q *Queries) GetFolder(ctx context.Context, arg GetFolderParams) (Folder, e
 	return i, err
 }
 
+const getLiveSecretAt = `-- name: GetLiveSecretAt :one
+select s.id, s.environment_id, s.folder_id, s.key, s.version, s.value_type, s.ref_secret_id, s.ref_label, s.file_name, s.size, s.deleted_at, s.created_at, s.updated_at, s.updated_by, s.updated_by_name, f.path as folder_path
+from secrets s
+join folders f on f.id = s.folder_id
+where s.environment_id = $1 and f.path = $2 and f.deleted_at is null
+  and s.key = $3 and s.deleted_at is null
+`
+
+type GetLiveSecretAtParams struct {
+	EnvironmentID uuid.UUID
+	Folder        string
+	Key           string
+}
+
+type GetLiveSecretAtRow struct {
+	ID            uuid.UUID
+	EnvironmentID uuid.UUID
+	FolderID      uuid.UUID
+	Key           string
+	Version       int32
+	ValueType     string
+	RefSecretID   *uuid.UUID
+	RefLabel      *string
+	FileName      *string
+	Size          int32
+	DeletedAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	UpdatedBy     *uuid.UUID
+	UpdatedByName string
+	FolderPath    string
+}
+
+func (q *Queries) GetLiveSecretAt(ctx context.Context, arg GetLiveSecretAtParams) (GetLiveSecretAtRow, error) {
+	row := q.db.QueryRow(ctx, getLiveSecretAt, arg.EnvironmentID, arg.Folder, arg.Key)
+	var i GetLiveSecretAtRow
+	err := row.Scan(
+		&i.ID,
+		&i.EnvironmentID,
+		&i.FolderID,
+		&i.Key,
+		&i.Version,
+		&i.ValueType,
+		&i.RefSecretID,
+		&i.RefLabel,
+		&i.FileName,
+		&i.Size,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.UpdatedBy,
+		&i.UpdatedByName,
+		&i.FolderPath,
+	)
+	return i, err
+}
+
 const getProjectByID = `-- name: GetProjectByID :one
 select id, org_id, name, description, master_key, created_by, created_at from projects where id = $1
 `

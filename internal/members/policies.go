@@ -112,6 +112,8 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 		allowed, allowedText = policy.CertActions, "view, private_key or manage"
 	case policy.KindTemplate:
 		allowed, allowedText = policy.TemplateActions, "issue"
+	case policy.KindDB:
+		allowed, allowedText = policy.DBActions, "creds or manage"
 	}
 	var actions []string
 	for i, a := range in.Body.Actions {
@@ -120,6 +122,8 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 			fields = append(fields, apierr.Field("body.actions["+strconv.Itoa(i)+"]", "invalid_action", allowedText))
 		case kind == policy.KindKMS && a == string(policy.ActionManage) && in.Body.SubjectType == "machine":
 			fields = append(fields, apierr.Field("body.actions["+strconv.Itoa(i)+"]", "machine_cannot_manage", "machine identities only use KMS keys"))
+		case kind == policy.KindDB && a == string(policy.ActionManage) && in.Body.SubjectType == "machine":
+			fields = append(fields, apierr.Field("body.actions["+strconv.Itoa(i)+"]", "machine_cannot_manage", "machine identities only request dynamic credentials"))
 		}
 	}
 	for _, a := range allowed {
@@ -178,6 +182,9 @@ func (s *Service) checkScope(ctx context.Context, project *gen.Project, envs []s
 			case policy.KindTemplate:
 				code = "template_not_found"
 				_, err = s.DB.GetCertTemplate(ctx, gen.GetCertTemplateParams{ProjectID: project.ID, Name: name})
+			case policy.KindDB:
+				code = "database_not_found"
+				_, err = s.DB.GetDatabase(ctx, gen.GetDatabaseParams{ProjectID: project.ID, Name: name})
 			default:
 				code = "certificate_not_found"
 				_, err = s.DB.GetCertificateByName(ctx, gen.GetCertificateByNameParams{ProjectID: project.ID, Name: name})

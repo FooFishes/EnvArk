@@ -67,7 +67,7 @@ var GroupItems = map[Group][]string{
 	GroupCertificates: {"hosted", "expiry_reminders", "private_ca"},
 	GroupKMS:          {"signing_keys"},
 	GroupApprovals:    {"protection", "requests"},
-	GroupSync:         {"targets", "rotation", "dynamic", "gateways"},
+	GroupSync:         {"targets", "databases", "gateways"},
 	GroupAudit:        {"logs"},
 }
 

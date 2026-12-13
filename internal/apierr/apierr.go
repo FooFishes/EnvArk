@@ -44,6 +44,15 @@ const (
 	// CodeSyncTargetsBound refuses deleting a project or environment that
 	// sync targets are bound to; the detail names them.
 	CodeSyncTargetsBound = "sync_targets_bound"
+	// CodeDatabasesBound refuses deleting a project that has database
+	// connections; the detail names them.
+	CodeDatabasesBound = "databases_bound"
+	// CodeRotationsBound refuses deleting an environment with keys under
+	// automatic rotation; the detail names the keys.
+	CodeRotationsBound = "rotations_bound"
+	// CodeSecretRotated refuses changing, rolling back or deleting a key
+	// whose value automatic rotation owns.
+	CodeSecretRotated = "secret_rotated"
 )
 
 // FieldError points at one invalid input field.

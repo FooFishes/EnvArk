@@ -27,7 +27,7 @@ type HistoryInput struct {
 // HistoryEntry is one saved batch of changes.
 type HistoryEntry struct {
 	ID         string        `json:"id" format:"uuid"`
-	Kind       string        `json:"kind" enum:"edit,rollback,secret_rollback"`
+	Kind       string        `json:"kind" enum:"edit,rollback,secret_rollback,rotation" doc:"rotation: written by automatic rotation"`
 	At         time.Time     `json:"at"`
 	By         string        `json:"by"`
 	RollbackTo *time.Time    `json:"rollback_to" doc:"Point in time an environment rollback restored"`

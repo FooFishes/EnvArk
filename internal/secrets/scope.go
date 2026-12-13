@@ -104,3 +104,33 @@ func (s *Service) refuseBoundTargets(ctx context.Context, project uuid.UUID, env
 	}
 	return apierr.Conflict(apierr.CodeSyncTargetsBound, "sync targets are bound here: "+strings.Join(names, ", "))
 }
+
+// refuseDatabases refuses deleting a project with database connections: the
+// connections are deleted first, which is where temporary accounts still in
+// the database and rotations are dealt with.
+func (s *Service) refuseDatabases(ctx context.Context, project uuid.UUID) error {
+	names, err := s.DB.ListDatabaseNamesInProject(ctx, project)
+	if err != nil {
+		return apierr.Internal(err)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return apierr.Conflict(apierr.CodeDatabasesBound, "database connections: "+strings.Join(names, ", "))
+}
+
+// refuseRotations refuses deleting an environment with keys under automatic rotation.
+func (s *Service) refuseRotations(ctx context.Context, env uuid.UUID) error {
+	keys, err := s.DB.ListRotatedKeysInEnvironment(ctx, env)
+	if err != nil {
+		return apierr.Internal(err)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(keys))
+	for _, k := range keys {
+		names = append(names, strings.TrimSuffix(k.Folder, "/")+"/"+k.Key)
+	}
+	return apierr.Conflict(apierr.CodeRotationsBound, "keys under automatic rotation: "+strings.Join(names, ", "))
+}

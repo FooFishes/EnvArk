@@ -113,6 +113,16 @@ const (
 	ActionApprovalWithdraw        = "approval.withdraw"
 	ActionApprovalFail            = "approval.fail"
 	ActionProtectionUpdate        = "approval.protection_update"
+	ActionDatabaseCreate          = "database.create"
+	ActionDatabaseUpdate          = "database.update"
+	ActionDatabaseDelete          = "database.delete"
+	ActionRotationCreate          = "database.rotation_create"
+	ActionRotationUpdate          = "database.rotation_update"
+	ActionRotationDelete          = "database.rotation_delete"
+	ActionRotate                  = "database.rotate"
+	ActionCredentialCreate        = "database.credential_create"
+	ActionCredentialRevoke        = "database.credential_revoke"
+	ActionCredentialDrop          = "database.credential_drop"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -141,6 +151,9 @@ var AllActions = []string{
 	ActionProtectionUpdate,
 	ActionCACreate, ActionCADelete, ActionCARevoke,
 	ActionCATemplateCreate, ActionCATemplateUpdate, ActionCATemplateDelete, ActionCAIssue, ActionCACertRevoke,
+	ActionDatabaseCreate, ActionDatabaseUpdate, ActionDatabaseDelete,
+	ActionRotationCreate, ActionRotationUpdate, ActionRotationDelete, ActionRotate,
+	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the

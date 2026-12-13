@@ -207,8 +207,8 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 		}); err != nil {
 			return err
 		}
-		// And every KMS key, certificate and issuing template of it.
-		for _, kind := range []policy.Kind{policy.KindKMS, policy.KindCert, policy.KindTemplate} {
+		// And every KMS key, certificate, issuing template and database connection of it.
+		for _, kind := range []policy.Kind{policy.KindKMS, policy.KindCert, policy.KindTemplate, policy.KindDB} {
 			named := make([]string, len(policy.Actions[kind]))
 			for i, a := range policy.Actions[kind] {
 				named[i] = string(a)
@@ -326,6 +326,9 @@ func (s *Service) deleteProject(ctx context.Context, in *ProjectParams) (*struct
 		return nil, err
 	}
 	if err := s.refuseBoundTargets(ctx, sc.project.ID, nil); err != nil {
+		return nil, err
+	}
+	if err := s.refuseDatabases(ctx, sc.project.ID); err != nil {
 		return nil, err
 	}
 	var envs []string

@@ -2120,6 +2120,76 @@
         ],
         "type": "object"
       },
+      "CreateDatabaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "PostgreSQL only, required there",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "grant_acl": {
+            "description": "Redis only",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "grant_roles": {
+            "description": "PostgreSQL only",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "password": {
+            "description": "Write-only; empty keeps the stored password when changing",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "description": "0 means the default port of the kind",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tls": {
+            "description": "Default disable",
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Required for PostgreSQL; empty for Redis with requirepass only",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "host"
+        ],
+        "type": "object"
+      },
       "CreateEnvironmentInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2356,6 +2426,39 @@
         ],
         "type": "object"
       },
+      "CreateRotationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "folder": {
+            "description": "Default /",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "period_days": {
+            "description": "Default 30",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "username": {
+            "description": "Account in the database",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "environment",
+          "key"
+        ],
+        "type": "object"
+      },
       "CreateTemplateInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2407,6 +2510,109 @@
         ],
         "type": "object"
       },
+      "Credential": {
+        "additionalProperties": false,
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/CredentialCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "database_kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/RotationError",
+            "description": "Why dropping the account failed"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "string"
+          },
+          "requester_type": {
+            "enum": [
+              "user",
+              "machine"
+            ],
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "revoking",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "database",
+          "database_kind",
+          "username",
+          "requester",
+          "requester_type",
+          "created_at",
+          "expires_at",
+          "status",
+          "can"
+        ],
+        "type": "object"
+      },
+      "CredentialCan": {
+        "additionalProperties": false,
+        "properties": {
+          "revoke": {
+            "description": "Take the account back before it expires",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revoke"
+        ],
+        "type": "object"
+      },
+      "CredentialsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/Credential"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "credentials"
+        ],
+        "type": "object"
+      },
       "CustomRole": {
         "additionalProperties": false,
         "properties": {
@@ -2446,6 +2652,133 @@
           "grantees",
           "user_count",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "Database": {
+        "additionalProperties": false,
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/DatabaseCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "database": {
+            "description": "PostgreSQL database the administrator logs in to; empty for Redis",
+            "type": "string"
+          },
+          "dynamic": {
+            "description": "Temporary account permissions are set, so credentials can be requested",
+            "type": "boolean"
+          },
+          "grant_acl": {
+            "description": "Redis ACL rules of temporary accounts",
+            "type": "string"
+          },
+          "grant_roles": {
+            "description": "PostgreSQL roles temporary accounts join",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "host": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "live_credentials": {
+            "description": "Temporary accounts still in the database",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "rotations": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tls": {
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Administrator account; empty when the caller may only request credentials",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "kind",
+          "host",
+          "port",
+          "database",
+          "username",
+          "tls",
+          "grant_roles",
+          "grant_acl",
+          "dynamic",
+          "rotations",
+          "live_credentials",
+          "created_by",
+          "created_at",
+          "can"
+        ],
+        "type": "object"
+      },
+      "DatabaseCan": {
+        "additionalProperties": false,
+        "properties": {
+          "manage": {
+            "description": "Change and delete the connection, turn rotation on and off",
+            "type": "boolean"
+          },
+          "request": {
+            "description": "Request dynamic credentials",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "manage",
+          "request"
+        ],
+        "type": "object"
+      },
+      "DatabasesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "databases": {
+            "items": {
+              "$ref": "#/components/schemas/Database"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "databases"
         ],
         "type": "object"
       },
@@ -2967,10 +3300,12 @@
             "type": "array"
           },
           "kind": {
+            "description": "rotation: written by automatic rotation",
             "enum": [
               "edit",
               "rollback",
-              "secret_rollback"
+              "secret_rollback",
+              "rotation"
             ],
             "type": "string"
           },
@@ -4265,6 +4600,95 @@
           "initialized",
           "sealed",
           "capabilities"
+        ],
+        "type": "object"
+      },
+      "NewCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/CredentialCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "database": {
+            "description": "PostgreSQL database; empty for Redis",
+            "type": "string"
+          },
+          "database_kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/RotationError",
+            "description": "Why dropping the account failed"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "string"
+          },
+          "requester_type": {
+            "enum": [
+              "user",
+              "machine"
+            ],
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "revoking",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "host",
+          "port",
+          "database",
+          "id",
+          "project",
+          "database_kind",
+          "username",
+          "requester",
+          "requester_type",
+          "created_at",
+          "expires_at",
+          "status",
+          "can"
         ],
         "type": "object"
       },
@@ -5625,6 +6049,136 @@
         ],
         "type": "object"
       },
+      "Rotation": {
+        "additionalProperties": false,
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/RotationCan"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "database_kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/RotationError"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "last_rotated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "period_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Account in the database whose password is rotated",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "database",
+          "database_kind",
+          "environment",
+          "folder",
+          "key",
+          "username",
+          "period_days",
+          "next_at",
+          "status",
+          "created_by",
+          "created_at",
+          "can"
+        ],
+        "type": "object"
+      },
+      "RotationCan": {
+        "additionalProperties": false,
+        "properties": {
+          "manage": {
+            "description": "Change the period, rotate now and turn rotation off",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "manage"
+        ],
+        "type": "object"
+      },
+      "RotationError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A reason of the database (platform_unreachable, platform_denied, platform_not_found, platform_rejected, platform_failed) or save_failed",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What the database or the network said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "RotationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "rotations": {
+            "items": {
+              "$ref": "#/components/schemas/Rotation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rotations"
+        ],
+        "type": "object"
+      },
       "SSOCallbackInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5803,6 +6357,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "rotated": {
+            "description": "Automatic rotation owns the value",
+            "type": "boolean"
+          },
           "size": {
             "description": "Size of the value in bytes",
             "format": "int64",
@@ -5834,6 +6392,7 @@
           "size",
           "updated",
           "referrer_count",
+          "rotated",
           "can"
         ],
         "type": "object"
@@ -6671,6 +7230,75 @@
         ],
         "type": "object"
       },
+      "TestDatabaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "PostgreSQL only, required there",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "grant_acl": {
+            "description": "Redis only",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "grant_roles": {
+            "description": "PostgreSQL only",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "postgres",
+              "redis"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Connection being changed",
+            "type": "string"
+          },
+          "password": {
+            "description": "Write-only; empty keeps the stored password when changing",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "description": "0 means the default port of the kind",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tls": {
+            "description": "Default disable",
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Required for PostgreSQL; empty for Redis with requirepass only",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "host"
+        ],
+        "type": "object"
+      },
       "TestSyncTargetInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6998,6 +7626,63 @@
         },
         "type": "object"
       },
+      "UpdateDatabaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "PostgreSQL only, required there",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "grant_acl": {
+            "description": "Redis only",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "grant_roles": {
+            "description": "PostgreSQL only",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "password": {
+            "description": "Write-only; empty keeps the stored password when changing",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "description": "0 means the default port of the kind",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tls": {
+            "description": "Default disable",
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Required for PostgreSQL; empty for Redis with requirepass only",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
       "UpdateGroupInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7059,6 +7744,21 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateRotationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "period_days": {
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period_days"
+        ],
         "type": "object"
       },
       "UpdateSyncTargetInputBody": {
@@ -11200,6 +11900,430 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/databases": {
+      "get": {
+        "operationId": "listDatabases",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these projects",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Only these projects",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabasesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the database connections of some or all projects",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/databases/credentials": {
+      "get": {
+        "operationId": "listCredentials",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these projects",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Only these projects",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List temporary accounts not dropped yet",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/databases/credentials/{id}": {
+      "delete": {
+        "description": "The account is dropped right away; a failed drop is listed and tried again.",
+        "operationId": "revokeCredential",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Take a temporary account back before it expires",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/databases/rotations": {
+      "get": {
+        "operationId": "listRotations",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these projects",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Only these projects",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List automatic rotations",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/databases/rotations/{id}": {
+      "delete": {
+        "operationId": "deleteRotation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn automatic rotation off; the key keeps its last value",
+        "tags": [
+          "databases"
+        ]
+      },
+      "patch": {
+        "operationId": "updateRotation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRotationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rotation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the period of a rotation",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/databases/rotations/{id}/run": {
+      "post": {
+        "operationId": "runRotation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rotation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Rotate now (立即轮换)",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/groups": {
       "get": {
         "operationId": "listGroups",
@@ -13814,6 +14938,476 @@
         "summary": "Key names of every environment side by side",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/databases": {
+      "post": {
+        "operationId": "createDatabase",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDatabaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Database"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a database connection to a project",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/databases/test": {
+      "post": {
+        "operationId": "testDatabase",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestDatabaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Log in with the administrator account and check it may manage accounts, without saving",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/databases/{name}": {
+      "delete": {
+        "description": "Refused while rotations use it or temporary accounts are still in the database.",
+        "operationId": "deleteDatabase",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a database connection",
+        "tags": [
+          "databases"
+        ]
+      },
+      "get": {
+        "operationId": "getDatabase",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Database"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Get a database connection",
+        "tags": [
+          "databases"
+        ]
+      },
+      "patch": {
+        "description": "An empty password keeps the stored one. The name and kind cannot change.",
+        "operationId": "updateDatabase",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDatabaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Database"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a database connection",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/databases/{name}/credentials": {
+      "post": {
+        "description": "The password is returned once.",
+        "operationId": "createCredential",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCredential"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Request dynamic credentials: a temporary account",
+        "tags": [
+          "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/projects/{project}/databases/{name}/rotations": {
+      "post": {
+        "description": "Rotates once right away; nothing is saved when that fails.",
+        "operationId": "createRotation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRotationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rotation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn automatic rotation on for a key",
+        "tags": [
+          "databases"
         ]
       }
     },

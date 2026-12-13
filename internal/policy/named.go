@@ -8,7 +8,7 @@ import (
 
 // Kind is a kind of named resource inside a project that path policies grant
 // by name rather than by path: KMS keys, hosted certificates and issuing
-// templates of the private CAs. Its scope is
+// templates of the private CAs, and database connections. Its scope is
 // <kind>:* for every resource of the kind, or <kind>:<name> for one.
 type Kind string
 
@@ -16,6 +16,7 @@ const (
 	KindKMS      Kind = "kms"
 	KindCert     Kind = "cert"
 	KindTemplate Kind = "tpl"
+	KindDB       Kind = "db"
 )
 
 // KMS actions a path policy grants on the KMS keys of its project.
@@ -42,6 +43,16 @@ const (
 	ActionIssue Action = "issue"
 )
 
+// Database actions a path policy grants on the database connections of its project.
+const (
+	// ActionCreds requests dynamic credentials (temporary accounts).
+	ActionCreds Action = "creds"
+)
+
+// DBActions in display order. Manage adds, changes and deletes connections
+// and their rotations.
+var DBActions = []Action{ActionCreds, ActionManage}
+
 // TemplateActions in display order.
 var TemplateActions = []Action{ActionIssue}
 
@@ -52,7 +63,7 @@ var KMSActions = []Action{ActionSign, ActionCrypt, ActionManage}
 var CertActions = []Action{ActionView, ActionPrivateKey, ActionManage}
 
 // Actions lists the actions of each kind in display order.
-var Actions = map[Kind][]Action{KindKMS: KMSActions, KindCert: CertActions, KindTemplate: TemplateActions}
+var Actions = map[Kind][]Action{KindKMS: KMSActions, KindCert: CertActions, KindTemplate: TemplateActions, KindDB: DBActions}
 
 // KMSPrefix starts the scope of a KMS policy: kms:* or kms:<key name>.
 const KMSPrefix = "kms:"
@@ -98,6 +109,9 @@ func KMSScope(name string) string { return ResourceScope(KindKMS, name) }
 
 // CertScope is the scope string of a certificate, or of every certificate for "*".
 func CertScope(name string) string { return ResourceScope(KindCert, name) }
+
+// DBScope is the scope string of a database connection, or of every connection for "*".
+func DBScope(name string) string { return ResourceScope(KindDB, name) }
 
 // TemplateScope is the scope string of an issuing template, or of every template for "*".
 func TemplateScope(name string) string { return ResourceScope(KindTemplate, name) }

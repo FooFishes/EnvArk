@@ -60,6 +60,8 @@ type writer struct {
 	now         time.Time
 	actorID     *uuid.UUID
 	actorName   string
+	// actorType is user unless the server itself writes (automatic rotation).
+	actorType string
 	// auditEach records one audit event per key.
 	auditEach bool
 	count     int
@@ -70,7 +72,7 @@ type writer struct {
 func newWriter(ctx context.Context, q *gen.Queries, sc *scope, env gen.Environment, kind string, rollbackTo *time.Time) *writer {
 	p := sc.acc.Principal
 	id := p.UserID
-	return &writer{ctx: ctx, q: q, sc: sc, env: env, kind: kind, rollbackTo: rollbackTo, now: time.Now(), actorID: &id, actorName: p.Name(), auditEach: true}
+	return &writer{ctx: ctx, q: q, sc: sc, env: env, kind: kind, rollbackTo: rollbackTo, now: time.Now(), actorID: &id, actorName: p.Name(), actorType: "user", auditEach: true}
 }
 
 func (w *writer) start() error {
@@ -80,13 +82,22 @@ func (w *writer) start() error {
 	w.changesetID = uuid.NewV7()
 	w.started = true
 	return w.q.InsertChangeset(w.ctx, gen.InsertChangesetParams{
-		ID: w.changesetID, EnvironmentID: w.env.ID, Kind: w.kind, ActorType: "user", ActorID: w.actorID, ActorName: w.actorName,
+		ID: w.changesetID, EnvironmentID: w.env.ID, Kind: w.kind, ActorType: w.actorType, ActorID: w.actorID, ActorName: w.actorName,
 		RollbackTo: w.rollbackTo, CreatedAt: w.now,
 	})
 }
 
 // write stores next as the new state of a key. cur is nil for a new key.
 func (w *writer) write(op string, cur *keyState, next keyState) error {
+	// Automatic rotation owns the value of its key: nothing else changes,
+	// renames, rolls back or deletes it.
+	if cur != nil && w.kind != KindRotation {
+		if _, err := w.q.GetRotationBySecret(w.ctx, cur.ID); err == nil {
+			return apierr.Conflict(apierr.CodeSecretRotated, "automatic rotation is on for "+cur.Key)
+		} else if !db.IsNotFound(err) {
+			return err
+		}
+	}
 	if err := w.start(); err != nil {
 		return err
 	}
@@ -277,8 +288,18 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 		folderIDs[f.Path] = f.ID
 	}
 	byID := map[uuid.UUID]keyState{}
+	liveIDs := make([]uuid.UUID, 0, len(live))
 	for _, r := range live {
 		byID[r.ID] = stateFromRow(secretRow(r))
+		liveIDs = append(liveIDs, r.ID)
+	}
+	rotatedIDs, err := q.RotatedSecretIDs(ctx, liveIDs)
+	if err != nil {
+		return err
+	}
+	rotated := map[uuid.UUID]bool{}
+	for _, id := range rotatedIDs {
+		rotated[id] = true
 	}
 	paths, proj, env := sc.acc.Paths, sc.project.ID, sc.env.Name
 	limit := fileSizeLimit(sc.acc.Org)
@@ -341,6 +362,10 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 			}
 			if c.Op != "delete" && !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionWrite) {
 				be.add(i, "", apierr.CodeForbidden, "no write permission", false)
+				continue
+			}
+			if rotated[id] {
+				be.add(i, "secret_id", apierr.CodeSecretRotated, "automatic rotation is on for this key", false)
 				continue
 			}
 			if int(cur.Version) != c.ExpectedVersion {

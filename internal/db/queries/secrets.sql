@@ -239,3 +239,10 @@ update environments set protected = $2 where id = $1;
 
 -- name: CountProtectedEnvironments :one
 select count(*)::int from environments where project_id = $1 and protected;
+
+-- name: GetLiveSecretAt :one
+select s.*, f.path as folder_path
+from secrets s
+join folders f on f.id = s.folder_id
+where s.environment_id = @environment_id and f.path = @folder and f.deleted_at is null
+  and s.key = @key and s.deleted_at is null;

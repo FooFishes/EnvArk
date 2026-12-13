@@ -143,6 +143,9 @@ func (s *Service) deleteEnvironment(ctx context.Context, in *EnvParams) (*struct
 	if err := s.refuseBoundTargets(ctx, sc.project.ID, &sc.env.Name); err != nil {
 		return nil, err
 	}
+	if err := s.refuseRotations(ctx, sc.env.ID); err != nil {
+		return nil, err
+	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		if err := q.DeleteEnvironment(ctx, sc.env.ID); err != nil {
 			return err
@@ -182,8 +185,11 @@ type Secret struct {
 	Ref           *Reference `json:"ref,omitempty" doc:"Set when the value is a reference to another key"`
 	ReferrerCount int        `json:"referrer_count" doc:"Live keys that reference this key"`
 	// PendingRequest is the approval request holding a change to this key.
-	PendingRequest *int      `json:"pending_request,omitempty" doc:"Number of the approval request holding a change to this key"`
-	Can            SecretCan `json:"can"`
+	PendingRequest *int `json:"pending_request,omitempty" doc:"Number of the approval request holding a change to this key"`
+	// Rotated keys are owned by automatic rotation: they cannot be changed,
+	// rolled back or deleted until it is turned off.
+	Rotated bool      `json:"rotated" doc:"Automatic rotation owns the value"`
+	Can     SecretCan `json:"can"`
 }
 
 // Reference describes the source of a referenced value.
@@ -323,6 +329,16 @@ func (s *Service) describeSecrets(ctx context.Context, sc *scope, rows []secretR
 			counts[c.SourceID] = int(c.Referrers)
 		}
 	}
+	rotated := map[uuid.UUID]bool{}
+	if len(ids) > 0 {
+		rs, err := s.DB.RotatedSecretIDs(ctx, ids)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		for _, id := range rs {
+			rotated[id] = true
+		}
+	}
 	sources := map[uuid.UUID]gen.ResolveSecretLocationsRow{}
 	if len(refIDs) > 0 {
 		locs, err := s.DB.ResolveSecretLocations(ctx, refIDs)
@@ -339,7 +355,7 @@ func (s *Service) describeSecrets(ctx context.Context, sc *scope, rows []secretR
 		sec := Secret{
 			ID: r.ID.String(), Folder: r.FolderPath, Key: r.Key, Version: int(r.Version), ValueType: r.ValueType,
 			FileName: r.FileName, Size: int(r.Size), Updated: Stamp{At: r.UpdatedAt, By: r.UpdatedByName},
-			ReferrerCount: counts[r.ID],
+			ReferrerCount: counts[r.ID], Rotated: rotated[r.ID],
 			Can: SecretCan{
 				Read:     paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionRead),
 				Write:    paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionWrite),

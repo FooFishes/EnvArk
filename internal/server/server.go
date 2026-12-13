@@ -33,6 +33,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/pki"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers"
+	"github.com/FooFishes/EnvArk/internal/providers/databases"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -102,6 +103,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
+	databases.Register(api, &databases.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Log: d.Log})
 	ca.Register(api, &ca.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, PublicURL: public.URL})
 	kmsSvc := &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
 	kms.Register(api, kmsSvc)
@@ -189,6 +191,16 @@ func checkRootKey(ctx context.Context, d *db.DB, root crypto.Key) error {
 	return nil
 }
 
+// NotifyingSecrets is a secrets service for background work that writes keys:
+// linked envarkd and sync targets hear about the changes it makes.
+func NotifyingSecrets(d Deps) *secrets.Service {
+	access := &policy.Loader{DB: d.DB}
+	svc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
+	push := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: svc, Providers: providers.Default(), Log: d.Log}
+	svc.Changes = secrets.Notifiers{changefeed.New(d.Redis, d.DB, access, d.Log), push}
+	return svc
+}
+
 // Serve runs the HTTP server until ctx ends.
 func Serve(ctx context.Context, d Deps) error {
 	handler, _ := Routes(d)
@@ -208,6 +220,8 @@ func Serve(ctx context.Context, d Deps) error {
 		DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
 	}).Run(ctx)
 	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
+	// Passwords are rotated and temporary accounts dropped in the background.
+	go (&databases.Service{DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log}).Run(ctx)
 	go func() {
 		d.Log.Info("listening", "addr", srv.Addr, "version", Version)
 		errc <- srv.ListenAndServe()

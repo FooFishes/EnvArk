@@ -90,5 +90,11 @@ func IsUniqueViolation(err error, constraint string) bool {
 	return constraint == "" || pg.ConstraintName == constraint
 }
 
+// IsForeignKeyViolation reports whether err is a foreign key violation.
+func IsForeignKeyViolation(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23503"
+}
+
 // IsNotFound reports whether err means no row matched.
 func IsNotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
