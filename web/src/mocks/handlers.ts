@@ -31,6 +31,7 @@ import type {
 import { isEmail } from '@/lib/email';
 import { holdChanges, holdRollback, pendingRequestOf } from './approvals';
 import { applyWebhooks, certFlags, webhookSetting } from './certs';
+import { databaseFlags, projectDatabases, rotatedKeyIds, rotatedKeysIn } from './databases';
 import {
   ancestors,
   createDB,
@@ -230,6 +231,7 @@ function describe(u: MUser, k: MKey): Secret {
       broken: !src || src.deleted,
     };
   }
+  const rotated = rotatedKeyIds().has(k.id);
   return {
     id: k.id,
     folder: k.folder,
@@ -244,11 +246,12 @@ function describe(u: MUser, k: MKey): Secret {
     updated: { at: k.updatedAt, by: k.updatedBy },
     ref,
     referrer_count: db.keys.filter((x) => x.refId === k.id && !x.deleted).length,
+    rotated: rotated || undefined,
     can: {
       read: access !== 'none',
-      write: access === 'write',
-      delete: access === 'write',
-      rollback: access === 'write',
+      write: access === 'write' && !rotated,
+      delete: access === 'write' && !rotated,
+      rollback: access === 'write' && !rotated,
     },
   };
 }
@@ -302,6 +305,7 @@ export const handlers = [
         'kms',
         'approvals',
         'private_ca',
+        'databases',
       ],
     }),
   ),
@@ -597,6 +601,7 @@ export const handlers = [
             referrer_count: referrers.size,
             ...kmsFlags(u, p.name),
             ...certFlags(u, p.name),
+            ...databaseFlags(u, p.name),
           };
         }),
     };
@@ -659,6 +664,8 @@ export const handlers = [
     const bound = boundTargets(p.name);
     if (bound.length)
       return problem(409, 'sync_targets_bound', [], `sync targets are bound here: ${bound.join(', ')}`);
+    const conns = projectDatabases(p.name);
+    if (conns.length) return problem(409, 'databases_bound', [], `database connections: ${conns.join(', ')}`);
     const envIds = new Set(db.envs.filter((e) => e.projectId === p.id).map((e) => e.id));
     db.keys = db.keys.filter((k) => !envIds.has(k.envId));
     db.envs = db.envs.filter((e) => !envIds.has(e.id));
@@ -799,6 +806,9 @@ export const handlers = [
     const bound = boundTargets(found.p.name, found.e.name);
     if (bound.length)
       return problem(409, 'sync_targets_bound', [], `sync targets are bound here: ${bound.join(', ')}`);
+    const rotated = rotatedKeysIn(found.e.id);
+    if (rotated.length)
+      return problem(409, 'rotations_bound', [], `keys under automatic rotation: ${rotated.join(', ')}`);
     db.keys = db.keys.filter((k) => k.envId !== found.e.id);
     db.envs = db.envs.filter((x) => x.id !== found.e.id);
     audit(u.username, 'environment.delete', 'environment', `${found.p.name}/${found.e.name}`);
@@ -1325,6 +1335,10 @@ export function applyChanges(u: MUser, projectName: string, e: MEnv, body: Apply
       return;
     }
     const k = live.find((x) => x.id === c.secret_id);
+    if (k && rotatedKeyIds().has(k.id)) {
+      errors.push({ location: `body.changes[${i}].secret_id`, code: 'secret_rotated' });
+      return;
+    }
     if (!k || k.version !== c.expected_version) {
       errors.push({ location: `body.changes[${i}].expected_version`, code: 'stale' });
       conflict = true;

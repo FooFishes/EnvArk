@@ -1,0 +1,73 @@
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { useGlide } from '@/lib/glide';
+import { useSyncTabs } from './access';
+import styles from './Sync.module.css';
+
+export type SyncTab = 'targets' | 'databases' | 'rotations' | 'credentials';
+
+const paths = {
+  targets: '/o/$org/sync',
+  databases: '/o/$org/sync/databases',
+  rotations: '/o/$org/sync/rotations',
+  credentials: '/o/$org/sync/credentials',
+} as const;
+
+function Tab({
+  tab,
+  org,
+  current,
+  projects,
+  children,
+}: {
+  tab: SyncTab;
+  org: string;
+  current: boolean;
+  projects?: string[];
+  children: ReactNode;
+}) {
+  const ref = useGlide<HTMLAnchorElement>(current, 'sync-tabs');
+  return (
+    <Link
+      ref={ref}
+      to={paths[tab]}
+      params={{ org }}
+      search={tab === 'targets' ? {} : { projects: projects?.length ? projects : undefined }}
+      className={styles.tab}
+      aria-current={current ? 'page' : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * The tab row of 同步与轮换, each tab when the caller can open it. The
+ * projects chosen on one of 数据库, 自动轮换 and 动态凭据 carry to the others.
+ */
+export function SyncTabs({ org, current, projects }: { org: string; current: SyncTab; projects?: string[] }) {
+  const tabs = useSyncTabs(org);
+  const db = tabs.databases || current !== 'targets';
+  return (
+    <nav className={styles.tabs} aria-label="同步与轮换">
+      {(tabs.targets || current === 'targets') && (
+        <Tab tab="targets" org={org} current={current === 'targets'}>
+          同步目标
+        </Tab>
+      )}
+      {db && (
+        <>
+          <Tab tab="databases" org={org} current={current === 'databases'} projects={projects}>
+            数据库
+          </Tab>
+          <Tab tab="rotations" org={org} current={current === 'rotations'} projects={projects}>
+            自动轮换
+          </Tab>
+          <Tab tab="credentials" org={org} current={current === 'credentials'} projects={projects}>
+            动态凭据
+          </Tab>
+        </>
+      )}
+    </nav>
+  );
+}

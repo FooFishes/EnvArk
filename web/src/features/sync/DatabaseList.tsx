@@ -1,0 +1,218 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
+import { Database as DatabaseIcon } from 'lucide-react';
+import { useState } from 'react';
+import {
+  deleteDatabaseMutation,
+  listDatabasesOptions,
+  listDatabasesQueryKey,
+  listProjectsQueryKey,
+} from '@/api/gen/@tanstack/react-query.gen';
+import type { Database, NewCredential } from '@/api/gen/types.gen';
+import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
+import { EMPTY } from '@/lib/format';
+import { Button, ConfirmDialog, EmptyState, layout, useToast } from '@/ui';
+import { useDatabaseProjects } from './access';
+import { NewCredentialDialog, useRequestCredential } from './CredentialDialogs';
+import { DatabaseDialog } from './DatabaseDialog';
+import { addressOf, dbError, grantOf, kindLabels } from './dbLabels';
+import styles from './Sync.module.css';
+import { SyncTabs } from './SyncTabs';
+
+type Open = { type: 'edit'; database?: Database } | { type: 'delete'; database: Database } | null;
+
+/** What depends on a connection: 自动轮换 2 条、临时账号 1 个. */
+function usage(d: Database): string {
+  const parts = [];
+  if (d.rotations > 0) parts.push(`自动轮换 ${d.rotations} 条`);
+  if (d.live_credentials > 0) parts.push(`临时账号 ${d.live_credentials} 个`);
+  return parts.join('、');
+}
+
+/** 同步与轮换 › 数据库: the connections of the selected projects. */
+export function DatabaseList({
+  org,
+  selection,
+  onSelect,
+}: {
+  org: string;
+  selection: Selection;
+  onSelect: (next: Selection) => void;
+}) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const projects = useDatabaseProjects(org);
+  const names = selection.all ? [] : selection.projects;
+  const { data, isPending } = useQuery(listDatabasesOptions({ path: { org }, query: { project: names } }));
+  const list = data?.databases ?? [];
+  const many = selection.all || names.length > 1;
+  const [open, setOpen] = useState<Open>(null);
+  const [created, setCreated] = useState<NewCredential>();
+  const close = () => setOpen(null);
+
+  const request = useRequestCredential(org, setCreated);
+  const remove = useMutation({
+    ...deleteDatabaseMutation(),
+    onSuccess: () => {
+      const name = open?.type === 'delete' ? open.database.name : '';
+      close();
+      toast(`已删除数据库连接 ${name}`);
+      void qc.invalidateQueries({ queryKey: listDatabasesQueryKey({ path: { org } }) });
+      void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
+    },
+  });
+
+  const add = projects.add.length > 0 && (
+    <Button variant="primary" onClick={() => setOpen({ type: 'edit' })}>
+      添加数据库连接
+    </Button>
+  );
+  const actions = list.some((d) => d.can.manage || (d.can.request && d.dynamic));
+
+  return (
+    <section className={clsx(layout.island, styles.frame)} aria-label="数据库" data-surface>
+      <div className={styles.frameHead}>
+        <SyncTabs org={org} current="databases" projects={names} />
+        <span className={layout.spacer} />
+        {list.length > 0 && add}
+      </div>
+      {projects.visible.length > 1 && (
+        <div className={styles.toolbar}>
+          <ProjectPicker projects={projects.visible} value={selection} onChange={onSelect} />
+        </div>
+      )}
+
+      {!isPending && list.length === 0 ? (
+        <EmptyState
+          icon={<DatabaseIcon size={22} strokeWidth={1.6} />}
+          title="暂无数据库连接"
+          text="连接 PostgreSQL 或 Redis 后，可以自动轮换账号密码、申请临时账号"
+          action={add || undefined}
+        />
+      ) : (
+        <div className={styles.scroll}>
+          <table className={clsx(layout.table, styles.table)}>
+            <thead>
+              <tr>
+                {many && <th scope="col">项目</th>}
+                <th scope="col" className={styles.colName}>
+                  名称
+                </th>
+                <th scope="col" className={styles.colProvider}>
+                  类型
+                </th>
+                <th scope="col">地址</th>
+                <th scope="col">临时账号的权限</th>
+                <th scope="col">使用中</th>
+                {actions && (
+                  <th scope="col" className={styles.colActions}>
+                    <span className="sr-only">操作</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((d) => {
+                const grant = grantOf(d);
+                const used = usage(d);
+                return (
+                  <tr key={`${d.project}/${d.name}`}>
+                    {many && <td className={styles.project}>{d.project}</td>}
+                    <th scope="row" className={styles.name}>
+                      {d.name}
+                    </th>
+                    <td>{kindLabels[d.kind]}</td>
+                    <td className={styles.value} title={addressOf(d)}>
+                      {addressOf(d)}
+                    </td>
+                    <td className={clsx(styles.value, !grant && styles.none)} title={grant || undefined}>
+                      {grant || EMPTY}
+                    </td>
+                    <td className={used ? undefined : styles.none}>{used || EMPTY}</td>
+                    {actions && (
+                      <td>
+                        <div className={styles.rowActions}>
+                          {d.can.request && d.dynamic && (
+                            <Button
+                              size="sm"
+                              aria-label={`申请 ${d.name} 的临时账号`}
+                              pending={
+                                request.isPending &&
+                                request.variables?.path.project === d.project &&
+                                request.variables.path.name === d.name
+                              }
+                              onClick={() =>
+                                request.mutate(
+                                  { path: { org, project: d.project, name: d.name } },
+                                  { onError: (err) => toast(dbError(err)) },
+                                )
+                              }
+                            >
+                              申请临时账号
+                            </Button>
+                          )}
+                          {d.can.manage && (
+                            <>
+                              <Button
+                                size="sm"
+                                aria-label={`修改 ${d.name}`}
+                                onClick={() => setOpen({ type: 'edit', database: d })}
+                              >
+                                修改
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="dangerText"
+                                aria-label={`删除 ${d.name}`}
+                                onClick={() => {
+                                  remove.reset();
+                                  setOpen({ type: 'delete', database: d });
+                                }}
+                              >
+                                删除
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <DatabaseDialog
+        key={
+          open?.type === 'edit'
+            ? open.database
+              ? `${open.database.project}/${open.database.name}`
+              : 'new'
+            : 'closed'
+        }
+        org={org}
+        open={open?.type === 'edit'}
+        database={open?.type === 'edit' ? open.database : undefined}
+        projects={projects.add}
+        onOpenChange={(o) => !o && close()}
+      />
+      <ConfirmDialog
+        open={open?.type === 'delete'}
+        onOpenChange={(o) => !o && close()}
+        title={open?.type === 'delete' ? `删除数据库连接 ${open.database.name}？` : ''}
+        description="EnvArk 保存的管理账号密码一起删除，数据库中的账号不受影响。"
+        confirmLabel="删除"
+        danger
+        pending={remove.isPending}
+        error={remove.isError ? dbError(remove.error) : undefined}
+        onConfirm={() =>
+          open?.type === 'delete' &&
+          remove.mutate({ path: { org, project: open.database.project, name: open.database.name } })
+        }
+      />
+      <NewCredentialDialog credential={created} onClose={() => setCreated(undefined)} />
+    </section>
+  );
+}

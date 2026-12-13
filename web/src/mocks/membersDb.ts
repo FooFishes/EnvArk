@@ -65,7 +65,7 @@ export const GROUP_ITEMS: Record<string, string[]> = {
   certificates: ['hosted', 'expiry_reminders', 'private_ca'],
   kms: ['signing_keys'],
   approvals: ['protection', 'requests'],
-  sync: ['targets', 'rotation', 'dynamic', 'gateways'],
+  sync: ['targets', 'databases', 'gateways'],
   audit: ['logs'],
 };
 

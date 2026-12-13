@@ -88,6 +88,16 @@ const actions: Record<string, string> = {
   'ca.template_delete': '删除签发模板',
   'ca.issue': '签发证书',
   'ca.certificate_revoke': '吊销已签发证书',
+  'database.create': '添加数据库连接',
+  'database.update': '修改数据库连接',
+  'database.delete': '删除数据库连接',
+  'database.rotation_create': '开启自动轮换',
+  'database.rotation_update': '修改轮换周期',
+  'database.rotation_delete': '关闭自动轮换',
+  'database.rotate': '轮换数据库密码',
+  'database.credential_create': '申请动态凭据',
+  'database.credential_revoke': '提前收回临时账号',
+  'database.credential_drop': '删除临时账号',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -118,6 +128,7 @@ const resourceTypes: Record<string, string> = {
   kms_key: 'KMS 密钥',
   ca: 'CA',
   cert_template: '签发模板',
+  database: '数据库连接',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

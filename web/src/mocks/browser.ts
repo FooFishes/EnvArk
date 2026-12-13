@@ -4,6 +4,7 @@ import { backupHandlers } from './backup';
 import { caHandlers } from './ca';
 import { certsHandlers } from './certs';
 import { cliHandlers } from './cli';
+import { databaseHandlers } from './databases';
 import { handlers } from './handlers';
 import { kmsHandlers } from './kms';
 import { machineHandlers } from './machines';
@@ -22,5 +23,6 @@ export const worker = setupWorker(
   ...kmsHandlers,
   ...approvalHandlers,
   ...caHandlers,
+  ...databaseHandlers,
   ...handlers,
 );

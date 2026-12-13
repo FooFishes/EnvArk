@@ -108,6 +108,22 @@ const messages: Record<string, string> = {
   platform_failed: '平台出错',
   keys_skipped: '部分键未推送',
   sync_targets_bound: '已绑定同步目标，先删除同步目标',
+  // 数据库连接、自动轮换与动态凭据
+  invalid_database_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
+  database_not_found: '数据库连接不存在',
+  project_not_found: '项目不存在',
+  database_in_use: '还有自动轮换或未到期的临时账号',
+  databases_bound: '项目中还有数据库连接，先删除数据库连接',
+  no_dynamic_grant: '数据库连接没有填写临时账号的权限',
+  rotation_exists: '这条密钥已开启自动轮换',
+  rotation_busy: '正在轮换，稍后再试',
+  rotations_bound: '环境中有开启自动轮换的密钥，先关闭自动轮换',
+  key_not_found: '密钥不存在',
+  key_not_text: '只有单行文本类型的密钥可以开启自动轮换',
+  key_is_reference: '引用其他密钥的密钥不能开启自动轮换',
+  key_not_writable: '没有这条密钥的写入权限',
+  secret_rotated: '已开启自动轮换，不能手动修改',
+  save_failed: '新密码已写入数据库，保存到密钥失败',
   // KMS
   invalid_key_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
   invalid_algorithm: '不支持的算法',
@@ -146,8 +162,11 @@ export function messageFor(code: string): string {
 
 /** The message for any thrown value. */
 export function errorMessage(err: unknown): string {
-  // The server names the bound targets after a colon.
-  if (err instanceof ApiError && err.code === 'sync_targets_bound') {
+  // The server names the bound targets, connections or keys after a colon.
+  if (
+    err instanceof ApiError &&
+    ['sync_targets_bound', 'databases_bound', 'rotations_bound'].includes(err.code)
+  ) {
     const names = err.message.split(': ')[1];
     return names ? `${messageFor(err.code)}：${names.split(', ').join('、')}` : messageFor(err.code);
   }

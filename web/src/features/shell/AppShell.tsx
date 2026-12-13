@@ -142,7 +142,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       label: '同步与轮换',
       icon: RefreshCw,
       group: true,
-      visible: canViewSync(meta, access),
+      visible: canViewSync(meta, access, projects),
     },
     {
       to: `${base}/approvals`,

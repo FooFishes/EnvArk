@@ -68,7 +68,7 @@ export interface MProject {
 export interface MChangeset {
   id: string;
   envId: string;
-  kind: 'edit' | 'rollback' | 'secret_rollback';
+  kind: 'edit' | 'rollback' | 'secret_rollback' | 'rotation';
   at: string;
   by: string;
   rollbackTo: string | null;

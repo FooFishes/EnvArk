@@ -15,6 +15,7 @@ import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, layout, Tag, useTo
 import { useSyncLevel } from './access';
 import { providerLabels, scopeLabel, skipReason } from './labels';
 import styles from './Sync.module.css';
+import { SyncTabs } from './SyncTabs';
 import { TargetDialog } from './TargetDialog';
 
 /** How often the list refreshes while a run is due or going. */
@@ -74,11 +75,7 @@ export function SyncTargets({ org }: { org: string }) {
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="同步目标" data-surface>
       <div className={styles.frameHead}>
-        <nav className={styles.tabs} aria-label="同步与轮换">
-          <span className={styles.tab} aria-current="page">
-            同步目标
-          </span>
-        </nav>
+        <SyncTabs org={org} current="targets" />
         {level === 'view' && <Tag variant="weak">只读</Tag>}
         <span className={layout.spacer} />
         {data.targets.length > 0 && add}

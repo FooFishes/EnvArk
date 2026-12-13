@@ -8,6 +8,7 @@ import {
   getGroupOptions,
   listCertificatesOptions,
   listCertTemplatesOptions,
+  listDatabasesOptions,
   listGroupsOptions,
   listKmsKeysOptions,
   listMachineIdentitiesOptions,
@@ -54,16 +55,25 @@ export interface PolicyFormInitial {
 }
 
 const SCOPE_HINT =
-  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名';
+  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名，数据库连接写作 db:* 或 db:连接名';
 const DEFAULT_ACTIONS = ['list', 'read'];
 const defaultActions = (kind: ResourceKind | null) =>
-  kind === 'kms' ? ['sign'] : kind === 'cert' ? ['view'] : kind === 'tpl' ? ['issue'] : DEFAULT_ACTIONS;
+  kind === 'kms'
+    ? ['sign']
+    : kind === 'cert'
+      ? ['view']
+      : kind === 'tpl'
+        ? ['issue']
+        : kind === 'db'
+          ? ['creds']
+          : DEFAULT_ACTIONS;
 
 /** How the form names one resource of a kind and every one of them. */
 const resourceWords: Record<ResourceKind, { one: string; unit: string; all: string }> = {
   kms: { one: 'KMS 密钥', unit: '把', all: '全部 KMS 密钥' },
   cert: { one: '证书', unit: '张', all: '全部证书' },
   tpl: { one: '签发模板', unit: '个', all: '全部签发模板' },
+  db: { one: '数据库连接', unit: '个', all: '全部数据库连接' },
 };
 
 /** 新建路径策略: subject, project, scope and actions, with the keys the scope matches. */
@@ -134,6 +144,10 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     ...listCertTemplatesOptions({ path: { org, project: project ?? '' } }),
     enabled: Boolean(project && settledResource?.kind === 'tpl'),
   });
+  const databases = useQuery({
+    ...listDatabasesOptions(inProject),
+    enabled: Boolean(project && settledResource?.kind === 'db'),
+  });
   // The names in the project of the kind the settled scope names, once loaded.
   const resourceNames =
     settledResource?.kind === 'kms'
@@ -142,14 +156,16 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
         ? certs.data?.certificates.map((c) => c.name)
         : settledResource?.kind === 'tpl'
           ? templates.data?.templates.map((t) => t.name)
-          : undefined;
+          : settledResource?.kind === 'db'
+            ? databases.data?.databases.map((d) => d.name)
+            : undefined;
   const resourceMatches =
     project && settledResource && resourceNames
       ? resourceNames.filter((n) => settledResource.name === '*' || n === settledResource.name)
       : undefined;
-  // Machine identities may not create or delete KMS keys.
+  // Machine identities may not manage KMS keys or database connections.
   const actionChoices = actionsFor(scope).filter(
-    (a) => !(kind === 'kms' && a.id === 'manage' && subjectType === 'machine'),
+    (a) => !((kind === 'kms' || kind === 'db') && a.id === 'manage' && subjectType === 'machine'),
   );
   const preview = useQuery({
     ...previewScopeOptions({ path: { org }, query: { project: project ?? '', scope: settled } }),
@@ -502,7 +518,7 @@ function Step({
   );
 }
 
-/** The KMS keys, certificates or templates a kms:, cert: or tpl: scope matches. */
+/** The KMS keys, certificates, templates or connections a kms:, cert:, tpl: or db: scope matches. */
 function ResourcePanel({ kind, names }: { kind: ResourceKind; names: string[] | undefined }) {
   const titleId = useId();
   const w = resourceWords[kind];

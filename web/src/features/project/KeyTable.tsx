@@ -208,6 +208,7 @@ function KeyRow({
             )}
             {s?.ref?.broken && <Tag variant="danger">来源已删除</Tag>}
             {s?.pending_request && <PendingMark org={org} number={s.pending_request} />}
+            {s?.rotated && <Tag variant="outline">自动轮换</Tag>}
           </div>
         )}
       </th>

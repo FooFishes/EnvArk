@@ -38,6 +38,7 @@ import {
 import { isEmail } from '@/lib/email';
 import { templateExists } from './ca';
 import { certExists } from './certsDb';
+import { projectDatabases } from './databases';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
 import { kmsKeyExists } from './kms';
@@ -78,6 +79,7 @@ const RESOURCE_ACTIONS = {
   kms: ['sign', 'crypt', 'manage'],
   cert: ['view', 'private_key', 'manage'],
   tpl: ['issue'],
+  db: ['creds', 'manage'],
 };
 
 function problem(status: number, code: string, fields: FieldError[] = []) {
@@ -761,6 +763,8 @@ export const memberHandlers = [
           fields.push(field('body.scope', 'certificate_not_found'));
         if (kind === 'tpl' && !templateExists(project.name, resource.name))
           fields.push(field('body.scope', 'template_not_found'));
+        if (kind === 'db' && !projectDatabases(project.name).includes(resource.name))
+          fields.push(field('body.scope', 'database_not_found'));
       }
     } else if (!scope) fields.push(field('body.scope', 'invalid_scope'));
     else if (project && scope.env !== '*' && !envs.includes(scope.env))
@@ -768,7 +772,7 @@ export const memberHandlers = [
     const allowed = kind ? RESOURCE_ACTIONS[kind] : ACTIONS;
     (body.actions ?? []).forEach((a, i) => {
       if (!allowed.includes(a)) fields.push(field(`body.actions[${i}]`, 'invalid_action'));
-      else if (kind === 'kms' && a === 'manage' && body.subject_type === 'machine')
+      else if ((kind === 'kms' || kind === 'db') && a === 'manage' && body.subject_type === 'machine')
         fields.push(field(`body.actions[${i}]`, 'machine_cannot_manage'));
     });
     if (!body.actions?.length) fields.push(field('body.actions', 'invalid_action'));

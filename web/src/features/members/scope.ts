@@ -66,11 +66,12 @@ export function scopeMatches(s: Scope, env: string, folder: string, key: string)
 }
 
 /** Named project resources a policy may cover besides secret paths. */
-export type ResourceKind = 'kms' | 'cert' | 'tpl';
+export type ResourceKind = 'kms' | 'cert' | 'tpl' | 'db';
 
 /**
  * The kind of resource a scope names (kms:* or kms:<key name>, cert:* or
- * cert:<certificate name>, tpl:* or tpl:<template name>), or null for a
+ * cert:<certificate name>, tpl:* or tpl:<template name>, db:* or
+ * db:<connection name>), or null for a
  * secret path scope.
  */
 export function resourceKind(text: string): ResourceKind | null {
@@ -79,6 +80,7 @@ export function resourceKind(text: string): ResourceKind | null {
   if (s.startsWith('kms:')) return 'kms';
   if (s.startsWith('cert:')) return 'cert';
   if (s.startsWith('tpl:')) return 'tpl';
+  if (s.startsWith('db:')) return 'db';
   return null;
 }
 

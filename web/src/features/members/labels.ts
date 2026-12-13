@@ -59,8 +59,7 @@ export const itemLabels: Record<string, string> = {
   'approvals.protection': '审批保护配置',
   'approvals.requests': '待审批列表处理',
   'sync.targets': '同步目标',
-  'sync.rotation': '轮换周期',
-  'sync.dynamic': '动态凭据',
+  'sync.databases': '数据库',
   'sync.gateways': '内网网关',
   'audit.logs': '审计日志检索',
 };
@@ -82,8 +81,7 @@ const itemCapabilities: Record<string, string> = {
   'members.machine': 'machine_identities',
   'members.jit': 'jit',
   'certificates.private_ca': 'private_ca',
-  'sync.rotation': 'rotation',
-  'sync.dynamic': 'dynamic_secrets',
+  'sync.databases': 'databases',
   'sync.gateways': 'gateways',
 };
 
@@ -126,12 +124,19 @@ export const tplActionInfo = [
   { id: 'issue', label: '申请证书', hint: '按签发模板申请私有 CA 签发的证书' },
 ] as const;
 
+/** Actions of a policy on database connections (db:* or db:<connection name>). */
+export const dbActionInfo = [
+  { id: 'creds', label: '申请动态凭据', hint: '申请与提前收回临时账号' },
+  { id: 'manage', label: '管理数据库', hint: '添加、修改与删除连接，开启与关闭自动轮换' },
+] as const;
+
 /** The actions a policy with this scope may hold, in display order. */
 export function actionsFor(scope: string): readonly { id: string; label: string; hint: string }[] {
   const kind = resourceKind(scope);
   if (kind === 'kms') return kmsActionInfo;
   if (kind === 'cert') return certActionInfo;
   if (kind === 'tpl') return tplActionInfo;
+  if (kind === 'db') return dbActionInfo;
   return actionInfo;
 }
 
