@@ -34,8 +34,22 @@ export function dbMessage(code: string): string {
 
 /** The message for a failed request to the database endpoints. */
 export function dbError(err: unknown): string {
+  if (err instanceof ApiError && err.code === 'platform_unreachable') {
+    const gateway = gatewayProblem(err.message);
+    if (gateway) return gateway;
+  }
   if (err instanceof ApiError && reasons[err.code]) return reasons[err.code] ?? '';
   return errorMessage(err);
+}
+
+/** The words for a database out of reach because of its gateway, from the server's detail. */
+export function gatewayProblem(detail: string): string | undefined {
+  const offline = /gateway (\S+) is offline/.exec(detail);
+  if (offline) return `内网网关 ${offline[1]} 不在线`;
+  const elsewhere = /gateway (\S+) is connected to another replica/.exec(detail);
+  if (elsewhere) return `内网网关 ${elsewhere[1]} 连接在另一个服务端实例上，稍后再试`;
+  if (/gateway port of this server is off/.test(detail)) return '服务端没有开启网关端口';
+  return undefined;
 }
 
 /** Where a connection points: host:port/database. */

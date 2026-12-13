@@ -4,13 +4,14 @@ import { useGlide } from '@/lib/glide';
 import { useSyncTabs } from './access';
 import styles from './Sync.module.css';
 
-export type SyncTab = 'targets' | 'databases' | 'rotations' | 'credentials';
+export type SyncTab = 'targets' | 'databases' | 'rotations' | 'credentials' | 'gateways';
 
 const paths = {
   targets: '/o/$org/sync',
   databases: '/o/$org/sync/databases',
   rotations: '/o/$org/sync/rotations',
   credentials: '/o/$org/sync/credentials',
+  gateways: '/o/$org/sync/gateways',
 } as const;
 
 function Tab({
@@ -32,7 +33,9 @@ function Tab({
       ref={ref}
       to={paths[tab]}
       params={{ org }}
-      search={tab === 'targets' ? {} : { projects: projects?.length ? projects : undefined }}
+      search={
+        tab === 'targets' || tab === 'gateways' ? {} : { projects: projects?.length ? projects : undefined }
+      }
       className={styles.tab}
       aria-current={current ? 'page' : undefined}
     >
@@ -47,7 +50,7 @@ function Tab({
  */
 export function SyncTabs({ org, current, projects }: { org: string; current: SyncTab; projects?: string[] }) {
   const tabs = useSyncTabs(org);
-  const db = tabs.databases || current !== 'targets';
+  const db = tabs.databases || ['databases', 'rotations', 'credentials'].includes(current);
   return (
     <nav className={styles.tabs} aria-label="同步与轮换">
       {(tabs.targets || current === 'targets') && (
@@ -67,6 +70,11 @@ export function SyncTabs({ org, current, projects }: { org: string; current: Syn
             动态凭据
           </Tab>
         </>
+      )}
+      {(tabs.gateways || current === 'gateways') && (
+        <Tab tab="gateways" org={org} current={current === 'gateways'}>
+          内网网关
+        </Tab>
       )}
     </nav>
   );

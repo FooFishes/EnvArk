@@ -15,7 +15,7 @@ import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import { useDatabaseProjects } from './access';
 import { NewCredentialDialog, RequestDialog } from './CredentialDialogs';
-import { dbError, dbMessage, kindLabels, untilLabel } from './dbLabels';
+import { dbError, dbMessage, gatewayProblem, kindLabels, untilLabel } from './dbLabels';
 import styles from './Sync.module.css';
 import { SyncTabs } from './SyncTabs';
 
@@ -211,7 +211,7 @@ function FailureDialog({
       {c && (
         <dl className={styles.fixed}>
           <dt>原因</dt>
-          <dd>{c.error ? dbMessage(c.error.code) : EMPTY}</dd>
+          <dd>{c.error ? (gatewayProblem(c.error.detail) ?? dbMessage(c.error.code)) : EMPTY}</dd>
           {c.error?.detail && (
             <>
               <dt>数据库返回</dt>

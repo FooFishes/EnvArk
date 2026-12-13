@@ -98,6 +98,8 @@ const actions: Record<string, string> = {
   'database.credential_create': '申请动态凭据',
   'database.credential_revoke': '提前收回临时账号',
   'database.credential_drop': '删除临时账号',
+  'gateway.register': '注册内网网关',
+  'gateway.delete': '删除内网网关',
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -129,6 +131,7 @@ const resourceTypes: Record<string, string> = {
   ca: 'CA',
   cert_template: '签发模板',
   database: '数据库连接',
+  gateway: '内网网关',
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

@@ -124,6 +124,7 @@ export function DatabaseList({
                     <td>{kindLabels[d.kind]}</td>
                     <td className={styles.value} title={addressOf(d)}>
                       {addressOf(d)}
+                      {d.gateway && <span className={styles.meta}> 经由 {d.gateway}</span>}
                     </td>
                     <td className={clsx(styles.value, !grant && styles.none)} title={grant || undefined}>
                       {grant || EMPTY}

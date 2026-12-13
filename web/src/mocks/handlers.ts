@@ -111,6 +111,8 @@ const ALL_SETTINGS = [
   'certificates.expiry_reminders',
   'certificates.private_ca',
   'sync.targets',
+  'sync.databases',
+  'sync.gateways',
   'kms.signing_keys',
   'audit.logs',
 ];
@@ -306,6 +308,7 @@ export const handlers = [
         'approvals',
         'private_ca',
         'databases',
+        'gateways',
       ],
     }),
   ),

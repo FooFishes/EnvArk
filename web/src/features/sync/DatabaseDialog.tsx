@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleAlert } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client';
 import {
   createDatabaseMutation,
   listDatabasesQueryKey,
+  listGatewaysOptions,
   listProjectsQueryKey,
   testDatabaseMutation,
   updateDatabaseMutation,
@@ -34,6 +35,7 @@ function makeSchema(original?: Database) {
       tls: z.enum(['disable', 'require', 'verify-full']),
       roles: z.string(),
       acl: z.string().trim(),
+      gateway: z.string(),
     })
     .superRefine((v, ctx) => {
       const issue = (path: string, code: string) =>
@@ -63,6 +65,7 @@ const LOCATIONS: Record<string, Name> = {
   'body.username': 'username',
   'body.password': 'password',
   'body.grant_acl': 'acl',
+  'body.gateway': 'gateway',
 };
 
 function defaults(d?: Database, project?: string): Values {
@@ -78,6 +81,7 @@ function defaults(d?: Database, project?: string): Values {
     tls: d?.tls ?? 'disable',
     roles: d?.grant_roles.join(', ') ?? '',
     acl: d?.grant_acl ?? '',
+    gateway: d?.gateway ?? '',
   };
 }
 
@@ -97,6 +101,7 @@ function settingsOf(v: Values) {
           .filter(Boolean)
       : undefined,
     grant_acl: pg ? undefined : v.acl.trim() || undefined,
+    gateway: v.gateway || undefined,
   };
 }
 
@@ -130,6 +135,10 @@ export function DatabaseDialog({
   } = form;
   const kind = useWatch({ control, name: 'kind' }) as Kind;
   const project = useWatch({ control, name: 'project' });
+
+  // Gateways of the organization, for databases in private networks.
+  const gateways = useQuery({ ...listGatewaysOptions({ path: { org } }), enabled: open });
+  const gatewayList = gateways.data?.gateways ?? [];
 
   const test = useMutation(testDatabaseMutation());
   const create = useMutation(createDatabaseMutation());
@@ -335,6 +344,26 @@ export function DatabaseDialog({
           hint: database ? '留空则保留已保存的密码' : undefined,
         })}
       </div>
+      {(gatewayList.length > 0 || database?.gateway) && (
+        <Field label="网络" hint="内网中的数据库经由内网网关连接" error={errors.gateway?.message}>
+          {({ id, describedBy, invalid }) => (
+            <select
+              id={id}
+              className={styles.select}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+              {...register('gateway')}
+            >
+              <option value="">直连</option>
+              {gatewayList.map((g) => (
+                <option key={g.name} value={g.name}>
+                  {`经由 ${g.name}${g.online ? '' : '（离线）'}`}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <Field label="加密">
         {({ id, describedBy }) => (
           <select id={id} className={styles.select} aria-describedby={describedBy} {...register('tls')}>

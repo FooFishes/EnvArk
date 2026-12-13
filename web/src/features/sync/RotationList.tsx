@@ -15,7 +15,7 @@ import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker'
 import { dateTime, EMPTY, keyPath, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import { useDatabaseProjects } from './access';
-import { dbError, dbMessage, untilLabel } from './dbLabels';
+import { dbError, dbMessage, gatewayProblem, untilLabel } from './dbLabels';
 import { PeriodDialog, RotationDialog } from './RotationDialogs';
 import styles from './Sync.module.css';
 import { SyncTabs } from './SyncTabs';
@@ -258,7 +258,7 @@ function FailureDialog({
       {r && (
         <dl className={styles.fixed}>
           <dt>原因</dt>
-          <dd>{r.error ? dbMessage(r.error.code) : EMPTY}</dd>
+          <dd>{r.error ? (gatewayProblem(r.error.detail) ?? dbMessage(r.error.code)) : EMPTY}</dd>
           {r.error?.detail && (
             <>
               <dt>数据库返回</dt>

@@ -124,6 +124,12 @@ const messages: Record<string, string> = {
   key_not_writable: '没有这条密钥的写入权限',
   secret_rotated: '已开启自动轮换，不能手动修改',
   save_failed: '新密码已写入数据库，保存到密钥失败',
+  // 内网网关
+  gateway_not_found: '内网网关不存在',
+  gateway_in_use: '还有数据库连接经由这个网关，先修改这些连接',
+  gateway_port_off: '服务端没有开启网关端口',
+  invalid_gateway_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
+  invalid_csr: '证书请求无效',
   // KMS
   invalid_key_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
   invalid_algorithm: '不支持的算法',

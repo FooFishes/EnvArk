@@ -23,6 +23,7 @@ import type {
   UpdateDatabaseInputBody,
 } from '@/api/gen/types.gen';
 import { type MChangeset, type MUser, newId, updateKey } from './db';
+import { gatewayExists, gatewayOnline } from './gateways';
 import { db } from './handlers';
 import { account, can } from './membersDb';
 
@@ -58,7 +59,13 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const ahead = (ms: number) => new Date(Date.now() + ms).toISOString();
 
 function seed(): State {
-  const base = { created_by: 'alice', tls: 'disable' as const, grant_acl: '', grant_roles: [] as string[] };
+  const base = {
+    created_by: 'alice',
+    tls: 'disable' as const,
+    grant_acl: '',
+    grant_roles: [] as string[],
+    gateway: '',
+  };
   const databases: MDatabase[] = [
     {
       ...base,
@@ -96,6 +103,7 @@ function seed(): State {
       name: 'warehouse',
       kind: 'postgres',
       host: 'ch-prod.internal',
+      gateway: 'office',
       port: 5432,
       database: 'dw',
       username: 'postgres',
@@ -167,6 +175,11 @@ function keyAt(project: string, env: string, folder: string, key: string) {
 /** Ids of the keys under automatic rotation. */
 export function rotatedKeyIds(): Set<string> {
   return new Set(current().rotations.map((r) => r.secretId));
+}
+
+/** How many connections reach their database through a gateway. */
+export function databasesThrough(gateway: string): number {
+  return current().databases.filter((d) => d.gateway === gateway).length;
 }
 
 /** Names of the database connections of a project. */
@@ -261,8 +274,9 @@ function projectsOf(request: Request): string[] {
     .filter(Boolean);
 }
 
-/** The reason a connection fails, from keywords in its host. */
-function failure(host: string): string | null {
+/** The reason a connection fails: its gateway is offline, or keywords in its host. */
+function failure(host: string, gateway = ''): string | null {
+  if (gateway && !gatewayOnline(gateway)) return 'platform_unreachable';
   if (host.includes('unreachable')) return 'platform_unreachable';
   if (host.includes('denied')) return 'platform_denied';
   if (host.includes('missing')) return 'platform_not_found';
@@ -275,10 +289,16 @@ const answers: Record<string, string> = {
   platform_not_found: 'role "missing" does not exist',
 };
 
+function answerFor(reason: string, gateway = ''): string {
+  if (gateway && !gatewayOnline(gateway)) return `gateway ${gateway} is offline`;
+  return answers[reason] ?? '';
+}
+
 const namePattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 function settingsProblems(kind: string, s: DatabaseSettings): FieldError[] {
   const out: FieldError[] = [];
+  if (s.gateway && !gatewayExists(s.gateway)) out.push(field('body.gateway', 'gateway_not_found'));
   if (!s.host?.trim()) out.push(field('body.host', 'required'));
   else if (/[\s/]/.test(s.host.trim())) out.push(field('body.host', 'invalid_setting'));
   if (kind === 'postgres') {
@@ -302,6 +322,7 @@ function apply(d: MDatabase, kind: string, s: DatabaseSettings) {
   const roles = (s.grant_roles ?? []).map((r: string) => r.trim()).filter(Boolean);
   d.grant_roles = kind === 'postgres' ? [...new Set(roles)] : [];
   d.grant_acl = kind === 'redis' ? (s.grant_acl ?? '').trim().split(/\s+/).filter(Boolean).join(' ') : '';
+  d.gateway = (s.gateway ?? '').trim();
   if (s.password) d.password = s.password;
 }
 
@@ -392,8 +413,8 @@ export const databaseHandlers = [
     const bad = settingsProblems(b.kind, b);
     if (bad.length) return problem(422, 'validation_failed', bad);
     await delay(400);
-    const reason = failure(b.host);
-    if (reason) return problem(422, reason, [], answers[reason]);
+    const reason = failure(b.host, b.gateway);
+    if (reason) return problem(422, reason, [], answerFor(reason, b.gateway));
     return noContent();
   }),
 
@@ -422,6 +443,7 @@ export const databaseHandlers = [
       tls: 'disable',
       grant_roles: [],
       grant_acl: '',
+      gateway: '',
       password: '',
       created_by: u.username,
       created_at: new Date().toISOString(),
@@ -492,8 +514,9 @@ export const databaseHandlers = [
       return problem(403, 'key_not_writable');
     if (rotatedKeyIds().has(k.id)) return problem(409, 'rotation_exists');
     await delay(400);
-    const reason = failure(d.host) ?? (b.username.trim() === 'missing' ? 'platform_not_found' : null);
-    if (reason) return problem(422, reason, [], answers[reason]);
+    const reason =
+      failure(d.host, d.gateway) ?? (b.username.trim() === 'missing' ? 'platform_not_found' : null);
+    if (reason) return problem(422, reason, [], answerFor(reason, d.gateway));
     writeRotated(k.id);
     const period = b.period_days || 30;
     const r: MRotation = {
@@ -547,12 +570,13 @@ export const databaseHandlers = [
     if (!canIn(u, r.project).manage) return problem(403, 'forbidden');
     await delay(400);
     const d = findDB(r.project, r.database);
-    const reason = (d && failure(d.host)) ?? (r.username === 'missing' ? 'platform_not_found' : null);
+    const reason =
+      (d && failure(d.host, d.gateway)) ?? (r.username === 'missing' ? 'platform_not_found' : null);
     if (reason) {
       r.status = 'failure';
-      r.error = { code: reason, detail: answers[reason] ?? '' };
+      r.error = { code: reason, detail: answerFor(reason, d?.gateway) };
       r.next_at = ahead(HOUR);
-      return problem(422, reason, [], answers[reason]);
+      return problem(422, reason, [], answerFor(reason, d?.gateway));
     }
     writeRotated(r.secretId);
     r.status = 'success';
@@ -570,8 +594,8 @@ export const databaseHandlers = [
     if (!canIn(u, d.project).request) return problem(403, 'forbidden');
     if (!hasGrant(d)) return problem(409, 'no_dynamic_grant');
     await delay(400);
-    const reason = failure(d.host);
-    if (reason) return problem(422, reason, [], answers[reason]);
+    const reason = failure(d.host, d.gateway);
+    if (reason) return problem(422, reason, [], answerFor(reason, d.gateway));
     const c: MCredential = {
       id: newId(),
       project: d.project,
@@ -603,11 +627,11 @@ export const databaseHandlers = [
     if (!c || !seesCredential(u, c)) return problem(404, 'not_found');
     if (!credentialView(u, c).can.revoke) return problem(403, 'forbidden');
     const d = findDB(c.project, c.database);
-    const reason = d && failure(d.host);
+    const reason = d && failure(d.host, d.gateway);
     if (reason) {
       c.status = 'failed';
       c.revoked_by = u.username;
-      c.error = { code: reason, detail: answers[reason] ?? '' };
+      c.error = { code: reason, detail: answerFor(reason, d?.gateway) };
       return noContent();
     }
     current().credentials = current().credentials.filter((x) => x !== c);

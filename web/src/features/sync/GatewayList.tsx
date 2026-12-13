@@ -1,0 +1,150 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
+import { CircleAlert, Network } from 'lucide-react';
+import { useState } from 'react';
+import {
+  deleteGatewayMutation,
+  listGatewaysOptions,
+  listGatewaysQueryKey,
+} from '@/api/gen/@tanstack/react-query.gen';
+import type { Gateway } from '@/api/gen/types.gen';
+import { errorMessage } from '@/lib/errors';
+import { dateTime, EMPTY, relativeTime } from '@/lib/format';
+import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
+import { useGatewayLevel } from './access';
+import { untilLabel } from './dbLabels';
+import styles from './Sync.module.css';
+import { SyncTabs } from './SyncTabs';
+
+/** How often the list refreshes, for the online state. */
+const POLL_MS = 15_000;
+
+/** 同步与轮换 › 内网网关: gateways that have connected, and whether they are online. */
+export function GatewayList({ org }: { org: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const level = useGatewayLevel(org);
+  const { data, isPending } = useQuery({
+    ...listGatewaysOptions({ path: { org } }),
+    refetchInterval: POLL_MS,
+  });
+  const list = data?.gateways ?? [];
+  const [removing, setRemoving] = useState<Gateway>();
+  const actions = list.some((g) => g.can.delete);
+
+  const remove = useMutation({
+    ...deleteGatewayMutation(),
+    onSuccess: () => {
+      const name = removing?.name ?? '';
+      setRemoving(undefined);
+      toast(`已删除内网网关 ${name}`);
+      void qc.invalidateQueries({ queryKey: listGatewaysQueryKey({ path: { org } }) });
+    },
+  });
+
+  return (
+    <section className={clsx(layout.island, styles.frame)} aria-label="内网网关" data-surface>
+      <div className={styles.frameHead}>
+        <SyncTabs org={org} current="gateways" />
+        {level === 'view' && <Tag variant="weak">只读</Tag>}
+      </div>
+
+      {data && !data.enabled && (
+        <p role="status" className={styles.alert}>
+          <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
+          服务端没有开启网关端口，内网网关无法连接
+        </p>
+      )}
+
+      {!isPending && list.length === 0 ? (
+        <EmptyState
+          icon={<Network size={22} strokeWidth={1.6} />}
+          title="暂无内网网关"
+          text="在内网服务器上运行 envarkd --gateway，连接后显示在这里"
+        />
+      ) : (
+        <div className={styles.scroll}>
+          <table className={clsx(layout.table, styles.table)}>
+            <thead>
+              <tr>
+                <th scope="col" className={styles.colName}>
+                  名称
+                </th>
+                <th scope="col">状态</th>
+                <th scope="col">最近一次连接</th>
+                <th scope="col">所在服务器</th>
+                <th scope="col">数据库连接</th>
+                <th scope="col">证书到期</th>
+                {actions && (
+                  <th scope="col" className={styles.colActions}>
+                    <span className="sr-only">操作</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((g) => {
+                const where = [g.hostname, g.address].filter(Boolean).join(' ');
+                return (
+                  <tr key={g.name}>
+                    <th scope="row" className={styles.name}>
+                      {g.name}
+                    </th>
+                    <td>{g.online ? <Tag>在线</Tag> : <Tag variant="weak">离线</Tag>}</td>
+                    <td
+                      className={g.connected_at ? undefined : styles.none}
+                      title={g.connected_at ? dateTime(g.connected_at) : undefined}
+                    >
+                      {g.connected_at ? relativeTime(g.connected_at) : EMPTY}
+                    </td>
+                    <td className={clsx(styles.value, !where && styles.none)} title={where || undefined}>
+                      {where || EMPTY}
+                      {g.version && <span className={styles.meta}> {g.version}</span>}
+                    </td>
+                    <td className={g.databases ? undefined : styles.none}>
+                      {g.databases ? `${g.databases} 个` : EMPTY}
+                    </td>
+                    <td title={g.expires_at ? dateTime(g.expires_at) : undefined}>
+                      {g.expires_at ? untilLabel(g.expires_at) : EMPTY}
+                    </td>
+                    {actions && (
+                      <td>
+                        {g.can.delete && (
+                          <div className={styles.rowActions}>
+                            <Button
+                              size="sm"
+                              variant="dangerText"
+                              aria-label={`删除 ${g.name}`}
+                              onClick={() => {
+                                remove.reset();
+                                setRemoving(g);
+                              }}
+                            >
+                              删除
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={removing !== undefined}
+        onOpenChange={(o) => !o && setRemoving(undefined)}
+        title={removing ? `删除内网网关 ${removing.name}？` : ''}
+        description="网关的证书立即作废并断开连接。之后再用这个名称注册，会成为一个新的网关。"
+        confirmLabel="删除"
+        danger
+        pending={remove.isPending}
+        error={remove.isError ? errorMessage(remove.error) : undefined}
+        onConfirm={() => removing && remove.mutate({ path: { org, name: removing.name } })}
+      />
+    </section>
+  );
+}
