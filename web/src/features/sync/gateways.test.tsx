@@ -39,11 +39,52 @@ describe('内网网关', () => {
     await waitFor(() => expect(screen.queryByRole('rowheader', { name: 'idc-backup' })).toBeNull());
   });
 
+  it('adds a gateway with a one-time command', async () => {
+    const { user } = renderApp(PAGE);
+    await rowOf('office');
+    await user.click(screen.getByRole('button', { name: '添加内网网关' }));
+    const add = await screen.findByRole('dialog', { name: '添加内网网关' });
+    const name = within(add).getByLabelText('名称');
+    await user.type(name, 'Lab');
+    await user.click(within(add).getByRole('button', { name: '生成注册命令' }));
+    expect(within(add).getByText('仅限小写字母、数字与连字符（-），以字母或数字开头')).toBeTruthy();
+    await user.clear(name);
+    await user.type(name, 'office');
+    await user.click(within(add).getByRole('button', { name: '生成注册命令' }));
+    expect(await within(add).findByText('名称已被占用')).toBeTruthy();
+    await user.clear(name);
+    await user.type(name, 'lab');
+    await user.click(within(add).getByRole('button', { name: '生成注册命令' }));
+
+    const shown = await screen.findByRole('dialog', { name: '在内网服务器上运行' });
+    expect(
+      within(shown).getByText(/envarkd --gateway --server http:\/\/localhost(:\d+)? --token/),
+    ).toBeTruthy();
+    expect(within(shown).getByRole('img', { name: '已隐藏' })).toBeTruthy();
+    await user.click(within(shown).getByRole('button', { name: '显示令牌' }));
+    expect(within(shown).getByText(/egw_[\w-]{43}/)).toBeTruthy();
+    expect(within(shown).getByText(/令牌只能使用一次/)).toBeTruthy();
+    await user.click(within(shown).getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '在内网服务器上运行' })).toBeNull());
+  });
+
+  it('registers a gateway again after a confirmation', async () => {
+    const { user } = renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: '重新注册 office' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '重新注册内网网关 office？' });
+    expect(within(confirm).getByText(/原来的网关断开连接/)).toBeTruthy();
+    await user.click(within(confirm).getByRole('button', { name: '生成注册命令' }));
+    const shown = await screen.findByRole('dialog', { name: '在内网服务器上运行' });
+    expect(within(shown).getByText('office')).toBeTruthy();
+  });
+
   it('is read-only for an auditor', async () => {
     renderApp(PAGE, 'carol');
     await rowOf('office');
     expect(screen.getByText('只读')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '删除 office' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重新注册 office' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '添加内网网关' })).toBeNull();
   });
 
   it('shows the gateway of a connection and reports an offline gateway', async () => {
@@ -55,7 +96,9 @@ describe('内网网关', () => {
 
     await user.click(within(list).getByRole('button', { name: '修改 payment-db' }));
     const dialog = await screen.findByRole('dialog', { name: '修改数据库连接' });
-    await waitFor(() => expect(within(dialog).getByRole('option', { name: '经由 idc-backup（离线）' })).toBeTruthy());
+    await waitFor(() =>
+      expect(within(dialog).getByRole('option', { name: '经由 idc-backup（离线）' })).toBeTruthy(),
+    );
     await user.selectOptions(within(dialog).getByLabelText('网络'), 'idc-backup');
     await user.click(within(dialog).getByRole('button', { name: '测试连接' }));
     expect(await within(dialog).findByText('内网网关 idc-backup 不在线')).toBeTruthy();

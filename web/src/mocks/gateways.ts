@@ -2,7 +2,9 @@
  * Mock API of gateways in private networks (同步与轮换 › 内网网关),
  * following internal/gateway: everyone in the organization sees the names,
  * the 内网网关 settings item shows where they run and deletes them, and a
- * gateway that database connections use cannot be deleted.
+ * gateway that database connections use cannot be deleted. Adding a gateway
+ * or registering one again gives a one-time command; the gateway shows in
+ * the list only once envarkd registers, which the mock never does.
  */
 import { HttpResponse, http } from 'msw';
 import type { Gateway, Problem } from '@/api/gen/types.gen';
@@ -15,6 +17,7 @@ const ORG = '/api/v1/orgs/:org';
 const SESSION_KEY = 'envark.mock.session';
 const ITEM = 'sync.gateways';
 const DAY = 86_400_000;
+const NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 interface MGateway {
   name: string;
@@ -88,6 +91,25 @@ function problem(status: number, code: string) {
   return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
 }
 
+function fieldProblem(location: string, code: string, status = 422, top = 'validation_failed') {
+  const body: Problem = { status, code: top, title: top, errors: [{ location, code, message: code }] };
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
+function token(name: string) {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const text = btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+  return {
+    name,
+    token: `egw_${text}`,
+    expires_at: ahead(3_600_000),
+    server: globalThis.location?.origin ?? '',
+  };
+}
+
 function caller(org: unknown): MUser | Response {
   const raw = globalThis.localStorage?.getItem(SESSION_KEY);
   if (!raw) return problem(401, 'unauthenticated');
@@ -125,6 +147,25 @@ export const gatewayHandlers = [
     const u = caller(params.org);
     if (u instanceof Response) return u;
     return HttpResponse.json({ enabled: true, gateways: current().map((g) => view(u, g)) });
+  }),
+
+  http.post(`${ORG}/gateways`, async ({ params, request }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!level(u).edit) return problem(403, 'forbidden');
+    const { name = '' } = (await request.json()) as { name?: string };
+    const n = name.trim();
+    if (!NAME.test(n)) return fieldProblem('body.name', 'invalid_gateway_name');
+    if (gatewayExists(n)) return fieldProblem('body.name', 'name_taken', 409, 'name_taken');
+    return HttpResponse.json(token(n), { status: 201 });
+  }),
+
+  http.post(`${ORG}/gateways/:name/token`, ({ params }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    if (!level(u).edit) return problem(403, 'forbidden');
+    if (!gatewayExists(String(params.name))) return problem(404, 'gateway_not_found');
+    return HttpResponse.json(token(String(params.name)), { status: 201 });
   }),
 
   http.delete(`${ORG}/gateways/:name`, ({ params }) => {

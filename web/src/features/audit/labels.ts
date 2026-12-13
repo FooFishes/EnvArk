@@ -98,6 +98,7 @@ const actions: Record<string, string> = {
   'database.credential_create': '申请动态凭据',
   'database.credential_revoke': '提前收回临时账号',
   'database.credential_drop': '删除临时账号',
+  'gateway.token_create': '生成内网网关注册命令',
   'gateway.register': '注册内网网关',
   'gateway.delete': '删除内网网关',
 };
