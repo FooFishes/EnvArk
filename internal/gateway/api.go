@@ -228,8 +228,9 @@ func (s *Service) register(ctx context.Context, org uuid.UUID, name string, repl
 		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &org, Action: audit.ActionGatewayRegister, ResourceType: "gateway", Resource: name,
-			ActorName: "内网网关 " + name,
-			Detail:    map[string]any{"replaced": exists, "token_created_by": byName},
+			// Registered with a token: recorded as the user who made it.
+			ActorName: byName,
+			Detail:    map[string]any{"replaced": exists},
 		})
 	})
 	if db.IsUniqueViolation(err, "gateways_name_key") {
