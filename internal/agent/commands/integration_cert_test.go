@@ -2,10 +2,10 @@ package commands
 
 import (
 	"context"
-	"errors"
 	"crypto"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
