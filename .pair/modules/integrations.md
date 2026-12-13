@@ -8,7 +8,7 @@ sections:
     confirmed_hash: "52754abedf46"
   rotation:
     confirmed_hash: "31f8fe89c3af"
-    pending: ["ab1adf2496d0", "1295ad0a464e", "34884838be7d", "c9620728bf77"]
+    pending: ["ab1adf2496d0", "bb5b60e3d0de", "1295ad0a464e", "34884838be7d", "c9620728bf77"]
   gateway:
     confirmed_hash: "2e4a7253721c"
 ---
@@ -95,6 +95,10 @@ EnvArk 只管理自己推送过的密钥，同步目标中原本就有的密钥�
 ## 自动轮换与动态凭据 {#rotation}
 
 EnvArk 支持定期更换数据库密码，也支持按需为成员创建有时限的临时数据库账号。两项能力都先在项目中添加数据库连接。
+
+### 两项能力 {#capabilities}
+
+自动轮换管理长期使用的账号，动态凭据管理用完即删的临时账号。
 
 | 能力 | 行为说明 | 首批支持的数据库 |
 |---|---|---|
