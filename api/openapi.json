@@ -2128,6 +2128,11 @@
             "maxLength": 63,
             "type": "string"
           },
+          "gateway": {
+            "description": "Name of the gateway to reach the database through; empty dials directly",
+            "maxLength": 63,
+            "type": "string"
+          },
           "grant_acl": {
             "description": "Redis only",
             "maxLength": 2000,
@@ -2676,6 +2681,10 @@
             "description": "Temporary account permissions are set, so credentials can be requested",
             "type": "boolean"
           },
+          "gateway": {
+            "description": "Gateway the database is reached through; empty dials directly",
+            "type": "string"
+          },
           "grant_acl": {
             "description": "Redis ACL rules of temporary accounts",
             "type": "string"
@@ -2738,6 +2747,7 @@
           "database",
           "username",
           "tls",
+          "gateway",
           "grant_roles",
           "grant_acl",
           "dynamic",
@@ -3075,6 +3085,91 @@
         "required": [
           "write",
           "delete"
+        ],
+        "type": "object"
+      },
+      "Gateway": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Address the gateway last connected from",
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/GatewayCan"
+          },
+          "connected_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "databases": {
+            "description": "Database connections reached through the gateway",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "When the gateway's certificate expires; renewed while connected",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "online",
+          "databases",
+          "created_by",
+          "created_at",
+          "can"
+        ],
+        "type": "object"
+      },
+      "GatewayCan": {
+        "additionalProperties": false,
+        "properties": {
+          "delete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delete"
+        ],
+        "type": "object"
+      },
+      "GatewaysOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "gateways": {
+            "items": {
+              "$ref": "#/components/schemas/Gateway"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "gateways"
         ],
         "type": "object"
       },
@@ -7249,6 +7344,11 @@
             "maxLength": 63,
             "type": "string"
           },
+          "gateway": {
+            "description": "Name of the gateway to reach the database through; empty dials directly",
+            "maxLength": 63,
+            "type": "string"
+          },
           "grant_acl": {
             "description": "Redis only",
             "maxLength": 2000,
@@ -7642,6 +7742,11 @@
         "properties": {
           "database": {
             "description": "PostgreSQL only, required there",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "gateway": {
+            "description": "Name of the gateway to reach the database through; empty dials directly",
             "maxLength": 63,
             "type": "string"
           },
@@ -12332,6 +12437,103 @@
         "summary": "Rotate now (立即轮换)",
         "tags": [
           "databases"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/gateways": {
+      "get": {
+        "operationId": "listGateways",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaysOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the gateways of the organization",
+        "tags": [
+          "gateways"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/gateways/{name}": {
+      "delete": {
+        "operationId": "deleteGateway",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a gateway: its certificate stops working and it disconnects",
+        "tags": [
+          "gateways"
         ]
       }
     },

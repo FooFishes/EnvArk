@@ -23,6 +23,8 @@ import (
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/gateway"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/instance"
@@ -34,6 +36,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers"
 	"github.com/FooFishes/EnvArk/internal/providers/databases"
+	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -52,6 +55,8 @@ type Deps struct {
 	Sessions *auth.Sessions
 	Log      *slog.Logger
 	Proxies  httpapi.TrustedProxies
+	// Gateways carries connections to databases in private networks.
+	Gateways *gateway.Hub
 }
 
 // Routes builds the HTTP handler. With zero Deps it still builds the complete
@@ -103,7 +108,10 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
-	databases.Register(api, &databases.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Log: d.Log})
+	databases.Register(api, &databases.Service{
+		DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
+	})
+	(&gateway.Service{DB: d.DB, Access: access, Hub: d.Gateways}).Register(api)
 	ca.Register(api, &ca.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, PublicURL: public.URL})
 	kmsSvc := &kms.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
 	kms.Register(api, kmsSvc)
@@ -168,6 +176,8 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(
 	}
 	d.Keys = seal.NewKeyring(root)
 	d.Sessions = auth.NewSessions(d.Redis, cfg.SessionIdle, cfg.SessionMaxAge)
+	gw, _ := cfg.GatewayPublic() // validated before Open
+	d.Gateways = &gateway.Hub{DB: d.DB, Keys: d.Keys, Log: log, PublicAddr: gw}
 	closeAll := func() {
 		_ = d.Redis.Close()
 		d.DB.Close()
@@ -189,6 +199,21 @@ func checkRootKey(ctx context.Context, d *db.DB, root crypto.Key) error {
 		return fmt.Errorf("%w: expected instance fingerprint %s", seal.ErrWrongRootKey, inst.Fingerprint)
 	}
 	return nil
+}
+
+// gatewayDialer reaches databases through their gateway; nil when gateways
+// are off, so such databases are refused rather than dialed directly.
+func gatewayDialer(d Deps) func(context.Context, gen.Database) dbcred.Dialer {
+	if !d.Gateways.Enabled() {
+		return nil
+	}
+	return func(ctx context.Context, x gen.Database) dbcred.Dialer {
+		name := ""
+		if g, err := d.DB.GetGatewayByID(ctx, *x.GatewayID); err == nil {
+			name = g.Name
+		}
+		return d.Gateways.Dialer(*x.GatewayID, name)
+	}
 }
 
 // NotifyingSecrets is a secrets service for background work that writes keys:
@@ -214,14 +239,24 @@ func Serve(ctx context.Context, d Deps) error {
 		WriteTimeout:      2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
 	}
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	// Sync targets are pushed in the background; replicas share the work.
 	go (&extsync.Service{
 		DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
 	}).Run(ctx)
 	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
 	// Passwords are rotated and temporary accounts dropped in the background.
-	go (&databases.Service{DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log}).Run(ctx)
+	go (&databases.Service{
+		DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
+	}).Run(ctx)
+	// Gateways in private networks connect to their own port.
+	if d.Gateways.Enabled() {
+		go func() {
+			if err := d.Gateways.Serve(ctx, d.Config.GatewayAddr); err != nil {
+				errc <- fmt.Errorf("gateway port: %w", err)
+			}
+		}()
+	}
 	go func() {
 		d.Log.Info("listening", "addr", srv.Addr, "version", Version)
 		errc <- srv.ListenAndServe()

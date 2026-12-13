@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -50,6 +51,15 @@ type Config struct {
 	// comma-separated; defaults to the origin of PublicURL.
 	WebAuthnOrigins string `env:"ENVARK_WEBAUTHN_ORIGINS"`
 
+	// GatewayAddr is where the gateway port listens, e.g. :8444; empty
+	// turns gateways off. The port terminates TLS itself: forward it at the
+	// TCP level, not through an HTTPS proxy, which would drop the client
+	// certificates of gateways.
+	GatewayAddr string `env:"ENVARK_GATEWAY_ADDR"`
+	// GatewayPublicAddr is host:port where gateways reach the gateway port;
+	// defaults to the host of PublicURL with the port of GatewayAddr.
+	GatewayPublicAddr string `env:"ENVARK_GATEWAY_PUBLIC_ADDR"`
+
 	LogLevel  string `env:"ENVARK_LOG_LEVEL" envDefault:"info"`
 	LogFormat string `env:"ENVARK_LOG_FORMAT" envDefault:"json"`
 }
@@ -84,7 +94,35 @@ func (c Config) ValidateForServe() error {
 	if _, err := c.Public(); err != nil {
 		errs = append(errs, err)
 	}
+	if _, err := c.GatewayPublic(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
+}
+
+// GatewayPublic is host:port where gateways reach the gateway port, or
+// empty when the port is off.
+func (c Config) GatewayPublic() (string, error) {
+	listen := strings.TrimSpace(c.GatewayAddr)
+	if listen == "" {
+		return "", nil
+	}
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", fmt.Errorf("ENVARK_GATEWAY_ADDR must be host:port or :port, got %q", c.GatewayAddr)
+	}
+	if addr := strings.TrimSpace(c.GatewayPublicAddr); addr != "" {
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return "", fmt.Errorf("ENVARK_GATEWAY_PUBLIC_ADDR must be host:port, got %q", c.GatewayPublicAddr)
+		}
+		return addr, nil
+	}
+	p, err := c.Public()
+	if err != nil || p.URL == "" {
+		return "", errors.New("set ENVARK_GATEWAY_PUBLIC_ADDR, or ENVARK_PUBLIC_URL, for gateways to find the gateway port")
+	}
+	u, _ := url.Parse(p.URL)
+	return net.JoinHostPort(u.Hostname(), port), nil
 }
 
 // Public is the derived external address of the Web console.

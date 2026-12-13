@@ -72,6 +72,7 @@ type Database struct {
 	// Username is empty for callers who may only request credentials.
 	Username        string      `json:"username" doc:"Administrator account; empty when the caller may only request credentials"`
 	TLS             string      `json:"tls" enum:"disable,require,verify-full"`
+	Gateway         string      `json:"gateway" doc:"Gateway the database is reached through; empty dials directly"`
 	GrantRoles      []string    `json:"grant_roles" doc:"PostgreSQL roles temporary accounts join"`
 	GrantACL        string      `json:"grant_acl" doc:"Redis ACL rules of temporary accounts"`
 	Dynamic         bool        `json:"dynamic" doc:"Temporary account permissions are set, so credentials can be requested"`
@@ -92,6 +93,7 @@ type DatabaseSettings struct {
 	TLS        string   `json:"tls,omitempty" enum:"disable,require,verify-full" doc:"Default disable"`
 	GrantRoles []string `json:"grant_roles,omitempty" maxItems:"20" doc:"PostgreSQL only"`
 	GrantACL   string   `json:"grant_acl,omitempty" maxLength:"2000" doc:"Redis only"`
+	Gateway    string   `json:"gateway,omitempty" maxLength:"63" doc:"Name of the gateway to reach the database through; empty dials directly"`
 }
 
 // ListDatabasesInput selects projects; none lists every project.
@@ -150,10 +152,10 @@ type UpdateDatabaseInput struct {
 	}
 }
 
-func (s *Service) describe(acc *policy.Access, project string, d gen.Database, rotations, live int) Database {
+func (s *Service) describe(acc *policy.Access, project, gateway string, d gen.Database, rotations, live int) Database {
 	out := Database{
 		Project: project, Name: d.Name, Kind: d.Kind, Host: d.Host, Port: int(d.Port), Database: d.DatabaseName,
-		TLS: d.Tls, GrantRoles: d.GrantRoles, GrantACL: d.GrantAcl, Dynamic: hasGrant(d),
+		TLS: d.Tls, Gateway: gateway, GrantRoles: d.GrantRoles, GrantACL: d.GrantAcl, Dynamic: hasGrant(d),
 		Rotations: rotations, LiveCredentials: live, CreatedBy: d.CreatedByName, CreatedAt: d.CreatedAt,
 		Can: DatabaseCan{Manage: canManage(acc, d.ProjectID, d.Name), Request: canRequest(acc, d.ProjectID, d.Name)},
 	}
@@ -189,7 +191,7 @@ func (s *Service) list(ctx context.Context, in *ListDatabasesInput) (*DatabasesO
 			DatabaseName: r.DatabaseName, Username: r.Username, Tls: r.Tls, GrantRoles: r.GrantRoles, GrantAcl: r.GrantAcl,
 			CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}
-		out.Body.Databases = append(out.Body.Databases, s.describe(acc, r.ProjectName, d, int(r.Rotations), int(r.LiveCredentials)))
+		out.Body.Databases = append(out.Body.Databases, s.describe(acc, r.ProjectName, r.GatewayName, d, int(r.Rotations), int(r.LiveCredentials)))
 	}
 	return out, nil
 }
@@ -219,7 +221,15 @@ func (s *Service) output(ctx context.Context, acc *policy.Access, project string
 			live++
 		}
 	}
-	return &DatabaseOutput{Body: s.describe(acc, project, d, rot, live)}, nil
+	gateway := ""
+	if d.GatewayID != nil {
+		g, err := s.DB.GetGatewayByID(ctx, *d.GatewayID)
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		gateway = g.Name
+	}
+	return &DatabaseOutput{Body: s.describe(acc, project, gateway, d, rot, live)}, nil
 }
 
 // settings validates the settings of a kind and returns them normalized,
@@ -283,6 +293,23 @@ func settings(kind string, st DatabaseSettings) (gen.Database, []apierr.FieldErr
 
 func validName(name string) bool { return policy.ValidName(name) }
 
+// gateway finds the gateway a connection names; none dials directly.
+func (s *Service) gateway(ctx context.Context, org uuid.UUID, name string) (*uuid.UUID, *apierr.FieldError, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil, nil
+	}
+	g, err := s.DB.GetGateway(ctx, gen.GetGatewayParams{OrgID: org, Name: name})
+	if db.IsNotFound(err) {
+		f := apierr.Field("body.gateway", CodeGatewayNotFound, "no gateway of this name")
+		return nil, &f, nil
+	}
+	if err != nil {
+		return nil, nil, apierr.Internal(err)
+	}
+	return &g.ID, nil, nil
+}
+
 func (s *Service) create(ctx context.Context, in *CreateDatabaseInput) (*DatabaseOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
@@ -296,6 +323,13 @@ func (s *Service) create(ctx context.Context, in *CreateDatabaseInput) (*Databas
 		return nil, apierr.Forbidden()
 	}
 	d, fields := settings(in.Body.Kind, in.Body.DatabaseSettings)
+	if gw, field, err := s.gateway(ctx, acc.Org.ID, in.Body.Gateway); err != nil {
+		return nil, err
+	} else if field != nil {
+		fields = append(fields, *field)
+	} else {
+		d.GatewayID = gw
+	}
 	d.Name = strings.TrimSpace(in.Body.Name)
 	if !validName(d.Name) {
 		fields = append(fields, apierr.Field("body.name", CodeInvalidName, "lowercase letters, digits and hyphens"))
@@ -315,7 +349,7 @@ func (s *Service) create(ctx context.Context, in *CreateDatabaseInput) (*Databas
 		if err := q.CreateDatabase(ctx, gen.CreateDatabaseParams{
 			ID: d.ID, OrgID: d.OrgID, ProjectID: d.ProjectID, Name: d.Name, Kind: d.Kind, Host: d.Host, Port: d.Port,
 			DatabaseName: d.DatabaseName, Username: d.Username, Password: d.Password, Tls: d.Tls,
-			GrantRoles: d.GrantRoles, GrantAcl: d.GrantAcl, CreatedBy: d.CreatedBy, CreatedByName: d.CreatedByName,
+			GrantRoles: d.GrantRoles, GrantAcl: d.GrantAcl, GatewayID: d.GatewayID, CreatedBy: d.CreatedBy, CreatedByName: d.CreatedByName,
 		}); err != nil {
 			return err
 		}
@@ -364,6 +398,13 @@ func (s *Service) test(ctx context.Context, in *TestDatabaseInput) (*struct{}, e
 		return nil, err
 	}
 	d, fields := settings(in.Body.Kind, in.Body.DatabaseSettings)
+	if gw, field, err := s.gateway(ctx, acc.Org.ID, in.Body.Gateway); err != nil {
+		return nil, err
+	} else if field != nil {
+		fields = append(fields, *field)
+	} else {
+		d.GatewayID = gw
+	}
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}
@@ -389,7 +430,7 @@ func (s *Service) test(ctx context.Context, in *TestDatabaseInput) (*struct{}, e
 	} else if !canCreate(acc, p.ID) {
 		return nil, apierr.Forbidden()
 	}
-	e, err := dbcred.Open(configOf(d, pw), s.dialer(d))
+	e, err := dbcred.Open(configOf(d, pw), s.dialer(ctx, d))
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -419,6 +460,13 @@ func (s *Service) update(ctx context.Context, in *UpdateDatabaseInput) (*Databas
 		return nil, apierr.Forbidden()
 	}
 	d, fields := settings(cur.Kind, in.Body.DatabaseSettings)
+	if gw, field, err := s.gateway(ctx, acc.Org.ID, in.Body.Gateway); err != nil {
+		return nil, err
+	} else if field != nil {
+		fields = append(fields, *field)
+	} else {
+		d.GatewayID = gw
+	}
 	d.Name = cur.Name
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
@@ -435,7 +483,7 @@ func (s *Service) update(ctx context.Context, in *UpdateDatabaseInput) (*Databas
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		if err := q.UpdateDatabase(ctx, gen.UpdateDatabaseParams{
 			ID: d.ID, Name: d.Name, Host: d.Host, Port: d.Port, DatabaseName: d.DatabaseName, Username: d.Username,
-			Password: d.Password, Tls: d.Tls, GrantRoles: d.GrantRoles, GrantAcl: d.GrantAcl,
+			Password: d.Password, Tls: d.Tls, GrantRoles: d.GrantRoles, GrantAcl: d.GrantAcl, GatewayID: d.GatewayID,
 		}); err != nil {
 			return err
 		}

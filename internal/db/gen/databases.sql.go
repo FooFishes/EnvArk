@@ -16,21 +16,30 @@ const claimDueCredential = `-- name: ClaimDueCredential :one
 update db_credentials
 set lease_until = now() + make_interval(secs => $1::float8)
 where id = (
-    select id from db_credentials
-    where dropped_at is null
-      and (expires_at <= now() or revoked_at is not null)
-      and (next_attempt_at is null or next_attempt_at <= now())
-      and (lease_until is null or lease_until < now())
-    order by coalesce(next_attempt_at, expires_at)
+    select c.id from db_credentials c
+    join databases d on d.id = c.database_id
+    left join gateways g on g.id = d.gateway_id
+    where c.dropped_at is null
+      and (c.expires_at <= now() or c.revoked_at is not null)
+      and (c.next_attempt_at is null or c.next_attempt_at <= now())
+      and (c.lease_until is null or c.lease_until < now())
+      and (d.gateway_id is null or d.gateway_id = any($2::uuid[])
+           or g.online_until is null or g.online_until < now())
+    order by coalesce(c.next_attempt_at, c.expires_at)
     limit 1
-    for update skip locked
+    for update of c skip locked
 )
 returning id
 `
 
+type ClaimDueCredentialParams struct {
+	LeaseSeconds float64
+	Gateways     []uuid.UUID
+}
+
 // Takes an expired or revoked account that is still in the database.
-func (q *Queries) ClaimDueCredential(ctx context.Context, leaseSeconds float64) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, claimDueCredential, leaseSeconds)
+func (q *Queries) ClaimDueCredential(ctx context.Context, arg ClaimDueCredentialParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, claimDueCredential, arg.LeaseSeconds, arg.Gateways)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -40,18 +49,29 @@ const claimDueRotation = `-- name: ClaimDueRotation :one
 update db_rotations
 set lease_until = now() + make_interval(secs => $1::float8)
 where id = (
-    select id from db_rotations
-    where next_at <= now() and (lease_until is null or lease_until < now())
-    order by next_at
+    select r.id from db_rotations r
+    join databases d on d.id = r.database_id
+    left join gateways g on g.id = d.gateway_id
+    where r.next_at <= now() and (r.lease_until is null or r.lease_until < now())
+      and (d.gateway_id is null or d.gateway_id = any($2::uuid[])
+           or g.online_until is null or g.online_until < now())
+    order by r.next_at
     limit 1
-    for update skip locked
+    for update of r skip locked
 )
 returning id
 `
 
+type ClaimDueRotationParams struct {
+	LeaseSeconds float64
+	Gateways     []uuid.UUID
+}
+
 // Takes the rotation that is due first and holds it for the lease.
-func (q *Queries) ClaimDueRotation(ctx context.Context, leaseSeconds float64) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, claimDueRotation, leaseSeconds)
+// A database behind a gateway is taken by the replica the gateway is
+// connected to; one offline everywhere is taken anywhere, to record the failure.
+func (q *Queries) ClaimDueRotation(ctx context.Context, arg ClaimDueRotationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, claimDueRotation, arg.LeaseSeconds, arg.Gateways)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -87,9 +107,9 @@ func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialPara
 
 const createDatabase = `-- name: CreateDatabase :exec
 insert into databases (id, org_id, project_id, name, kind, host, port, database_name, username, password, tls,
-                       grant_roles, grant_acl, created_by, created_by_name)
+                       grant_roles, grant_acl, gateway_id, created_by, created_by_name)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12, $13, $14, $15)
+        $12, $13, $14, $15, $16)
 `
 
 type CreateDatabaseParams struct {
@@ -106,6 +126,7 @@ type CreateDatabaseParams struct {
 	Tls           string
 	GrantRoles    []string
 	GrantAcl      string
+	GatewayID     *uuid.UUID
 	CreatedBy     *uuid.UUID
 	CreatedByName string
 }
@@ -125,6 +146,7 @@ func (q *Queries) CreateDatabase(ctx context.Context, arg CreateDatabaseParams) 
 		arg.Tls,
 		arg.GrantRoles,
 		arg.GrantAcl,
+		arg.GatewayID,
 		arg.CreatedBy,
 		arg.CreatedByName,
 	)
@@ -318,7 +340,7 @@ func (q *Queries) GetCredential(ctx context.Context, id uuid.UUID) (GetCredentia
 }
 
 const getDatabase = `-- name: GetDatabase :one
-select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.password, d.tls, d.grant_roles, d.grant_acl, d.created_by, d.created_by_name, d.created_at, d.updated_at, p.name as project_name
+select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.password, d.tls, d.grant_roles, d.grant_acl, d.created_by, d.created_by_name, d.created_at, d.updated_at, d.gateway_id, p.name as project_name
 from databases d
 join projects p on p.id = d.project_id
 where d.project_id = $1 and d.name = $2
@@ -347,6 +369,7 @@ type GetDatabaseRow struct {
 	CreatedByName string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	GatewayID     *uuid.UUID
 	ProjectName   string
 }
 
@@ -371,13 +394,14 @@ func (q *Queries) GetDatabase(ctx context.Context, arg GetDatabaseParams) (GetDa
 		&i.CreatedByName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GatewayID,
 		&i.ProjectName,
 	)
 	return i, err
 }
 
 const getDatabaseByID = `-- name: GetDatabaseByID :one
-select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.password, d.tls, d.grant_roles, d.grant_acl, d.created_by, d.created_by_name, d.created_at, d.updated_at, p.name as project_name
+select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.password, d.tls, d.grant_roles, d.grant_acl, d.created_by, d.created_by_name, d.created_at, d.updated_at, d.gateway_id, p.name as project_name
 from databases d
 join projects p on p.id = d.project_id
 where d.id = $1
@@ -401,6 +425,7 @@ type GetDatabaseByIDRow struct {
 	CreatedByName string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	GatewayID     *uuid.UUID
 	ProjectName   string
 }
 
@@ -425,6 +450,7 @@ func (q *Queries) GetDatabaseByID(ctx context.Context, id uuid.UUID) (GetDatabas
 		&i.CreatedByName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GatewayID,
 		&i.ProjectName,
 	)
 	return i, err
@@ -700,9 +726,11 @@ func (q *Queries) ListDatabaseNamesInProject(ctx context.Context, projectID uuid
 const listDatabases = `-- name: ListDatabases :many
 select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.tls,
        d.grant_roles, d.grant_acl, d.created_by_name, d.created_at, d.updated_at, p.name as project_name,
+       coalesce(g.name, '')::text as gateway_name,
        coalesce(rc.n, 0)::int as rotations, coalesce(cc.n, 0)::int as live_credentials
 from databases d
 join projects p on p.id = d.project_id
+left join gateways g on g.id = d.gateway_id
 left join (select database_id, count(*) as n from db_rotations group by database_id) rc on rc.database_id = d.id
 left join (select database_id, count(*) as n from db_credentials where dropped_at is null group by database_id) cc on cc.database_id = d.id
 where d.org_id = $1
@@ -726,6 +754,7 @@ type ListDatabasesRow struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	ProjectName     string
+	GatewayName     string
 	Rotations       int32
 	LiveCredentials int32
 }
@@ -756,6 +785,7 @@ func (q *Queries) ListDatabases(ctx context.Context, orgID uuid.UUID) ([]ListDat
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ProjectName,
+			&i.GatewayName,
 			&i.Rotations,
 			&i.LiveCredentials,
 		); err != nil {
@@ -948,8 +978,9 @@ func (q *Queries) SetRotationPending(ctx context.Context, arg SetRotationPending
 const updateDatabase = `-- name: UpdateDatabase :exec
 update databases
 set name = $1, host = $2, port = $3, database_name = $4, username = $5,
-    password = $6, tls = $7, grant_roles = $8, grant_acl = $9, updated_at = now()
-where id = $10
+    password = $6, tls = $7, grant_roles = $8, grant_acl = $9,
+    gateway_id = $10, updated_at = now()
+where id = $11
 `
 
 type UpdateDatabaseParams struct {
@@ -962,6 +993,7 @@ type UpdateDatabaseParams struct {
 	Tls          string
 	GrantRoles   []string
 	GrantAcl     string
+	GatewayID    *uuid.UUID
 	ID           uuid.UUID
 }
 
@@ -976,6 +1008,7 @@ func (q *Queries) UpdateDatabase(ctx context.Context, arg UpdateDatabaseParams) 
 		arg.Tls,
 		arg.GrantRoles,
 		arg.GrantAcl,
+		arg.GatewayID,
 		arg.ID,
 	)
 	return err

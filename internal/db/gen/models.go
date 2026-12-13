@@ -248,6 +248,7 @@ type Database struct {
 	CreatedByName string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	GatewayID     *uuid.UUID
 }
 
 type DbCredential struct {
@@ -303,6 +304,30 @@ type Folder struct {
 	Path          string
 	CreatedAt     time.Time
 	DeletedAt     *time.Time
+}
+
+type Gateway struct {
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	Name            string
+	Serial          string
+	PrevSerial      *string
+	NotAfter        time.Time
+	CreatedBy       *uuid.UUID
+	CreatedByName   string
+	CreatedAt       time.Time
+	LastConnectedAt *time.Time
+	LastAddress     string
+	Hostname        string
+	Version         string
+	OnlineUntil     *time.Time
+}
+
+type GatewayCa struct {
+	ID        int16
+	Cert      []byte
+	KeySealed []byte
+	CreatedAt time.Time
 }
 
 type IdentityProvider struct {

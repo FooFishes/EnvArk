@@ -10,7 +10,9 @@ package databases
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net"
 	"strings"
 	"time"
 	"uuid"
@@ -20,6 +22,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/providers"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -44,6 +47,7 @@ const (
 	CodeBusy             = "rotation_busy"
 	CodeProjectNotFound  = "project_not_found"
 	CodeDatabaseNotFound = "database_not_found"
+	CodeGatewayNotFound  = "gateway_not_found"
 	// CodeSaveFailed: the database has the new password but saving it to the
 	// key failed; the next attempt saves the same password.
 	CodeSaveFailed = "save_failed"
@@ -73,9 +77,12 @@ type Service struct {
 	Access  *policy.Loader
 	Secrets *secrets.Service
 	Log     *slog.Logger
-	// Dialer returns how to reach a database; nil dials directly. The
-	// gateway of a private network replaces it.
-	Dialer func(d gen.Database) dbcred.Dialer
+	// Dialer returns how to reach a database through its gateway; nil, or
+	// a nil result, dials directly.
+	Dialer func(ctx context.Context, d gen.Database) dbcred.Dialer
+	// LocalGateways lists the gateways connected to this replica, whose
+	// databases this replica's worker takes.
+	LocalGateways func() []uuid.UUID
 	// Now is replaced by tests.
 	Now func() time.Time
 }
@@ -181,14 +188,27 @@ func (s *Service) engine(ctx context.Context, d gen.Database) (dbcred.Engine, er
 	if err != nil {
 		return nil, err
 	}
-	return dbcred.Open(configOf(d, pw), s.dialer(d))
+	return dbcred.Open(configOf(d, pw), s.dialer(ctx, d))
 }
 
-func (s *Service) dialer(d gen.Database) dbcred.Dialer {
-	if s.Dialer == nil {
+func (s *Service) localGateways() []uuid.UUID {
+	if s.LocalGateways == nil {
+		return []uuid.UUID{}
+	}
+	return s.LocalGateways()
+}
+
+func (s *Service) dialer(ctx context.Context, d gen.Database) dbcred.Dialer {
+	if d.GatewayID == nil {
 		return nil
 	}
-	return s.Dialer(d)
+	if s.Dialer == nil {
+		// A database behind a gateway is never dialed directly.
+		return func(context.Context, string, string) (net.Conn, error) {
+			return nil, providers.Fail(providers.ReasonUnreachable, errors.New("the gateway port of this server is off"))
+		}
+	}
+	return s.Dialer(ctx, d)
 }
 
 func configOf(d gen.Database, password string) dbcred.Config {

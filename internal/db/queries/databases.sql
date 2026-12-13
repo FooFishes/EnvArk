@@ -1,9 +1,11 @@
 -- name: ListDatabases :many
 select d.id, d.org_id, d.project_id, d.name, d.kind, d.host, d.port, d.database_name, d.username, d.tls,
        d.grant_roles, d.grant_acl, d.created_by_name, d.created_at, d.updated_at, p.name as project_name,
+       coalesce(g.name, '')::text as gateway_name,
        coalesce(rc.n, 0)::int as rotations, coalesce(cc.n, 0)::int as live_credentials
 from databases d
 join projects p on p.id = d.project_id
+left join gateways g on g.id = d.gateway_id
 left join (select database_id, count(*) as n from db_rotations group by database_id) rc on rc.database_id = d.id
 left join (select database_id, count(*) as n from db_credentials where dropped_at is null group by database_id) cc on cc.database_id = d.id
 where d.org_id = $1
@@ -23,14 +25,15 @@ where d.id = $1;
 
 -- name: CreateDatabase :exec
 insert into databases (id, org_id, project_id, name, kind, host, port, database_name, username, password, tls,
-                       grant_roles, grant_acl, created_by, created_by_name)
+                       grant_roles, grant_acl, gateway_id, created_by, created_by_name)
 values (@id, @org_id, @project_id, @name, @kind, @host, @port, @database_name, @username, @password, @tls,
-        @grant_roles, @grant_acl, @created_by, @created_by_name);
+        @grant_roles, @grant_acl, @gateway_id, @created_by, @created_by_name);
 
 -- name: UpdateDatabase :exec
 update databases
 set name = @name, host = @host, port = @port, database_name = @database_name, username = @username,
-    password = @password, tls = @tls, grant_roles = @grant_roles, grant_acl = @grant_acl, updated_at = now()
+    password = @password, tls = @tls, grant_roles = @grant_roles, grant_acl = @grant_acl,
+    gateway_id = @gateway_id, updated_at = now()
 where id = @id;
 
 -- name: DeleteDatabase :exec
@@ -96,12 +99,18 @@ select secret_id from db_rotations where secret_id = any(@ids::uuid[]);
 -- Takes the rotation that is due first and holds it for the lease.
 update db_rotations
 set lease_until = now() + make_interval(secs => @lease_seconds::float8)
+-- A database behind a gateway is taken by the replica the gateway is
+-- connected to; one offline everywhere is taken anywhere, to record the failure.
 where id = (
-    select id from db_rotations
-    where next_at <= now() and (lease_until is null or lease_until < now())
-    order by next_at
+    select r.id from db_rotations r
+    join databases d on d.id = r.database_id
+    left join gateways g on g.id = d.gateway_id
+    where r.next_at <= now() and (r.lease_until is null or r.lease_until < now())
+      and (d.gateway_id is null or d.gateway_id = any(@gateways::uuid[])
+           or g.online_until is null or g.online_until < now())
+    order by r.next_at
     limit 1
-    for update skip locked
+    for update of r skip locked
 )
 returning id;
 
@@ -158,14 +167,18 @@ where id = @id and dropped_at is null and revoked_at is null;
 update db_credentials
 set lease_until = now() + make_interval(secs => @lease_seconds::float8)
 where id = (
-    select id from db_credentials
-    where dropped_at is null
-      and (expires_at <= now() or revoked_at is not null)
-      and (next_attempt_at is null or next_attempt_at <= now())
-      and (lease_until is null or lease_until < now())
-    order by coalesce(next_attempt_at, expires_at)
+    select c.id from db_credentials c
+    join databases d on d.id = c.database_id
+    left join gateways g on g.id = d.gateway_id
+    where c.dropped_at is null
+      and (c.expires_at <= now() or c.revoked_at is not null)
+      and (c.next_attempt_at is null or c.next_attempt_at <= now())
+      and (c.lease_until is null or c.lease_until < now())
+      and (d.gateway_id is null or d.gateway_id = any(@gateways::uuid[])
+           or g.online_until is null or g.online_until < now())
+    order by coalesce(c.next_attempt_at, c.expires_at)
     limit 1
-    for update skip locked
+    for update of c skip locked
 )
 returning id;
 

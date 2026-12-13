@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
 )
 
 // Run rotates due passwords and drops expired or revoked temporary accounts
@@ -26,7 +27,7 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) RunDue(ctx context.Context) int {
 	n := 0
 	for ctx.Err() == nil {
-		id, err := s.DB.ClaimDueRotation(ctx, lease.Seconds())
+		id, err := s.DB.ClaimDueRotation(ctx, gen.ClaimDueRotationParams{LeaseSeconds: lease.Seconds(), Gateways: s.localGateways()})
 		if db.IsNotFound(err) {
 			break
 		}
@@ -40,7 +41,7 @@ func (s *Service) RunDue(ctx context.Context) int {
 		n++
 	}
 	for ctx.Err() == nil {
-		id, err := s.DB.ClaimDueCredential(ctx, lease.Seconds())
+		id, err := s.DB.ClaimDueCredential(ctx, gen.ClaimDueCredentialParams{LeaseSeconds: lease.Seconds(), Gateways: s.localGateways()})
 		if db.IsNotFound(err) {
 			break
 		}
