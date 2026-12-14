@@ -243,7 +243,14 @@ html:active-view-transition-type(pop)::view-transition-new(*.slide) {
   view-transition-class: slide;
 }
 
-html:active-view-transition:not(:active-view-transition-type(tab)) [data-surface] {
+/*
+ * Named by the page types themselves, not as "not a tab": Firefox keeps a
+ * :not(:active-view-transition-type()) match after the transition ends, which
+ * left every panel without its background for good.
+ */
+html:active-view-transition-type(push) [data-surface],
+html:active-view-transition-type(pop) [data-surface],
+html:active-view-transition-type(section) [data-surface] {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
