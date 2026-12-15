@@ -46,6 +46,10 @@ export interface MPolicy {
   scope: string;
   actions: string[];
   createdAt: string;
+  /** A temporary grant (临时授权) is taken back at expiresAt, or after one use. */
+  expiresAt?: string;
+  singleUse?: boolean;
+  createdBy?: string;
 }
 
 export interface MembersState {
@@ -152,6 +156,7 @@ function seed(): MembersState {
     scope: string,
     actions: string[],
     days: number,
+    temporary: Pick<MPolicy, 'expiresAt' | 'singleUse'> = {},
   ) => {
     if (!subjectId || !db.projects.some((p) => p.name === project)) return;
     policies.push({
@@ -162,6 +167,8 @@ function seed(): MembersState {
       scope,
       actions,
       createdAt: ago(days * DAY),
+      createdBy: 'alice',
+      ...temporary,
     });
   };
   policy('group', backend.id, 'payment-api', 'dev:/*', ['list', 'read', 'write', 'delete', 'rollback'], 90);
@@ -169,6 +176,13 @@ function seed(): MembersState {
   policy('group', backend.id, 'web-app', 'dev:/*', ['list', 'read', 'write'], 70);
   policy('group', ops.id, 'data-pipeline', 'prod:/*', ['list'], 50);
   policy('user', user('bob')?.id, 'shared', 'prod:/ai/OPENAI_API_KEY', ['read'], 10);
+  policy('user', user('bob')?.id, 'payment-api', 'prod:/stripe/*', ['list', 'read'], 0, {
+    expiresAt: new Date(Date.now() + 2 * DAY + 3_600_000).toISOString(),
+  });
+  policy('group', ops.id, 'data-pipeline', 'prod:/db/PASSWORD', ['read'], 0, {
+    expiresAt: new Date(Date.now() + 4.5 * 3_600_000).toISOString(),
+    singleUse: true,
+  });
 
   return { accounts, groups, roles: [release], bindings, policies };
 }

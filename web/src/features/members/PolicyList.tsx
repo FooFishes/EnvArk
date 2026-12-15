@@ -5,6 +5,7 @@ import { KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
 import { deletePolicyMutation, listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Policy } from '@/api/gen/types.gen';
+import { dateTime, untilLabel } from '@/lib/format';
 import { Button, buttonClass, ConfirmDialog, EmptyState, FilterChip, Input, layout, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
@@ -157,7 +158,17 @@ export function PolicyList({
                       <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
                     </td>
                     <td>
-                      <ActionTags scope={p.scope} actions={p.actions} />
+                      <span className={styles.stack}>
+                        <ActionTags scope={p.scope} actions={p.actions} />
+                        {isTemporary(p) && (
+                          <span
+                            className={styles.meta}
+                            title={p.expires_at ? dateTime(p.expires_at) : undefined}
+                          >
+                            {`临时授权：${termLabel(p)}`}
+                          </span>
+                        )}
+                      </span>
                     </td>
                     <td className={styles.right}>
                       {edit && (
@@ -219,13 +230,24 @@ function revokeDescription(p: Policy): string {
   return sentence(p.subject.name, '将失去', p.project.name, '中', p.scope, '的', actions, '权限。');
 }
 
+/** A temporary grant (临时授权) is taken back at its expiry or after one use. */
+export const isTemporary = (p: Policy) => Boolean(p.expires_at) || p.single_use;
+
+/** When a temporary grant is taken back: 2 天后到期，单次有效. */
+export function termLabel(p: Policy): string {
+  const parts = [];
+  if (p.expires_at) parts.push(`${untilLabel(p.expires_at)}到期`);
+  if (p.single_use) parts.push('单次有效');
+  return parts.join('，');
+}
+
 /** 用户组, 用户, or the kind of machine identity: AppRole, OIDC 信任规则. */
-function subjectMeta(p: Policy): string {
+export function subjectMeta(p: Policy): string {
   if (p.subject.type === 'machine' && p.subject.kind) return machineKindLabels[p.subject.kind];
   return subjectTypeLabels[p.subject.type] ?? p.subject.type;
 }
 
-function SubjectLink({ org, policy }: { org: string; policy: Policy }) {
+export function SubjectLink({ org, policy }: { org: string; policy: Policy }) {
   const access = useMembersAccess(org);
   const s = policy.subject;
   if (s.type === 'machine' && s.kind && access.machines !== 'none') {

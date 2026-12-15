@@ -12,6 +12,7 @@ export const memberTabs = [
   { key: 'roles', label: '身份', item: 'members.roles', to: '/o/$org/members/roles' },
   { key: 'machines', label: '机器身份', item: 'members.machine', to: '/o/$org/members/machines' },
   { key: 'policies', label: '路径策略', item: 'members.policies', to: '/o/$org/members/policies' },
+  { key: 'jit', label: '临时授权', item: 'members.jit', to: '/o/$org/members/jit' },
 ] as const;
 
 export type MemberTab = (typeof memberTabs)[number]['key'];
@@ -24,6 +25,7 @@ export interface MembersAccess {
   roles: Level;
   machines: Level;
   policies: Level;
+  jit: Level;
 }
 
 /** The caller's levels; 机器身份 counts only once the server delivers machine identities. */
@@ -37,6 +39,7 @@ export function membersAccess(
     roles: permission(access, 'members.roles'),
     machines: hasCapability(meta, 'machine_identities') ? permission(access, 'members.machine') : 'none',
     policies: permission(access, 'members.policies'),
+    jit: hasCapability(meta, 'jit') ? permission(access, 'members.jit') : 'none',
   };
 }
 
@@ -62,6 +65,7 @@ export async function requireMembersItem(
   const [meta, access] = await Promise.all([loadMeta(qc), requireOrg(qc, org)]);
   if (!hasCapability(meta, 'members')) throw notFound();
   if (item === 'members.machine' && !hasCapability(meta, 'machine_identities')) throw notFound();
+  if (item === 'members.jit' && !hasCapability(meta, 'jit')) throw notFound();
   const levels = membersAccess(access, meta);
   const allowed = item
     ? permission(access, item) !== 'none'

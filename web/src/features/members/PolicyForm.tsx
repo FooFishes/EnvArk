@@ -68,6 +68,29 @@ const defaultActions = (kind: ResourceKind | null) =>
           ? ['creds']
           : DEFAULT_ACTIONS;
 
+/** How long a grant lasts: for good, a preset length, or until a chosen time. */
+type Term = 'forever' | '1h' | '1d' | '7d' | 'custom';
+const termChoices: { id: Term; label: string }[] = [
+  { id: 'forever', label: '长期' },
+  { id: '1h', label: '1 小时' },
+  { id: '1d', label: '1 天' },
+  { id: '7d', label: '7 天' },
+  { id: 'custom', label: '指定时间' },
+];
+const HOUR = 3_600_000;
+/** Single-use grants wait for how a use is counted. */
+const SINGLE_USE = false;
+const termLength: Partial<Record<Term, number>> = { '1h': HOUR, '1d': 24 * HOUR, '7d': 7 * 24 * HOUR };
+
+/** The expiry of a term, as ISO text; undefined for good or an unfinished custom time. */
+function expiryOf(term: Term, custom: string): string | undefined {
+  const length = termLength[term];
+  if (length) return new Date(Date.now() + length).toISOString();
+  if (term !== 'custom' || !custom) return undefined;
+  const at = new Date(custom);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+}
+
 /** How the form names one resource of a kind and every one of them. */
 const resourceWords: Record<ResourceKind, { one: string; unit: string; all: string }> = {
   kms: { one: 'KMS 密钥', unit: '把', all: '全部 KMS 密钥' },
@@ -89,6 +112,8 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     scopeHint: useId(),
     status: useId(),
     actions: useId(),
+    term: useId(),
+    until: useId(),
   };
   const canUsers = access.users !== 'none';
   const canGroups = access.groups !== 'none';
@@ -112,6 +137,9 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const [project, setProject] = useState<string | null>(initial.project ?? null);
   const [scope, setScope] = useState('');
   const [actions, setActions] = useState<string[]>(DEFAULT_ACTIONS);
+  const [term, setTerm] = useState<Term>('forever');
+  const [until, setUntil] = useState('');
+  const [singleUse, setSingleUse] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const { data: group } = useQuery({
@@ -207,7 +235,13 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const actionsError =
     (submitted && actions.length === 0 ? '未勾选动作权限' : undefined) ??
     memberFieldError(create.error, 'body.actions');
-  const fieldErrors = Boolean(subjectError || projectError || scopeError || actionsError);
+  const untilError =
+    (submitted && term === 'custom' && !expiryOf(term, until) ? '未填写到期时间' : undefined) ??
+    (term === 'custom' && until && new Date(until).getTime() <= Date.now()
+      ? '到期时间须晚于现在'
+      : undefined) ??
+    memberFieldError(create.error, 'body.expires_at');
+  const fieldErrors = Boolean(subjectError || projectError || scopeError || actionsError || untilError);
   const formError = create.error && !fieldErrors ? memberError(create.error) : undefined;
 
   const dirty =
@@ -215,7 +249,9 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     subject !== (initial.subject ?? null) ||
     project !== (initial.project ?? null) ||
     scope !== '' ||
-    actions.join() !== DEFAULT_ACTIONS.join();
+    actions.join() !== DEFAULT_ACTIONS.join() ||
+    term !== 'forever' ||
+    singleUse;
   // Switching between secret paths, KMS keys and certificates swaps the actions offered.
   const setScopeText = (text: string) => {
     const next = resourceKind(text);
@@ -232,15 +268,25 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     setSubmitted(true);
     create.reset();
     if (!subject || !project || actions.length === 0 || scopeProblem(scope) || !scope.trim()) return;
+    const expiresAt = expiryOf(term, until);
+    if (term === 'custom' && (!expiresAt || new Date(expiresAt).getTime() <= Date.now())) return;
     create.mutate(
       {
         path: { org },
-        body: { subject_type: subjectType, subject_id: subject, project, scope: scope.trim(), actions },
+        body: {
+          subject_type: subjectType,
+          subject_id: subject,
+          project,
+          scope: scope.trim(),
+          actions,
+          expires_at: expiresAt,
+          single_use: singleUse || undefined,
+        },
       },
       {
         onSuccess: () => {
           void invalidateMembers(qc);
-          toast('已新建路径策略');
+          toast(expiresAt || singleUse ? '已新建临时授权' : '已新建路径策略');
           void navigate({ to: '/o/$org/members/policies', params: { org }, ignoreBlocker: true });
         },
       },
@@ -416,6 +462,62 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               );
             })}
           </div>
+        </Step>
+
+        <Step
+          n={5}
+          labelId={ids.term}
+          label="有效期"
+          error={untilError}
+          hint={
+            term === 'forever' && !singleUse ? undefined : '到期或使用后自动收回，同时列在「临时授权」标签页'
+          }
+          group
+        >
+          <div className={p.line}>
+            <div className={p.segments}>
+              {termChoices.map((t) => (
+                <FilterChip
+                  key={t.id}
+                  pressed={term === t.id}
+                  onClick={() => {
+                    create.reset();
+                    setTerm(t.id);
+                  }}
+                >
+                  {t.label}
+                </FilterChip>
+              ))}
+            </div>
+            {term === 'custom' && (
+              <Input
+                id={ids.until}
+                type="datetime-local"
+                aria-label="到期时间"
+                invalid={Boolean(untilError)}
+                value={until}
+                onChange={(e) => {
+                  create.reset();
+                  setUntil(e.target.value);
+                }}
+              />
+            )}
+          </div>
+          {SINGLE_USE && (
+            <Checkbox
+              checked={singleUse}
+              onCheckedChange={(c) => {
+                create.reset();
+                setSingleUse(c === true);
+              }}
+              label={
+                <span className={p.actionText}>
+                  <span className={styles.name}>单次有效</span>
+                  <span className={styles.meta}>使用一次后自动收回</span>
+                </span>
+              }
+            />
+          )}
         </Step>
 
         <div className={p.foot}>

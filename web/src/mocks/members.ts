@@ -219,9 +219,16 @@ function policyView(p: MPolicy): Policy {
     project: { id: project?.id ?? '', name: p.project },
     scope: p.scope,
     actions: p.actions,
+    expires_at: p.expiresAt,
+    single_use: p.singleUse ?? false,
+    created_by: p.createdBy ?? '',
     created_at: p.createdAt,
   };
 }
+
+const temporary = (p: MPolicy) => Boolean(p.expiresAt || p.singleUse);
+/** Expired grants no longer apply; the server takes them back. */
+const live = (p: MPolicy) => !p.expiresAt || new Date(p.expiresAt).getTime() > Date.now();
 
 function groupDetail(g: MGroup): GroupDetailOutputBody {
   return {
@@ -402,7 +409,7 @@ export const memberHandlers = [
     if (!m) return problem(404, 'not_found');
     const policies: PolicyGrant[] = [];
     const groups = groupsOf(m.id);
-    for (const p of st().policies) {
+    for (const p of st().policies.filter(live)) {
       if (p.subjectType === 'user' && p.subjectId === m.id) policies.push(policyView(p));
       else if (p.subjectType === 'group') {
         const g = groups.find((x) => x.id === p.subjectId);
@@ -735,10 +742,18 @@ export const memberHandlers = [
   }),
 
   // Path policies ---------------------------------------------------------------
-  http.get(`${API}/policies`, ({ params }) => {
-    const u = allow(params.org, 'members.policies', 'view');
+  http.get(`${API}/policies`, ({ params, request }) => {
+    const u = caller(params.org);
     if (u instanceof Response) return u;
-    return HttpResponse.json({ policies: st().policies.map(policyView) });
+    let onlyTemporary = new URL(request.url).searchParams.get('temporary') === 'true';
+    if (!can(u, 'members.policies', 'view')) {
+      if (!can(u, 'members.jit', 'view')) return problem(403, 'forbidden');
+      onlyTemporary = true;
+    }
+    const list = st()
+      .policies.filter(live)
+      .filter((p) => !onlyTemporary || temporary(p));
+    return HttpResponse.json({ policies: list.map(policyView) });
   }),
 
   http.post(`${API}/policies`, async ({ params, request }) => {
@@ -776,6 +791,8 @@ export const memberHandlers = [
         fields.push(field(`body.actions[${i}]`, 'machine_cannot_manage'));
     });
     if (!body.actions?.length) fields.push(field('body.actions', 'invalid_action'));
+    if (body.expires_at && new Date(body.expires_at).getTime() <= Date.now())
+      fields.push(field('body.expires_at', 'expiry_in_past'));
     if (fields.length || (!scope && !resource) || !project) return invalid(fields);
     const p: MPolicy = {
       id: memberId(),
@@ -785,6 +802,9 @@ export const memberHandlers = [
       scope: scope ? scopeString(scope) : `${kind}:${resource?.name}`,
       actions: allowed.filter((a) => body.actions.includes(a)),
       createdAt: new Date().toISOString(),
+      createdBy: u.username,
+      expiresAt: body.expires_at ?? undefined,
+      singleUse: body.single_use ?? false,
     };
     st().policies.push(p);
     record(u.username, 'policy.create', 'project', project.name, {
@@ -792,15 +812,19 @@ export const memberHandlers = [
       subject,
       scope: p.scope,
       actions: p.actions,
+      ...(p.expiresAt ? { expires_at: p.expiresAt } : {}),
+      ...(p.singleUse ? { single_use: true } : {}),
     });
     return HttpResponse.json(policyView(p), { status: 201 });
   }),
 
   http.delete(`${API}/policies/:policy`, ({ params }) => {
-    const u = allow(params.org, 'members.policies', 'edit');
+    const u = caller(params.org);
     if (u instanceof Response) return u;
-    const p = st().policies.find((x) => x.id === params.policy);
+    const p = st().policies.find((x) => x.id === params.policy && live(x));
     if (!p) return problem(404, 'not_found');
+    if (!can(u, 'members.policies', 'edit') && !(temporary(p) && can(u, 'members.jit', 'edit')))
+      return problem(403, 'forbidden');
     const s = st();
     s.policies = s.policies.filter((x) => x.id !== p.id);
     record(u.username, 'policy.delete', 'project', p.project, {

@@ -27,12 +27,13 @@ function keyCount(project: string, env: string): number {
 describe('path policies', () => {
   it('lists policies and filters by subject type', async () => {
     const { user } = renderMembers(POLICIES);
-    expect(await screen.findByRole('button', { name: '全部（5）' }, { timeout: 3000 })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '用户（1）' }));
+    expect(await screen.findByRole('button', { name: '全部（7）' }, { timeout: 3000 })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '用户（2）' }));
     const table = screen.getByRole('table');
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(within(table).getByText('临时授权：2 天后到期')).toBeTruthy();
     expect(within(table).getByText('OPENAI_API_KEY', { exact: false })).toBeTruthy();
-    expect(within(table).getByText('读取值')).toBeTruthy();
+    expect(within(table).getAllByText('读取值')).toHaveLength(2);
   });
 
   it('previews the keys a scope matches and saves the policy', async () => {
@@ -74,7 +75,7 @@ describe('path policies', () => {
       actions: ['list', 'read', 'write'],
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(POLICIES));
-    expect(await screen.findByRole('button', { name: '全部（6）' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '全部（8）' })).toBeTruthy();
   });
 
   it('asks for every step before saving', async () => {
@@ -87,11 +88,13 @@ describe('path policies', () => {
 
   it('revokes a policy after confirming', async () => {
     const { user } = renderMembers(`${POLICIES}?type=user`);
-    await user.click(await screen.findByRole('button', { name: '收回' }, { timeout: 3000 }));
+    const [first] = await screen.findAllByRole('button', { name: '收回' }, { timeout: 3000 });
+    if (!first) throw new Error('no 收回');
+    await user.click(first);
     const dialog = await screen.findByRole('alertdialog', { name: '收回 bob 的路径策略？' });
     await user.click(within(dialog).getByRole('button', { name: '收回' }));
     expect(await screen.findByText('已收回 bob 的路径策略')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: '用户（0）' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '用户（1）' })).toBeTruthy();
   });
 });
 
@@ -116,7 +119,7 @@ describe('groups', () => {
 
     await user.click(screen.getByRole('button', { name: '删除用户组' }));
     const dialog = await screen.findByRole('alertdialog', { name: '删除用户组 运维组？' });
-    expect(dialog.textContent).toContain('本组 3 名成员将失去本组授予的 1 个身份与 1 条路径策略');
+    expect(dialog.textContent).toContain('本组 3 名成员将失去本组授予的 1 个身份与 2 条路径策略');
     await user.click(within(dialog).getByRole('button', { name: '删除用户组' }));
     expect(await screen.findByText('已删除用户组 运维组')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('heading', { name: '运维组' })).toBeNull());

@@ -69,12 +69,4 @@ export function keyLabel(r: { project: string; environment: string; folder: stri
   return `${r.project} / ${r.environment}${folder} / ${r.key}`;
 }
 
-/** Time ahead in Chinese: 即将, 40 分钟后, 5 小时后, 18 天后. */
-export function untilLabel(iso: string, now = Date.now()): string {
-  const minutes = Math.floor((Date.parse(iso) - now) / 60_000);
-  if (minutes < 1) return '即将';
-  if (minutes < 60) return `${minutes} 分钟后`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小时后`;
-  return `${Math.floor(hours / 24)} 天后`;
-}
+export { untilLabel } from '@/lib/format';

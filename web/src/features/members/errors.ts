@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   invalid_email: '邮箱格式不正确',
   invalid_name: '名称为 1 至 64 个字符',
   invalid_action: '动作权限无效',
+  expiry_in_past: '到期时间须晚于现在',
   unknown_setting: '设置项不存在',
   invalid_level: '权限只能是查看或修改',
   forbidden: '无权执行此操作',
