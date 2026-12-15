@@ -22,6 +22,8 @@ const messages: Record<string, string> = {
   invalid_name: '名称为 1 至 64 个字符',
   invalid_action: '动作权限无效',
   expiry_in_past: '到期时间须晚于现在',
+  single_use_manage: '单次有效的授权不能包含管理权限',
+  single_use_spent: '单次有效的授权已用于这个对象',
   unknown_setting: '设置项不存在',
   invalid_level: '权限只能是查看或修改',
   forbidden: '无权执行此操作',

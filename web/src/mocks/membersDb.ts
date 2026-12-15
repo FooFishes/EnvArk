@@ -50,6 +50,8 @@ export interface MPolicy {
   expiresAt?: string;
   singleUse?: boolean;
   createdBy?: string;
+  /** Single-use grants: the objects used, as prod:/db/PASSWORD. */
+  used?: string[];
 }
 
 export interface MembersState {
@@ -156,7 +158,7 @@ function seed(): MembersState {
     scope: string,
     actions: string[],
     days: number,
-    temporary: Pick<MPolicy, 'expiresAt' | 'singleUse'> = {},
+    temporary: Pick<MPolicy, 'expiresAt' | 'singleUse' | 'used'> = {},
   ) => {
     if (!subjectId || !db.projects.some((p) => p.name === project)) return;
     policies.push({
@@ -179,9 +181,10 @@ function seed(): MembersState {
   policy('user', user('bob')?.id, 'payment-api', 'prod:/stripe/*', ['list', 'read'], 0, {
     expiresAt: new Date(Date.now() + 2 * DAY + 3_600_000).toISOString(),
   });
-  policy('group', ops.id, 'data-pipeline', 'prod:/db/PASSWORD', ['read'], 0, {
+  policy('group', ops.id, 'data-pipeline', 'prod:/*', ['read'], 0, {
     expiresAt: new Date(Date.now() + 4.5 * 3_600_000).toISOString(),
     singleUse: true,
+    used: ['prod:/DATABASE_URL'],
   });
 
   return { accounts, groups, roles: [release], bindings, policies };

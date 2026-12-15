@@ -13,6 +13,14 @@ import styles from './Members.module.css';
 import { SubjectLink, subjectMeta, termLabel } from './PolicyList';
 import { ActionTags, MembersFrame, ScopeView, useEnvColors } from './ui';
 
+/** The expiry time and the objects a single-use grant was used on, on hover. */
+function termTitle(p: Policy): string | undefined {
+  const lines = [];
+  if (p.expires_at) lines.push(`${dateTime(p.expires_at)} 到期`);
+  if (p.used?.length) lines.push(`已使用：${p.used.join('、')}`);
+  return lines.length ? lines.join('\n') : undefined;
+}
+
 /** The query of temporary grants only. */
 export const jitOptions = (org: string) => listPoliciesOptions({ path: { org }, query: { temporary: true } });
 
@@ -90,7 +98,7 @@ export function JitList({ org }: { org: string }) {
                   <td>
                     <ActionTags scope={p.scope} actions={p.actions} />
                   </td>
-                  <td title={p.expires_at ? dateTime(p.expires_at) : undefined}>{termLabel(p)}</td>
+                  <td title={termTitle(p)}>{termLabel(p)}</td>
                   <td className={p.created_by ? undefined : styles.none}>{p.created_by || EMPTY}</td>
                   {edit && (
                     <td className={styles.right}>

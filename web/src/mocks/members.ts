@@ -221,9 +221,24 @@ function policyView(p: MPolicy): Policy {
     actions: p.actions,
     expires_at: p.expiresAt,
     single_use: p.singleUse ?? false,
+    ...(p.singleUse ? { used: p.used ?? [], objects: objectCount(p) } : {}),
     created_by: p.createdBy ?? '',
     created_at: p.createdAt,
   };
+}
+
+/** How many objects a single-use grant's scope covers now, used ones kept. */
+function objectCount(p: MPolicy): number {
+  const scope = parseScope(p.scope);
+  if (!scope) return 1;
+  const project = db.projects.find((x) => x.name === p.project);
+  let n = 0;
+  for (const e of db.envs.filter((x) => x.projectId === project?.id)) {
+    for (const k of db.keys.filter((x) => x.envId === e.id && !x.deleted)) {
+      if (scopeMatches(scope, e.name, k.folder, k.key)) n++;
+    }
+  }
+  return Math.max(n, p.used?.length ?? 0);
 }
 
 const temporary = (p: MPolicy) => Boolean(p.expiresAt || p.singleUse);
@@ -793,6 +808,8 @@ export const memberHandlers = [
     if (!body.actions?.length) fields.push(field('body.actions', 'invalid_action'));
     if (body.expires_at && new Date(body.expires_at).getTime() <= Date.now())
       fields.push(field('body.expires_at', 'expiry_in_past'));
+    if (body.single_use && body.actions?.includes('manage'))
+      fields.push(field('body.single_use', 'single_use_manage'));
     if (fields.length || (!scope && !resource) || !project) return invalid(fields);
     const p: MPolicy = {
       id: memberId(),

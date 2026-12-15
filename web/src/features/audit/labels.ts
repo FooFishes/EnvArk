@@ -39,6 +39,7 @@ const actions: Record<string, string> = {
   'policy.create': '新建路径策略',
   'policy.delete': '收回路径策略',
   'policy.expire': '临时授权到期收回',
+  'policy.used_up': '单次有效授权用完收回',
   'backup.target_create': '添加存储目标',
   'backup.target_update': '修改存储目标',
   'backup.target_delete': '移除存储目标',

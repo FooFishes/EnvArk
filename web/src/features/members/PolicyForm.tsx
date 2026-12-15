@@ -78,8 +78,6 @@ const termChoices: { id: Term; label: string }[] = [
   { id: 'custom', label: '指定时间' },
 ];
 const HOUR = 3_600_000;
-/** Single-use grants wait for how a use is counted. */
-const SINGLE_USE = false;
 const termLength: Partial<Record<Term, number>> = { '1h': HOUR, '1d': 24 * HOUR, '7d': 7 * 24 * HOUR };
 
 /** The expiry of a term, as ISO text; undefined for good or an unfinished custom time. */
@@ -235,13 +233,18 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const actionsError =
     (submitted && actions.length === 0 ? '未勾选动作权限' : undefined) ??
     memberFieldError(create.error, 'body.actions');
+  const singleUseError =
+    (singleUse && actions.includes('manage') ? memberMessage('single_use_manage') : undefined) ??
+    memberFieldError(create.error, 'body.single_use');
   const untilError =
     (submitted && term === 'custom' && !expiryOf(term, until) ? '未填写到期时间' : undefined) ??
     (term === 'custom' && until && new Date(until).getTime() <= Date.now()
       ? '到期时间须晚于现在'
       : undefined) ??
     memberFieldError(create.error, 'body.expires_at');
-  const fieldErrors = Boolean(subjectError || projectError || scopeError || actionsError || untilError);
+  const fieldErrors = Boolean(
+    subjectError || projectError || scopeError || actionsError || untilError || singleUseError,
+  );
   const formError = create.error && !fieldErrors ? memberError(create.error) : undefined;
 
   const dirty =
@@ -270,6 +273,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
     if (!subject || !project || actions.length === 0 || scopeProblem(scope) || !scope.trim()) return;
     const expiresAt = expiryOf(term, until);
     if (term === 'custom' && (!expiresAt || new Date(expiresAt).getTime() <= Date.now())) return;
+    if (singleUse && actions.includes('manage')) return;
     create.mutate(
       {
         path: { org },
@@ -468,7 +472,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
           n={5}
           labelId={ids.term}
           label="有效期"
-          error={untilError}
+          error={untilError ?? singleUseError}
           hint={
             term === 'forever' && !singleUse ? undefined : '到期或使用后自动收回，同时列在「临时授权」标签页'
           }
@@ -503,21 +507,19 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               />
             )}
           </div>
-          {SINGLE_USE && (
-            <Checkbox
-              checked={singleUse}
-              onCheckedChange={(c) => {
-                create.reset();
-                setSingleUse(c === true);
-              }}
-              label={
-                <span className={p.actionText}>
-                  <span className={styles.name}>单次有效</span>
-                  <span className={styles.meta}>使用一次后自动收回</span>
-                </span>
-              }
-            />
-          )}
+          <Checkbox
+            checked={singleUse}
+            onCheckedChange={(c) => {
+              create.reset();
+              setSingleUse(c === true);
+            }}
+            label={
+              <span className={p.actionText}>
+                <span className={styles.name}>单次有效</span>
+                <span className={styles.meta}>范围内每个对象只能使用一次，都用过后自动收回</span>
+              </span>
+            }
+          />
         </Step>
 
         <div className={p.foot}>

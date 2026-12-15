@@ -237,7 +237,10 @@ export const isTemporary = (p: Policy) => Boolean(p.expires_at) || p.single_use;
 export function termLabel(p: Policy): string {
   const parts = [];
   if (p.expires_at) parts.push(`${untilLabel(p.expires_at)}到期`);
-  if (p.single_use) parts.push('单次有效');
+  if (p.single_use)
+    parts.push(
+      p.objects !== undefined ? `单次有效，已使用 ${p.used?.length ?? 0} / ${p.objects}` : '单次有效',
+    );
   return parts.join('，');
 }
 

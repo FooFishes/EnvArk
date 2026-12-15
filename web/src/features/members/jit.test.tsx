@@ -36,7 +36,10 @@ const rowOf = async (text: string) => {
 describe('临时授权', () => {
   it('lists temporary grants, soonest first, with when they are taken back', async () => {
     renderMembers(JIT);
-    const group = await rowOf('4 小时后到期，单次有效');
+    const group = (
+      await screen.findByText(/^4 小时后到期，单次有效，已使用 1 \/ \d+$/, {}, { timeout: 3000 })
+    ).closest('tr');
+    if (!group) throw new Error('no row');
     expect(within(group).getByText('运维组')).toBeTruthy();
     const bob = await rowOf('2 天后到期');
     expect(within(bob).getByText('bob')).toBeTruthy();
@@ -65,7 +68,7 @@ describe('临时授权', () => {
     expect(screen.queryByRole('button', { name: /提前收回/ })).toBeNull();
   });
 
-  it('grants a policy for one day', async () => {
+  it('grants a policy for one day, each key once', async () => {
     const posted: { expires_at?: string; single_use?: boolean }[] = [];
     server.use(
       http.post('/api/v1/orgs/:org/policies', async ({ request }) => {
@@ -83,12 +86,27 @@ describe('临时授权', () => {
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('未填写到期时间')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '1 天' }));
+    await user.click(screen.getByRole('checkbox', { name: /^单次有效/ }));
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已新建临时授权')).toBeTruthy();
     const hours = (Date.parse(posted[0]?.expires_at ?? '') - Date.now()) / 3_600_000;
     expect(hours).toBeGreaterThan(23.9);
     expect(hours).toBeLessThanOrEqual(24);
-    expect(posted[0]?.single_use).toBeUndefined();
+    expect(posted[0]?.single_use).toBe(true);
     await waitFor(() => expect(router.state.location.pathname).toBe(POLICIES));
+  });
+});
+
+describe('单次有效', () => {
+  it('cannot manage', async () => {
+    server.use(http.get('/api/v1/orgs/:org/kms/keys', () => HttpResponse.json({ keys: [] })));
+    const { user } = renderMembers(`${POLICIES}/new?subject_type=user&project=payment-api`);
+    const subject = await screen.findByRole('combobox', { name: '授权对象' }, { timeout: 3000 });
+    await user.click(subject);
+    await user.click(await screen.findByRole('option', { name: 'dave' }));
+    await user.type(screen.getByRole('textbox', { name: '授权范围' }), 'kms:*');
+    await user.click(await screen.findByRole('checkbox', { name: /^管理密钥/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^单次有效/ }));
+    expect(await screen.findByText('单次有效的授权不能包含管理权限')).toBeTruthy();
   });
 });

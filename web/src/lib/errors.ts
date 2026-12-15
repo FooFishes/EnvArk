@@ -128,6 +128,7 @@ const messages: Record<string, string> = {
   gateway_not_found: '内网网关不存在',
   gateway_in_use: '还有数据库连接经由这个网关，先修改这些连接',
   gateway_port_off: '服务端没有开启网关端口',
+  single_use_spent: '单次有效的授权已用于这个对象',
   invalid_gateway_name: '仅限小写字母、数字与连字符（-），以字母或数字开头',
   invalid_csr: '证书请求无效',
   // KMS
