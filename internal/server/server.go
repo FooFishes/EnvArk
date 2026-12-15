@@ -69,6 +69,9 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 		r.Use(httpapi.RequestLogger(d.Log))
 	}
 	r.Use(httpapi.CrossOrigin())
+	if d.Keys != nil {
+		r.Use(sealedGate(d.Keys))
+	}
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
@@ -87,7 +90,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	api.UseMiddleware(authn.Middleware)
 
 	access := &policy.Loader{DB: d.DB}
-	instance.Register(api, &instance.Service{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version})
+	instance.Register(api, &instance.Service{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version, KeySource: keySource(d.Config)})
 	// The public address was validated at startup; without it SSO and Passkeys stay off.
 	public, _ := d.Config.Public()
 	passkeys, err := identity.NewPasskeys(public)
@@ -144,13 +147,11 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	return r, api
 }
 
-// Open connects to PostgreSQL and Redis and loads the root key.
+// Open connects to PostgreSQL and Redis and loads the root key: from the
+// configuration with automatic custody, or later, entered in the Web
+// console, with manual unseal.
 func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(), error) {
 	d := Deps{Config: cfg, Log: log}
-	root, err := seal.LoadRootKey(cfg.MasterKey, cfg.MasterKeyFile)
-	if err != nil {
-		return d, nil, err
-	}
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
 		return d, nil, fmt.Errorf("ENVARK_TRUSTED_PROXIES: %w", err)
@@ -170,12 +171,12 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(
 		d.DB.Close()
 		return d, nil, fmt.Errorf("connect to redis: %w", err)
 	}
-	if err := checkRootKey(ctx, d.DB, root); err != nil {
+	d.Keys, err = loadKeyring(ctx, d.DB, cfg, log)
+	if err != nil {
 		d.DB.Close()
 		_ = d.Redis.Close()
 		return d, nil, err
 	}
-	d.Keys = seal.NewKeyring(root)
 	d.Sessions = auth.NewSessions(d.Redis, cfg.SessionIdle, cfg.SessionMaxAge)
 	gw, _ := cfg.GatewayPublic() // validated before Open
 	d.Gateways = &gateway.Hub{DB: d.DB, Keys: d.Keys, Log: log, PublicAddr: gw}
@@ -184,6 +185,48 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(
 		d.DB.Close()
 	}
 	return d, closeAll, nil
+}
+
+// keySource names where the configured root key comes from.
+func keySource(cfg config.Config) string {
+	switch {
+	case cfg.MasterKeyFile != "":
+		return "file"
+	case cfg.MasterKey != "":
+		return "env"
+	}
+	return "none"
+}
+
+// ErrKeyWithManualUnseal means a root key is configured for an instance that
+// keeps it by manual unseal.
+var ErrKeyWithManualUnseal = errors.New("the instance uses manual unseal: remove ENVARK_MASTER_KEY and ENVARK_MASTER_KEY_FILE from the deployment and unseal the server in the Web console")
+
+// loadKeyring holds the configured root key, or, with manual unseal, starts sealed.
+func loadKeyring(ctx context.Context, d *db.DB, cfg config.Config, log *slog.Logger) (*seal.Keyring, error) {
+	inst, err := d.GetInstance(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return nil, fmt.Errorf("read instance: %w", err)
+	}
+	configured := cfg.MasterKey != "" || cfg.MasterKeyFile != ""
+	if err == nil && inst.Custody == "manual" {
+		if configured {
+			return nil, ErrKeyWithManualUnseal
+		}
+		log.Info("sealed: unseal the server in the Web console")
+		return seal.NewSealedKeyring(), nil
+	}
+	if !configured {
+		return nil, errors.New("ENVARK_MASTER_KEY or ENVARK_MASTER_KEY_FILE is required")
+	}
+	root, err := seal.LoadRootKey(cfg.MasterKey, cfg.MasterKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRootKey(ctx, d, root); err != nil {
+		return nil, err
+	}
+	return seal.NewKeyring(root), nil
 }
 
 // checkRootKey refuses to start with a root key other than the one the
@@ -235,8 +278,6 @@ func NotifyingSecrets(d Deps) *secrets.Service {
 // Serve runs the HTTP server until ctx ends.
 func Serve(ctx context.Context, d Deps) error {
 	handler, _ := Routes(d)
-	// Scheduled snapshots run in the background until the server stops.
-	(&backup.Service{DB: d.DB, Keys: d.Keys, Log: d.Log, Version: Version}).Start(ctx)
 	srv := &http.Server{
 		Addr:              d.Config.HTTPAddr,
 		Handler:           handler,
@@ -246,16 +287,25 @@ func Serve(ctx context.Context, d Deps) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 2)
-	// Sync targets are pushed in the background; replicas share the work.
-	go (&extsync.Service{
-		DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
-	}).Run(ctx)
 	go (&members.Expirer{DB: d.DB, Log: d.Log}).Run(ctx)
-	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
-	// Passwords are rotated and temporary accounts dropped in the background.
-	go (&databases.Service{
-		DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
-	}).Run(ctx)
+	// Background work reads what the root key protects: a sealed server
+	// starts it once unsealed.
+	go func() {
+		if !d.Keys.Wait(ctx) {
+			return
+		}
+		// Scheduled snapshots run in the background until the server stops.
+		(&backup.Service{DB: d.DB, Keys: d.Keys, Log: d.Log, Version: Version}).Start(ctx)
+		// Sync targets are pushed in the background; replicas share the work.
+		go (&extsync.Service{
+			DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
+		}).Run(ctx)
+		go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
+		// Passwords are rotated and temporary accounts dropped in the background.
+		go (&databases.Service{
+			DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
+		}).Run(ctx)
+	}()
 	// Gateways in private networks connect to their own port.
 	if d.Gateways.Enabled() {
 		go func() {

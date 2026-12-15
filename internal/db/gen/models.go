@@ -357,13 +357,16 @@ type IdentityProvider struct {
 }
 
 type Instance struct {
-	Singleton     bool
-	Fingerprint   string
-	RootKeyCheck  []byte
-	RootKeyEscrow []byte
-	SystemKey     []byte
-	Settings      json.RawMessage
-	InitializedAt time.Time
+	Singleton       bool
+	Fingerprint     string
+	RootKeyCheck    []byte
+	RootKeyEscrow   []byte
+	SystemKey       []byte
+	Settings        json.RawMessage
+	InitializedAt   time.Time
+	Custody         string
+	UnsealShares    *int16
+	UnsealThreshold *int16
 }
 
 type IssuedCertificate struct {

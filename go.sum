@@ -80,6 +80,8 @@ github.com/minio/minio-go/v7 v7.4.1 h1:PtU/zIOfQRWZ+QydXAZysc+xZYHdG+BBR4Z6TUvy7
 github.com/minio/minio-go/v7 v7.4.1/go.mod h1:nQnQi7zTfXR4lREtYXZQWqo5aw0Rqv+ZqCGrTORygRk=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
+github.com/openbao/openbao/sdk/v2 v2.7.1 h1:QGXGbBq67lOU36IbXdDw3bEt7WyNmurwcH6YOjKKMRo=
+github.com/openbao/openbao/sdk/v2 v2.7.1/go.mod h1:6jM3ddCaJR8soKB2ilxuNbbzgYrX73+gxw2f3ZdBup0=
 github.com/pavlo-v-chernykh/keystore-go/v4 v4.6.0 h1:BgrIAw0UAzVGHciiI7FYbJLFKUrBYAtdirrUbn4jSM0=
 github.com/pavlo-v-chernykh/keystore-go/v4 v4.6.0/go.mod h1:a+q/Wjl23NttYIkwkhdHffuzDCjTmPYQgxslpklIing=
 github.com/philhofer/fwd v1.2.1 h1:UtpS73q8bFgy/yH3gCq8LSNvj5gv/FowNOiWZa7uKwQ=

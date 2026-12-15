@@ -28,7 +28,8 @@ func RequestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 			cause := &causeSlot{}
 			next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), causeKey{}, cause)))
 			level := slog.LevelInfo
-			if rw.status >= 500 {
+			// A sealed server answers 503 to everything until unsealed: no error of its own.
+			if rw.status >= 500 && rw.status != http.StatusServiceUnavailable {
 				level = slog.LevelError
 			}
 			attrs := []any{"method", r.Method, "path", r.URL.Path, "status", rw.status,

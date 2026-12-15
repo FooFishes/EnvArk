@@ -35,7 +35,7 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 }
 
 const getInstance = `-- name: GetInstance :one
-select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at from instance where singleton
+select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold from instance where singleton
 `
 
 func (q *Queries) GetInstance(ctx context.Context) (Instance, error) {
@@ -49,8 +49,26 @@ func (q *Queries) GetInstance(ctx context.Context) (Instance, error) {
 		&i.SystemKey,
 		&i.Settings,
 		&i.InitializedAt,
+		&i.Custody,
+		&i.UnsealShares,
+		&i.UnsealThreshold,
 	)
 	return i, err
+}
+
+const setInstanceCustody = `-- name: SetInstanceCustody :exec
+update instance set custody = $1, unseal_shares = $2, unseal_threshold = $3 where singleton
+`
+
+type SetInstanceCustodyParams struct {
+	Custody         string
+	UnsealShares    *int16
+	UnsealThreshold *int16
+}
+
+func (q *Queries) SetInstanceCustody(ctx context.Context, arg SetInstanceCustodyParams) error {
+	_, err := q.db.Exec(ctx, setInstanceCustody, arg.Custody, arg.UnsealShares, arg.UnsealThreshold)
+	return err
 }
 
 const updateInstanceSettings = `-- name: UpdateInstanceSettings :exec

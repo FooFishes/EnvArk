@@ -1,15 +1,17 @@
 // Package seal holds the instance root key and the keys wrapped by it.
 //
-// Phase one supports automatic custody only: the root key comes from
-// ENVARK_MASTER_KEY or ENVARK_MASTER_KEY_FILE and is available as soon as the
-// server starts. The Keyring keeps the key behind an atomic pointer so that a
-// later manual-unseal mode can start sealed and load the key at runtime.
+// With automatic custody the root key comes from ENVARK_MASTER_KEY or
+// ENVARK_MASTER_KEY_FILE and is available as soon as the server starts. With
+// manual custody the server starts sealed, and the key, entered whole or
+// rebuilt from shares, is loaded at runtime. It then lives in memory only.
 package seal
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"sync/atomic"
 	"uuid"
 
@@ -46,14 +48,44 @@ func LoadRootKey(inline, file string) (crypto.Key, error) {
 
 // Keyring gives access to everything the root key protects.
 type Keyring struct {
-	root atomic.Pointer[crypto.Key]
+	root     atomic.Pointer[crypto.Key]
+	once     sync.Once
+	unsealed chan struct{}
 }
 
 // NewKeyring returns a keyring holding root.
 func NewKeyring(root crypto.Key) *Keyring {
-	kr := &Keyring{}
-	kr.root.Store(&root)
+	kr := NewSealedKeyring()
+	kr.Unseal(root)
 	return kr
+}
+
+// NewSealedKeyring returns a keyring without its root key: everything it
+// protects stays unreadable until Unseal.
+func NewSealedKeyring() *Keyring {
+	return &Keyring{unsealed: make(chan struct{})}
+}
+
+// Unseal loads the root key. The caller has checked it against the instance.
+func (kr *Keyring) Unseal(root crypto.Key) {
+	kr.root.Store(&root)
+	kr.once.Do(func() { close(kr.unsealed) })
+}
+
+// Sealed reports whether the root key is not loaded.
+func (kr *Keyring) Sealed() bool { return kr == nil || kr.root.Load() == nil }
+
+// Unsealed is closed once the root key is loaded.
+func (kr *Keyring) Unsealed() <-chan struct{} { return kr.unsealed }
+
+// Wait blocks until the root key is loaded; false when ctx ends first.
+func (kr *Keyring) Wait(ctx context.Context) bool {
+	select {
+	case <-kr.unsealed:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // Root returns the root key, or ErrSealed.

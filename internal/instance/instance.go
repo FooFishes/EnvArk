@@ -33,7 +33,7 @@ import (
 
 // Capabilities delivered in this release. The Web console hides the menus and
 // pages of capabilities that are not listed.
-var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit"}
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key"}
 
 // Service implements the instance endpoints.
 type Service struct {
@@ -42,6 +42,11 @@ type Service struct {
 	Redis   *redis.Client
 	Log     *slog.Logger
 	Version string
+	// KeySource is where this server read the root key at start: env, file,
+	// or none with manual unseal.
+	KeySource string
+
+	unseal unsealProgress
 }
 
 const setupTTL = time.Hour
@@ -75,6 +80,7 @@ func Register(api *httpapi.API, s *Service) {
 		Tags:          []string{"instance"},
 		DefaultStatus: http.StatusNoContent,
 	}, s.complete)
+	registerCustody(api, s)
 }
 
 // MetaOutput describes the instance to clients before login.

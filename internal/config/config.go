@@ -82,9 +82,8 @@ func (c Config) ValidateForServe() error {
 	if c.RedisURL == "" {
 		errs = append(errs, errors.New("ENVARK_REDIS_URL is required"))
 	}
-	if c.MasterKey == "" && c.MasterKeyFile == "" {
-		errs = append(errs, errors.New("ENVARK_MASTER_KEY or ENVARK_MASTER_KEY_FILE is required"))
-	}
+	// Whether a root key must be set depends on the instance's custody, which
+	// the server reads once connected.
 	if c.MasterKey != "" && c.MasterKeyFile != "" {
 		errs = append(errs, errors.New("set only one of ENVARK_MASTER_KEY and ENVARK_MASTER_KEY_FILE"))
 	}

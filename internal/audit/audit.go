@@ -21,24 +21,29 @@ const (
 
 // Actions recorded in the log. The Web console labels each one.
 const (
-	ActionLogin          = "auth.login"
-	ActionLoginFailed    = "auth.login_failed"
-	ActionLogout         = "auth.logout"
-	ActionInstanceInit   = "instance.init"
-	ActionProjectCreate  = "project.create"
-	ActionProjectDelete  = "project.delete"
-	ActionProjectUpdate  = "project.update"
-	ActionEnvCreate      = "environment.create"
-	ActionEnvDelete      = "environment.delete"
-	ActionFolderCreate   = "folder.create"
-	ActionFolderDelete   = "folder.delete"
-	ActionSecretRead     = "secret.read"
-	ActionSecretCreate   = "secret.create"
-	ActionSecretUpdate   = "secret.update"
-	ActionSecretDelete   = "secret.delete"
-	ActionSecretRollback = "secret.rollback"
-	ActionEnvRollback    = "environment.rollback"
-	ActionSettingsUpdate = "settings.update"
+	ActionLogin        = "auth.login"
+	ActionLoginFailed  = "auth.login_failed"
+	ActionLogout       = "auth.logout"
+	ActionInstanceInit = "instance.init"
+	// ActionInstanceUnseal records unsealing a server, or a root key or set
+	// of shares it refused.
+	ActionInstanceUnseal = "instance.unseal"
+	// ActionInstanceCustody records switching how the root key is kept.
+	ActionInstanceCustody = "instance.custody"
+	ActionProjectCreate   = "project.create"
+	ActionProjectDelete   = "project.delete"
+	ActionProjectUpdate   = "project.update"
+	ActionEnvCreate       = "environment.create"
+	ActionEnvDelete       = "environment.delete"
+	ActionFolderCreate    = "folder.create"
+	ActionFolderDelete    = "folder.delete"
+	ActionSecretRead      = "secret.read"
+	ActionSecretCreate    = "secret.create"
+	ActionSecretUpdate    = "secret.update"
+	ActionSecretDelete    = "secret.delete"
+	ActionSecretRollback  = "secret.rollback"
+	ActionEnvRollback     = "environment.rollback"
+	ActionSettingsUpdate  = "settings.update"
 
 	ActionMemberCreate      = "member.create"
 	ActionMemberDisable     = "member.disable"
@@ -145,7 +150,7 @@ var AllActions = []string{
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
-	ActionMailUpdate,
+	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
@@ -166,7 +171,7 @@ var AllActions = []string{
 // order the instance audit log (实例审计) offers them as a filter. An action
 // recorded without an organization belongs here as well as in AllActions.
 var InstanceActions = []string{
-	ActionBackupSnapshot, ActionInstanceRestore,
+	ActionBackupSnapshot, ActionInstanceRestore, ActionInstanceUnseal, ActionInstanceCustody,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,

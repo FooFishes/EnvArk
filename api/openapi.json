@@ -6283,6 +6283,48 @@
         ],
         "type": "object"
       },
+      "RootKey": {
+        "additionalProperties": false,
+        "properties": {
+          "custody": {
+            "enum": [
+              "auto",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "shares": {
+            "description": "Shares handed out; 0 when the root key is kept whole or by automatic custody",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "Where this server read the root key at start: ENVARK_MASTER_KEY, ENVARK_MASTER_KEY_FILE, or none with manual unseal",
+            "enum": [
+              "env",
+              "file",
+              "none"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Shares that unseal the server",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "custody",
+          "source",
+          "fingerprint",
+          "shares",
+          "threshold"
+        ],
+        "type": "object"
+      },
       "Rotation": {
         "additionalProperties": false,
         "properties": {
@@ -6991,6 +7033,55 @@
         },
         "required": [
           "subject"
+        ],
+        "type": "object"
+      },
+      "SwitchInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "custody": {
+            "enum": [
+              "auto",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "shares": {
+            "description": "With manual unseal: shares to hand out, 2 to 10; omit to keep the root key whole",
+            "format": "int64",
+            "type": "integer"
+          },
+          "threshold": {
+            "description": "Shares that unseal the server, 2 up to shares",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "custody"
+        ],
+        "type": "object"
+      },
+      "SwitchOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "root_key": {
+            "description": "The whole root key, in Base64 as ENVARK_MASTER_KEY takes it",
+            "type": "string"
+          },
+          "shares": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "switch_id": {
+            "description": "Pass to confirmCustodySwitch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "switch_id"
         ],
         "type": "object"
       },
@@ -7863,6 +7954,46 @@
           "folder",
           "key",
           "reason"
+        ],
+        "type": "object"
+      },
+      "UnsealInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The whole root key, in Base64 as ENVARK_MASTER_KEY takes it",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "share": {
+            "description": "One share, as handed out",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UnsealStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "provided": {
+            "description": "Shares entered so far on this server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sealed": {
+            "type": "boolean"
+          },
+          "threshold": {
+            "description": "Shares that unseal the server; 0 when the root key was kept whole",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sealed",
+          "threshold",
+          "provided"
         ],
         "type": "object"
       },
@@ -9947,6 +10078,135 @@
           }
         ],
         "summary": "Send a test email to the caller",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/root-key": {
+      "get": {
+        "operationId": "getRootKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootKey"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "How the root key is kept",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/root-key/switch": {
+      "post": {
+        "description": "Changes nothing yet: confirmCustodySwitch, within ten minutes, makes the switch. The root key is not replaced, so what was handed out before keeps working.",
+        "operationId": "prepareCustodySwitch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Hand out the root key, or its shares, for a new way of keeping it",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/root-key/switch/{switch}": {
+      "post": {
+        "operationId": "confirmCustodySwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "switch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootKey"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Switch how the root key is kept, once what prepareCustodySwitch handed out is saved",
         "tags": [
           "instance"
         ]
@@ -18851,6 +19111,107 @@
           }
         },
         "summary": "Restore a new instance from a snapshot",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/unseal": {
+      "delete": {
+        "operationId": "resetUnseal",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsealStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Drop the shares entered so far",
+        "tags": [
+          "instance"
+        ]
+      },
+      "get": {
+        "description": "Needs no session: a sealed server serves nothing else but meta.",
+        "operationId": "getUnsealStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsealStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether this server is sealed, and the shares entered so far",
+        "tags": [
+          "instance"
+        ]
+      },
+      "post": {
+        "description": "The whole key unseals at once. Shares are kept in this server's memory until enough have been entered; wrong shares are only found then, and all entered shares are dropped. Each server of the instance is unsealed on its own.",
+        "operationId": "unseal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsealInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsealStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Enter the root key, or one of its shares",
         "tags": [
           "instance"
         ]

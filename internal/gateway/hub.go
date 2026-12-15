@@ -80,12 +80,16 @@ func (h *Hub) Serve(ctx context.Context, addr string) error {
 	// Before the instance is set up there is no system key to seal the CA
 	// with: wait for it.
 	ca, err := h.authority(ctx)
+	// A sealed server retries as soon as it is unsealed.
+	unsealed := h.Keys.Unsealed()
 	for err != nil {
 		h.Log.Warn("gateway port waits for the instance", "error", err)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(30 * time.Second):
+		case <-unsealed:
+			unsealed = nil
 		}
 		ca, err = h.authority(ctx)
 	}
