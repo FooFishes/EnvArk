@@ -73,6 +73,61 @@ func (q *Queries) CreateRoleBinding(ctx context.Context, arg CreateRoleBindingPa
 	return err
 }
 
+const deleteExpiredPathPolicies = `-- name: DeleteExpiredPathPolicies :many
+with gone as (
+    delete from path_policies where expires_at <= now()
+    returning id, org_id, project_id, subject_type, subject_id, scope, actions, expires_at
+)
+select g.id, g.org_id, pr.name as project_name, g.subject_type, g.scope, g.actions, g.expires_at,
+       coalesce(u.username, ug.name, m.name, '')::text as subject_name
+from gone g
+join projects pr on pr.id = g.project_id
+left join users u on g.subject_type = 'user' and u.id = g.subject_id
+left join user_groups ug on g.subject_type = 'group' and ug.id = g.subject_id
+left join machine_identities m on g.subject_type = 'machine' and m.id = g.subject_id
+`
+
+type DeleteExpiredPathPoliciesRow struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	ProjectName string
+	SubjectType string
+	Scope       string
+	Actions     []string
+	ExpiresAt   *time.Time
+	SubjectName string
+}
+
+// Takes back temporary grants past their expiry, for the audit log.
+func (q *Queries) DeleteExpiredPathPolicies(ctx context.Context) ([]DeleteExpiredPathPoliciesRow, error) {
+	rows, err := q.db.Query(ctx, deleteExpiredPathPolicies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteExpiredPathPoliciesRow{}
+	for rows.Next() {
+		var i DeleteExpiredPathPoliciesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ProjectName,
+			&i.SubjectType,
+			&i.Scope,
+			&i.Actions,
+			&i.ExpiresAt,
+			&i.SubjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteScopePolicies = `-- name: DeleteScopePolicies :exec
 delete from path_policies where project_id = $1 and scope = $2
 `

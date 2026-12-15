@@ -250,6 +250,7 @@ func Serve(ctx context.Context, d Deps) error {
 	go (&extsync.Service{
 		DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
 	}).Run(ctx)
+	go (&members.Expirer{DB: d.DB, Log: d.Log}).Run(ctx)
 	go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
 	// Passwords are rotated and temporary accounts dropped in the background.
 	go (&databases.Service{

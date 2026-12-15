@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -38,13 +39,27 @@ type PoliciesOutput struct {
 	}
 }
 
-func (s *Service) listPolicies(ctx context.Context, in *OrgPath) (*PoliciesOutput, error) {
+// JITItem is the settings item of temporary grants (临时授权). Its viewers
+// see only temporary grants; its editors take them back early.
+const JITItem = "members.jit"
+
+// PoliciesInput lists path policies, or only temporary ones.
+type PoliciesInput struct {
+	Org       string `path:"org" doc:"Organization slug"`
+	Temporary bool   `query:"temporary" doc:"Only grants with an expiry or used once"`
+}
+
+func (s *Service) listPolicies(ctx context.Context, in *PoliciesInput) (*PoliciesOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
-	if err := acc.Require("members.policies", policy.View); err != nil {
-		return nil, err
+	temporary := in.Temporary
+	if !acc.Settings.Can("members.policies", policy.View) {
+		if !acc.Settings.Can(JITItem, policy.View) {
+			return nil, apierr.Forbidden()
+		}
+		temporary = true
 	}
 	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
 	if err != nil {
@@ -53,7 +68,9 @@ func (s *Service) listPolicies(ctx context.Context, in *OrgPath) (*PoliciesOutpu
 	out := &PoliciesOutput{}
 	out.Body.Policies = make([]Policy, 0, len(v.policies))
 	for _, p := range v.policies {
-		out.Body.Policies = append(out.Body.Policies, v.policy(p))
+		if x := v.policy(p); !temporary || x.Temporary() {
+			out.Body.Policies = append(out.Body.Policies, x)
+		}
 	}
 	return out, nil
 }
@@ -67,6 +84,9 @@ type CreatePolicyInput struct {
 		Project     string   `json:"project" doc:"Project name"`
 		Scope       string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:<key name> for the project's KMS keys; cert:* or cert:<name> for its certificates"`
 		Actions     []string `json:"actions" minItems:"1" doc:"list, read, write, delete, rollback; for kms scopes sign, crypt, manage; for cert scopes view, private_key, manage"`
+		// A temporary grant (临时授权) has an expiry, is used once, or both.
+		ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"Take the grant back at this time; must be in the future"`
+		SingleUse bool       `json:"single_use,omitempty" doc:"Take the grant back after its first use"`
 	}
 }
 
@@ -131,6 +151,13 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 			actions = append(actions, string(a))
 		}
 	}
+	// TODO(jit): single-use grants wait for how a use is counted.
+	if in.Body.SingleUse {
+		fields = append(fields, apierr.Field("body.single_use", "single_use_unavailable", "single-use grants are not available yet"))
+	}
+	if e := in.Body.ExpiresAt; e != nil && !e.After(time.Now()) {
+		fields = append(fields, apierr.Field("body.expires_at", "expiry_in_past", "must be in the future"))
+	}
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}
@@ -140,12 +167,20 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 		if err := q.CreatePathPolicy(ctx, gen.CreatePathPolicyParams{
 			ID: id, OrgID: acc.Org.ID, ProjectID: project.ID, SubjectType: in.Body.SubjectType, SubjectID: subject,
 			Scope: scopeText, Actions: actions, CreatedBy: &creator,
+			ExpiresAt: in.Body.ExpiresAt, SingleUse: in.Body.SingleUse,
 		}); err != nil {
 			return err
 		}
+		detail := map[string]any{"subject_type": in.Body.SubjectType, "subject": subjectName, "scope": scopeText, "actions": actions}
+		if in.Body.ExpiresAt != nil {
+			detail["expires_at"] = *in.Body.ExpiresAt
+		}
+		if in.Body.SingleUse {
+			detail["single_use"] = true
+		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &acc.Org.ID, Action: audit.ActionPolicyCreate, ResourceType: "project", Resource: project.Name,
-			Detail: map[string]any{"subject_type": in.Body.SubjectType, "subject": subjectName, "scope": scopeText, "actions": actions},
+			Detail: detail,
 		})
 	})
 	if err != nil {
@@ -240,9 +275,6 @@ func (s *Service) deletePolicy(ctx context.Context, in *PolicyPath) (*struct{}, 
 	if err != nil {
 		return nil, err
 	}
-	if err := acc.Require("members.policies", policy.Edit); err != nil {
-		return nil, err
-	}
 	id, err := parseID(in.Policy, "path policy")
 	if err != nil {
 		return nil, err
@@ -256,6 +288,10 @@ func (s *Service) deletePolicy(ctx context.Context, in *PolicyPath) (*struct{}, 
 		return nil, apierr.NotFound("path policy")
 	}
 	p := v.policy(v.policies[idx])
+	// 临时授权 editors take temporary grants back early.
+	if !acc.Settings.Can("members.policies", policy.Edit) && !(p.Temporary() && acc.Settings.Can(JITItem, policy.Edit)) {
+		return nil, apierr.Forbidden()
+	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		if err := q.DeletePathPolicy(ctx, gen.DeletePathPolicyParams{OrgID: acc.Org.ID, ID: id}); err != nil {
 			return err

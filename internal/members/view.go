@@ -80,13 +80,20 @@ type SubjectGrant struct {
 
 // Policy is a path policy.
 type Policy struct {
-	ID        string    `json:"id"`
-	Subject   Subject   `json:"subject"`
-	Project   Ref       `json:"project"`
-	Scope     string    `json:"scope" doc:"环境:路径, e.g. prod:/ai/*"`
-	Actions   []string  `json:"actions"`
-	CreatedAt time.Time `json:"created_at"`
+	ID      string   `json:"id"`
+	Subject Subject  `json:"subject"`
+	Project Ref      `json:"project"`
+	Scope   string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/*"`
+	Actions []string `json:"actions"`
+	// ExpiresAt and SingleUse make a temporary grant (临时授权).
+	ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"The grant is taken back at this time"`
+	SingleUse bool       `json:"single_use" doc:"The grant is taken back after its first use"`
+	CreatedBy string     `json:"created_by" doc:"Who granted it; empty when unknown"`
+	CreatedAt time.Time  `json:"created_at"`
 }
+
+// Temporary tells whether the grant is taken back by itself.
+func (p Policy) Temporary() bool { return p.ExpiresAt != nil || p.SingleUse }
 
 // PolicyGrant is a path policy that applies to a user and where it comes from.
 type PolicyGrant struct {
@@ -194,6 +201,14 @@ func (v *orgView) groupRef(id uuid.UUID) *Ref {
 	return &Ref{ID: id.String(), Name: v.groupByID[id].Name}
 }
 
+// userName is the username of a member; "" when unknown or not given.
+func (v *orgView) userName(id *uuid.UUID) string {
+	if id == nil {
+		return ""
+	}
+	return v.memberByID[*id].Username
+}
+
 func (v *orgView) subject(typ string, id uuid.UUID) Subject {
 	s := Subject{Type: typ, ID: id.String()}
 	switch typ {
@@ -287,6 +302,7 @@ func (v *orgView) policy(p gen.ListOrgPathPoliciesRow) Policy {
 		ID: p.ID.String(), Subject: v.subject(p.SubjectType, p.SubjectID),
 		Project: Ref{ID: p.ProjectID.String(), Name: p.ProjectName},
 		Scope:   p.Scope, Actions: p.Actions, CreatedAt: p.CreatedAt,
+		ExpiresAt: p.ExpiresAt, SingleUse: p.SingleUse, CreatedBy: v.userName(p.CreatedBy),
 	}
 }
 

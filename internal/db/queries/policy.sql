@@ -27,3 +27,17 @@ where p.org_id = @org_id
 -- name: DeleteScopePolicies :exec
 -- Removes the policies naming one KMS key, certificate or issuing template when it is deleted.
 delete from path_policies where project_id = $1 and scope = $2;
+
+-- name: DeleteExpiredPathPolicies :many
+-- Takes back temporary grants past their expiry, for the audit log.
+with gone as (
+    delete from path_policies where expires_at <= now()
+    returning id, org_id, project_id, subject_type, subject_id, scope, actions, expires_at
+)
+select g.id, g.org_id, pr.name as project_name, g.subject_type, g.scope, g.actions, g.expires_at,
+       coalesce(u.username, ug.name, m.name, '')::text as subject_name
+from gone g
+join projects pr on pr.id = g.project_id
+left join users u on g.subject_type = 'user' and u.id = g.subject_id
+left join user_groups ug on g.subject_type = 'group' and ug.id = g.subject_id
+left join machine_identities m on g.subject_type = 'machine' and m.id = g.subject_id;

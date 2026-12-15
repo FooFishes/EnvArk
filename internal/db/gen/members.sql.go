@@ -387,7 +387,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]ListOr
 
 const listOrgPathPolicies = `-- name: ListOrgPathPolicies :many
 select p.id, p.project_id, pr.name as project_name, p.subject_type, p.subject_id, p.scope, p.actions,
-       p.expires_at, p.single_use, p.created_at
+       p.expires_at, p.single_use, p.created_by, p.created_at
 from path_policies p
 join projects pr on pr.id = p.project_id
 where p.org_id = $1 and (p.expires_at is null or p.expires_at > now())
@@ -404,6 +404,7 @@ type ListOrgPathPoliciesRow struct {
 	Actions     []string
 	ExpiresAt   *time.Time
 	SingleUse   bool
+	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
 }
 
@@ -426,6 +427,7 @@ func (q *Queries) ListOrgPathPolicies(ctx context.Context, orgID uuid.UUID) ([]L
 			&i.Actions,
 			&i.ExpiresAt,
 			&i.SingleUse,
+			&i.CreatedBy,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

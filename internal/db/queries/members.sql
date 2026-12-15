@@ -83,7 +83,7 @@ where u.disabled_at is null
 
 -- name: ListOrgPathPolicies :many
 select p.id, p.project_id, pr.name as project_name, p.subject_type, p.subject_id, p.scope, p.actions,
-       p.expires_at, p.single_use, p.created_at
+       p.expires_at, p.single_use, p.created_by, p.created_at
 from path_policies p
 join projects pr on pr.id = p.project_id
 where p.org_id = $1 and (p.expires_at is null or p.expires_at > now())
