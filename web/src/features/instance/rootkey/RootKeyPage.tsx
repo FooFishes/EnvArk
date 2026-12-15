@@ -67,8 +67,6 @@ export function RootKeyPage({ org }: { org: string }) {
               </dd>
             </>
           )}
-          <dt>实例指纹</dt>
-          <dd className={styles.mono}>{rk.fingerprint}</dd>
         </dl>
       </div>
       <ManualDialog

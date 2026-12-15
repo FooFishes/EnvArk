@@ -17,6 +17,7 @@ sections:
     confirmed_hash: "fe942aea5747"
   server-config:
     confirmed_hash: "b8b8c420db4d"
+    pending: ["e8c5bec6c005"]
 ---
 # 部署与产品边界
 
@@ -94,5 +95,6 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 
 - 服务端启动时，自动把数据库结构升级到当前版本。
 - 服务端启动时读取到的根密钥与实例初始化时的根密钥不一致时，服务端拒绝启动。
+- 根密钥的保管方式为手动解封时，部署中不设置 `ENVARK_MASTER_KEY` 与 `ENVARK_MASTER_KEY_FILE`，服务端启动后处于封存状态，见 @encryption#unseal。
 - 运维人员在本机通过 HTTP 访问 EnvArk 时，把 `ENVARK_COOKIE_SECURE` 设为 `false`。
 - `ENVARK_PUBLIC_URL` 不是以 http 或 https 开头的完整地址时，服务端拒绝启动。

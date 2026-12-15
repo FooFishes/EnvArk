@@ -9,7 +9,7 @@ describe('根密钥', () => {
     renderApp(PAGE);
     expect(await screen.findByText('环境变量 ENVARK_MASTER_KEY')).toBeTruthy();
     expect(screen.getByText('自动')).toBeTruthy();
-    expect(screen.getByText('SHA256:9c41 7ad2 03fe 6b18')).toBeTruthy();
+    expect(screen.queryByText('SHA256:9c41 7ad2 03fe 6b18')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
