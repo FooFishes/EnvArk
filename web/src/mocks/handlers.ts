@@ -46,6 +46,7 @@ import {
 } from './db';
 import { kmsFlags } from './kms';
 import { account } from './membersDb';
+import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
 
@@ -290,7 +291,7 @@ export const handlers = [
       version: 'dev (mock)',
       api_version: 1,
       initialized: db.initialized,
-      sealed: false,
+      sealed: mockSealed(),
       capabilities: [
         'secrets',
         'secret_references',
@@ -310,6 +311,7 @@ export const handlers = [
         'private_ca',
         'databases',
         'jit',
+        'root_key',
         'gateways',
       ],
     }),
@@ -1098,6 +1100,8 @@ const INSTANCE_ACTIONS = [
   'backup.key_clear',
   'backup.retention_update',
   'mail.update',
+  'instance.unseal',
+  'instance.custody',
   'idp.create',
   'idp.update',
   'idp.delete',

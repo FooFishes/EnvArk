@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Building2,
@@ -15,10 +15,11 @@ import {
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   getMetaOptions,
+  getMetaQueryKey,
   getOrgAccessOptions,
   listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
-import { onSessionExpired } from '@/api/query';
+import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
 import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
@@ -116,6 +117,17 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
+
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      onSealed(() => {
+        // The meta of before still says unsealed.
+        qc.removeQueries({ queryKey: getMetaQueryKey() });
+        void navigate({ to: '/unseal' });
+      }),
+    [navigate, qc],
+  );
 
   useEffect(
     () =>

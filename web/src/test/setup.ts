@@ -11,6 +11,7 @@ import { handlers, resetDB } from '@/mocks/handlers';
 import { kmsHandlers, resetKMS } from '@/mocks/kms';
 import { machineHandlers, resetMachines } from '@/mocks/machines';
 import { memberHandlers, resetMembers } from '@/mocks/members';
+import { resetRootKey, rootKeyHandlers } from '@/mocks/rootKey';
 import { resetSso, ssoHandlers } from '@/mocks/sso';
 import { resetSync, syncHandlers } from '@/mocks/sync';
 
@@ -27,6 +28,7 @@ export const server = setupServer(
   ...caHandlers,
   ...databaseHandlers,
   ...gatewayHandlers,
+  ...rootKeyHandlers,
   ...handlers,
 );
 
@@ -46,5 +48,6 @@ afterEach(() => {
   resetCA();
   resetDatabases();
   resetGateways();
+  resetRootKey();
 });
 afterAll(() => server.close());

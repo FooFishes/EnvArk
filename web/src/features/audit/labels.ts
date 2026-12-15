@@ -61,6 +61,8 @@ const actions: Record<string, string> = {
   'cert.export': '下载证书',
   'cert.expiry_reminder': '发送证书到期提醒',
   'mail.update': '修改邮件发信设置',
+  'instance.unseal': '解封服务端',
+  'instance.custody': '切换根密钥的保管方式',
   'idp.create': '新增身份提供方',
   'idp.update': '修改身份提供方',
   'idp.delete': '移除身份提供方',

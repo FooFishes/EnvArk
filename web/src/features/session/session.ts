@@ -21,12 +21,13 @@ export async function loadMeta(qc: QueryClient): Promise<MetaOutputBody> {
 }
 
 /**
- * Makes sure the instance is initialized and the user is logged in, else
- * redirects to setup or login. Returns the user.
+ * Makes sure the instance is initialized, unsealed and the user is logged in,
+ * else redirects to setup, unseal or login. Returns the user.
  */
 export async function requireSession(qc: QueryClient, returnTo: string): Promise<MeOutputBody> {
   const meta = await loadMeta(qc);
   if (!meta.initialized) throw redirect({ to: '/setup' });
+  if (meta.sealed) throw redirect({ to: '/unseal' });
   try {
     return await qc.ensureQueryData(getMeOptions());
   } catch (err) {

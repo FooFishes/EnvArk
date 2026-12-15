@@ -121,6 +121,22 @@
   align-self: center;
 }
 
+/* 解封 */
+
+.progress {
+  margin: 0;
+  color: var(--ink-2);
+  font: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-16);
+}
+
 /* Choice between the second factors a user has bound. */
 .methods {
   display: flex;

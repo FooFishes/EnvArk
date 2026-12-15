@@ -1,20 +1,21 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { getRootKeyOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireInstanceTab } from '@/features/instance/access';
-import { InstanceFrame } from '@/features/instance/InstanceFrame';
+import { RootKeyPage } from '@/features/instance/rootkey/RootKeyPage';
 import { TopBar } from '@/features/shell/TopBar';
 
 export const Route = createFileRoute('/o/$org/instance/root-key')({
   beforeLoad: ({ context, params }) => requireInstanceTab(context.queryClient, params.org, 'root-key'),
-  component: RootKeyPage,
+  loader: ({ context }) => context.queryClient.ensureQueryData(getRootKeyOptions()),
+  component: RootKeyRoute,
 });
 
-// Filled in when its capability is delivered; until then the server hides the page.
-function RootKeyPage() {
+function RootKeyRoute() {
   const { org } = Route.useParams();
   return (
     <>
       <TopBar org={org} title="实例设置" />
-      <InstanceFrame org={org} current="root-key" />
+      <RootKeyPage org={org} />
     </>
   );
 }

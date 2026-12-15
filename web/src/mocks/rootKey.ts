@@ -1,0 +1,210 @@
+/**
+ * Mock root key custody and unsealing. The mock is unsealed with automatic
+ * custody unless a test seals it with sealMock.
+ */
+import { HttpResponse, http } from 'msw';
+import type {
+  FieldError,
+  Problem,
+  RootKey,
+  SwitchInputBody,
+  SwitchOutputBody,
+  UnsealInputBody,
+  UnsealStatus,
+} from '@/api/gen/types.gen';
+import { type MUser, newId } from './db';
+import { db } from './handlers';
+import { account } from './membersDb';
+
+const API = '/api/v1';
+const SESSION_KEY = 'envark.mock.session';
+
+interface State {
+  custody: 'auto' | 'manual';
+  source: RootKey['source'];
+  shares: number;
+  threshold: number;
+  sealed: boolean;
+  key: string;
+  /** Shares handed out by the last switch to shares. */
+  issued: string[];
+  provided: string[];
+  pending: Map<string, { custody: 'auto' | 'manual'; shares: number; threshold: number }>;
+}
+
+function fresh(): State {
+  return {
+    custody: 'auto',
+    source: 'env',
+    shares: 0,
+    threshold: 0,
+    sealed: false,
+    key: 'q3Zt8mWc1yYb0dE6P4uA7nR2kXvL9sJhF5gTiOaBcDe=',
+    issued: [],
+    provided: [],
+    pending: new Map(),
+  };
+}
+
+let st = fresh();
+
+export function resetRootKey() {
+  st = fresh();
+}
+
+/** Whether the mock server is sealed, for meta. */
+export function mockSealed(): boolean {
+  return st.sealed;
+}
+
+/** Seals the mock with manual custody; returns the key and shares that unseal it. */
+export function sealMock(opts: { shares?: number; threshold?: number } = {}) {
+  st.custody = 'manual';
+  st.source = 'none';
+  st.sealed = true;
+  st.shares = opts.shares ?? 0;
+  st.threshold = opts.threshold ?? 0;
+  st.issued = Array.from({ length: st.shares }, (_, i) => shareText(i));
+  st.provided = [];
+  return { key: st.key, shares: st.issued };
+}
+
+function shareText(i: number): string {
+  const body = `S${i + 1}${'K7QM'.repeat(13)}`.slice(0, 53);
+  return body.match(/.{1,4}/g)?.join('-') ?? body;
+}
+
+const norm = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+
+function problem(status: number, code: string, fields: FieldError[] = []) {
+  const body: Problem = { status, code, title: code, errors: fields };
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
+const invalid = (location: string, code: string) =>
+  problem(422, 'validation_failed', [{ location, code, message: code }]);
+
+function admin(): MUser | Response {
+  const raw = globalThis.localStorage?.getItem(SESSION_KEY);
+  const u = db.users.find((x) => x.username === raw);
+  if (!u || account(u).disabled) return problem(401, 'unauthenticated');
+  if (!u.instanceAdmin) return problem(403, 'forbidden');
+  return u;
+}
+
+function status(): UnsealStatus {
+  return st.sealed
+    ? { sealed: true, threshold: st.threshold, provided: st.provided.length }
+    : { sealed: false, threshold: 0, provided: 0 };
+}
+
+function view(): RootKey {
+  return {
+    custody: st.custody,
+    source: st.source,
+    fingerprint: 'SHA256:9c41 7ad2 03fe 6b18',
+    shares: st.custody === 'manual' ? st.shares : 0,
+    threshold: st.custody === 'manual' ? st.threshold : 0,
+  };
+}
+
+function record(
+  actor: string,
+  action: string,
+  detail: Record<string, unknown>,
+  result: 'success' | 'failure' = 'success',
+) {
+  db.audit.unshift({
+    id: newId(),
+    at: new Date().toISOString(),
+    actorType: actor === 'system' ? 'system' : 'user',
+    actor,
+    action,
+    resourceType: 'instance',
+    resource: 'SHA256:9c41 7ad2 03fe 6b18',
+    result,
+    ip: '127.0.0.1',
+    detail,
+  });
+}
+
+export const rootKeyHandlers = [
+  http.get(`${API}/unseal`, () => HttpResponse.json<UnsealStatus>(status())),
+  http.delete(`${API}/unseal`, () => {
+    st.provided = [];
+    return HttpResponse.json<UnsealStatus>(status());
+  }),
+  http.post(`${API}/unseal`, async ({ request }) => {
+    const b = (await request.json()) as UnsealInputBody;
+    const key = b.key?.trim() ?? '';
+    const share = b.share?.trim() ?? '';
+    if (!key === !share) return invalid('body.key', 'key_or_share');
+    if (!st.sealed) return problem(409, 'not_sealed');
+    if (key) {
+      if (key.length < 40) return invalid('body.key', 'invalid_root_key');
+      if (key !== st.key) {
+        record('system', 'instance.unseal', { method: 'key' }, 'failure');
+        return invalid('body.key', 'wrong_root_key');
+      }
+      st.sealed = false;
+      record('system', 'instance.unseal', { method: 'key' });
+      return HttpResponse.json<UnsealStatus>(status());
+    }
+    if (st.threshold === 0) return invalid('body.share', 'shares_off');
+    if (norm(share).length !== 53) return invalid('body.share', 'invalid_share');
+    if (st.provided.some((p) => norm(p) === norm(share))) return invalid('body.share', 'share_duplicate');
+    st.provided.push(share);
+    if (st.provided.length < st.threshold) return HttpResponse.json<UnsealStatus>(status());
+    const good = st.provided.every((p) => st.issued.some((i) => norm(i) === norm(p)));
+    st.provided = [];
+    if (!good) {
+      record('system', 'instance.unseal', { method: 'shares' }, 'failure');
+      return invalid('body.share', 'wrong_root_key');
+    }
+    st.sealed = false;
+    record('system', 'instance.unseal', { method: 'shares' });
+    return HttpResponse.json<UnsealStatus>(status());
+  }),
+
+  http.get(`${API}/instance/root-key`, () => {
+    const u = admin();
+    if (u instanceof Response) return u;
+    return HttpResponse.json<RootKey>(view());
+  }),
+  http.post(`${API}/instance/root-key/switch`, async ({ request }) => {
+    const u = admin();
+    if (u instanceof Response) return u;
+    const b = (await request.json()) as SwitchInputBody;
+    if (b.custody === st.custody) return problem(409, 'custody_unchanged');
+    const n = b.shares ?? 0;
+    const k = b.threshold ?? 0;
+    if (n !== 0 && (n < 2 || n > 10)) return invalid('body.shares', 'invalid_shares');
+    if (n !== 0 && (k < 2 || k > n)) return invalid('body.threshold', 'invalid_shares');
+    const id = newId();
+    st.pending.set(id, { custody: b.custody, shares: n, threshold: k });
+    const out: SwitchOutputBody = { switch_id: id };
+    if (n > 0) {
+      st.issued = Array.from({ length: n }, (_, i) => shareText(i));
+      out.shares = st.issued;
+    } else {
+      out.root_key = st.key;
+    }
+    return HttpResponse.json(out);
+  }),
+  http.post(`${API}/instance/root-key/switch/:id`, ({ params }) => {
+    const u = admin();
+    if (u instanceof Response) return u;
+    const p = st.pending.get(String(params.id));
+    st.pending.delete(String(params.id));
+    if (!p) return problem(409, 'switch_expired');
+    st.custody = p.custody;
+    st.shares = p.shares;
+    st.threshold = p.threshold;
+    // The running server keeps where it read the key from at start.
+    record(u.username, 'instance.custody', {
+      custody: p.custody,
+      ...(p.shares > 0 ? { shares: p.shares, threshold: p.threshold } : {}),
+    });
+    return HttpResponse.json<RootKey>(view());
+  }),
+];

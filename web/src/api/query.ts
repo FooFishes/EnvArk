@@ -10,9 +10,20 @@ export function onSessionExpired(fn: Listener): () => void {
   return () => sessionListeners.delete(fn);
 }
 
+const sealedListeners = new Set<Listener>();
+
+/** Subscribes to "the server is sealed" signals from any request. */
+export function onSealed(fn: Listener): () => void {
+  sealedListeners.add(fn);
+  return () => sealedListeners.delete(fn);
+}
+
 function notify(err: unknown) {
   if (err instanceof ApiError && err.status === 401 && err.code === 'unauthenticated') {
     for (const fn of sessionListeners) fn(err);
+  }
+  if (err instanceof ApiError && err.status === 503 && err.code === 'sealed') {
+    for (const fn of sealedListeners) fn(err);
   }
 }
 
@@ -23,7 +34,11 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 15_000,
       refetchOnWindowFocus: false,
-      retry: (count, err) => err instanceof ApiError && (err.status === 0 || err.status >= 500) && count < 2,
+      retry: (count, err) =>
+        err instanceof ApiError &&
+        (err.status === 0 || err.status >= 500) &&
+        err.code !== 'sealed' &&
+        count < 2,
     },
     mutations: { retry: false },
   },

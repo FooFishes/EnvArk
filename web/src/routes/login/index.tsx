@@ -8,6 +8,7 @@ export const Route = createFileRoute('/login/')({
   beforeLoad: async ({ context, search }) => {
     const meta = await loadMeta(context.queryClient);
     if (!meta.initialized) throw redirect({ to: '/setup' });
+    if (meta.sealed) throw redirect({ to: '/unseal' });
     if (await hasSession(context.queryClient)) throw redirect({ href: search.redirect ?? '/' });
   },
   component: LoginRoute,
