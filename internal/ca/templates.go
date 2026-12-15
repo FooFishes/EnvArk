@@ -435,7 +435,8 @@ func (s *Service) issue(ctx context.Context, in *IssueInput) (*IssueOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	if !canIssue(acc, p.ID, t.Name) {
+	// Issuing uses a single-use grant on the template.
+	if !acc.Settings.Can(SettingsItem, policy.Edit) && !acc.Paths.UseNamed(policy.KindTemplate, p.ID, t.Name, policy.ActionIssue) {
 		return nil, apierr.Forbidden()
 	}
 	now := s.now()
@@ -562,6 +563,9 @@ func (s *Service) issue(ctx context.Context, in *IssueInput) (*IssueOutput, erro
 	}
 	serial := SerialHex(cert)
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := acc.Claim(ctx, q); err != nil {
+			return err
+		}
 		if err := q.CreateIssuedCertificate(ctx, gen.CreateIssuedCertificateParams{
 			ID: uuid.NewV7(), OrgID: acc.Org.ID, CaID: c.ID, TemplateID: &t.ID, ProjectID: &p.ID, TemplateName: t.Name,
 			Serial: serial, CommonName: cn, Subject: cert.Subject.String(), DnsNames: nonNil(names), IpAddresses: ipText,
@@ -575,6 +579,10 @@ func (s *Service) issue(ctx context.Context, in *IssueInput) (*IssueOutput, erro
 			Detail: map[string]any{"ca": c.Name, "serial": serial, "common_name": cn, "dns": names, "ips": ipText, "not_after": cert.NotAfter, "key": keySource},
 		})
 	})
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -72,7 +73,76 @@ func (s *Service) listPolicies(ctx context.Context, in *PoliciesInput) (*Policie
 			out.Body.Policies = append(out.Body.Policies, x)
 		}
 	}
+	if err := s.addUses(ctx, out.Body.Policies); err != nil {
+		return nil, apierr.Internal(err)
+	}
 	return out, nil
+}
+
+// addUses fills in which objects single-use grants were used on, and how
+// many objects their scope covers now.
+func (s *Service) addUses(ctx context.Context, list []Policy) error {
+	var ids []uuid.UUID
+	for _, p := range list {
+		if p.SingleUse {
+			ids = append(ids, uuid.MustParse(p.ID))
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	uses, err := s.DB.ListPathPolicyUses(ctx, ids)
+	if err != nil {
+		return err
+	}
+	used := map[string][]string{}
+	for _, u := range uses {
+		used[u.PolicyID.String()] = append(used[u.PolicyID.String()], u.Object)
+	}
+	objects := map[string][]string{}
+	for i := range list {
+		p := &list[i]
+		if !p.SingleUse {
+			continue
+		}
+		all, ok := objects[p.Project.ID]
+		if !ok {
+			all, err = s.DB.ListProjectObjects(ctx, uuid.MustParse(p.Project.ID))
+			if err != nil {
+				return err
+			}
+			objects[p.Project.ID] = all
+		}
+		in := policy.ScopeObjects(p.Scope)
+		done := map[string]bool{}
+		p.Used = []string{}
+		for _, o := range used[p.ID] {
+			done[o] = true
+			p.Used = append(p.Used, objectLabel(o))
+		}
+		slices.Sort(p.Used)
+		total := 0
+		for _, o := range all {
+			if in(o) {
+				total++
+			}
+		}
+		for o := range done {
+			if in(o) && !slices.Contains(all, o) {
+				total++ // used, then deleted
+			}
+		}
+		p.Objects = &total
+	}
+	return nil
+}
+
+// objectLabel shows an object as a scope names it: prod:/db/PASSWORD, kms:release.
+func objectLabel(o string) string {
+	if rest, ok := strings.CutPrefix(o, "secret:"); ok {
+		return rest
+	}
+	return o
 }
 
 // CreatePolicyInput grants a path policy.
@@ -151,9 +221,9 @@ func (s *Service) createPolicy(ctx context.Context, in *CreatePolicyInput) (*Pol
 			actions = append(actions, string(a))
 		}
 	}
-	// TODO(jit): single-use grants wait for how a use is counted.
-	if in.Body.SingleUse {
-		fields = append(fields, apierr.Field("body.single_use", "single_use_unavailable", "single-use grants are not available yet"))
+	// Managing is no single use.
+	if in.Body.SingleUse && slices.Contains(actions, string(policy.ActionManage)) {
+		fields = append(fields, apierr.Field("body.single_use", "single_use_manage", "a single-use grant cannot manage"))
 	}
 	if e := in.Body.ExpiresAt; e != nil && !e.After(time.Now()) {
 		fields = append(fields, apierr.Field("body.expires_at", "expiry_in_past", "must be in the future"))

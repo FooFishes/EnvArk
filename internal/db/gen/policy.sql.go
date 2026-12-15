@@ -12,6 +12,25 @@ import (
 	"uuid"
 )
 
+const claimPathPolicyUse = `-- name: ClaimPathPolicyUse :execrows
+insert into path_policy_uses (policy_id, object) values ($1, $2)
+on conflict do nothing
+`
+
+type ClaimPathPolicyUseParams struct {
+	PolicyID uuid.UUID
+	Object   string
+}
+
+// Records one use; 0 rows when the object was used already.
+func (q *Queries) ClaimPathPolicyUse(ctx context.Context, arg ClaimPathPolicyUseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimPathPolicyUse, arg.PolicyID, arg.Object)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createPathPolicy = `-- name: CreatePathPolicy :exec
 insert into path_policies (id, org_id, project_id, subject_type, subject_id, scope, actions, expires_at, single_use, created_by)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -143,8 +162,46 @@ func (q *Queries) DeleteScopePolicies(ctx context.Context, arg DeleteScopePolici
 	return err
 }
 
+const getPathPolicyForUse = `-- name: GetPathPolicyForUse :one
+select p.id, p.org_id, p.project_id, pr.name as project_name, p.subject_type, p.scope, p.actions,
+       coalesce(u.username, ug.name, m.name, '')::text as subject_name
+from path_policies p
+join projects pr on pr.id = p.project_id
+left join users u on p.subject_type = 'user' and u.id = p.subject_id
+left join user_groups ug on p.subject_type = 'group' and ug.id = p.subject_id
+left join machine_identities m on p.subject_type = 'machine' and m.id = p.subject_id
+where p.id = $1
+`
+
+type GetPathPolicyForUseRow struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	ProjectID   uuid.UUID
+	ProjectName string
+	SubjectType string
+	Scope       string
+	Actions     []string
+	SubjectName string
+}
+
+func (q *Queries) GetPathPolicyForUse(ctx context.Context, id uuid.UUID) (GetPathPolicyForUseRow, error) {
+	row := q.db.QueryRow(ctx, getPathPolicyForUse, id)
+	var i GetPathPolicyForUseRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ProjectID,
+		&i.ProjectName,
+		&i.SubjectType,
+		&i.Scope,
+		&i.Actions,
+		&i.SubjectName,
+	)
+	return i, err
+}
+
 const listPathPoliciesForSubjects = `-- name: ListPathPoliciesForSubjects :many
-select p.id, p.project_id, p.scope, p.actions
+select p.id, p.project_id, p.scope, p.actions, p.single_use
 from path_policies p
 where p.org_id = $1
   and (p.expires_at is null or p.expires_at > now())
@@ -165,6 +222,7 @@ type ListPathPoliciesForSubjectsRow struct {
 	ProjectID uuid.UUID
 	Scope     string
 	Actions   []string
+	SingleUse bool
 }
 
 func (q *Queries) ListPathPoliciesForSubjects(ctx context.Context, arg ListPathPoliciesForSubjectsParams) ([]ListPathPoliciesForSubjectsRow, error) {
@@ -186,10 +244,75 @@ func (q *Queries) ListPathPoliciesForSubjects(ctx context.Context, arg ListPathP
 			&i.ProjectID,
 			&i.Scope,
 			&i.Actions,
+			&i.SingleUse,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPathPolicyUses = `-- name: ListPathPolicyUses :many
+select policy_id, object from path_policy_uses where policy_id = any($1::uuid[])
+`
+
+type ListPathPolicyUsesRow struct {
+	PolicyID uuid.UUID
+	Object   string
+}
+
+func (q *Queries) ListPathPolicyUses(ctx context.Context, ids []uuid.UUID) ([]ListPathPolicyUsesRow, error) {
+	rows, err := q.db.Query(ctx, listPathPolicyUses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPathPolicyUsesRow{}
+	for rows.Next() {
+		var i ListPathPolicyUsesRow
+		if err := rows.Scan(&i.PolicyID, &i.Object); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectObjects = `-- name: ListProjectObjects :many
+select ('secret:' || e.name || ':' || case when f.path = '/' then '' else f.path end || '/' || s.key)::text as object
+from secrets s
+join folders f on f.id = s.folder_id
+join environments e on e.id = s.environment_id
+where e.project_id = $1 and s.deleted_at is null and f.deleted_at is null
+union all select 'kms:' || name from kms_keys where project_id = $1
+union all select 'cert:' || name from certificates where project_id = $1
+union all select 'tpl:' || name from cert_templates where project_id = $1
+union all select 'db:' || name from databases where project_id = $1
+`
+
+// Everything a path policy can name in a project, as the objects of
+// single-use policies: secret:<env>:<folder>/<key>, kms:<name>, cert:<name>,
+// tpl:<name> and db:<name>.
+func (q *Queries) ListProjectObjects(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listProjectObjects, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var object string
+		if err := rows.Scan(&object); err != nil {
+			return nil, err
+		}
+		items = append(items, object)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -235,4 +358,16 @@ func (q *Queries) ListRoleBindingsForSubjects(ctx context.Context, arg ListRoleB
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockPathPolicy = `-- name: LockPathPolicy :one
+select id from path_policies where id = $1 for update
+`
+
+// Holds a single-use grant while a use is claimed; no row when it is gone.
+func (q *Queries) LockPathPolicy(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPathPolicy, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }

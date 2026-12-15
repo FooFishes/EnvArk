@@ -486,6 +486,12 @@ type PathPolicy struct {
 	CreatedAt   time.Time
 }
 
+type PathPolicyUse struct {
+	PolicyID uuid.UUID
+	Object   string
+	UsedAt   time.Time
+}
+
 type Project struct {
 	ID          uuid.UUID
 	OrgID       uuid.UUID

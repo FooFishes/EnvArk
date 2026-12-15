@@ -2,6 +2,7 @@ package policy
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"uuid"
 )
@@ -138,5 +139,70 @@ func TestValidators(t *testing.T) {
 	}
 	if ParentFolder("/a/b") != "/a" || ParentFolder("/a") != "/" {
 		t.Error("ParentFolder wrong")
+	}
+}
+
+func TestSingleUse(t *testing.T) {
+	proj := uuid.NewV7()
+	once, lasting, kms := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	db, _ := ParseScope("prod:/db/*")
+	app, _ := ParseScope("prod:/app/*")
+	p := NewPaths([]Rule{
+		{ID: once, ProjectID: proj, Scope: db, Actions: []Action{ActionList, ActionRead, ActionWrite}, SingleUse: true},
+		{ID: lasting, ProjectID: proj, Scope: app, Actions: []Action{ActionList, ActionRead}},
+		{ID: kms, ProjectID: proj, Kind: KindKMS, Name: "*", Actions: []Action{ActionSign, ActionManage}, SingleUse: true},
+	})
+	if got := p.SingleUse(); len(got) != 2 {
+		t.Fatalf("SingleUse = %v", got)
+	}
+	// Checks note nothing; lasting rules and listing never do.
+	if !p.Can(proj, "prod", "/db", "PASSWORD", ActionRead) || !p.UseKey(proj, "prod", "/app", "TOKEN", ActionRead) ||
+		!p.UseKey(proj, "prod", "/db", "PASSWORD", ActionList) {
+		t.Fatal("allowed checks refused")
+	}
+	if got := p.TakePending(); len(got) != 0 {
+		t.Fatalf("pending %v", got)
+	}
+	// Whole folders, keeping on (rotation) and managing never go by a single use.
+	if p.CanFolder(proj, "prod", "/db", ActionWrite) || p.CanLasting(proj, "prod", "/db", "PASSWORD", ActionWrite) ||
+		p.CanNamed(KindKMS, proj, "release", ActionManage) || p.CanAllNamed(KindKMS, proj, ActionSign) {
+		t.Fatal("single-use rule allowed a lasting action")
+	}
+	if !p.UseKey(proj, "prod", "/db", "PASSWORD", ActionRead) || !p.UseNamed(KindKMS, proj, "release", ActionSign) {
+		t.Fatal("single-use checks refused")
+	}
+	want := []Use{{once, KeyObject("prod", "/db", "PASSWORD")}, {kms, "kms:release"}}
+	if got := p.TakePending(); !slices.Equal(got, want) {
+		t.Fatalf("pending = %v, want %v", got, want)
+	}
+	// A used object is no longer allowed; the others still are.
+	p.SetUsed(once, KeyObject("prod", "/db", "PASSWORD"))
+	if p.Can(proj, "prod", "/db", "PASSWORD", ActionRead) || !p.Can(proj, "prod", "/db", "PASSWORD", ActionList) {
+		t.Fatal("used key")
+	}
+	if !p.Can(proj, "prod", "/db", "USER", ActionRead) {
+		t.Fatal("unused key refused")
+	}
+}
+
+func TestScopeObjects(t *testing.T) {
+	in := ScopeObjects("prod:/db/*")
+	for o, want := range map[string]bool{
+		"secret:prod:/db/PASSWORD": true,
+		"secret:prod:/db/sub/USER": true,
+		"secret:prod:/PASSWORD":    false,
+		"secret:dev:/db/PASSWORD":  false,
+		"kms:release":              false,
+	} {
+		if in(o) != want {
+			t.Errorf("prod:/db/* covers %s = %v", o, !want)
+		}
+	}
+	if KeyObject("prod", "/", "TOKEN") != "secret:prod:/TOKEN" || !ScopeObjects("*:/*")("secret:prod:/TOKEN") {
+		t.Error("root key")
+	}
+	all := ScopeObjects("kms:*")
+	if !all("kms:a") || all("cert:a") || !ScopeObjects("cert:web")("cert:web") || ScopeObjects("cert:web")("cert:api") {
+		t.Error("named scopes")
 	}
 }

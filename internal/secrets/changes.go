@@ -98,6 +98,10 @@ func (w *writer) write(op string, cur *keyState, next keyState) error {
 			return err
 		}
 	}
+	// Uses of single-use grants commit with the write, or not at all.
+	if err := w.sc.acc.Claim(w.ctx, w.q); err != nil {
+		return err
+	}
 	if err := w.start(); err != nil {
 		return err
 	}
@@ -323,7 +327,7 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 				be.add(i, "key", "invalid_key", "letters, digits and underscores, not starting with a digit", false)
 				continue
 			}
-			if !paths.Can(proj, env, c.Folder, c.Key, policy.ActionWrite) {
+			if !paths.UseKey(proj, env, c.Folder, c.Key, policy.ActionWrite) {
 				be.add(i, "", apierr.CodeForbidden, "no write permission", false)
 				continue
 			}
@@ -356,11 +360,11 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 			touched[id] = true
 			// Permission comes before the version check, so a member who may
 			// not change the key learns nothing about its concurrent edits.
-			if c.Op == "delete" && !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionDelete) {
+			if c.Op == "delete" && !paths.UseKey(proj, env, cur.Folder, cur.Key, policy.ActionDelete) {
 				be.add(i, "", apierr.CodeForbidden, "no delete permission", false)
 				continue
 			}
-			if c.Op != "delete" && !paths.Can(proj, env, cur.Folder, cur.Key, policy.ActionWrite) {
+			if c.Op != "delete" && !paths.UseKey(proj, env, cur.Folder, cur.Key, policy.ActionWrite) {
 				be.add(i, "", apierr.CodeForbidden, "no write permission", false)
 				continue
 			}
@@ -384,7 +388,7 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 					be.add(i, "key", "invalid_key", "letters, digits and underscores, not starting with a digit", false)
 					continue
 				}
-				if !paths.Can(proj, env, cur.Folder, c.Key, policy.ActionWrite) {
+				if !paths.UseKey(proj, env, cur.Folder, c.Key, policy.ActionWrite) {
 					be.add(i, "key", apierr.CodeForbidden, "no write permission for the new name", false)
 					continue
 				}
@@ -559,7 +563,9 @@ func (s *Service) resolveRef(ctx context.Context, q *gen.Queries, sc *scope, tar
 	if loc.RefSecretID != nil {
 		return srcID, "", apierr.CodeRefIsReference, "the source value is itself a reference"
 	}
-	if !sc.acc.Paths.Can(loc.ProjectID, loc.EnvironmentName, loc.FolderPath, loc.Key, policy.ActionRead) {
+	// A reference reads its source for as long as it exists: a single-use
+	// grant on the source does not allow one.
+	if !sc.acc.Paths.CanLasting(loc.ProjectID, loc.EnvironmentName, loc.FolderPath, loc.Key, policy.ActionRead) {
 		return srcID, "", apierr.CodeRefNotReadable, "no read permission on the source key"
 	}
 	return srcID, loc.ProjectName + "." + loc.EnvironmentName + "." + loc.Key, "", ""

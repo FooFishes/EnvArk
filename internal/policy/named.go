@@ -118,27 +118,49 @@ func TemplateScope(name string) string { return ResourceScope(KindTemplate, name
 
 // resourceRule is a policy on named resources: its name ("*" for all) and actions.
 type resourceRule struct {
-	name    string
-	actions []Action
+	id        uuid.UUID
+	name      string
+	actions   []Action
+	singleUse bool
 }
 
 func (p *Paths) named(k Kind, project uuid.UUID) []resourceRule { return p.resources[k][project] }
 
 // CanNamed reports whether action is allowed on the named resource of the project.
 func (p *Paths) CanNamed(k Kind, project uuid.UUID, name string, action Action) bool {
+	return p.named1(k, project, name, action, false)
+}
+
+// UseNamed is CanNamed for doing action on the resource now: when only a
+// single-use rule allows it, the use is noted for Access.Claim.
+func (p *Paths) UseNamed(k Kind, project uuid.UUID, name string, action Action) bool {
+	return p.named1(k, project, name, action, true)
+}
+
+func (p *Paths) named1(k Kind, project uuid.UUID, name string, action Action, note bool) bool {
+	object := NamedObject(k, name)
+	var candidates []Use
 	for _, r := range p.named(k, project) {
-		if (r.name == "*" || r.name == name) && slices.Contains(r.actions, action) {
+		if (r.name != "*" && r.name != name) || !slices.Contains(r.actions, action) {
+			continue
+		}
+		if !r.singleUse {
 			return true
 		}
+		// Managing is no single use.
+		if action != ActionManage && !p.usedOn(r.id, object) {
+			candidates = append(candidates, Use{Policy: r.id, Object: object})
+		}
 	}
-	return false
+	return p.once(action, candidates, note)
 }
 
 // CanAllNamed reports whether action is allowed on every resource of the kind in
 // the project, including ones created later; creating one requires manage here.
+// Single-use rules do not count.
 func (p *Paths) CanAllNamed(k Kind, project uuid.UUID, action Action) bool {
 	for _, r := range p.named(k, project) {
-		if r.name == "*" && slices.Contains(r.actions, action) {
+		if r.name == "*" && !r.singleUse && slices.Contains(r.actions, action) {
 			return true
 		}
 	}

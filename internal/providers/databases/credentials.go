@@ -161,7 +161,8 @@ func (s *Service) createCredential(ctx context.Context, in *CreateCredentialInpu
 	if err != nil {
 		return nil, err
 	}
-	if !canRequest(acc, p.ID, row.Name) {
+	// Requesting uses a single-use grant on the connection.
+	if !acc.Paths.UseNamed(policy.KindDB, p.ID, row.Name, policy.ActionCreds) {
 		return nil, apierr.Forbidden()
 	}
 	d := dbRow(row)
@@ -175,6 +176,9 @@ func (s *Service) createCredential(ctx context.Context, in *CreateCredentialInpu
 	// The row comes first: whatever happens in the database, the worker
 	// knows the account and drops it.
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := acc.Claim(ctx, q); err != nil {
+			return err
+		}
 		if err := q.CreateCredential(ctx, gen.CreateCredentialParams{
 			ID: id, DatabaseID: d.ID, Username: user, RequesterType: typ, RequesterID: rid,
 			RequesterName: acc.Principal.Name(), ExpiresAt: expires,

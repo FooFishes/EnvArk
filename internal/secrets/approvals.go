@@ -241,7 +241,8 @@ func (h approvalHandler) Values(ctx context.Context, acc *policy.Access, r gen.A
 	out := []approvals.ApprovalItemValues{}
 	var reads []audit.Event
 	for _, it := range items {
-		if !acc.Paths.Can(proj.ID, env.Name, it.Folder, it.Key, policy.ActionRead) {
+		// Single-use grants do not show values in requests.
+		if !acc.Paths.CanLasting(proj.ID, env.Name, it.Folder, it.Key, policy.ActionRead) {
 			continue
 		}
 		iv := approvals.ApprovalItemValues{Position: int(it.Position)}

@@ -411,6 +411,17 @@ func (s *Service) record(ctx context.Context, acc *policy.Access, p gen.Project,
 
 // recordUse writes the use and its audit event inside q's transaction.
 func recordUse(ctx context.Context, q *gen.Queries, acc *policy.Access, p gen.Project, k gen.KmsKey, op string, digest []byte) error {
+	// The use of a single-use grant commits with the record.
+	action := policy.ActionCrypt
+	if op == "sign" || op == "verify" {
+		action = policy.ActionSign
+	}
+	if !acc.Paths.UseNamed(policy.KindKMS, p.ID, k.Name, action) {
+		return apierr.Forbidden()
+	}
+	if err := acc.Claim(ctx, q); err != nil {
+		return err
+	}
 	actorType, actorID := "user", acc.Principal.UserID
 	if acc.Principal.Machine != nil {
 		actorType, actorID = "machine", acc.Principal.Machine.ID

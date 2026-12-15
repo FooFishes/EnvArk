@@ -78,7 +78,28 @@ func (l *Loader) ForPrincipal(ctx context.Context, org gen.Org, p *auth.Principa
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	return &Access{Org: org, Principal: p, Settings: settings, Paths: NewPaths(toRules(rows)), GroupIDs: groups}, nil
+	paths, err := l.paths(ctx, rows)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &Access{Org: org, Principal: p, Settings: settings, Paths: paths, GroupIDs: groups}, nil
+}
+
+// paths evaluates rows, with the objects single-use rules were used on.
+func (l *Loader) paths(ctx context.Context, rows []gen.ListPathPoliciesForSubjectsRow) (*Paths, error) {
+	p := NewPaths(toRules(rows))
+	ids := p.SingleUse()
+	if len(ids) == 0 {
+		return p, nil
+	}
+	uses, err := l.DB.ListPathPolicyUses(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range uses {
+		p.SetUsed(u.PolicyID, u.Object)
+	}
+	return p, nil
 }
 
 // Subject rebuilds the principal of a user or machine identity recorded
@@ -117,7 +138,11 @@ func (l *Loader) forMachine(ctx context.Context, org gen.Org, p *auth.Principal)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	return &Access{Org: org, Principal: p, Settings: NewSettings(), Paths: NewPaths(toRules(rows)), GroupIDs: []uuid.UUID{}}, nil
+	paths, err := l.paths(ctx, rows)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &Access{Org: org, Principal: p, Settings: NewSettings(), Paths: paths, GroupIDs: []uuid.UUID{}}, nil
 }
 
 // PathsFromRows evaluates path policies loaded outside a request, such as
@@ -138,7 +163,7 @@ func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 					acts = append(acts, Action(a))
 				}
 			}
-			rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Kind: kind, Name: name, Actions: acts})
+			rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Kind: kind, Name: name, Actions: acts, SingleUse: r.SingleUse})
 			continue
 		}
 		sc, err := ParseScope(r.Scope)
@@ -151,7 +176,7 @@ func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 				acts = append(acts, Action(a))
 			}
 		}
-		rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Scope: sc, Actions: acts})
+		rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Scope: sc, Actions: acts, SingleUse: r.SingleUse})
 	}
 	return rules
 }

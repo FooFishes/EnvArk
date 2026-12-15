@@ -154,6 +154,12 @@ func Field(location, code, message string) FieldError {
 
 // Internal hides the cause from the client; the caller logs it.
 func Internal(err error) *Problem {
+	// A problem meant for the client passes through, such as one raised
+	// inside a transaction.
+	var prob *Problem
+	if errors.As(err, &prob) {
+		return prob
+	}
 	p := New(http.StatusInternalServerError, CodeInternal, "internal error")
 	p.cause = err
 	return p

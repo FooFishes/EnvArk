@@ -5073,6 +5073,11 @@
           "id": {
             "type": "string"
           },
+          "objects": {
+            "description": "Single-use grants: how many objects the scope covers",
+            "format": "int64",
+            "type": "integer"
+          },
           "project": {
             "$ref": "#/components/schemas/Ref"
           },
@@ -5086,6 +5091,13 @@
           },
           "subject": {
             "$ref": "#/components/schemas/Subject"
+          },
+          "used": {
+            "description": "Single-use grants: the objects used, as prod:/db/PASSWORD or kms:release",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5125,6 +5137,11 @@
           "id": {
             "type": "string"
           },
+          "objects": {
+            "description": "Single-use grants: how many objects the scope covers",
+            "format": "int64",
+            "type": "integer"
+          },
           "project": {
             "$ref": "#/components/schemas/Ref"
           },
@@ -5138,6 +5155,13 @@
           },
           "subject": {
             "$ref": "#/components/schemas/Subject"
+          },
+          "used": {
+            "description": "Single-use grants: the objects used, as prod:/db/PASSWORD or kms:release",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "via": {
             "$ref": "#/components/schemas/Ref",

@@ -89,7 +89,10 @@ type Policy struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"The grant is taken back at this time"`
 	SingleUse bool       `json:"single_use" doc:"The grant is taken back after its first use"`
 	CreatedBy string     `json:"created_by" doc:"Who granted it; empty when unknown"`
-	CreatedAt time.Time  `json:"created_at"`
+	// Single-use grants allow each object in their scope once.
+	Used      []string  `json:"used,omitempty" doc:"Single-use grants: the objects used, as prod:/db/PASSWORD or kms:release"`
+	Objects   *int      `json:"objects,omitempty" doc:"Single-use grants: how many objects the scope covers"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Temporary tells whether the grant is taken back by itself.

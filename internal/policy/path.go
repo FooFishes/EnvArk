@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"uuid"
 )
 
@@ -122,6 +123,9 @@ type Rule struct {
 	// holds actions of the kind.
 	Kind Kind
 	Name string
+	// SingleUse marks a grant taken back after its first use. It counts
+	// only where no other rule allows the same, and listing is no use.
+	SingleUse bool
 }
 
 // allows reports whether the rule grants want. Every action implies list.
@@ -133,9 +137,126 @@ func (r Rule) allows(want Action) bool {
 }
 
 // Paths evaluates the path policies that apply to one subject.
+//
+// A single-use rule (临时授权, 单次有效) allows each object in its scope
+// once: one key, KMS key, certificate, issuing template or database
+// connection. It counts only for actions on one object and for listing,
+// never for manage or for actions on a whole folder or environment. A check
+// through Use* notes the object when only a single-use rule allows it;
+// Access.Claim then records those uses.
 type Paths struct {
 	rules     map[uuid.UUID][]Rule
 	resources map[Kind]map[uuid.UUID][]resourceRule
+
+	// used holds the objects each single-use rule has been used on.
+	used map[uuid.UUID]map[string]bool
+
+	mu      sync.Mutex
+	pending []Use
+	// claimed holds the uses this request claimed; they stay allowed for
+	// the rest of it, as when one batch changes a key twice.
+	claimed map[Use]bool
+}
+
+// Use is an object a check relied on a single-use rule for.
+type Use struct {
+	Policy uuid.UUID
+	Object string
+}
+
+// KeyObject names a key as an object of single-use rules.
+func KeyObject(env, folder, key string) string {
+	if folder == "/" {
+		folder = ""
+	}
+	return "secret:" + env + ":" + folder + "/" + key
+}
+
+// NamedObject names a KMS key, certificate, template or database connection.
+func NamedObject(k Kind, name string) string { return string(k) + ":" + name }
+
+// SingleUse lists the single-use rules.
+func (p *Paths) SingleUse() []uuid.UUID {
+	var out []uuid.UUID
+	for _, rs := range p.rules {
+		for _, r := range rs {
+			if r.SingleUse {
+				out = append(out, r.ID)
+			}
+		}
+	}
+	for _, byProject := range p.resources {
+		for _, rs := range byProject {
+			for _, r := range rs {
+				if r.singleUse {
+					out = append(out, r.id)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// SetUsed records the objects single-use rules have been used on.
+func (p *Paths) SetUsed(policy uuid.UUID, object string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.used == nil {
+		p.used = map[uuid.UUID]map[string]bool{}
+	}
+	if p.used[policy] == nil {
+		p.used[policy] = map[string]bool{}
+	}
+	p.used[policy][object] = true
+}
+
+func (p *Paths) usedOn(policy uuid.UUID, object string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.used[policy][object] && !p.claimed[Use{Policy: policy, Object: object}]
+}
+
+// claim marks u as claimed by this request; false when it already was.
+func (p *Paths) claim(u Use) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.claimed[u] {
+		return false
+	}
+	if p.claimed == nil {
+		p.claimed = map[Use]bool{}
+	}
+	p.claimed[u] = true
+	return true
+}
+
+// TakePending returns the uses noted so far and forgets them.
+func (p *Paths) TakePending() []Use {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := p.pending
+	p.pending = nil
+	return out
+}
+
+func (p *Paths) note(u Use) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !slices.Contains(p.pending, u) {
+		p.pending = append(p.pending, u)
+	}
+}
+
+// once decides a check that no lasting rule allows: the first single-use
+// candidate allows it, noted as a use when note is set. Listing is no use.
+func (p *Paths) once(action Action, candidates []Use, note bool) bool {
+	if len(candidates) == 0 {
+		return false
+	}
+	if note && action != ActionList {
+		p.note(candidates[0])
+	}
+	return true
 }
 
 // NewPaths groups rules by project. Rules whose scope fails to parse are skipped.
@@ -146,7 +267,7 @@ func NewPaths(rules []Rule) *Paths {
 			if p.resources[r.Kind] == nil {
 				p.resources[r.Kind] = map[uuid.UUID][]resourceRule{}
 			}
-			p.resources[r.Kind][r.ProjectID] = append(p.resources[r.Kind][r.ProjectID], resourceRule{name: r.Name, actions: r.Actions})
+			p.resources[r.Kind][r.ProjectID] = append(p.resources[r.Kind][r.ProjectID], resourceRule{id: r.ID, name: r.Name, actions: r.Actions, singleUse: r.SingleUse})
 			continue
 		}
 		p.rules[r.ProjectID] = append(p.rules[r.ProjectID], r)
@@ -215,19 +336,44 @@ func (p *Paths) SeesFolder(project uuid.UUID, env, folder string) bool {
 
 // Can reports whether action is allowed on one key.
 func (p *Paths) Can(project uuid.UUID, env, folder, key string, action Action) bool {
+	return p.key(project, env, folder, key, action, true, false)
+}
+
+// UseKey is Can for doing action on the key now: when only a single-use
+// rule allows it, the use is noted for Access.Claim.
+func (p *Paths) UseKey(project uuid.UUID, env, folder, key string, action Action) bool {
+	return p.key(project, env, folder, key, action, true, true)
+}
+
+// CanLasting is Can without single-use rules, for what keeps acting on the
+// key later, such as automatic rotation.
+func (p *Paths) CanLasting(project uuid.UUID, env, folder, key string, action Action) bool {
+	return p.key(project, env, folder, key, action, false, false)
+}
+
+func (p *Paths) key(project uuid.UUID, env, folder, key string, action Action, single, note bool) bool {
+	object := KeyObject(env, folder, key)
+	var candidates []Use
 	for _, r := range p.rules[project] {
-		if r.allows(action) && r.Scope.Matches(env, folder, key) {
+		if !r.allows(action) || !r.Scope.Matches(env, folder, key) {
+			continue
+		}
+		if !r.SingleUse {
 			return true
 		}
+		if single && (action == ActionList || !p.usedOn(r.ID, object)) {
+			candidates = append(candidates, Use{Policy: r.ID, Object: object})
+		}
 	}
-	return false
+	return p.once(action, candidates, note)
 }
 
 // CanFolder reports whether action is allowed on every key that is or will be
-// in folder (for example creating keys or subfolders there).
+// in folder (for example creating keys or subfolders there). Single-use
+// rules count only for listing.
 func (p *Paths) CanFolder(project uuid.UUID, env, folder string, action Action) bool {
 	for _, r := range p.rules[project] {
-		if r.allows(action) && r.Scope.matchesEnv(env) && r.Scope.coversFolder(folder) {
+		if r.allows(action) && r.Scope.matchesEnv(env) && r.Scope.coversFolder(folder) && (!r.SingleUse || action == ActionList) {
 			return true
 		}
 	}
@@ -243,7 +389,7 @@ func (p *Paths) CanEnvironment(project uuid.UUID, env string, action Action) boo
 // project, which is what creating or deleting environments requires.
 func (p *Paths) CanProject(project uuid.UUID, action Action) bool {
 	for _, r := range p.rules[project] {
-		if r.allows(action) && r.Scope.Env == "*" && r.Scope.coversFolder("/") {
+		if r.allows(action) && r.Scope.Env == "*" && r.Scope.coversFolder("/") && (!r.SingleUse || action == ActionList) {
 			return true
 		}
 	}

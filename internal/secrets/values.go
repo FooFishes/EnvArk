@@ -96,7 +96,8 @@ func (s *Service) readValues(ctx context.Context, in *ReadValuesInput) (*ReadVal
 			if !paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionList) {
 				continue
 			}
-			if !paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionRead) {
+			// A key a single-use grant was used on is no longer readable.
+			if !paths.UseKey(proj, env, r.FolderPath, r.Key, policy.ActionRead) {
 				out.Body.Unreadable = append(out.Body.Unreadable, UnreadableKey{Folder: r.FolderPath, Key: r.Key, Reason: apierr.CodeForbidden})
 				continue
 			}
@@ -130,8 +131,12 @@ func (s *Service) readValues(ctx context.Context, in *ReadValuesInput) (*ReadVal
 			}
 			out.Body.Values = append(out.Body.Values, v)
 		}
-		return nil
+		return sc.acc.Claim(ctx, q)
 	})
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

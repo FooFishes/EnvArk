@@ -578,6 +578,16 @@ func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertO
 	if len(b.Certs) == 0 && !withKey {
 		return nil, apierr.Forbidden()
 	}
+	// A download uses a single-use grant on the certificate.
+	action := policy.ActionView
+	if withKey {
+		action = policy.ActionPrivateKey
+	}
+	// The checks above allowed the download; this notes the use when only a
+	// single-use grant allows it.
+	if !acc.Settings.Can(itemHosted, policy.Edit) {
+		acc.Paths.UseNamed(policy.KindCert, p.ID, c.Name, action)
+	}
 	data, err := Export(b, format, in.Body.Password, withKey, c.Name)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "pkcs12: ") {
@@ -585,9 +595,14 @@ func (s *Service) export(ctx context.Context, in *ExportCertInput) (*ExportCertO
 		}
 		return nil, apierr.Internal(err)
 	}
-	err = audit.Record(ctx, s.DB.Queries, audit.Event{
-		OrgID: &acc.Org.ID, Action: audit.ActionCertExport, ResourceType: "certificate", Resource: p.Name + "/" + c.Name,
-		Detail: map[string]any{"version": v.Version, "format": format, "private_key": withKey},
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := acc.Claim(ctx, q); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: &acc.Org.ID, Action: audit.ActionCertExport, ResourceType: "certificate", Resource: p.Name + "/" + c.Name,
+			Detail: map[string]any{"version": v.Version, "format": format, "private_key": withKey},
+		})
 	})
 	if err != nil {
 		return nil, apierr.Internal(err)

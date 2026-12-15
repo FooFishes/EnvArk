@@ -144,7 +144,7 @@ func (s *Service) reveal(ctx context.Context, in *RevealInput) (*RevealOutput, e
 	if err != nil {
 		return nil, err
 	}
-	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, row.FolderPath, row.Key, policy.ActionRead) {
+	if !sc.acc.Paths.UseKey(sc.project.ID, sc.env.Name, row.FolderPath, row.Key, policy.ActionRead) {
 		return nil, apierr.Forbidden()
 	}
 	version := row.Version
@@ -174,11 +174,20 @@ func (s *Service) reveal(ctx context.Context, in *RevealInput) (*RevealOutput, e
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	if err := audit.Record(ctx, s.DB.Queries, audit.Event{
-		OrgID: &sc.acc.Org.ID, Action: audit.ActionSecretRead, ResourceType: "secret",
-		Resource: resourceName(sc.project.Name, sc.env.Name, row.FolderPath, row.Key),
-		Detail:   map[string]any{"version": version, "purpose": in.Body.Purpose},
-	}); err != nil {
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := sc.acc.Claim(ctx, q); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{
+			OrgID: &sc.acc.Org.ID, Action: audit.ActionSecretRead, ResourceType: "secret",
+			Resource: resourceName(sc.project.Name, sc.env.Name, row.FolderPath, row.Key),
+			Detail:   map[string]any{"version": version, "purpose": in.Body.Purpose},
+		})
+	})
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
+	if err != nil {
 		// A value is never returned without its audit record.
 		return nil, apierr.Internal(err)
 	}
@@ -231,7 +240,7 @@ func rollbackKey(ctx context.Context, q *gen.Queries, sc *scope, w *writer, rb s
 	if err != nil {
 		return 0, err
 	}
-	if !sc.acc.Paths.Can(sc.project.ID, sc.env.Name, cur.FolderPath, cur.Key, policy.ActionRollback) {
+	if !sc.acc.Paths.UseKey(sc.project.ID, sc.env.Name, cur.FolderPath, cur.Key, policy.ActionRollback) {
 		return 0, apierr.Forbidden()
 	}
 	if int(cur.Version) != rb.ExpectedVersion {

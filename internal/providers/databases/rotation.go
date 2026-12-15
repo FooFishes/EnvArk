@@ -193,7 +193,7 @@ func (s *Service) createRotation(ctx context.Context, in *CreateRotationInput) (
 		}
 		return nil, apierr.Internal(err)
 	}
-	if !acc.Paths.Can(p.ID, key.Environment, key.Folder, key.Key, policy.ActionWrite) {
+	if !acc.Paths.CanLasting(p.ID, key.Environment, key.Folder, key.Key, policy.ActionWrite) {
 		return nil, apierr.New(http.StatusForbidden, CodeKeyNotWritable, "no write permission on the key")
 	}
 	if _, err := s.DB.GetRotationBySecret(ctx, key.SecretID); err == nil {
