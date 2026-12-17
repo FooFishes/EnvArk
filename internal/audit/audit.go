@@ -42,6 +42,10 @@ const (
 	ActionSecretUpdate    = "secret.update"
 	ActionSecretDelete    = "secret.delete"
 	ActionSecretRollback  = "secret.rollback"
+	// ActionSecretShare records making a one-time share link, and
+	// ActionSecretShareOpen the link being opened.
+	ActionSecretShare     = "secret.share"
+	ActionSecretShareOpen = "secret.share_open"
 	ActionEnvRollback     = "environment.rollback"
 	ActionSettingsUpdate  = "settings.update"
 
@@ -138,6 +142,7 @@ const (
 // AllActions lists every action, in the order the console offers them as a filter.
 var AllActions = []string{
 	ActionSecretRead, ActionSecretCreate, ActionSecretUpdate, ActionSecretDelete, ActionSecretRollback,
+	ActionSecretShare, ActionSecretShareOpen,
 	ActionEnvRollback, ActionProjectCreate, ActionProjectUpdate, ActionProjectDelete,
 	ActionEnvCreate, ActionEnvDelete, ActionFolderCreate, ActionFolderDelete,
 	ActionSettingsUpdate, ActionLogin, ActionLoginFailed, ActionLogout, ActionInstanceInit,

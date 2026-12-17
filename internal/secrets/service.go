@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/crypto"
@@ -44,6 +45,8 @@ type Service struct {
 	Keys   *seal.Keyring
 	Access *policy.Loader
 	Log    *slog.Logger
+	// Redis holds one-time share links; without it sharing fails.
+	Redis *redis.Client
 	// Changes, when set, hears about every committed change to keys.
 	Changes ChangeNotifier
 }
@@ -90,6 +93,7 @@ func Register(api *httpapi.API, s *Service) {
 	k := "/orgs/{org}/secrets/{secret}"
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getSecret", Method: http.MethodGet, Path: k, Summary: "Get a key, its versions and the keys that reference it"}), s.getSecret)
 	huma.Register(api.V1, machines(huma.Operation{OperationID: "revealSecret", Method: http.MethodPost, Path: k + "/reveal", Summary: "Read the value of a key or of one of its versions"}), s.reveal)
+	registerShare(api, s)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "rollbackSecret", Method: http.MethodPost, Path: k + "/rollback", Summary: "Restore a key to an earlier version", Tags: []string{"history"}}), s.rollbackSecret)
 }
 

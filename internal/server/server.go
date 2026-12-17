@@ -107,7 +107,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	})
 	changes := changefeed.New(d.Redis, d.DB, access, d.Log)
 	changes.Recheck = authn.Recheck
-	secretSvc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
+	secretSvc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Redis: d.Redis}
 	syncSvc := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Providers: providers.Default(), Log: d.Log}
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)

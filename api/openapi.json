@@ -4866,6 +4866,48 @@
         ],
         "type": "object"
       },
+      "OpenShareOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "file": {
+            "contentEncoding": "base64",
+            "description": "File content",
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "shared_by": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Text value",
+            "type": "string"
+          },
+          "value_type": {
+            "enum": [
+              "text",
+              "multiline",
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value_type",
+          "shared_by",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "OrgAccessOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6779,6 +6821,24 @@
           "setup_id",
           "admin",
           "org_name"
+        ],
+        "type": "object"
+      },
+      "ShareOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "token": {
+            "description": "Goes into the console address /share/{token}",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -18174,6 +18234,66 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/secrets/{secret}/share": {
+      "post": {
+        "description": "Needs the read action on the key. The link opens once, and stops working 24 hours after it was made when nobody opened it.",
+        "operationId": "shareSecret",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Key id",
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "description": "Key id",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Make a one-time link to the current value of a key",
+        "tags": [
+          "secrets"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/settings": {
       "get": {
         "operationId": "getOrgSettings",
@@ -19113,6 +19233,49 @@
         "summary": "Restore a new instance from a snapshot",
         "tags": [
           "instance"
+        ]
+      }
+    },
+    "/api/v1/shares/{token}": {
+      "post": {
+        "description": "Needs no session. The link stops working as it is opened; a link opened before, or older than 24 hours, is not found.",
+        "operationId": "openShare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenShareOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a one-time share link",
+        "tags": [
+          "secrets"
         ]
       }
     },
