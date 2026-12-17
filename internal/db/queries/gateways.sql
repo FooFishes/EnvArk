@@ -65,3 +65,7 @@ returning *;
 
 -- name: DeleteStaleGatewayTokens :exec
 delete from gateway_tokens where expires_at < now() - interval '1 day';
+
+-- name: GatewayCertificates :many
+-- The certificates the gateways connected to a replica may still use.
+select id, serial, prev_serial from gateways where id = any(@ids::uuid[]);

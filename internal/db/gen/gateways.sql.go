@@ -129,6 +129,37 @@ func (q *Queries) DeleteStaleGatewayTokens(ctx context.Context) error {
 	return err
 }
 
+const gatewayCertificates = `-- name: GatewayCertificates :many
+select id, serial, prev_serial from gateways where id = any($1::uuid[])
+`
+
+type GatewayCertificatesRow struct {
+	ID         uuid.UUID
+	Serial     string
+	PrevSerial *string
+}
+
+// The certificates the gateways connected to a replica may still use.
+func (q *Queries) GatewayCertificates(ctx context.Context, ids []uuid.UUID) ([]GatewayCertificatesRow, error) {
+	rows, err := q.db.Query(ctx, gatewayCertificates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GatewayCertificatesRow{}
+	for rows.Next() {
+		var i GatewayCertificatesRow
+		if err := rows.Scan(&i.ID, &i.Serial, &i.PrevSerial); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gatewayConnected = `-- name: GatewayConnected :exec
 update gateways
 set last_connected_at = now(), last_address = $1, hostname = $2, version = $3

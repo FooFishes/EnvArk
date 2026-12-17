@@ -27,6 +27,8 @@ import (
 	"github.com/hashicorp/yamux"
 
 	agentgw "github.com/FooFishes/EnvArk/internal/agent/gateway"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
@@ -43,6 +45,8 @@ type rig struct {
 	svc   *Service
 	org   uuid.UUID
 	redis string
+	rdb   *redis.Client
+	log   *slog.Logger
 }
 
 func setup(t *testing.T) *rig {
@@ -83,8 +87,14 @@ func setup(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opt, err := redis.ParseURL(redisURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(opt)
+	t.Cleanup(func() { _ = rdb.Close() })
 	addr := freeAddr(t)
-	hub := &Hub{DB: d, Keys: keys, Log: log, PublicAddr: addr}
+	hub := &Hub{DB: d, Keys: keys, Log: log, Redis: rdb, PublicAddr: addr}
 	sctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -97,7 +107,7 @@ func setup(t *testing.T) *rig {
 		cancel()
 		<-done
 	})
-	return &rig{db: d, hub: hub, svc: &Service{DB: d, Hub: hub}, org: org, redis: ru.Host}
+	return &rig{db: d, hub: hub, svc: &Service{DB: d, Hub: hub}, org: org, redis: ru.Host, rdb: rdb, log: log}
 }
 
 func freeAddr(t *testing.T) string {
@@ -231,6 +241,52 @@ func TestGatewayCarriesConnections(t *testing.T) {
 	if _, err := r.hub.Dial(t.Context(), id, "office", r.redis); err == nil || !strings.Contains(err.Error(), "offline") {
 		t.Fatalf("dial through a deleted gateway: %v", err)
 	}
+}
+
+// run starts the gateway registered at path; the channel gets Run's error.
+func (r *rig) run(t *testing.T, path string, id uuid.UUID) <-chan error {
+	t.Helper()
+	gw := &agentgw.Gateway{Path: path, Log: r.log, Version: "test", Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	ran := make(chan error, 1)
+	go func() { ran <- gw.Run(ctx) }()
+	r.waitOnline(t, id, true)
+	return ran
+}
+
+func expectStopped(t *testing.T, ran <-chan error, within time.Duration) {
+	t.Helper()
+	select {
+	case err := <-ran:
+		if err == nil || !strings.Contains(err.Error(), "register it again") {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(within):
+		t.Fatal("gateway kept running")
+	}
+}
+
+func TestGatewayDroppedOnEveryReplica(t *testing.T) {
+	r := setup(t)
+	// The gateway is connected to r.hub; another replica deletes it.
+	other := &Hub{DB: r.db, Keys: r.hub.Keys, Log: r.log, Redis: r.rdb}
+	path, id := r.enroll(t, "office")
+	ran := r.run(t, path, id)
+	if err := r.db.DeleteGateway(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	other.Drop(id)
+	expectStopped(t, ran, 15*time.Second)
+
+	// Without the message, the next heartbeat finds a replaced certificate.
+	path, id = r.enroll(t, "lab")
+	ran = r.run(t, path, id)
+	if _, err := r.db.Pool.Exec(t.Context(), "update gateways set serial = 'replaced', prev_serial = null where id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	r.hub.recheck(t.Context(), r.hub.Local())
+	expectStopped(t, ran, 15*time.Second)
 }
 
 // hello connects with a certificate and says hello, as a gateway does.

@@ -16,12 +16,14 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"uuid"
 
 	"github.com/hashicorp/yamux"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
@@ -42,6 +44,9 @@ type Hub struct {
 	DB   *db.DB
 	Keys *seal.Keyring
 	Log  *slog.Logger
+	// Redis tells the other replicas to drop a gateway's connections; nil
+	// with a single replica in tests.
+	Redis *redis.Client
 	// PublicAddr is host:port where gateways reach the gateway port; it is
 	// given to a gateway when it registers. Empty means the port is off.
 	PublicAddr string
@@ -56,7 +61,13 @@ type Hub struct {
 type session struct {
 	mux   *yamux.Session
 	since time.Time
+	// serial is the certificate the gateway connected with.
+	serial string
 }
+
+// dropChannel carries the IDs of gateways deleted or registered again, so
+// every replica ends their connections.
+const dropChannel = "envark:gateway-drop"
 
 // Enabled reports whether gateways can connect.
 func (h *Hub) Enabled() bool { return h != nil && h.PublicAddr != "" }
@@ -107,6 +118,7 @@ func (h *Hub) Serve(ctx context.Context, addr string) error {
 	}
 	h.Log.Info("gateway port listening", "addr", ln.Addr().String())
 	go h.beat(ctx)
+	go h.listenDrops(ctx)
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
@@ -153,7 +165,7 @@ func (h *Hub) handle(ctx context.Context, c *tls.Conn) {
 		_ = c.Close()
 		return
 	}
-	s := &session{mux: mux, since: time.Now()}
+	s := &session{mux: mux, since: time.Now(), serial: serialText(c.ConnectionState().PeerCertificates[0].SerialNumber)}
 	h.add(g.ID, s)
 	h.Log.Info("gateway connected", "gateway", g.Name, "remote", remote)
 	h.mark([]uuid.UUID{g.ID})
@@ -314,6 +326,8 @@ func (h *Hub) beat(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			ids := h.Local()
+			h.recheck(ctx, ids)
 			h.mark(h.Local())
 		}
 	}
@@ -355,8 +369,77 @@ func (h *Hub) Online(id uuid.UUID) (bool, time.Time) {
 	return true, s.since
 }
 
-// Drop ends the sessions of a deleted gateway.
+// Drop ends the connections of a deleted or registered-again gateway, on
+// every replica.
 func (h *Hub) Drop(id uuid.UUID) {
+	h.dropLocal(id)
+	if h.Redis == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.Redis.Publish(ctx, dropChannel, id.String()).Err(); err != nil {
+		// The heartbeat finds the stale connection within a minute.
+		h.Log.Error("tell replicas to drop a gateway", "gateway", id, "error", err)
+	}
+}
+
+// listenDrops ends here the connections other replicas dropped.
+func (h *Hub) listenDrops(ctx context.Context) {
+	if h.Redis == nil {
+		return
+	}
+	for ctx.Err() == nil {
+		ps := h.Redis.Subscribe(ctx, dropChannel)
+		for msg := range ps.Channel() {
+			if id, err := uuid.Parse(msg.Payload); err == nil {
+				h.dropLocal(id)
+			}
+		}
+		_ = ps.Close()
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// recheck ends connections whose gateway was deleted or whose certificate
+// was replaced, in case a drop message did not arrive.
+func (h *Hub) recheck(ctx context.Context, ids []uuid.UUID) {
+	if len(ids) == 0 {
+		return
+	}
+	qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	rows, err := h.DB.GatewayCertificates(qctx, ids)
+	if err != nil {
+		h.Log.Error("check gateway certificates", "error", err)
+		return
+	}
+	valid := make(map[uuid.UUID][]string, len(rows))
+	for _, r := range rows {
+		valid[r.ID] = []string{r.Serial}
+		if r.PrevSerial != nil {
+			valid[r.ID] = append(valid[r.ID], *r.PrevSerial)
+		}
+	}
+	h.mu.Lock()
+	var stale []*session
+	for _, id := range ids {
+		for _, s := range h.sessions[id] {
+			if !slices.Contains(valid[id], s.serial) {
+				stale = append(stale, s)
+			}
+		}
+	}
+	h.mu.Unlock()
+	for _, s := range stale {
+		_ = s.mux.Close()
+	}
+}
+
+func (h *Hub) dropLocal(id uuid.UUID) {
 	h.mu.Lock()
 	list := h.sessions[id]
 	delete(h.sessions, id)

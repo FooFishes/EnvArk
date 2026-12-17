@@ -184,7 +184,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(
 	}
 	d.Sessions = auth.NewSessions(d.Redis, cfg.SessionIdle, cfg.SessionMaxAge)
 	gw, _ := cfg.GatewayPublic() // validated before Open
-	d.Gateways = &gateway.Hub{DB: d.DB, Keys: d.Keys, Log: log, PublicAddr: gw}
+	d.Gateways = &gateway.Hub{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: log, PublicAddr: gw}
 	closeAll := func() {
 		_ = d.Redis.Close()
 		d.DB.Close()
