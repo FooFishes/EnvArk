@@ -14,7 +14,7 @@ sections:
     pending: ["479e2d7872c9", "027328116ee4", "e51f01569067"]
   run:
     confirmed_hash: "c7ac41131bcf"
-    pending: ["c1118a6e6480", "1583e0ca7836", "2e15c3efcd52"]
+    pending: ["c1118a6e6480", "1583e0ca7836", "24871574a9f8", "144b07e0a996", "5803fb2e4829"]
   activate:
     confirmed_hash: "b2d3d7d665a4"
   login:
@@ -163,7 +163,9 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - 在 CI 中，`envark run` 依次使用 `ENVARK_TOKEN`、AppRole 的 `ENVARK_CLIENT_ID` 与 `ENVARK_CLIENT_SECRET`、GitHub Actions 的 OIDC 令牌认证，都没有时使用钥匙串中的命令行登录。
   - Jenkins 等其他流水线设置 `ENVARK_OIDC_TOKEN`（令牌本身）或 `ENVARK_OIDC_TOKEN_FILE`（存放令牌的文件）时，`envark run` 在 AppRole 之后、GitHub Actions 之前使用这个 OIDC 令牌认证。
   - 设置 `ENVARK_OIDC_TOKEN_FILE` 时，`envark` 每次登录都重新读取这个文件，流水线可以随时替换文件中的令牌。
-  - 使用 OIDC 令牌时，组织取自 `ENVARK_ORG` 或 `.envark.yaml`，信任规则取自 `ENVARK_OIDC_RULE`。
+  - 使用 OIDC 令牌时，信任规则取自 `ENVARK_OIDC_RULE`。
+  - 使用 OIDC 令牌时，`envark` 登录的组织与读取密钥的组织相同。
+- `envark` 的各个命令都依次按 `--org`、当前目录的 `.envark.yaml`、`ENVARK_ORG` 确定组织。
 - 开发者没有用 `--org` 指定组织、当前目录也没有 `.envark.yaml` 时，`envark run` 与 `envark activate` 使用命令行登录账号所属的组织。
   - 账号属于多个组织时，终端列出这些组织，要求开发者用 `--org` 指定。
   - 使用机器身份时，开发者都要指定组织。

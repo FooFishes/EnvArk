@@ -147,12 +147,23 @@ func TestGitHubOIDC(t *testing.T) {
 		envGitHubRequestURL: srv.URL + "/gh-token?x=1", envGitHubRequestToken: "rt",
 		EnvOIDCAudience: "custom", EnvOIDCRule: "deploy", EnvOrg: "acme",
 	}
-	src, _, _, err := Machine(env(vars), api.New(srv.URL, nil), "other")
+	src, _, _, err := Machine(env(vars), api.New(srv.URL, nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tok, err := src.Token(context.Background()); err != nil || tok != "evm_oidc" {
 		t.Fatalf("Token = %q, %v", tok, err)
+	}
+
+	// The organization of --org or .envark.yaml comes before ENVARK_ORG, as
+	// in every command that picks the organization to read.
+	vars[EnvOrg] = "other"
+	src, _, _, err = Machine(env(vars), api.New(srv.URL, nil), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := src.Token(context.Background()); err != nil || tok != "evm_oidc" {
+		t.Fatalf("Token with .envark.yaml naming acme = %q, %v", tok, err)
 	}
 }
 

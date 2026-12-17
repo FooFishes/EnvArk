@@ -54,7 +54,8 @@ const (
 // order: ENVARK_TOKEN, then ENVARK_CLIENT_ID with ENVARK_CLIENT_SECRET,
 // then ENVARK_OIDC_TOKEN or ENVARK_OIDC_TOKEN_FILE, then the GitHub Actions
 // OIDC request variables. ok is false when none is set, and the caller
-// falls back to the keychain login.
+// falls back to the keychain login. An OIDC login signs in to org, or to
+// ENVARK_ORG when org is empty.
 func Machine(getenv func(string) string, client *api.Client, org string) (src api.TokenSource, kind Kind, ok bool, err error) {
 	if t := getenv(EnvToken); t != "" {
 		return api.StaticToken(t), KindToken, true, nil
@@ -68,8 +69,10 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 			return client.LoginAppRole(ctx, id, secret)
 		}}, KindAppRole, true, nil
 	}
-	if o := getenv(EnvOrg); o != "" {
-		org = o
+	// The organization given by the caller (--org, then .envark.yaml) comes
+	// before ENVARK_ORG, the order every envark command uses.
+	if org == "" {
+		org = getenv(EnvOrg)
 	}
 	rule := getenv(EnvOIDCRule)
 	jwt, jwtFile := getenv(EnvOIDCToken), getenv(EnvOIDCTokenFile)
