@@ -4,16 +4,18 @@
  */
 import { HttpResponse, http } from 'msw';
 import type {
+  ConfirmRotationInputBody,
   FieldError,
   Problem,
   RootKey,
+  RotationOutputBody,
   SwitchInputBody,
   SwitchOutputBody,
   UnsealInputBody,
   UnsealStatus,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
-import { db } from './handlers';
+import { db, requireRecentAuth } from './handlers';
 import { account } from './membersDb';
 
 const API = '/api/v1';
@@ -30,6 +32,10 @@ interface State {
   issued: string[];
   provided: string[];
   pending: Map<string, { custody: 'auto' | 'manual'; shares: number; threshold: number }>;
+  /** Rotations handed out: the new key, or its shares. */
+  rotations: Map<string, { by: string; key: string; shares: string[] }>;
+  /** The deployment still sets the key replaced by a rotation. */
+  deployStale: boolean;
 }
 
 function fresh(): State {
@@ -43,6 +49,8 @@ function fresh(): State {
     issued: [],
     provided: [],
     pending: new Map(),
+    rotations: new Map(),
+    deployStale: false,
   };
 }
 
@@ -69,8 +77,8 @@ export function sealMock(opts: { shares?: number; threshold?: number } = {}) {
   return { key: st.key, shares: st.issued };
 }
 
-function shareText(i: number): string {
-  const body = `S${i + 1}${'K7QM'.repeat(13)}`.slice(0, 53);
+function shareText(i: number, salt = 'K7QM'): string {
+  const body = `S${i + 1}${salt.repeat(13)}`.slice(0, 53);
   return body.match(/.{1,4}/g)?.join('-') ?? body;
 }
 
@@ -105,6 +113,7 @@ function view(): RootKey {
     fingerprint: 'SHA256:9c41 7ad2 03fe 6b18',
     shares: st.custody === 'manual' ? st.shares : 0,
     threshold: st.custody === 'manual' ? st.threshold : 0,
+    deploy_stale: st.custody === 'auto' && st.deployStale,
   };
 }
 
@@ -205,6 +214,50 @@ export const rootKeyHandlers = [
       custody: p.custody,
       ...(p.shares > 0 ? { shares: p.shares, threshold: p.threshold } : {}),
     });
+    return HttpResponse.json<RootKey>(view());
+  }),
+  http.post(`${API}/instance/root-key/rotation`, () => {
+    const u = admin();
+    if (u instanceof Response) return u;
+    const reauth = requireRecentAuth();
+    if (reauth) return reauth;
+    const id = newId();
+    const key = `r${id.replace(/-/g, '')}`.padEnd(43, 'R').slice(0, 43) + '=';
+    const shares =
+      st.custody === 'manual' && st.shares > 0
+        ? Array.from({ length: st.shares }, (_, i) => shareText(i, id.slice(0, 4).toUpperCase()))
+        : [];
+    st.rotations.set(id, { by: u.username, key, shares });
+    const out: RotationOutputBody = {
+      rotation_id: id,
+      kit_file_name: 'envark-recovery-kit.txt',
+      kit: `EnvArk 急救恢复卡\n\n实例指纹      SHA256:9c41 7ad2 03fe 6b18\n根密钥恢复码  ${id}\n`,
+    };
+    if (shares.length > 0) {
+      out.shares = shares;
+      out.threshold = st.threshold;
+    } else {
+      out.root_key = key;
+    }
+    return HttpResponse.json(out);
+  }),
+  http.post(`${API}/instance/root-key/rotation/:id`, async ({ params, request }) => {
+    const u = admin();
+    if (u instanceof Response) return u;
+    const r = st.rotations.get(String(params.id));
+    if (!r || r.by !== u.username) return problem(409, 'rotation_expired');
+    const b = (await request.json()) as ConfirmRotationInputBody;
+    const given = b.shares ?? [];
+    const ok =
+      r.shares.length > 0
+        ? given.length >= st.threshold && given.every((g) => r.shares.some((s) => norm(s) === norm(g)))
+        : b.root_key?.trim() === r.key;
+    if (!ok) return invalid('body', 'rotation_key_mismatch');
+    st.rotations.delete(String(params.id));
+    st.key = r.key;
+    if (r.shares.length > 0) st.issued = r.shares;
+    st.deployStale = st.custody === 'auto' && st.source !== 'none';
+    record(u.username, 'instance.root_key_rotate', { custody: st.custody });
     return HttpResponse.json<RootKey>(view());
   }),
 ];

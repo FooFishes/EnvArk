@@ -107,3 +107,14 @@
   display: flex;
   gap: var(--space-4);
 }
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+}

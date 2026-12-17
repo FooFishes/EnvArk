@@ -210,7 +210,7 @@ export function AutoDialog({
 }
 
 /** One value handed out: dots until shown, shown for a short while. */
-function Item({ label, value }: { label: string; value: string }) {
+export function Item({ label, value }: { label: string; value: string }) {
   const toast = useToast();
   const [shown, setShown] = useState(false);
   useEffect(() => {
