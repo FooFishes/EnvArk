@@ -8,6 +8,7 @@ import {
   revokeIssuedCertificateMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { CaDetailOutputBody, IssuedCertificate, Template } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
@@ -161,12 +162,14 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
   };
 
   const more = ca.issued_total > ca.issued.length;
+  const list = useList(ca.issued, (c) => [c.common_name, c.serial, c.template, c.project], 'issued');
   return (
     <Section title="已签发证书">
       {ca.issued.length === 0 ? (
         <span className={styles.none}>{EMPTY}</span>
       ) : (
         <>
+          <ListSearch label="搜索已签发证书" value={list.q} onChange={list.setQuery} />
           <div className={styles.scroll}>
             <table className={clsx(layout.table, layout.dense)}>
               <thead>
@@ -185,7 +188,7 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                 </tr>
               </thead>
               <tbody>
-                {ca.issued.map((c) => {
+                {list.rows.map((c) => {
                   const e = caExpiry(c.not_after);
                   return (
                     <tr key={c.serial}>
@@ -231,9 +234,17 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                     </tr>
                   );
                 })}
+                {list.matched.length === 0 && (
+                  <tr>
+                    <td colSpan={ca.manage ? 7 : 6} className={layout.muted}>
+                      没有匹配的证书
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
+          <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
           {more && (
             <p className={styles.caption}>
               共 {ca.issued_total} 张，显示最近 {ca.issued.length} 张

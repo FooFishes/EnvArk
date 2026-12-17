@@ -224,6 +224,21 @@ describe('private CA detail', () => {
     expect(within(crl).getByText('已被替换')).toBeTruthy();
   });
 
+  it('searches the issued certificates and keeps the text in the address', async () => {
+    const { user, router } = renderApp(`${PAGE}/services`);
+    const page = await screen.findByRole('region', { name: 'services' });
+    const list = within(page).getByRole('region', { name: '已签发证书' });
+    expect(within(list).getByRole('rowheader', { name: 'orders.svc.internal' })).toBeTruthy();
+    await user.type(within(list).getByLabelText('搜索已签发证书'), 'billing');
+    await waitFor(() =>
+      expect(within(list).queryByRole('rowheader', { name: 'orders.svc.internal' })).toBeNull(),
+    );
+    expect(within(list).getByRole('rowheader', { name: 'billing.svc.internal' })).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ issued_q: 'billing' });
+    await user.type(within(list).getByLabelText('搜索已签发证书'), 'zzz');
+    expect(await within(list).findByText('没有匹配的证书')).toBeTruthy();
+  });
+
   it('shows templates and issued certificates read-only without edit', async () => {
     renderApp(`${PAGE}/services`, 'carol');
     const page = await screen.findByRole('region', { name: 'services' });
