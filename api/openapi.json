@@ -9912,6 +9912,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the instance administrators",
@@ -9950,6 +9953,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Make a user an instance administrator",
@@ -9992,6 +9998,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Take instance administration away from a user",
@@ -10105,6 +10114,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Search the instance audit log, newest first",
@@ -10208,6 +10220,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Download the instance audit events matching a filter as CSV",
@@ -10244,6 +10259,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the OIDC identity providers",
@@ -10288,6 +10306,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Connect an OIDC identity provider after checking it can be reached",
@@ -10328,6 +10349,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Remove an OIDC identity provider",
@@ -10383,6 +10407,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change an OIDC identity provider after checking it can be reached",
@@ -10419,6 +10446,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Limits and defaults for every organization",
@@ -10464,6 +10494,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change the limits and defaults for every organization",
@@ -10493,6 +10526,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Stop sending email",
@@ -10527,6 +10563,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "The SMTP server that sends notification email",
@@ -10571,6 +10610,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Set the SMTP server",
@@ -10610,6 +10652,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Send a test email to the caller",
@@ -10646,6 +10691,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "How the root key is kept",
@@ -10683,6 +10731,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Hand out a new root key, or its shares, and a new recovery kit",
@@ -10740,6 +10791,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Replace the root key with the one prepareRootKeyRotation handed out",
@@ -10787,6 +10841,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Hand out the root key, or its shares, for a new way of keeping it",
@@ -10833,6 +10890,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Switch how the root key is kept, once what prepareCustodySwitch handed out is saved",
@@ -10869,6 +10929,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "The logged-in user and their organizations",
@@ -11363,6 +11426,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "The organization and the caller's permissions in it",
@@ -11420,6 +11486,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create an AppRole",
@@ -11471,6 +11540,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete an AppRole and its path policies",
@@ -11527,6 +11599,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get an AppRole with its path policies",
@@ -11593,6 +11668,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change an AppRole's name, IP allowlist, expiry or renewal limit",
@@ -11652,6 +11730,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Replace an AppRole's Secret",
@@ -11698,6 +11779,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Environments and KMS signing keys with their approval protection",
@@ -11763,6 +11847,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Turn approval protection of an environment on or off",
@@ -11828,6 +11915,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Turn approval protection of a KMS signing key on or off",
@@ -11901,6 +11991,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List approval requests: waiting, decided or submitted by the caller",
@@ -11947,6 +12040,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "How many requests wait for a decision, and what the caller may do",
@@ -12066,6 +12162,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Approve a request and apply it as its submitter",
@@ -12132,6 +12231,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Reject a request with a reason",
@@ -12188,6 +12290,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Values before and after the change, for the keys the caller may read",
@@ -12244,6 +12349,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Withdraw a request the caller submitted",
@@ -12364,6 +12472,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Search the audit log, newest first",
@@ -12475,6 +12586,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Download the audit events matching a filter as CSV",
@@ -12521,6 +12635,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the private CAs of an organization",
@@ -12575,6 +12692,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a root CA, or an intermediate CA below an existing CA",
@@ -12622,6 +12742,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a CA that has no CAs below it",
@@ -12674,6 +12797,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "A CA with its certificate and the CAs below it",
@@ -12819,6 +12945,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Revoke a certificate the CA issued: its CRL lists it at once",
@@ -12883,6 +13012,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Revoke an intermediate CA: its parent lists it in the CRL at once",
@@ -12947,6 +13079,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create an issuing template of an intermediate CA, in a project",
@@ -13344,6 +13479,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List automatic rotations",
@@ -13394,6 +13532,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Turn automatic rotation off; the key keeps its last value",
@@ -13459,6 +13600,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change the period of a rotation",
@@ -13516,6 +13660,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Rotate now (立即轮换)",
@@ -13564,6 +13711,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the gateways of the organization",
@@ -13620,6 +13770,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a gateway: a one-time registration token for envarkd --gateway",
@@ -13669,6 +13822,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a gateway: its certificate stops working and it disconnects",
@@ -13725,6 +13881,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "A one-time token that registers the gateway again, replacing its certificate",
@@ -13773,6 +13932,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List user groups",
@@ -13827,6 +13989,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a user group",
@@ -13876,6 +14041,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a user group with its role grants and path policies",
@@ -13930,6 +14098,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a user group with members, roles and path policies",
@@ -13992,6 +14163,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Rename a user group",
@@ -14049,6 +14223,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a user to a group",
@@ -14106,6 +14283,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Remove a user from a group",
@@ -14154,6 +14334,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Storage targets, backup public key and schedule",
@@ -14195,6 +14378,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Stop encrypting new snapshots to a backup public key",
@@ -14251,6 +14437,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Set or replace the backup public key",
@@ -14309,6 +14498,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change how many snapshots each storage target keeps",
@@ -14367,6 +14559,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List snapshots, newest first",
@@ -14413,6 +14608,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Take a snapshot now and push it to every storage target",
@@ -14461,6 +14659,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Failures of the latest snapshot, for the notice shown on every page",
@@ -14519,6 +14720,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a storage target",
@@ -14570,6 +14774,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Check that a storage target accepts writes, without saving it",
@@ -14621,6 +14828,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Remove a storage target; its snapshots stay where they are",
@@ -14687,6 +14897,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change a storage target",
@@ -14800,6 +15013,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List AppRoles and OIDC trust rules",
@@ -14848,6 +15064,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the users of an organization",
@@ -14902,6 +15121,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a user to an organization",
@@ -14960,6 +15182,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a user with roles, groups and effective permissions",
@@ -15011,6 +15236,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Disable a user and end their sessions",
@@ -15080,6 +15308,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change a user's email",
@@ -15131,6 +15362,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Enable a disabled user",
@@ -15199,6 +15433,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Switch a user to a local account or an identity provider and end their logins",
@@ -15257,6 +15494,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List path policies",
@@ -15311,6 +15551,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Grant a path policy",
@@ -15360,6 +15603,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Revoke a path policy",
@@ -15470,6 +15716,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a project",
@@ -15521,6 +15770,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a project",
@@ -15649,6 +15901,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Update a project",
@@ -15764,6 +16019,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a template; the certificates it issued stay valid",
@@ -15834,6 +16092,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change what a template allows",
@@ -16352,6 +16613,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Key names of every environment side by side",
@@ -16418,6 +16682,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a database connection to a project",
@@ -16477,6 +16744,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Log in with the administrator account and check it may manage accounts, without saving",
@@ -16535,6 +16805,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a database connection",
@@ -16676,6 +16949,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change a database connection",
@@ -16822,6 +17098,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Turn automatic rotation on for a key",
@@ -16890,6 +17169,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create an environment",
@@ -16951,6 +17233,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete an environment",
@@ -17101,6 +17386,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Apply a batch of key changes atomically",
@@ -17180,6 +17468,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a folder, its subfolders and keys",
@@ -17256,6 +17547,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a folder",
@@ -17347,6 +17641,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Changes made to an environment, newest first",
@@ -17427,6 +17724,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Keys that rolling back to a point in time would change",
@@ -17503,6 +17803,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Restore an environment to a point in time",
@@ -17726,6 +18029,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a KMS key in a project",
@@ -17781,6 +18087,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a KMS key",
@@ -18208,6 +18517,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Grant a role to a user or user group",
@@ -18257,6 +18569,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Revoke a role grant",
@@ -18305,6 +18620,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List built-in and custom roles with their grantees",
@@ -18359,6 +18677,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Create a custom role",
@@ -18408,6 +18729,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a custom role and its grants",
@@ -18462,6 +18786,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a custom role",
@@ -18524,6 +18851,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Replace a custom role",
@@ -18592,6 +18922,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List the keys a scope matches in a project",
@@ -18652,6 +18985,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Find projects, environments, folders, keys, certificates and KMS keys by name",
@@ -18711,6 +19047,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a key, its versions and the keys that reference it",
@@ -18855,6 +19194,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Restore a key to an earlier version",
@@ -18915,6 +19257,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Make a one-time link to the current value of a key",
@@ -18963,6 +19308,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Organization limits and defaults",
@@ -19019,6 +19367,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change organization limits and defaults",
@@ -19070,6 +19421,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Send a test event to a webhook",
@@ -19118,6 +19472,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "List sync targets",
@@ -19175,6 +19532,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add a sync target",
@@ -19226,6 +19586,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Check a platform and credential without saving or pushing anything",
@@ -19288,6 +19651,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a sync target",
@@ -19344,6 +19710,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a sync target",
@@ -19410,6 +19779,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change the name, platform settings or credential of a sync target",
@@ -19468,6 +19840,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Push every key in scope again now (立即同步)",
@@ -19524,6 +19899,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Add an OIDC federation trust rule",
@@ -19575,6 +19953,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Delete a trust rule and its path policies",
@@ -19631,6 +20012,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Get a trust rule with its path policies",
@@ -19698,6 +20082,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cli": []
           }
         ],
         "summary": "Change a trust rule",

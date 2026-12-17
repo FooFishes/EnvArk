@@ -176,6 +176,8 @@ func explain(err error, cfg *project.Config) error {
 		return errors.New("登录已失效或已被吊销：重新执行 envark login")
 	case "cli_not_allowed", "machine_not_allowed":
 		return errors.New("当前凭据不能执行此操作")
+	case "reauth_required":
+		return errors.New("这个操作需要重新验证身份，只能在 Web 控制台执行")
 	case "forbidden":
 		return errors.New("没有读取这个环境的权限")
 	case "not_found":

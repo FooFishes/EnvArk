@@ -229,16 +229,16 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.poll)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "getCliLoginRequest", Method: http.MethodGet, Path: "/auth/cli/requests/{code}",
-		Summary: "The device waiting for a user code", Tags: tags, Security: httpapi.SessionAuth,
+		Summary: "The device waiting for a user code", Tags: tags, Security: httpapi.BrowserAuth,
 		Description: "For the confirmation page. Wrong codes count against a limit per user.",
 	}, s.lookup)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "allowCliLogin", Method: http.MethodPost, Path: "/auth/cli/requests/{code}/allow",
-		Summary: "Let the device log in as the caller", Tags: tags, Security: httpapi.SessionAuth,
+		Summary: "Let the device log in as the caller", Tags: tags, Security: httpapi.BrowserAuth,
 	}, s.allow)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "denyCliLogin", Method: http.MethodPost, Path: "/auth/cli/requests/{code}/deny",
-		Summary: "Refuse the device", Tags: tags, Security: httpapi.SessionAuth,
+		Summary: "Refuse the device", Tags: tags, Security: httpapi.BrowserAuth,
 	}, s.deny)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "cliWhoami", Method: http.MethodGet, Path: "/auth/cli/whoami",
@@ -252,11 +252,11 @@ func Register(api *httpapi.API, s *Service) {
 	me := []string{"me"}
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "listCliLogins", Method: http.MethodGet, Path: "/me/cli-logins",
-		Summary: "The caller's command-line logins, one per device", Tags: me, Security: httpapi.SessionAuth,
+		Summary: "The caller's command-line logins, one per device", Tags: me, Security: httpapi.BrowserAuth,
 	}, s.list)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "revokeCliLogin", Method: http.MethodDelete, Path: "/me/cli-logins/{id}",
-		Summary: "End a command-line login of the caller", Tags: me, Security: httpapi.SessionAuth, DefaultStatus: http.StatusNoContent,
+		Summary: "End a command-line login of the caller", Tags: me, Security: httpapi.BrowserAuth, DefaultStatus: http.StatusNoContent,
 	}, s.revoke)
 }
 

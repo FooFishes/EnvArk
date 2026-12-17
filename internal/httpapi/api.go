@@ -38,9 +38,16 @@ const (
 	SchemeCLI = "cli"
 )
 
-// SessionAuth is the security requirement of operations that need a login.
-// Machine identities and command-line logins cannot call them.
-var SessionAuth = []map[string][]string{{SchemeSession: {}}}
+// SessionAuth is the security requirement of operations that need a user:
+// logged in to the Web console, or through a command-line login, with the
+// user's own permissions. Machine identities cannot call them.
+var SessionAuth = []map[string][]string{{SchemeSession: {}}, {SchemeCLI: {}}}
+
+// BrowserAuth is for operations of the Web console login itself and of the
+// user's account security: finishing a login, confirming identity again,
+// password, second factors, e-mail and command-line logins. Command-line
+// logins and machine identities cannot call them.
+var BrowserAuth = []map[string][]string{{SchemeSession: {}}}
 
 // SessionOrMachineAuth lets logged-in users, machine identities and
 // command-line logins call the operation, such as reading keys.

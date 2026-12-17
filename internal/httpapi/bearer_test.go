@@ -139,7 +139,8 @@ func TestCLILogins(t *testing.T) {
 		out.Body.Name, out.Body.Machine = p.Name(), p.IsMachine()
 		return out, nil
 	}
-	huma.Register(api.V1, huma.Operation{OperationID: "humanOnly", Method: http.MethodGet, Path: "/settings", Security: SessionAuth}, who)
+	huma.Register(api.V1, huma.Operation{OperationID: "browserOnly", Method: http.MethodGet, Path: "/settings", Security: BrowserAuth}, who)
+	huma.Register(api.V1, huma.Operation{OperationID: "user", Method: http.MethodGet, Path: "/projects", Security: SessionAuth}, who)
 	huma.Register(api.V1, huma.Operation{OperationID: "either", Method: http.MethodGet, Path: "/values", Security: SessionOrMachineAuth}, who)
 	huma.Register(api.V1, huma.Operation{OperationID: "machineOnly", Method: http.MethodPost, Path: "/renew", Security: MachineAuth}, who)
 	huma.Register(api.V1, huma.Operation{OperationID: "cliOnly", Method: http.MethodDelete, Path: "/cli", Security: CLIAuth}, who)
@@ -147,6 +148,9 @@ func TestCLILogins(t *testing.T) {
 	status, body := call(t, r, http.MethodGet, "/values", "evc_good")
 	if status != http.StatusOK || body["name"] != "alice" || body["machine"] != false {
 		t.Fatalf("CLI token on a reading operation: %d %v", status, body)
+	}
+	if status, body := call(t, r, http.MethodGet, "/projects", "evc_good"); status != http.StatusOK || body["name"] != "alice" {
+		t.Fatalf("CLI token on a user operation: %d %v", status, body)
 	}
 	if status, _ := call(t, r, http.MethodDelete, "/cli", "evc_good"); status != http.StatusOK {
 		t.Fatalf("CLI token on a CLI-only operation: %d", status)

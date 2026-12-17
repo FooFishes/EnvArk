@@ -36,7 +36,7 @@ func registerLogin(api *httpapi.API, s *Service) {
 		OperationID: "startSSOReauth", Method: http.MethodPost, Path: "/auth/oidc/reauth",
 		Summary:     "Confirm identity again through the user's identity provider",
 		Description: "For users without a password: the provider authenticates them again and finishSSOLogin then counts as a recent verification of the current session.",
-		Tags:        tags, Security: httpapi.SessionAuth,
+		Tags:        tags, Security: httpapi.BrowserAuth,
 	}, s.startReauth)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "finishSSOLogin", Method: http.MethodPost, Path: "/auth/oidc/callback",

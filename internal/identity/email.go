@@ -25,7 +25,7 @@ func registerEmail(api *httpapi.API, s *Service) {
 		OperationID: "changeEmail", Method: http.MethodPut, Path: "/me/email",
 		Summary:     "Fill in, change or remove the email",
 		Description: "Needs a recent verification. Users of an identity provider cannot change their own email.",
-		Tags:        []string{"me"}, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+		Tags:        []string{"me"}, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.changeEmail)
 }
 

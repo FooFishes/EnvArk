@@ -586,27 +586,45 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 		t.Fatalf("reading PORT: %d", status)
 	}
 
-	// Everything else is refused with cli_not_allowed, whatever bob's permissions.
-	refused := []struct{ method, path string }{
-		{"POST", dev + "/changes"},
-		{"POST", dev + "/folders"},
-		{"DELETE", dev},
+	// A command-line login acts with the user's own permissions everywhere:
+	// it gets what the Web console session of the same user gets.
+	for _, r := range []struct{ method, path string }{
 		{"GET", dev + "/history"},
-		{"POST", dev + "/rollback"},
 		{"GET", f.o + "/secrets/" + dbID},
-		{"POST", f.o + "/projects"},
-		{"GET", f.o + "/projects/payment-api/compare"},
+		{"GET", f.o + "/secrets/" + tokID},
+		{"GET", f.o + "/projects/payment-api/compare?left=dev&right=prod"},
 		{"GET", f.o},
 		{"GET", f.o + "/members"},
 		{"GET", f.o + "/policies"},
 		{"GET", f.o + "/audit"},
 		{"GET", f.o + "/machines"},
 		{"GET", "/me"},
+		{"GET", "/instance/root-key"},
+	} {
+		viaSession, _ := f.bob.do(r.method, r.path, nil, nil)
+		viaCLI, _ := bob.do(r.method, r.path, nil, nil)
+		if viaCLI != viaSession {
+			t.Errorf("%s %s: command-line login got %d, the session %d", r.method, r.path, viaCLI, viaSession)
+		}
+	}
+	// Writes too, under the user's name.
+	aliceCLI := machineClient(t, f.srv, f.k.loginCLI(f.srv, f.alice, "alice-laptop").AccessToken)
+	aliceCLI.must("POST", dev+"/folders", map[string]string{"parent": "/", "name": "from-cli"}, nil)
+	// Operations that confirm identity again cannot be done from the command line.
+	aliceCLI.expect(http.StatusForbidden, "reauth_required", "POST", "/instance/root-key/rotation", map[string]any{})
+
+	// The login and account security stay with the Web console.
+	refused := []struct{ method, path string }{
 		{"POST", "/me/password"},
+		{"PUT", "/me/email"},
+		{"POST", "/me/totp"},
+		{"GET", "/me/passkeys"},
 		{"GET", "/me/cli-logins"},
 		{"DELETE", "/me/cli-logins/" + login.Device.ID},
 		{"GET", "/auth/cli/requests/BCDF-GHJK"},
 		{"POST", "/auth/cli/requests/BCDF-GHJK/allow"},
+		{"POST", "/auth/reauth"},
+		{"POST", "/auth/logout"},
 		{"POST", "/auth/machine/renew"},
 		{"GET", "/auth/machine/token"},
 	}

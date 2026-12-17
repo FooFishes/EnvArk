@@ -231,35 +231,35 @@ func registerPasskeys(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startPasskeyLogin", Method: http.MethodPost, Path: "/auth/login/passkey/start",
 		Summary: "Start the Passkey step of a login", Tags: tags,
-		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+		Security: httpapi.BrowserAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
 	}, s.startPasskeyLogin)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "loginPasskey", Method: http.MethodPost, Path: "/auth/login/passkey",
 		Summary: "Complete login with a Passkey", Tags: tags,
-		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+		Security: httpapi.BrowserAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
 	}, s.loginPasskey)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startPasskeyReauth", Method: http.MethodPost, Path: "/auth/reauth/passkey/start",
 		Summary: "Start confirming identity with a Passkey", Description: "Pass the answer as passkey to reauth.",
-		Tags: tags, Security: httpapi.SessionAuth,
+		Tags: tags, Security: httpapi.BrowserAuth,
 	}, s.startPasskeyReauth)
 
 	me := []string{"me"}
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "listPasskeys", Method: http.MethodGet, Path: "/me/passkeys",
-		Summary: "List the bound Passkeys", Tags: me, Security: httpapi.SessionAuth,
+		Summary: "List the bound Passkeys", Tags: me, Security: httpapi.BrowserAuth,
 	}, s.listPasskeys)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startPasskeyRegistration", Method: http.MethodPost, Path: "/me/passkeys/start",
-		Summary: "Start binding a Passkey", Tags: me, Security: httpapi.SessionAuth,
+		Summary: "Start binding a Passkey", Tags: me, Security: httpapi.BrowserAuth,
 	}, s.startPasskeyRegistration)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "createPasskey", Method: http.MethodPost, Path: "/me/passkeys",
-		Summary: "Finish binding a Passkey", Tags: me, Security: httpapi.SessionAuth, DefaultStatus: http.StatusCreated,
+		Summary: "Finish binding a Passkey", Tags: me, Security: httpapi.BrowserAuth, DefaultStatus: http.StatusCreated,
 	}, s.createPasskey)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "deletePasskey", Method: http.MethodDelete, Path: "/me/passkeys/{id}",
-		Summary: "Remove a Passkey", Tags: me, Security: httpapi.SessionAuth, DefaultStatus: http.StatusNoContent,
+		Summary: "Remove a Passkey", Tags: me, Security: httpapi.BrowserAuth, DefaultStatus: http.StatusNoContent,
 	}, s.deletePasskey)
 }
 

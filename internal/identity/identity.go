@@ -64,19 +64,19 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "loginTOTP", Method: http.MethodPost, Path: "/auth/login/totp",
 		Summary: "Complete login with an authenticator code", Tags: tags,
-		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+		Security: httpapi.BrowserAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
 	}, s.loginTOTP)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "logout", Method: http.MethodPost, Path: "/auth/logout",
 		Summary: "Log out", Tags: tags, DefaultStatus: http.StatusNoContent,
-		Security: httpapi.SessionAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
+		Security: httpapi.BrowserAuth, Metadata: map[string]any{httpapi.MetaAllowMFAPending: true},
 	}, s.logout)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "reauth", Method: http.MethodPost, Path: "/auth/reauth",
 		Summary: "Confirm identity before a dangerous operation", Tags: tags, DefaultStatus: http.StatusNoContent,
 		Description: "Wrong answers count towards the limit of failed logins. While the account is locked the answer is " +
 			"rate_limited; the wrong answer that reaches the limit is account_locked, and the session has ended.",
-		Security: httpapi.SessionAuth,
+		Security: httpapi.BrowserAuth,
 	}, s.reauth)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "listLoginProviders", Method: http.MethodGet, Path: "/auth/providers",
@@ -90,19 +90,19 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.me)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "changePassword", Method: http.MethodPost, Path: "/me/password",
-		Summary: "Change the password", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+		Summary: "Change the password", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.changePassword)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startTOTP", Method: http.MethodPost, Path: "/me/totp",
-		Summary: "Start setting up an authenticator app", Tags: me, Security: httpapi.SessionAuth,
+		Summary: "Start setting up an authenticator app", Tags: me, Security: httpapi.BrowserAuth,
 	}, s.startTOTP)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "confirmTOTP", Method: http.MethodPost, Path: "/me/totp/confirm",
-		Summary: "Finish setting up an authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+		Summary: "Finish setting up an authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.confirmTOTP)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "disableTOTP", Method: http.MethodDelete, Path: "/me/totp",
-		Summary: "Remove the authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.SessionAuth,
+		Summary: "Remove the authenticator app", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.disableTOTP)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "getOrgAccess", Method: http.MethodGet, Path: "/orgs/{org}",

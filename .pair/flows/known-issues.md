@@ -10,7 +10,6 @@ id: known-issues
 这些问题会让未授权的人执行操作，或让本该失效的登录、连接继续可用，优先修复。
 
 - 实例管理员切换根密钥的保管方式时，距上一次验证身份超过 {10} 分钟也不要求重新验证身份。规则见 @web-console#common/danger。
-- 命令行登录可以执行 KMS 签名与加解密、按模板签发证书、上传与删除托管证书、申请与收回动态凭据。@local-access#login 规定命令行登录只能读取，而 @kms#cli 与 @certificates#cli 规定 `envark kms`、`envark cert` 的认证方式与 `envark run` 相同，几篇文档的口径需要先统一。
 - 服务端有多个副本时，删除内网网关或重新注册网关后，连在其他副本上的旧网关连接继续工作，直到网关自己断开。规则见 @integrations#gateway。
 
 ## 服务端 {#server}
