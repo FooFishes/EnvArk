@@ -102,8 +102,7 @@ export function ExpiryWebhooks({
           {!editable && <Tag variant="weak">只读</Tag>}
         </span>
         <span className={styles.hint}>
-          每次到期提醒以 JSON 发往每个地址，可以是内网地址；设置签名密钥后，请求头 X-EnvArk-Signature
-          带有正文的 HMAC-SHA256 签名
+          地址可以是内网地址；设置签名密钥后，请求头 X-EnvArk-Signature 带有正文的 HMAC-SHA256 签名
         </span>
       </div>
       {rows.length === 0 && !editable && <span className={styles.none}>—</span>}

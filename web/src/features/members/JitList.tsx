@@ -46,11 +46,7 @@ export function JitList({ org }: { org: string }) {
     <MembersFrame org={org} current="jit" label="临时授权" action={!edit && <Tag variant="weak">只读</Tag>}>
       {rows.length === 0 ? (
         <div className={styles.empty}>
-          <EmptyState
-            icon={<Hourglass size={22} strokeWidth={1.8} />}
-            title="暂无临时授权"
-            text="新建路径策略时设置有效期或单次有效，授权会列在这里"
-          />
+          <EmptyState icon={<Hourglass size={22} strokeWidth={1.8} />} title="暂无临时授权" />
         </div>
       ) : (
         <div className={styles.scroll}>

@@ -114,7 +114,6 @@ export function CertList({
         <EmptyState
           icon={<FileBadge size={22} strokeWidth={1.6} />}
           title="暂无证书"
-          text="上传 PEM、DER、PKCS#12、JKS 或 .p8 文件，到期前按组织设置的时间点提醒"
           action={upload || undefined}
         />
       ) : (

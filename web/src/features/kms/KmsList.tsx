@@ -48,7 +48,6 @@ export function KmsList({
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
           title="暂无 KMS 密钥"
-          text="签名私钥与加密密钥保存在服务端，调用方只提交摘要或数据"
           action={add || undefined}
         />
       ) : (

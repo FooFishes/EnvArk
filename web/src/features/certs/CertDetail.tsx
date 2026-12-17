@@ -96,7 +96,7 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
               <dt>密钥算法</dt>
               <dd>{d.private_key?.algorithm ?? EMPTY}</dd>
               <dt>到期时间</dt>
-              <dd className={styles.none}>无到期时间，不发送到期提醒</dd>
+              <dd className={styles.none}>{EMPTY}</dd>
             </dl>
           )}
         </Section>

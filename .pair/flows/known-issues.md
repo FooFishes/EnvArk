@@ -40,7 +40,6 @@ Web 控制台的界面与已确认规则不一致。
 - 其他用户在用户填写期间修改了同一资源时，只有密钥的保存与回滚会提示，其他表单直接覆盖。规则见 @web-console#common/forms。
 - 用户关闭有未保存内容的对话框式表单或邮件发信页时，控制台不要求确认。规则见 @web-console#common/forms。
 - 控制台不能修改项目描述，API 可以。规则见 @web-console#configurable。
-- KMS 列表、动态凭据、到期提醒 Webhook、临时授权、证书详情与证书列表的空状态中，有解释系统运作方式的句子。规则见 @web-console#common/explanations。
 
 ## 需要修改文档的地方 {#doc-drift}
 

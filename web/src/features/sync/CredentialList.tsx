@@ -83,7 +83,6 @@ export function CredentialList({
         <EmptyState
           icon={<UserRoundKey size={22} strokeWidth={1.6} />}
           title="暂无临时账号"
-          text="申请后在数据库中创建临时账号，1 小时后自动删除"
           action={add || undefined}
         />
       ) : (
