@@ -30,18 +30,22 @@ const (
 	ActionInstanceUnseal = "instance.unseal"
 	// ActionInstanceCustody records switching how the root key is kept.
 	ActionInstanceCustody = "instance.custody"
-	ActionProjectCreate   = "project.create"
-	ActionProjectDelete   = "project.delete"
-	ActionProjectUpdate   = "project.update"
-	ActionEnvCreate       = "environment.create"
-	ActionEnvDelete       = "environment.delete"
-	ActionFolderCreate    = "folder.create"
-	ActionFolderDelete    = "folder.delete"
-	ActionSecretRead      = "secret.read"
-	ActionSecretCreate    = "secret.create"
-	ActionSecretUpdate    = "secret.update"
-	ActionSecretDelete    = "secret.delete"
-	ActionSecretRollback  = "secret.rollback"
+	// ActionInstanceAdminGrant and ActionInstanceAdminRevoke record making a
+	// user an instance administrator and taking it away.
+	ActionInstanceAdminGrant  = "instance.admin_grant"
+	ActionInstanceAdminRevoke = "instance.admin_revoke"
+	ActionProjectCreate       = "project.create"
+	ActionProjectDelete       = "project.delete"
+	ActionProjectUpdate       = "project.update"
+	ActionEnvCreate           = "environment.create"
+	ActionEnvDelete           = "environment.delete"
+	ActionFolderCreate        = "folder.create"
+	ActionFolderDelete        = "folder.delete"
+	ActionSecretRead          = "secret.read"
+	ActionSecretCreate        = "secret.create"
+	ActionSecretUpdate        = "secret.update"
+	ActionSecretDelete        = "secret.delete"
+	ActionSecretRollback      = "secret.rollback"
 	// ActionSecretShare records making a one-time share link, and
 	// ActionSecretShareOpen the link being opened.
 	ActionSecretShare     = "secret.share"
@@ -155,7 +159,7 @@ var AllActions = []string{
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
-	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody,
+	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
@@ -177,6 +181,7 @@ var AllActions = []string{
 // recorded without an organization belongs here as well as in AllActions.
 var InstanceActions = []string{
 	ActionBackupSnapshot, ActionInstanceRestore, ActionInstanceUnseal, ActionInstanceCustody,
+	ActionInstanceAdminGrant, ActionInstanceAdminRevoke,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,

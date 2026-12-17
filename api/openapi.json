@@ -3220,6 +3220,20 @@
         ],
         "type": "object"
       },
+      "GrantInstanceAdminInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "type": "object"
+      },
       "GrantRoleInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3591,6 +3605,53 @@
         },
         "required": [
           "providers"
+        ],
+        "type": "object"
+      },
+      "InstanceAdmin": {
+        "additionalProperties": false,
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "you": {
+            "description": "The caller",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "disabled",
+          "you"
+        ],
+        "type": "object"
+      },
+      "InstanceAdminsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "admins": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceAdmin"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "admins"
         ],
         "type": "object"
       },
@@ -9658,6 +9719,122 @@
         "summary": "Register a gateway with a one-time token and get its certificate",
         "tags": [
           "gateways"
+        ]
+      }
+    },
+    "/api/v1/instance/admins": {
+      "get": {
+        "operationId": "listInstanceAdmins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceAdminsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the instance administrators",
+        "tags": [
+          "instance"
+        ]
+      },
+      "post": {
+        "description": "Needs a recent identity check.",
+        "operationId": "grantInstanceAdmin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantInstanceAdminInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Make a user an instance administrator",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/admins/{user}": {
+      "delete": {
+        "description": "Needs a recent identity check. The last instance administrator who can log in stays.",
+        "operationId": "revokeInstanceAdmin",
+        "parameters": [
+          {
+            "description": "Username",
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "description": "Username",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Take instance administration away from a user",
+        "tags": [
+          "instance"
         ]
       }
     },

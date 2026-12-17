@@ -27,6 +27,17 @@ func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) 
 	return err
 }
 
+const countActiveInstanceAdmins = `-- name: CountActiveInstanceAdmins :one
+select count(*) from users where is_instance_admin and disabled_at is null
+`
+
+func (q *Queries) CountActiveInstanceAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveInstanceAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countActiveOrgAdmins = `-- name: CountActiveOrgAdmins :one
 select count(distinct u.id)::int
 from users u
@@ -307,6 +318,49 @@ func (q *Queries) ListGroups(ctx context.Context, orgID uuid.UUID) ([]UserGroup,
 	return items, nil
 }
 
+const listInstanceAdmins = `-- name: ListInstanceAdmins :many
+select id, username, display_name, email, disabled_at
+from users
+where is_instance_admin
+order by lower(username)
+for update
+`
+
+type ListInstanceAdminsRow struct {
+	ID          uuid.UUID
+	Username    string
+	DisplayName string
+	Email       *string
+	DisabledAt  *time.Time
+}
+
+// Locks the rows so that two removals cannot both leave the other in place.
+func (q *Queries) ListInstanceAdmins(ctx context.Context) ([]ListInstanceAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listInstanceAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInstanceAdminsRow{}
+	for rows.Next() {
+		var i ListInstanceAdminsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.DisplayName,
+			&i.Email,
+			&i.DisabledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrgGroupMemberships = `-- name: ListOrgGroupMemberships :many
 select gm.group_id, gm.user_id, gm.added_at
 from user_group_members gm
@@ -554,6 +608,20 @@ func (q *Queries) RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setInstanceAdmin = `-- name: SetInstanceAdmin :exec
+update users set is_instance_admin = $1 where id = $2
+`
+
+type SetInstanceAdminParams struct {
+	IsInstanceAdmin bool
+	ID              uuid.UUID
+}
+
+func (q *Queries) SetInstanceAdmin(ctx context.Context, arg SetInstanceAdminParams) error {
+	_, err := q.db.Exec(ctx, setInstanceAdmin, arg.IsInstanceAdmin, arg.ID)
+	return err
 }
 
 const setUserDisabled = `-- name: SetUserDisabled :exec

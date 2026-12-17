@@ -105,3 +105,17 @@ join folders f on f.id = s.folder_id
 join environments e on e.id = s.environment_id
 where e.project_id = $1 and s.deleted_at is null and f.deleted_at is null
 order by e.position, f.path, s.key;
+
+-- name: ListInstanceAdmins :many
+-- Locks the rows so that two removals cannot both leave the other in place.
+select id, username, display_name, email, disabled_at
+from users
+where is_instance_admin
+order by lower(username)
+for update;
+
+-- name: SetInstanceAdmin :exec
+update users set is_instance_admin = @is_instance_admin where id = @id;
+
+-- name: CountActiveInstanceAdmins :one
+select count(*) from users where is_instance_admin and disabled_at is null;
