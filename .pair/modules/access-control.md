@@ -6,22 +6,17 @@ scope:
   - internal/members/**
 sections:
   path-policy:
-    confirmed_hash: "c3c3821eb398"
-    pending: ["b8fe120c1dc0", "eb84a92c7cad", "7bf81024fdbb", "be6ffce2d1b0", "85fc22b40ec8", "3304b3524d96", "fffbb4598034", "7b6267856afc", "3c6353acca05", "6fd1e3794366", "32896806d21d", "fe95d2438f27", "b1edc444c1f5", "80f15a162df1", "93059e638b19"]
+    confirmed_hash: "2aafbc5411e8"
   actions:
-    confirmed_hash: "b566c649b25e"
-    pending: ["7c859d258dcf", "c438b63dcc5a", "9cef1bd1d4d9", "a00b50fe41a1"]
+    confirmed_hash: "772c13dd365a"
   jit:
-    confirmed_hash: "90454cf71194"
-    pending: ["649e3204c031", "470a9f0d7e2c", "9d8b320c20ed", "e5e19eeac18d", "640b821830be", "9040cff7d59c", "d67a675227a9", "d1aa782764d5", "8bcca4c3747a", "064a716bcb71", "9b3a95c812cb", "8c1b2b64cf14", "af815835320e", "368f78ebae9b"]
+    confirmed_hash: "59952a944503"
   change-request:
-    confirmed_hash: "1b522dbd3259"
-    pending: ["b196bb01f672", "823a85854da9", "2edf95049717"]
+    confirmed_hash: "5d339953f66b"
   audit:
     confirmed_hash: "6b1d06457054"
   roles:
-    confirmed_hash: "362cf4502cb3"
-    pending: ["c93f7d18a86e", "35223a1c8b92", "8a9bc4744cab"]
+    confirmed_hash: "1ef08e8a255c"
 ---
 # 权限、审批与审计
 

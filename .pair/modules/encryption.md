@@ -7,8 +7,7 @@ sections:
   envelope:
     confirmed_hash: "7e79fc049ea6"
   unseal:
-    confirmed_hash: "b25a7f61a60e"
-    pending: ["7b37973459ff", "52293b1d6f21", "06862d8afd65", "1aac6d0290e9", "12beacf03700", "7e8b911ef022", "557235cc5e0e", "1d0881faafe6"]
+    confirmed_hash: "871605477f76"
 ---
 # 加密与根密钥
 

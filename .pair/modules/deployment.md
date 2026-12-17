@@ -16,8 +16,7 @@ sections:
   components:
     confirmed_hash: "fe942aea5747"
   server-config:
-    confirmed_hash: "b8b8c420db4d"
-    pending: ["e8c5bec6c005"]
+    confirmed_hash: "76df6a17ac42"
 ---
 # 部署与产品边界
 

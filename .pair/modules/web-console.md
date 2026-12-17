@@ -8,8 +8,7 @@ sections:
   visibility:
     confirmed_hash: "6c8b8cc94eb8"
   entry:
-    confirmed_hash: "660baba5caa2"
-    pending: ["d634b1b3c83d", "5baed33a7195", "3dc0a671a65a", "c9caf528adc1"]
+    confirmed_hash: "2012f12ad3d6"
   layout:
     confirmed_hash: "69321af178f0"
   menus:
@@ -19,26 +18,21 @@ sections:
   secrets:
     confirmed_hash: "6b6302b218aa"
   certificates:
-    confirmed_hash: "c0a69d106621"
-    pending: ["5cff55157771", "b5d4d9c7604f", "af81c030b7f3", "779e05dec172", "2db20d937d48", "7d49f236eb4f", "4c43ae65bffd", "5b6dfe00f599", "8dcad54b7285"]
+    confirmed_hash: "d950d80aee60"
   kms:
     confirmed_hash: "54c20b7d9dab"
   sync:
-    confirmed_hash: "5f4c8a7711e5"
-    pending: ["8663cd830050", "caaaf4352ba8", "329e1e7deee0", "5c12df35f3b3", "b2ed3a4fd36c", "f9f5fdba08dd", "07722f8ddc71", "4186ea762237", "e6b1641d8cc8", "eced5e87f007", "cb32baea0071", "318069b2f268", "85205ac6b1f9", "145b04cb9372", "6314bc17a004", "d0ade2a054a1", "1ab1729c2b1b"]
+    confirmed_hash: "343686ea0a8b"
   approvals:
-    confirmed_hash: "73a06b10c81b"
-    pending: ["5cee6915848b", "dd97e530ad37", "f14e986ea321", "8e1cbafffd90", "e1b233372dfc", "ae250cf508f7", "a61730fa7ccd", "38b30f718d2b", "e300973eaa78", "dc758e98b375", "f5d3614b0ca4", "3e1b72b6f4dc", "12945b1f8ccf", "6ab4b65769e1", "d0ac968b02b5", "fb1688a4c192"]
+    confirmed_hash: "8aee887e3fdb"
   audit:
     confirmed_hash: "d1e573ec97f2"
   members:
-    confirmed_hash: "b811153c1949"
-    pending: ["53ed8079fde9", "734397bc510d", "fcf8a8b9994c", "39add9a8e718"]
+    confirmed_hash: "c9cbb9e70426"
   org-settings:
     confirmed_hash: "60b207cdf4d0"
   instance-settings:
-    confirmed_hash: "957c086e04cf"
-    pending: ["bd61c736e0b2", "de3398b57465", "f9a340eab9e0", "431a46e20984", "644fe6043567"]
+    confirmed_hash: "03fa4a115f19"
   motion:
     confirmed_hash: "0c55b68996d1"
 ---

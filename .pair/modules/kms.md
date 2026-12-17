@@ -8,8 +8,7 @@ sections:
   remote-signing:
     confirmed_hash: "240fecbb030d"
   cli:
-    confirmed_hash: "878df1992bdb"
-    pending: ["be177c1b1978"]
+    confirmed_hash: "e705f9deb6a3"
 ---
 # 轻量 KMS 与远程签名
 

@@ -7,11 +7,9 @@ sections:
   sync:
     confirmed_hash: "52754abedf46"
   rotation:
-    confirmed_hash: "31f8fe89c3af"
-    pending: ["ab1adf2496d0", "bb5b60e3d0de", "2ee961770c85", "aa45c76f7afc", "c9620728bf77"]
+    confirmed_hash: "8da89d1f0310"
   gateway:
-    confirmed_hash: "2e4a7253721c"
-    pending: ["b86c18930795", "08488b2abbee", "39ad287944c1", "b6c2c6fd3913", "04abf95d499c", "8e51da07925b", "cd1515e9b8fb", "015b53387308", "ffc0d3e3e7b3", "cbe9c3673ef1", "9c6ef70ac957"]
+    confirmed_hash: "9979056a1dda"
 ---
 # 外部同步、自动轮换与内网网关
 

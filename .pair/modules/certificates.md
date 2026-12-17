@@ -13,8 +13,9 @@ sections:
   formats:
     confirmed_hash: "85526b8fe0c2"
   private-ca:
-    confirmed_hash: "73c4b42932be"
-    pending: ["69ea7f4c125f", "5ef15e33a7b3", "20bf87c9284f", "5b2948ebb79a", "35fe2bcec4bd", "d8e9a75cf161", "1a61b098a8e8", "70b4aa1e0629", "e8aa381c13e0", "06fbcc29209c", "eb4df2d8deaa", "1bb6fd59c8a6", "5d8ec67ed380", "4e7b2e7667f8", "2614ce41e25e", "d05f35aeefd0", "894d1e635f77", "1630d14191c2", "53a533ecb2fb", "8b86205afa3a", "75d403186414", "c931d981e671"]
+    confirmed_hash: "997b527b3321"
+  cli:
+    confirmed_hash: "92b802fcba92"
 ---
 # 证书管理
 
