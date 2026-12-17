@@ -95,15 +95,28 @@ func TestIntegrationCertsPathPolicies(t *testing.T) {
 		t.Fatalf("private_key download: %v", ex.PrivateKey)
 	}
 
-	// manage on cert:* uploads; the uploader then holds the new certificate.
+	// manage on cert:* uploads. The uploader already holds the new
+	// certificate through it, so no policy is added: the private key stays
+	// out of their downloads.
 	f.grant("user", f.bobID, "cert:*", "manage")
 	f.bob.must("POST", pay, map[string]any{"name": "bobs", "category": "web", "file": pemOf("bob.example.com")}, nil)
 	var detail struct {
 		Certificate certRow `json:"certificate"`
 	}
 	f.bob.must("GET", pay+"/bobs", nil, &detail)
-	if !detail.Certificate.Can.PrivateKey || !detail.Certificate.Can.Manage {
+	if detail.Certificate.Can.PrivateKey || !detail.Certificate.Can.Manage {
 		t.Fatalf("uploader can %+v", detail.Certificate.Can)
+	}
+	var policies struct {
+		Policies []struct {
+			Scope string `json:"scope"`
+		} `json:"policies"`
+	}
+	a.must("GET", o+"/policies", nil, &policies)
+	for _, p := range policies.Policies {
+		if p.Scope == "cert:bobs" {
+			t.Fatalf("a policy was added for the uploader: %+v", policies.Policies)
+		}
 	}
 
 	// A renewal job: a machine identity with manage on one certificate uploads a new version.
@@ -142,11 +155,7 @@ func TestIntegrationCertsPathPolicies(t *testing.T) {
 
 	// Deleting a certificate removes the policies naming it.
 	a.must("DELETE", pay+"/api", nil, nil)
-	var policies struct {
-		Policies []struct {
-			Scope string `json:"scope"`
-		} `json:"policies"`
-	}
+	policies.Policies = nil
 	a.must("GET", o+"/policies", nil, &policies)
 	for _, pol := range policies.Policies {
 		if pol.Scope == "cert:api" {

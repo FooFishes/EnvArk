@@ -365,22 +365,19 @@ func (s *Service) create(ctx context.Context, in *CreateCertInput) (*CertDetailO
 	return s.detail(ctx, s.DB.Queries, acc, p, c)
 }
 
-// grantUploader gives a user who uploads a certificate every action on it,
-// unless a policy or 证书托管 already does, so the uploader keeps it in
-// view and in hand. Machine identities get no policy: an administrator
-// grants them.
+// grantUploader gives a user who uploads a certificate every action on it
+// when no policy or 证书托管 gives them any, so the uploader keeps it in
+// view and in hand. A user who holds some action already gets nothing more:
+// in particular not the private key their policies withhold. Machine
+// identities get no policy: an administrator grants them.
 func grantUploader(ctx context.Context, q *gen.Queries, acc *policy.Access, project uuid.UUID, name string) error {
 	if acc.Principal.Machine != nil {
 		return nil
 	}
-	missing := false
 	for _, a := range policy.CertActions {
-		if !can(acc, project, name, a) {
-			missing = true
+		if can(acc, project, name, a) {
+			return nil
 		}
-	}
-	if !missing {
-		return nil
 	}
 	acts := make([]string, len(policy.CertActions))
 	for i, a := range policy.CertActions {
