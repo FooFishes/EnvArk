@@ -17,6 +17,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Error codes of a login method change.
@@ -42,7 +43,10 @@ type LoginMethodBody struct {
 type ChangeLoginMethodInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	User string `path:"user" doc:"Username"`
-	Body LoginMethodBody
+	Body struct {
+		LoginMethodBody
+		version.Given
+	}
 }
 
 // changeLoginMethod switches a user between a local account and the identity
@@ -70,12 +74,15 @@ func (s *Service) changeLoginMethod(ctx context.Context, in *ChangeLoginMethodIn
 	if err := guardAdminLogin(v, acc.Principal, m); err != nil {
 		return nil, err
 	}
+	if err := version.Check(in.Body.Version, v.memberSummary(m).Version); err != nil {
+		return nil, err
+	}
 	// Whoever changes a login method can set a password they know on the
 	// account, so the caller proves who they are first.
 	if err := identity.RequireRecentAuth(ctx); err != nil {
 		return nil, err
 	}
-	b := in.Body
+	b := in.Body.LoginMethodBody
 	var idp *gen.IdentityProvider
 	if b.LoginMethod == LoginSSO {
 		if idp, err = s.findProvider(ctx, b.IdP); err != nil {

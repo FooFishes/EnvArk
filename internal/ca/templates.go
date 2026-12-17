@@ -22,6 +22,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Error codes of templates and issuance.
@@ -84,6 +85,12 @@ type Template struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	// CanIssue tells whether the caller may issue within the template.
 	CanIssue bool `json:"can_issue"`
+	version.Field
+}
+
+// templateVersion covers what updateTemplate changes.
+func templateVersion(t gen.CertTemplate) string {
+	return version.Of(t.Description, t.Domains, t.IpRanges, t.Usage, t.MaxDays)
 }
 
 // IssuedCertificate is a certificate a CA issued, as its CA lists it.
@@ -169,7 +176,7 @@ func (s *Service) templateView(acc *policy.Access, t gen.CertTemplate, project, 
 	return Template{
 		Name: t.Name, Project: project, CA: ca, Description: t.Description, Domains: t.Domains, IPRanges: t.IpRanges,
 		Usage: t.Usage, MaxDays: int(t.MaxDays), CreatedBy: t.CreatedByName, UpdatedAt: t.UpdatedAt,
-		CanIssue: canIssue(acc, t.ProjectID, t.Name),
+		CanIssue: canIssue(acc, t.ProjectID, t.Name), Field: version.Field{Version: templateVersion(t)},
 	}
 }
 
@@ -329,7 +336,10 @@ func (s *Service) loadTemplate(ctx context.Context, acc *policy.Access, project,
 // UpdateTemplateInput changes a template.
 type UpdateTemplateInput struct {
 	TemplateParam
-	Body TemplateFields
+	Body struct {
+		TemplateFields
+		version.Given
+	}
 }
 
 func (s *Service) updateTemplate(ctx context.Context, in *UpdateTemplateInput) (*TemplateOutput, error) {
@@ -342,6 +352,9 @@ func (s *Service) updateTemplate(ctx context.Context, in *UpdateTemplateInput) (
 	}
 	p, t, c, err := s.loadTemplate(ctx, acc, in.Project, in.Template)
 	if err != nil {
+		return nil, err
+	}
+	if err := version.Check(in.Body.Version, templateVersion(t)); err != nil {
 		return nil, err
 	}
 	f, fields := in.Body.clean()

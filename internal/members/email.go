@@ -14,6 +14,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 func registerEmail(api *httpapi.API, reg func(huma.Operation) huma.Operation, s *Service) {
@@ -30,6 +31,7 @@ type ChangeMemberEmailInput struct {
 	User string `path:"user" doc:"Username"`
 	Body struct {
 		Email string `json:"email" maxLength:"254" doc:"The new email; empty removes it, except for users of an identity provider"`
+		version.Given
 	}
 }
 
@@ -69,6 +71,9 @@ func (s *Service) changeEmail(ctx context.Context, in *ChangeMemberEmailInput) (
 		return nil, err
 	}
 	cur := v.memberSummary(m)
+	if err := version.Check(in.Body.Version, cur.Version); err != nil {
+		return nil, err
+	}
 	email := strings.TrimSpace(in.Body.Email)
 	if err := checkMemberEmail(cur, email); err != nil {
 		return nil, err

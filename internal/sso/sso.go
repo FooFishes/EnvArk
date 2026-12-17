@@ -27,6 +27,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Error codes of single sign-on.
@@ -161,6 +162,13 @@ type IdentityProvider struct {
 	UpdatedBy string    `json:"updated_by,omitempty"`
 	// Users lets the removal confirmation name who would be locked out.
 	Users []ProviderUser `json:"users" doc:"Users who log in through this provider, once per organization they belong to; empty outside the provider list"`
+	version.Field
+}
+
+// providerVersion covers what update changes and shows; the Client Secret
+// is never shown, and an empty one keeps what is stored.
+func providerVersion(name, issuer, clientID string) string {
+	return version.Of(name, issuer, clientID)
 }
 
 // ProviderUser is a user who logs in through a provider.
@@ -219,6 +227,7 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*IdentityProvidersOutp
 		p := IdentityProvider{
 			ID: r.ID.String(), Name: r.Name, Protocol: "oidc", Issuer: r.Issuer, ClientID: r.ClientID,
 			UserCount: int(r.UserCount), Users: users[r.ID], UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedByName,
+			Field: version.Field{Version: providerVersion(r.Name, r.Issuer, r.ClientID)},
 		}
 		if p.Users == nil {
 			p.Users = []ProviderUser{}
@@ -249,7 +258,10 @@ type ProviderPath struct {
 // UpdateProviderInput changes a provider.
 type UpdateProviderInput struct {
 	ID   string `path:"id" format:"uuid"`
-	Body IdentityProviderBody
+	Body struct {
+		IdentityProviderBody
+		version.Given
+	}
 }
 
 // ProviderOutput returns one provider.
@@ -339,6 +351,7 @@ func (s *Service) create(ctx context.Context, in *CreateProviderInput) (*Provide
 	return &ProviderOutput{Body: IdentityProvider{
 		ID: id.String(), Name: b.Name, Protocol: "oidc", Issuer: b.Issuer, ClientID: b.ClientID,
 		Users: []ProviderUser{}, UpdatedAt: time.Now(), UpdatedBy: p.Name(),
+		Field: version.Field{Version: providerVersion(b.Name, b.Issuer, b.ClientID)},
 	}}, nil
 }
 
@@ -361,7 +374,10 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	b := in.Body
+	if err := version.Check(in.Body.Version, providerVersion(cur.Name, cur.Issuer, cur.ClientID)); err != nil {
+		return nil, err
+	}
+	b := in.Body.IdentityProviderBody
 	if fields := b.validate(false); len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}
@@ -395,6 +411,7 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 	return &ProviderOutput{Body: IdentityProvider{
 		ID: id.String(), Name: b.Name, Protocol: "oidc", Issuer: b.Issuer, ClientID: b.ClientID,
 		Users: []ProviderUser{}, UpdatedAt: time.Now(), UpdatedBy: p.Name(),
+		Field: version.Field{Version: providerVersion(b.Name, b.Issuer, b.ClientID)},
 	}}, nil
 }
 

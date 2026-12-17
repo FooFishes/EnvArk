@@ -20,6 +20,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Register adds the operations to api.
@@ -81,6 +82,13 @@ type Database struct {
 	CreatedBy       string      `json:"created_by"`
 	CreatedAt       time.Time   `json:"created_at"`
 	Can             DatabaseCan `json:"can"`
+	version.Field
+}
+
+// databaseVersion covers what update changes and shows; the password is
+// never shown, and an empty one keeps what is stored.
+func databaseVersion(host string, port int32, database, username, tls string, roles []string, acl string, gateway *uuid.UUID) string {
+	return version.Of(host, port, database, username, tls, roles, acl, gateway)
 }
 
 // DatabaseSettings are the settings of a connection as the form sends them.
@@ -149,6 +157,7 @@ type UpdateDatabaseInput struct {
 	DatabaseInput
 	Body struct {
 		DatabaseSettings
+		version.Given
 	}
 }
 
@@ -165,6 +174,7 @@ func (s *Service) describe(acc *policy.Access, project, gateway string, d gen.Da
 	if out.GrantRoles == nil {
 		out.GrantRoles = []string{}
 	}
+	out.Version = databaseVersion(d.Host, d.Port, d.DatabaseName, d.Username, d.Tls, d.GrantRoles, d.GrantAcl, d.GatewayID)
 	return out
 }
 
@@ -458,6 +468,9 @@ func (s *Service) update(ctx context.Context, in *UpdateDatabaseInput) (*Databas
 	}
 	if !canManage(acc, p.ID, cur.Name) {
 		return nil, apierr.Forbidden()
+	}
+	if err := version.Check(in.Body.Version, databaseVersion(cur.Host, cur.Port, cur.DatabaseName, cur.Username, cur.Tls, cur.GrantRoles, cur.GrantAcl, cur.GatewayID)); err != nil {
+		return nil, err
 	}
 	d, fields := settings(cur.Kind, in.Body.DatabaseSettings)
 	if gw, field, err := s.gateway(ctx, acc.Org.ID, in.Body.Gateway); err != nil {

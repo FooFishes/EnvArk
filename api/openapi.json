@@ -60,6 +60,10 @@
               "exhausted"
             ],
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -73,7 +77,8 @@
           "status",
           "secret_created_at",
           "policy_count",
-          "created_at"
+          "created_at",
+          "version"
         ],
         "type": "object"
       },
@@ -1895,12 +1900,46 @@
         ],
         "type": "object"
       },
+      "ChangeLoginMethodInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "idp": {
+            "description": "Identity provider id; required for sso",
+            "type": "string"
+          },
+          "login_method": {
+            "description": "local: a password the administrator sets now; sso: an identity provider",
+            "enum": [
+              "local",
+              "sso"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "description": "New initial password; required for local, not allowed for sso",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_method"
+        ],
+        "type": "object"
+      },
       "ChangeMemberEmailInputBody": {
         "additionalProperties": false,
         "properties": {
           "email": {
             "description": "The new email; empty removes it, except for users of an identity provider",
             "maxLength": 254,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
             "type": "string"
           }
         },
@@ -2641,6 +2680,10 @@
             "description": "Users the role applies to, directly or through groups",
             "format": "int64",
             "type": "integer"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -2650,7 +2693,8 @@
           "permissions",
           "grantees",
           "user_count",
-          "updated_at"
+          "updated_at",
+          "version"
         ],
         "type": "object"
       },
@@ -2730,6 +2774,10 @@
           "username": {
             "description": "Administrator account; empty when the caller may only request credentials",
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -2749,7 +2797,8 @@
           "live_credentials",
           "created_by",
           "created_at",
-          "can"
+          "can",
+          "version"
         ],
         "type": "object"
       },
@@ -3350,6 +3399,10 @@
           "role_count": {
             "format": "int64",
             "type": "integer"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -3358,7 +3411,8 @@
           "description",
           "member_count",
           "role_count",
-          "policy_count"
+          "policy_count",
+          "version"
         ],
         "type": "object"
       },
@@ -3527,6 +3581,10 @@
               "$ref": "#/components/schemas/ProviderUser"
             },
             "type": "array"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -3537,7 +3595,8 @@
           "client_id",
           "user_count",
           "updated_at",
-          "users"
+          "users",
+          "version"
         ],
         "type": "object"
       },
@@ -3659,12 +3718,17 @@
           "file_size_max": {
             "$ref": "#/components/schemas/IntSetting",
             "description": "Largest file size limit, in bytes, an organization may set"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
           "file_size_default",
           "file_size_max",
-          "expiry_reminders"
+          "expiry_reminders",
+          "version"
         ],
         "type": "object"
       },
@@ -4342,32 +4406,6 @@
         ],
         "type": "object"
       },
-      "LoginMethodBody": {
-        "additionalProperties": false,
-        "properties": {
-          "idp": {
-            "description": "Identity provider id; required for sso",
-            "type": "string"
-          },
-          "login_method": {
-            "description": "local: a password the administrator sets now; sso: an identity provider",
-            "enum": [
-              "local",
-              "sso"
-            ],
-            "type": "string"
-          },
-          "password": {
-            "description": "New initial password; required for local, not allowed for sso",
-            "maxLength": 256,
-            "type": "string"
-          }
-        },
-        "required": [
-          "login_method"
-        ],
-        "type": "object"
-      },
       "LoginResult": {
         "additionalProperties": false,
         "properties": {
@@ -4550,6 +4588,10 @@
           },
           "username": {
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -4559,7 +4601,8 @@
           "security",
           "username",
           "has_password",
-          "from"
+          "from",
+          "version"
         ],
         "type": "object"
       },
@@ -4723,6 +4766,10 @@
           },
           "username": {
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -4734,7 +4781,8 @@
           "mfa",
           "login_method",
           "disabled",
-          "joined_at"
+          "joined_at",
+          "version"
         ],
         "type": "object"
       },
@@ -5077,8 +5125,15 @@
           "file_size_limit": {
             "$ref": "#/components/schemas/IntSetting",
             "description": "Largest file value in bytes (secrets group)"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
+        "required": [
+          "version"
+        ],
         "type": "object"
       },
       "Overview": {
@@ -5102,10 +5157,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "public_key_version": {
+            "description": "Send it back as version when setting or replacing the public key",
+            "type": "string"
+          },
           "retention": {
             "description": "Snapshots each storage target keeps; after a successful push the older ones there are removed",
             "format": "int64",
             "type": "integer"
+          },
+          "retention_version": {
+            "description": "Send it back as version when changing the retention",
+            "type": "string"
           },
           "running": {
             "description": "Whether a snapshot is being taken",
@@ -5120,9 +5183,11 @@
         },
         "required": [
           "targets",
+          "public_key_version",
           "interval_hours",
           "running",
-          "retention"
+          "retention",
+          "retention_version"
         ],
         "type": "object"
       },
@@ -5397,6 +5462,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -5405,7 +5474,8 @@
           "description",
           "created_at",
           "environments",
-          "can"
+          "can",
+          "version"
         ],
         "type": "object"
       },
@@ -5657,6 +5727,10 @@
             "maxLength": 4096,
             "minLength": 1,
             "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "required": [
@@ -5673,11 +5747,16 @@
           "public_key_set_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
           "public_key",
-          "public_key_set_at"
+          "public_key_set_at",
+          "version"
         ],
         "type": "object"
       },
@@ -6052,6 +6131,10 @@
             "description": "1 to 1000",
             "format": "int64",
             "type": "integer"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "required": [
@@ -6065,10 +6148,15 @@
           "retention": {
             "format": "int64",
             "type": "integer"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
-          "retention"
+          "retention",
+          "version"
         ],
         "type": "object"
       },
@@ -6561,6 +6649,10 @@
           "username": {
             "description": "Account in the database whose password is rotated",
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -6577,7 +6669,8 @@
           "status",
           "created_by",
           "created_at",
-          "can"
+          "can",
+          "version"
         ],
         "type": "object"
       },
@@ -7478,6 +7571,10 @@
               "failure"
             ],
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -7493,7 +7590,8 @@
           "status",
           "skipped",
           "created_by",
-          "created_at"
+          "created_at",
+          "version"
         ],
         "type": "object"
       },
@@ -7624,6 +7722,10 @@
           },
           "username": {
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -7633,7 +7735,8 @@
           "location",
           "has_secret",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "version"
         ],
         "type": "object"
       },
@@ -7742,6 +7845,10 @@
               "both"
             ],
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -7755,49 +7862,8 @@
           "max_days",
           "created_by",
           "updated_at",
-          "can_issue"
-        ],
-        "type": "object"
-      },
-      "TemplateFields": {
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "maxLength": 500,
-            "type": "string"
-          },
-          "domains": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "ip_ranges": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "max_days": {
-            "format": "int64",
-            "maximum": 3650,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "usage": {
-            "enum": [
-              "server",
-              "client",
-              "both"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "usage",
-          "max_days"
+          "can_issue",
+          "version"
         ],
         "type": "object"
       },
@@ -8138,6 +8204,10 @@
           "repository": {
             "description": "owner/repo the token must come from",
             "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
           }
         },
         "required": [
@@ -8150,7 +8220,8 @@
           "branches",
           "environment",
           "policy_count",
-          "created_at"
+          "created_at",
+          "version"
         ],
         "type": "object"
       },
@@ -8323,6 +8394,10 @@
           "name": {
             "maxLength": 63,
             "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "type": "object"
@@ -8382,6 +8457,10 @@
             "description": "Required for PostgreSQL; empty for Redis with requirepass only",
             "maxLength": 128,
             "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "required": [
@@ -8399,6 +8478,10 @@
           "name": {
             "maxLength": 64,
             "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
             "type": "string"
           }
         },
@@ -8437,8 +8520,61 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateMailInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Sender address, optionally with a name",
+            "maxLength": 320,
+            "minLength": 3,
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "description": "Absent keeps the stored password; empty removes it",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "description": "1 to 65535; others fail with invalid_port",
+            "format": "int64",
+            "type": "integer"
+          },
+          "security": {
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "security",
+          "from"
+        ],
         "type": "object"
       },
       "UpdateOrgSettingsInputBody": {
@@ -8475,6 +8611,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "type": "object"
@@ -8485,8 +8625,75 @@
           "description": {
             "maxLength": 500,
             "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateProviderInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "client_secret": {
+            "description": "Required when connecting; left empty when changing, the stored secret stays",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "Issuer URL; its /.well-known/openid-configuration must be reachable",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "issuer",
+          "client_id"
+        ],
+        "type": "object"
+      },
+      "UpdateRoleInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/RolePermissions"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ],
         "type": "object"
       },
       "UpdateRotationInputBody": {
@@ -8497,6 +8704,10 @@
             "maximum": 365,
             "minimum": 1,
             "type": "integer"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "required": [
@@ -8519,11 +8730,120 @@
           },
           "settings": {
             "$ref": "#/components/schemas/SyncSettings"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
           }
         },
         "required": [
           "name",
           "settings"
+        ],
+        "type": "object"
+      },
+      "UpdateTargetInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "description": "S3, R2",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "bucket": {
+            "description": "S3, R2: bucket, optionally followed by /prefix",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "S3, R2: endpoint URL without a path. WebDAV: URL of the collection",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "s3",
+              "r2",
+              "webdav",
+              "local"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Letters, digits, '.', '_' and '-'",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "Local: absolute directory on the server host",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "secret": {
+            "description": "S3, R2: secret access key. WebDAV: password. Leave empty when changing a target to keep the stored one",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "username": {
+            "description": "WebDAV",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "UpdateTemplateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "ip_ranges": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "max_days": {
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "usage": {
+            "enum": [
+              "server",
+              "client",
+              "both"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "usage",
+          "max_days"
         ],
         "type": "object"
       },
@@ -8556,6 +8876,10 @@
           },
           "repository": {
             "maxLength": 255,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
             "type": "string"
           }
         },
@@ -10380,7 +10704,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdentityProviderBody"
+                "$ref": "#/components/schemas/UpdateProviderInputBody"
               }
             }
           },
@@ -10583,7 +10907,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MailSettingsBody"
+                "$ref": "#/components/schemas/UpdateMailInputBody"
               }
             }
           },
@@ -14877,7 +15201,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TargetBody"
+                "$ref": "#/components/schemas/UpdateTargetInputBody"
               }
             }
           },
@@ -15413,7 +15737,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LoginMethodBody"
+                "$ref": "#/components/schemas/ChangeLoginMethodInputBody"
               }
             }
           },
@@ -16072,7 +16396,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TemplateFields"
+                "$ref": "#/components/schemas/UpdateTemplateInputBody"
               }
             }
           },
@@ -18831,7 +19155,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RoleBody"
+                "$ref": "#/components/schemas/UpdateRoleInputBody"
               }
             }
           },

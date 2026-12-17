@@ -14,6 +14,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // MaxRenewalsLimit caps the renewal limit of an AppRole.
@@ -40,6 +41,12 @@ type AppRole struct {
 	LastAuthAt      *time.Time `json:"last_auth_at,omitempty" doc:"Last login or renewal"`
 	PolicyCount     int        `json:"policy_count"`
 	CreatedAt       time.Time  `json:"created_at"`
+	version.Field
+}
+
+// appRoleVersion covers what updateAppRole changes.
+func appRoleVersion(m gen.MachineIdentity) string {
+	return version.Of(m.Name, m.IpAllowlist, deref(m.ExpiresAt), deref(m.MaxRenewals))
 }
 
 func appRoleView(m gen.MachineIdentity, policies int, now time.Time) AppRole {
@@ -47,6 +54,7 @@ func appRoleView(m gen.MachineIdentity, policies int, now time.Time) AppRole {
 		ID: m.ID.String(), Name: m.Name, ClientID: deref(m.ClientID), IPAllowlist: m.IpAllowlist,
 		ExpiresAt: deref(m.ExpiresAt), MaxRenewals: int(deref(m.MaxRenewals)), Renewals: int(m.Renewals),
 		SecretCreatedAt: deref(m.SecretCreatedAt), LastAuthAt: m.LastAuthAt, PolicyCount: policies, CreatedAt: m.CreatedAt,
+		Field: version.Field{Version: appRoleVersion(m)},
 	}
 	if v.IPAllowlist == nil {
 		v.IPAllowlist = []string{}
@@ -234,6 +242,7 @@ type UpdateAppRoleInput struct {
 		IPAllowlist []string   `json:"ip_allowlist,omitempty" maxItems:"50"`
 		ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 		MaxRenewals *int       `json:"max_renewals,omitempty"`
+		version.Given
 	}
 }
 
@@ -252,6 +261,9 @@ func (s *Service) updateAppRole(ctx context.Context, in *UpdateAppRoleInput) (*A
 	}
 	m, err := s.load(ctx, acc.Org.ID, in.AppRole, auth.MachineAppRole)
 	if err != nil {
+		return nil, err
+	}
+	if err := version.Check(in.Body.Version, appRoleVersion(m)); err != nil {
 		return nil, err
 	}
 	cur := AppRoleSettings{Name: m.Name, IPAllowlist: m.IpAllowlist, ExpiresAt: deref(m.ExpiresAt), MaxRenewals: int(deref(m.MaxRenewals))}

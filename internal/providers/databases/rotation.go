@@ -19,6 +19,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // RotationError is why the last rotation failed.
@@ -50,6 +51,7 @@ type Rotation struct {
 	CreatedBy     string         `json:"created_by"`
 	CreatedAt     time.Time      `json:"created_at"`
 	Can           RotationCan    `json:"can"`
+	version.Field
 }
 
 // ListRotationsInput selects projects; none lists every project.
@@ -93,6 +95,7 @@ type UpdateRotationInput struct {
 	RotationInput
 	Body struct {
 		PeriodDays int `json:"period_days" minimum:"1" maximum:"365"`
+		version.Given
 	}
 }
 
@@ -101,7 +104,8 @@ func describeRotation(acc *policy.Access, r gen.ListRotationsRow) Rotation {
 		ID: r.ID.String(), Project: r.ProjectName, Database: r.DatabaseName, DatabaseKind: r.DatabaseKind,
 		Environment: r.Environment, Folder: r.Folder, Key: r.Key, Username: r.Username, PeriodDays: int(r.PeriodDays),
 		NextAt: r.NextAt, LastRotatedAt: r.LastRotatedAt, Status: "success", CreatedBy: r.CreatedByName, CreatedAt: r.CreatedAt,
-		Can: RotationCan{Manage: canManage(acc, r.ProjectID, r.DatabaseName)},
+		Field: version.Field{Version: version.Of(r.PeriodDays)},
+		Can:   RotationCan{Manage: canManage(acc, r.ProjectID, r.DatabaseName)},
 	}
 	if r.LastStatus != nil && *r.LastStatus == "failure" {
 		out.Status = "failure"
@@ -323,6 +327,9 @@ func (s *Service) updateRotation(ctx context.Context, in *UpdateRotationInput) (
 	}
 	r, err := s.loadRotation(ctx, acc, in.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := version.Check(in.Body.Version, version.Of(r.PeriodDays)); err != nil {
 		return nil, err
 	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {

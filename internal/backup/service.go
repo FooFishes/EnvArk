@@ -25,6 +25,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // SettingsItem guards every backup operation. Only instance administrators hold it.
@@ -118,6 +119,12 @@ type Target struct {
 	HasSecret   bool      `json:"has_secret" doc:"Whether a secret access key or password is stored"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	version.Field
+}
+
+// targetVersion changes with every save of the target.
+func targetVersion(t gen.BackupTarget) string {
+	return version.Of(t.Name, t.Kind, t.Config, t.UpdatedAt)
 }
 
 func targetOut(t gen.BackupTarget) Target {
@@ -127,6 +134,7 @@ func targetOut(t gen.BackupTarget) Target {
 		ID: t.ID.String(), Name: t.Name, Kind: t.Kind, Location: loc.Describe(t.Kind),
 		Endpoint: loc.Endpoint, Path: loc.Path, AccessKeyID: loc.AccessKeyID, Username: loc.Username,
 		HasSecret: len(t.Secret) > 0, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Field: version.Field{Version: targetVersion(t)},
 	}
 	if loc.Bucket != "" {
 		out.Bucket = strings.TrimSuffix(loc.Bucket+"/"+loc.Prefix, "/")
@@ -136,13 +144,15 @@ func targetOut(t gen.BackupTarget) Target {
 
 // Overview is everything the backup page shows above the snapshot list.
 type Overview struct {
-	Targets        []Target   `json:"targets"`
-	PublicKey      string     `json:"public_key,omitempty" doc:"Backup public key; new snapshots are additionally encrypted to it"`
-	PublicKeySetAt *time.Time `json:"public_key_set_at,omitempty"`
-	IntervalHours  int        `json:"interval_hours" doc:"Hours between scheduled snapshots"`
-	NextAt         *time.Time `json:"next_at,omitempty" doc:"When the next scheduled snapshot starts; absent without storage targets"`
-	Running        bool       `json:"running" doc:"Whether a snapshot is being taken"`
-	Retention      int        `json:"retention" doc:"Snapshots each storage target keeps; after a successful push the older ones there are removed"`
+	Targets          []Target   `json:"targets"`
+	PublicKey        string     `json:"public_key,omitempty" doc:"Backup public key; new snapshots are additionally encrypted to it"`
+	PublicKeySetAt   *time.Time `json:"public_key_set_at,omitempty"`
+	PublicKeyVersion string     `json:"public_key_version" doc:"Send it back as version when setting or replacing the public key"`
+	IntervalHours    int        `json:"interval_hours" doc:"Hours between scheduled snapshots"`
+	NextAt           *time.Time `json:"next_at,omitempty" doc:"When the next scheduled snapshot starts; absent without storage targets"`
+	Running          bool       `json:"running" doc:"Whether a snapshot is being taken"`
+	Retention        int        `json:"retention" doc:"Snapshots each storage target keeps; after a successful push the older ones there are removed"`
+	RetentionVersion string     `json:"retention_version" doc:"Send it back as version when changing the retention"`
 }
 
 // OverviewOutput wraps Overview.
@@ -172,6 +182,8 @@ func (s *Service) overview(ctx context.Context, in *OrgPath) (*OverviewOutput, e
 	if err == nil {
 		out.Body.Retention = retentionOf(st.Retention)
 	}
+	out.Body.RetentionVersion = version.Of(out.Body.Retention)
+	out.Body.PublicKeyVersion = version.Of(out.Body.PublicKey)
 	if out.Body.NextAt, err = s.nextAt(ctx); err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -382,7 +394,10 @@ func (s *Service) loadTarget(ctx context.Context, id string) (gen.BackupTarget, 
 // UpdateTargetInput changes a target.
 type UpdateTargetInput struct {
 	TargetPath
-	Body TargetBody
+	Body struct {
+		TargetBody
+		version.Given
+	}
 }
 
 func (s *Service) updateTarget(ctx context.Context, in *UpdateTargetInput) (*TargetOutput, error) {
@@ -393,7 +408,10 @@ func (s *Service) updateTarget(ctx context.Context, in *UpdateTargetInput) (*Tar
 	if err != nil {
 		return nil, err
 	}
-	spec, err := validate(in.Body, &cur)
+	if err := version.Check(in.Body.Version, targetVersion(cur)); err != nil {
+		return nil, err
+	}
+	spec, err := validate(in.Body.TargetBody, &cur)
 	if err != nil {
 		return nil, err
 	}
@@ -506,6 +524,7 @@ type PublicKeyInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	Body struct {
 		PublicKey string `json:"public_key" minLength:"1" maxLength:"4096" doc:"age public key, starting with age1"`
+		version.Given
 	}
 }
 
@@ -514,6 +533,7 @@ type PublicKeyOutput struct {
 	Body struct {
 		PublicKey      string    `json:"public_key"`
 		PublicKeySetAt time.Time `json:"public_key_set_at"`
+		version.Field
 	}
 }
 
@@ -525,8 +545,19 @@ func (s *Service) setPublicKey(ctx context.Context, in *PublicKeyInput) (*Public
 	if _, err := ParsePublicKey(key); err != nil {
 		return nil, apierr.Invalid(apierr.Field("body.public_key", CodeInvalidPublicKey, "not an age public key"))
 	}
+	st, err := s.DB.GetBackupSettings(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	cur := ""
+	if st.PublicKey != nil {
+		cur = *st.PublicKey
+	}
+	if err := version.Check(in.Body.Version, version.Of(cur)); err != nil {
+		return nil, err
+	}
 	now := s.now()
-	err := s.DB.Tx(ctx, func(q *gen.Queries, _ pgxTx) error {
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgxTx) error {
 		if err := q.SetBackupPublicKey(ctx, gen.SetBackupPublicKeyParams{PublicKey: &key, PublicKeySetAt: &now}); err != nil {
 			return err
 		}
@@ -539,6 +570,7 @@ func (s *Service) setPublicKey(ctx context.Context, in *PublicKeyInput) (*Public
 	}
 	out := &PublicKeyOutput{}
 	out.Body.PublicKey, out.Body.PublicKeySetAt = key, now
+	out.Body.Version = version.Of(key)
 	return out, nil
 }
 
@@ -572,6 +604,7 @@ type RetentionInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	Body struct {
 		Retention int `json:"retention" doc:"1 to 1000"`
+		version.Given
 	}
 }
 
@@ -579,6 +612,7 @@ type RetentionInput struct {
 type RetentionOutput struct {
 	Body struct {
 		Retention int `json:"retention"`
+		version.Field
 	}
 }
 
@@ -592,6 +626,7 @@ func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*Retent
 	}
 	out := &RetentionOutput{}
 	out.Body.Retention = n
+	out.Body.Version = version.Of(n)
 	st, err := s.DB.GetBackupSettings(ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return nil, apierr.Internal(err)
@@ -599,6 +634,9 @@ func (s *Service) setRetention(ctx context.Context, in *RetentionInput) (*Retent
 	prev := DefaultRetention
 	if err == nil {
 		prev = retentionOf(st.Retention)
+	}
+	if err := version.Check(in.Body.Version, version.Of(prev)); err != nil {
+		return nil, err
 	}
 	if prev == n {
 		return out, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Organization setting defaults.
@@ -72,6 +73,7 @@ type OrgSettingsOutput struct {
 		FileSizeLimit   *IntSetting         `json:"file_size_limit,omitempty" doc:"Largest file value in bytes (secrets group)"`
 		ExpiryReminders *IntListSetting     `json:"expiry_reminders,omitempty" doc:"Days before certificate expiry to send reminders (certificates group)"`
 		ExpiryWebhooks  *WebhookListSetting `json:"expiry_webhooks,omitempty" doc:"Webhooks that receive certificate expiry reminders (certificates group, same item as expiry_reminders)"`
+		version.Field
 	}
 }
 
@@ -80,6 +82,7 @@ type OrgSettingsOutput struct {
 func (s *Service) settingsOutput(acc *policy.Access, l InstanceLimits) *OrgSettingsOutput {
 	st := ParseOrgSettings(acc.Org.Settings)
 	out := &OrgSettingsOutput{}
+	out.Body.Version = version.Of(st)
 	if acc.Settings.Can("secrets.file_size_limit", policy.View) {
 		v, limited := l.FileSizeLimit(st)
 		out.Body.FileSizeLimit = &IntSetting{
@@ -116,6 +119,7 @@ type UpdateOrgSettingsInput struct {
 		ExpiryReminders []int          `json:"expiry_reminders,omitempty" maxItems:"10"`
 		ExpiryWebhooks  []WebhookInput `json:"expiry_webhooks,omitempty" doc:"Replaces every webhook; send an empty list to remove all. More than 10 fail with too_many."`
 		Reset           []string       `json:"reset,omitempty" enum:"file_size_limit,expiry_reminders,expiry_webhooks"`
+		version.Given
 	}
 }
 
@@ -125,6 +129,9 @@ func (s *Service) updateOrgSettings(ctx context.Context, in *UpdateOrgSettingsIn
 		return nil, err
 	}
 	st := ParseOrgSettings(acc.Org.Settings)
+	if err := version.Check(in.Body.Version, version.Of(st)); err != nil {
+		return nil, err
+	}
 	l, err := LoadInstanceLimits(ctx, s.DB.Queries)
 	if err != nil {
 		return nil, apierr.Internal(err)

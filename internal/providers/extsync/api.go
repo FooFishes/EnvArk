@@ -22,6 +22,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // SettingsItem guards sync targets (同步与轮换 › 同步目标).
@@ -110,6 +111,13 @@ type SyncTarget struct {
 	NextRunAt     *time.Time    `json:"next_run_at,omitempty" doc:"When the next run or retry is due"`
 	CreatedBy     string        `json:"created_by"`
 	CreatedAt     time.Time     `json:"created_at"`
+	version.Field
+}
+
+// targetVersion covers what update changes and shows; the credential is
+// never shown, and an empty one keeps what is stored.
+func targetVersion(name string, config []byte) string {
+	return version.Of(name, json.RawMessage(config))
 }
 
 func targetOut(t gen.SyncTarget, project, env string) SyncTarget {
@@ -117,7 +125,7 @@ func targetOut(t gen.SyncTarget, project, env string) SyncTarget {
 		ID: t.ID.String(), Name: t.Name, Provider: t.Provider, Project: project, Environment: env, Folder: t.FolderPath,
 		Settings: settingsOf(t.Provider, t.Config), HasCredential: len(t.Credential) > 0,
 		Status: "pending", LastRunAt: t.LastRunAt, NextRunAt: t.NextRunAt, Skipped: []SyncSkipped{},
-		CreatedBy: t.CreatedByName, CreatedAt: t.CreatedAt,
+		CreatedBy: t.CreatedByName, CreatedAt: t.CreatedAt, Field: version.Field{Version: targetVersion(t.Name, t.Config)},
 	}
 	if p, ok := providers.Default()[t.Provider]; ok {
 		out.Location = p.Describe(t.Config)
@@ -370,6 +378,7 @@ type UpdateSyncTargetInput struct {
 		Name       string       `json:"name" minLength:"1" maxLength:"64"`
 		Settings   SyncSettings `json:"settings"`
 		Credential string       `json:"credential,omitempty" maxLength:"8192" doc:"Leave empty to keep the stored credential"`
+		version.Given
 	}
 }
 
@@ -380,6 +389,9 @@ func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncT
 	}
 	t, err := s.load(ctx, acc, in.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := version.Check(in.Body.Version, targetVersion(t.Name, t.Config)); err != nil {
 		return nil, err
 	}
 	name := strings.TrimSpace(in.Body.Name)

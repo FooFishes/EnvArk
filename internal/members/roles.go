@@ -20,6 +20,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 func registerRoles(api *httpapi.API, reg func(huma.Operation) huma.Operation, s *Service) {
@@ -49,7 +50,11 @@ type CustomRole struct {
 	Grantees    []SubjectGrant  `json:"grantees"`
 	UserCount   int             `json:"user_count" doc:"Users the role applies to, directly or through groups"`
 	UpdatedAt   time.Time       `json:"updated_at"`
+	version.Field
 }
+
+// roleVersion covers what updateRole changes.
+func roleVersion(r gen.Role) string { return version.Of(r.Name, r.Description, r.Permissions) }
 
 // BuiltinRole is a role defined by EnvArk.
 type BuiltinRole struct {
@@ -89,6 +94,7 @@ func (v *orgView) customRole(r gen.Role) CustomRole {
 	out := CustomRole{
 		ID: r.ID.String(), Name: r.Name, Description: r.Description,
 		Permissions: storedPermissions(r.Permissions), Grantees: []SubjectGrant{}, UpdatedAt: r.UpdatedAt,
+		Field: version.Field{Version: roleVersion(r)},
 	}
 	users := map[uuid.UUID]bool{}
 	for _, b := range v.bindings {
@@ -287,7 +293,10 @@ func (s *Service) createRole(ctx context.Context, in *CreateRoleInput) (*RoleOut
 type UpdateRoleInput struct {
 	Org  string `path:"org"`
 	Role string `path:"role"`
-	Body RoleBody
+	Body struct {
+		RoleBody
+		version.Given
+	}
 }
 
 func (s *Service) updateRole(ctx context.Context, in *UpdateRoleInput) (*RoleOutput, error) {
@@ -307,9 +316,13 @@ func (s *Service) updateRole(ctx context.Context, in *UpdateRoleInput) (*RoleOut
 		return nil, err
 	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		if _, err := q.GetRole(ctx, gen.GetRoleParams{OrgID: acc.Org.ID, ID: id}); db.IsNotFound(err) {
+		cur, err := q.GetRole(ctx, gen.GetRoleParams{OrgID: acc.Org.ID, ID: id})
+		if db.IsNotFound(err) {
 			return apierr.NotFound("role")
 		} else if err != nil {
+			return err
+		}
+		if err := version.Check(in.Body.Version, roleVersion(cur)); err != nil {
 			return err
 		}
 		if err := q.UpdateRole(ctx, gen.UpdateRoleParams{OrgID: acc.Org.ID, ID: id, Name: name, Description: strings.TrimSpace(in.Body.Description), Permissions: perms}); err != nil {

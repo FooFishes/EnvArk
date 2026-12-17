@@ -16,6 +16,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // MaxBranches caps the branch patterns of a trust rule.
@@ -34,6 +35,13 @@ type TrustRule struct {
 	LastAuthAt  *time.Time `json:"last_auth_at,omitempty" doc:"Last token exchange"`
 	PolicyCount int        `json:"policy_count"`
 	CreatedAt   time.Time  `json:"created_at"`
+	version.Field
+}
+
+// trustRuleVersion covers what updateTrustRule changes.
+func trustRuleVersion(m gen.MachineIdentity) string {
+	r := ruleOf(m)
+	return version.Of(m.Name, r.Issuer, r.Audience, r.Repository, r.Branches, r.Environment)
 }
 
 func trustRuleView(m gen.MachineIdentity, policies int) TrustRule {
@@ -42,6 +50,7 @@ func trustRuleView(m gen.MachineIdentity, policies int) TrustRule {
 		ID: m.ID.String(), Name: m.Name, Provider: "custom", Issuer: r.Issuer, Audience: r.Audience,
 		Repository: r.Repository, Branches: r.Branches, Environment: r.Environment,
 		LastAuthAt: m.LastAuthAt, PolicyCount: policies, CreatedAt: m.CreatedAt,
+		Field: version.Field{Version: trustRuleVersion(m)},
 	}
 	if v.Issuer == GitHubIssuer {
 		v.Provider = "github"
@@ -220,6 +229,7 @@ type UpdateTrustRuleInput struct {
 		Repository  *string  `json:"repository,omitempty" maxLength:"255"`
 		Branches    []string `json:"branches,omitempty" maxItems:"20"`
 		Environment *string  `json:"environment,omitempty" maxLength:"255" doc:"Empty string removes the condition"`
+		version.Given
 	}
 }
 
@@ -233,6 +243,9 @@ func (s *Service) updateTrustRule(ctx context.Context, in *UpdateTrustRuleInput)
 	}
 	m, err := s.load(ctx, acc.Org.ID, in.Rule, auth.MachineOIDC)
 	if err != nil {
+		return nil, err
+	}
+	if err := version.Check(in.Body.Version, trustRuleVersion(m)); err != nil {
 		return nil, err
 	}
 	r := ruleOf(m)

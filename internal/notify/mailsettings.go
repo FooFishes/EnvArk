@@ -20,6 +20,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // The SMTP server is an instance setting, kept under "mail" in the instance
@@ -127,6 +128,15 @@ type MailSettings struct {
 	HasPassword bool       `json:"has_password"`
 	From        string     `json:"from"`
 	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	version.Field
+}
+
+// mailVersion changes with every save and with removing the settings.
+func mailVersion(st *storedMail) string {
+	if st == nil {
+		return version.Of(nil)
+	}
+	return version.Of(st.UpdatedAt)
 }
 
 // MailSettingsOutput answers the mail settings operations.
@@ -166,6 +176,7 @@ func view(st *storedMail) *MailSettingsOutput {
 			HasPassword: len(st.Password) > 0, From: st.From, UpdatedAt: &at,
 		}
 	}
+	out.Body.Version = mailVersion(st)
 	return out
 }
 
@@ -210,7 +221,10 @@ func (b MailSettingsBody) validate() error {
 
 // UpdateMailInput sets the SMTP server.
 type UpdateMailInput struct {
-	Body MailSettingsBody
+	Body struct {
+		MailSettingsBody
+		version.Given
+	}
 }
 
 // merge applies the body to the stored settings, sealing a new password.
@@ -243,7 +257,10 @@ func (s *MailService) update(ctx context.Context, in *UpdateMailInput) (*MailSet
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	st, err := s.merge(inst, old, in.Body)
+	if err := version.Check(in.Body.Version, mailVersion(old)); err != nil {
+		return nil, err
+	}
+	st, err := s.merge(inst, old, in.Body.MailSettingsBody)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

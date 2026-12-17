@@ -17,6 +17,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Bounds of the file size limit, wherever it is set.
@@ -137,6 +138,7 @@ type InstanceLimitsOutput struct {
 		FileSizeDefault IntSetting     `json:"file_size_default" doc:"File size limit, in bytes, of organizations that set none"`
 		FileSizeMax     IntSetting     `json:"file_size_max" doc:"Largest file size limit, in bytes, an organization may set"`
 		ExpiryReminders IntListSetting `json:"expiry_reminders" doc:"Days before certificate expiry to remind, for organizations that set none"`
+		version.Field
 	}
 }
 
@@ -145,6 +147,7 @@ func instanceLimitsOutput(l InstanceLimits) *InstanceLimitsOutput {
 	out.Body.FileSizeDefault = IntSetting{Value: l.FileSizeDefaultValue(), Default: DefaultFileSizeLimit, Editable: true}
 	out.Body.FileSizeMax = IntSetting{Value: l.FileSizeMaxValue(), Default: MaxFileSizeLimit, Editable: true}
 	out.Body.ExpiryReminders = IntListSetting{Value: l.ExpiryRemindersValue(), Default: DefaultExpiryReminders, Editable: true}
+	out.Body.Version = version.Of(l)
 	return out
 }
 
@@ -177,6 +180,7 @@ type UpdateInstanceLimitsInput struct {
 		FileSizeMax     *int     `json:"file_size_max,omitempty" minimum:"1024" maximum:"104857600"`
 		ExpiryReminders []int    `json:"expiry_reminders,omitempty" maxItems:"10"`
 		Reset           []string `json:"reset,omitempty" enum:"file_size_default,file_size_max,expiry_reminders"`
+		version.Given
 	}
 }
 
@@ -191,6 +195,9 @@ func (s *Service) updateInstanceLimits(ctx context.Context, in *UpdateInstanceLi
 			return err
 		}
 		l := ParseInstanceLimits(raw)
+		if err := version.Check(in.Body.Version, version.Of(l)); err != nil {
+			return err
+		}
 		changed := []string{}
 		reset := func(name string) bool { return slices.Contains(in.Body.Reset, name) }
 		if in.Body.FileSizeDefault != nil || reset("file_size_default") {

@@ -19,6 +19,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 func registerGroups(api *httpapi.API, reg func(huma.Operation) huma.Operation, s *Service) {
@@ -202,6 +203,7 @@ type UpdateGroupInput struct {
 	Body  struct {
 		Name        *string `json:"name,omitempty" minLength:"1" maxLength:"64"`
 		Description *string `json:"description,omitempty" maxLength:"200"`
+		version.Given
 	}
 }
 
@@ -223,6 +225,9 @@ func (s *Service) updateGroup(ctx context.Context, in *UpdateGroupInput) (*Group
 	}
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	if err := version.Check(in.Body.Version, groupVersion(g.Name, g.Description)); err != nil {
+		return nil, err
 	}
 	name, desc := g.Name, g.Description
 	if in.Body.Name != nil {

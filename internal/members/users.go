@@ -21,6 +21,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // Register adds every operation of the package to api.
@@ -71,6 +72,17 @@ type MemberSummary struct {
 	Disabled    bool       `json:"disabled"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	JoinedAt    time.Time  `json:"joined_at"`
+	version.Field
+}
+
+// memberVersion covers what an administrator changes on a user's page: the
+// email and the login method.
+func memberVersion(m MemberSummary) string {
+	idp := ""
+	if m.IdP != nil {
+		idp = m.IdP.ID
+	}
+	return version.Of(m.Email, m.LoginMethod, idp)
 }
 
 func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
@@ -104,6 +116,7 @@ func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
 			out.MFA = append(out.MFA, "passkey")
 		}
 	}
+	out.Version = memberVersion(out)
 	return out
 }
 
@@ -305,11 +318,15 @@ type GroupSummary struct {
 	MemberCount int    `json:"member_count"`
 	RoleCount   int    `json:"role_count"`
 	PolicyCount int    `json:"policy_count"`
+	version.Field
 }
+
+// groupVersion covers what updateGroup changes.
+func groupVersion(name, description string) string { return version.Of(name, description) }
 
 func (v *orgView) groupSummary(g gen.UserGroup) GroupSummary {
 	return GroupSummary{
-		ID: g.ID.String(), Name: g.Name, Description: g.Description,
+		ID: g.ID.String(), Name: g.Name, Description: g.Description, Field: version.Field{Version: groupVersion(g.Name, g.Description)},
 		MemberCount: len(v.groupMembers[g.ID]),
 		RoleCount:   len(v.subjectGrants("group", g.ID)),
 		PolicyCount: len(v.subjectPolicies("group", g.ID)),

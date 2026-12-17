@@ -19,6 +19,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
 )
 
 // EnvironmentSummary is an environment as shown in lists and tabs.
@@ -150,7 +151,11 @@ type Project struct {
 	CreatedAt    time.Time            `json:"created_at"`
 	Environments []EnvironmentSummary `json:"environments"`
 	Can          ProjectCan           `json:"can"`
+	version.Field
 }
+
+// projectVersion covers what updateProject changes.
+func projectVersion(p gen.Project) string { return version.Of(p.Description) }
 
 // ProjectCan lists what the caller may do with the project.
 type ProjectCan struct {
@@ -271,7 +276,7 @@ func (s *Service) projectOutput(ctx context.Context, org, name string) (*Project
 	}
 	out := &ProjectOutput{Body: Project{
 		ID: sc.project.ID.String(), Name: sc.project.Name, Description: sc.project.Description, CreatedAt: sc.project.CreatedAt,
-		Environments: []EnvironmentSummary{},
+		Environments: []EnvironmentSummary{}, Field: version.Field{Version: projectVersion(sc.project)},
 		Can: ProjectCan{
 			Update:             canManageProjects(sc.acc),
 			Delete:             canManageProjects(sc.acc),
@@ -300,6 +305,7 @@ type UpdateProjectInput struct {
 	ProjectParams
 	Body struct {
 		Description *string `json:"description,omitempty" maxLength:"500"`
+		version.Given
 	}
 }
 
@@ -310,6 +316,9 @@ func (s *Service) updateProject(ctx context.Context, in *UpdateProjectInput) (*P
 	}
 	if !canManageProjects(sc.acc) {
 		return nil, apierr.Forbidden()
+	}
+	if err := version.Check(in.Body.Version, projectVersion(sc.project)); err != nil {
+		return nil, err
 	}
 	if in.Body.Description != nil {
 		err := s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
