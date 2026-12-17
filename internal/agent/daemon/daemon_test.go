@@ -33,8 +33,8 @@ type fakeServer struct {
 	// unreadable lists keys whose value does not come back.
 	unreadable []api.Unreadable
 	reads      int
-	events chan string
-	envs   chan string
+	events     chan string
+	envs       chan string
 	// end closes the open change streams.
 	end chan struct{}
 	// revoked refuses the token from now on.
