@@ -5,32 +5,9 @@ id: known-issues
 
 这篇文档列出代码与已确认规则不一致的地方，来自 2026-12-18 对全部文档与代码的逐条对照。每条写明开发者或用户实际看到的结果，以及应当遵守的规则。修复一条后，Agent 从这篇文档删除该条。
 
-## 安全相关 {#security}
-
-这些问题会让未授权的人执行操作，或让本该失效的登录、连接继续可用，优先修复。
-
-
-## 服务端 {#server}
-
-服务端的行为与已确认规则不一致。
-
-
-## 命令行 {#cli}
-
-`envark` 与 `envarkd` 的行为与已确认规则不一致。
-
-
 ## Web 控制台 {#console}
 
 Web 控制台的界面与已确认规则不一致。
 
 - 其他用户在用户填写期间修改了同一资源时，只有密钥的保存与回滚会提示，其他表单直接覆盖。规则见 @web-console#common/forms。
-
-## 需要修改文档的地方 {#doc-drift}
-
-代码的做法合理，已确认的文档需要改成与代码一致。
-
-- @encryption#envelope 只写了根密钥、项目主密钥与数据密钥三层。代码还有组织主密钥与系统密钥：CA 私钥由组织主密钥直接加密，KMS 密钥由项目主密钥直接加密，两步验证的种子与身份提供方的 Secret 由系统密钥加密。
-- @deployment#components 写的是 Redis 处理延迟任务与动态凭据到期回收。实际上这些任务由服务端轮询 PostgreSQL 完成，Redis 保存登录状态、一次性令牌与变更推送。
-- @deployment#server-config 的环境变量表缺少 `ENVARK_GATEWAY_ADDR`、`ENVARK_GATEWAY_PUBLIC_ADDR` 与 `envarkd` 的 `ENVARK_GATEWAY_TOKEN`。
-- @deployment#components 写的是全部环境变量都以 `ENVARK_` 开头。`envark` 与 `envarkd` 还读取 `SHELL`、`XDG_RUNTIME_DIR`、`DISPLAY`、`WAYLAND_DISPLAY`、`SSH_CONNECTION` 与 `ACTIONS_ID_TOKEN_REQUEST_URL`。
+  - 修复需要服务端配合：各资源的读取结果带版本号，修改请求带上读取时的版本号，版本号已变化时服务端拒绝修改。

@@ -15,8 +15,10 @@ sections:
     confirmed_hash: "026186463071"
   components:
     confirmed_hash: "fe942aea5747"
+    pending: ["1b5b34e19d7b", "7b560e297fbf", "86c4ee0ce6b8"]
   server-config:
     confirmed_hash: "76df6a17ac42"
+    pending: ["ab5581505432", "72b3fa5a1bea", "e0a557081d76", "33bc3c96b81d", "78961f491f0c"]
 ---
 # 部署与产品边界
 
@@ -51,14 +53,16 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 | Web 控制台 | 独立前端容器（Nginx） | 为不同身份的用户提供浏览器操作界面，见 @access-control#roles |
 | 服务端 | Go 后端服务 | 提供 REST API、执行后台任务、维持与 `envarkd` 的长连接 |
 | PostgreSQL | 关系型数据库 | 持久化保存密钥、证书、历史版本、权限策略与审计日志 |
-| Redis | 缓存与队列 | 处理延迟任务、动态凭据到期回收与实时推送 |
+| Redis | 缓存与消息通道 | 保存登录状态与一次性令牌，在多个服务端之间转发变更推送 |
 | `envark`（简写 `eva`） | 命令行工具 | 开发者本地、CI 流水线与服务器上的命令行入口 |
 | `envarkd` | 本地守护进程 | 托管本地 `.env`、接收服务端实时推送，并可选开启内网网关 |
 
 - Web 控制台与服务端独立发版、独立部署。
 - Web 控制台更新时，服务端不需要重启，也不需要重新解封根密钥。
 - 服务端、`envark` 与 `envarkd` 都使用 Go 编写，维护在同一个代码仓库中。
-- EnvArk 读取的所有环境变量都以 `ENVARK_` 开头。
+- EnvArk 定义的环境变量都以 `ENVARK_` 开头。
+  - `envark` 与 `envarkd` 还读取操作系统与 CI 设置的 `SHELL`、`XDG_RUNTIME_DIR`、`DISPLAY`、`WAYLAND_DISPLAY`、`SSH_CONNECTION`、`ACTIONS_ID_TOKEN_REQUEST_URL` 与 `ACTIONS_ID_TOKEN_REQUEST_TOKEN`。
+- 延迟任务与动态凭据的到期回收由服务端定时查询 PostgreSQL 执行。
 - 项目级配置文件固定为项目根目录下的 `.envark.yaml`。
 - Web 控制台使用 React 与 TypeScript 编写，源码在仓库的 `web/` 目录，是独立的前端工程。
   - Web 控制台不嵌入服务端的二进制文件。
@@ -90,6 +94,8 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 | `ENVARK_WEBAUTHN_RP_ID` | Passkey 绑定的域名 | `ENVARK_PUBLIC_URL` 的主机名 |
 | `ENVARK_WEBAUTHN_ORIGINS` | 允许发起 Passkey 验证的来源，多个来源用逗号分隔 | `ENVARK_PUBLIC_URL` 的来源 |
 | `ENVARK_MACHINE_TOKEN_TTL` | 机器身份访问令牌的有效期 | {1} 小时 |
+| `ENVARK_GATEWAY_ADDR` | 内网网关端口的监听地址，例如 `:8444` | 不开启内网网关 |
+| `ENVARK_GATEWAY_PUBLIC_ADDR` | 内网网关连接网关端口使用的地址，例如 `envark.example.com:8444` | `ENVARK_PUBLIC_URL` 的主机名加 `ENVARK_GATEWAY_ADDR` 的端口 |
 | `ENVARK_LOG_LEVEL`、`ENVARK_LOG_FORMAT` | 日志级别与格式（`json` 或 `text`） | `info`、`json` |
 
 - 服务端启动时，自动把数据库结构升级到当前版本。
@@ -97,3 +103,6 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 - 根密钥的保管方式为手动解封时，部署中不设置 `ENVARK_MASTER_KEY` 与 `ENVARK_MASTER_KEY_FILE`，服务端启动后处于封存状态，见 @encryption#unseal。
 - 运维人员在本机通过 HTTP 访问 EnvArk 时，把 `ENVARK_COOKIE_SECURE` 设为 `false`。
 - `ENVARK_PUBLIC_URL` 不是以 http 或 https 开头的完整地址时，服务端拒绝启动。
+- 网关端口自己处理 TLS。运维人员在网关端口前放置反向代理时，按 TCP 转发，不按 HTTPS 转发。
+- 设置了 `ENVARK_GATEWAY_ADDR`，但 `ENVARK_GATEWAY_PUBLIC_ADDR` 与 `ENVARK_PUBLIC_URL` 都没有设置时，服务端拒绝启动。
+- `envarkd` 注册内网网关使用的 `ENVARK_GATEWAY_TOKEN` 见 @integrations#gateway。
