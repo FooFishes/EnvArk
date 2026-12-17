@@ -45,10 +45,9 @@ Web 控制台的界面与已确认规则不一致。
   - 身份提供方的搜索文字与密钥表的筛选在刷新页面后丢失。
   - KMS 列表只有名称可以点击，整行不能点击。
 - KMS 密钥列表没有显示是否开启了审批保护。规则见 @web-console#kms。
-- 其他用户在用户填写期间修改了同一资源时，只有密钥的保存与回滚会提示，其他表单直接覆盖；提示文字是「内容已被其他人修改」，应为「内容已被其他用户修改」。规则见 @web-console#common/forms。
+- 其他用户在用户填写期间修改了同一资源时，只有密钥的保存与回滚会提示，其他表单直接覆盖。规则见 @web-console#common/forms。
 - 用户关闭有未保存内容的对话框式表单或邮件发信页时，控制台不要求确认。规则见 @web-console#common/forms。
 - 用户关闭审批保护时，控制台没有确认对话框。规则见 @web-console#common/danger。
-- 用户的权限被收回时，页面显示「没有权限执行此操作」，应为「无权执行此操作」。规则见 @web-console#common/errors。
 - 项目页顶部的路径没有上级的「密钥」。规则见 @web-console#layout。
 - 控制台不能修改项目描述，API 可以。规则见 @web-console#configurable。
 - 服务端无法连接时，项目页同时显示两条「无法连接服务端」。规则见 @web-console#common/explanations。
