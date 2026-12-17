@@ -318,8 +318,14 @@ func (s *Service) rollbackSecret(ctx context.Context, in *RollbackSecretInput) (
 }
 
 // restoreState builds the state that brings a key back to version v,
-// reviving its folder when that folder was deleted since.
+// reviving its folder when that folder was deleted since. Bringing back a
+// reference needs the read permission on its source, as writing one does.
 func restoreState(ctx context.Context, q *gen.Queries, sc *scope, cur keyState, v gen.SecretVersion) (keyState, error) {
+	if v.RefSecretID != nil && (cur.Deleted || cur.RefSecretID == nil || *cur.RefSecretID != *v.RefSecretID) {
+		if err := checkRefReadable(ctx, q, sc, *v.RefSecretID); err != nil {
+			return cur, err
+		}
+	}
 	next := cur
 	next.Deleted = false
 	next.Key, next.ValueType, next.FileName, next.Size = v.Key, v.ValueType, v.FileName, v.Size
@@ -338,6 +344,24 @@ func restoreState(ctx context.Context, q *gen.Queries, sc *scope, cur keyState, 
 		}
 	}
 	return next, nil
+}
+
+// checkRefReadable fails with ref_not_readable unless the caller may keep
+// reading the source of a reference, as resolveRef requires. A source that
+// no longer exists at all reveals nothing and is let through.
+func checkRefReadable(ctx context.Context, q *gen.Queries, sc *scope, source uuid.UUID) error {
+	loc, err := q.ResolveSecretLocation(ctx, source)
+	if db.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if loc.OrgID != sc.acc.Org.ID ||
+		!sc.acc.Paths.CanLasting(loc.ProjectID, loc.EnvironmentName, loc.FolderPath, loc.Key, policy.ActionRead) {
+		return apierr.Conflict(apierr.CodeRefNotReadable, "no read permission on the source key of a reference the rollback restores")
+	}
+	return nil
 }
 
 // ancestry returns "/", then each parent down to path itself.
