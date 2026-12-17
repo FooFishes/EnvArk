@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -134,23 +133,9 @@ func (e *env) prepare(ctx context.Context, f *rootFlags, t *targetFlags) (*prepa
 
 // warn tells, on stderr, which keys did not become variables.
 func (e *env) warn(values *api.Values, vars runenv.Vars) {
-	if n := len(values.Unreadable); n > 0 {
-		names := make([]string, 0, n)
-		for _, u := range values.Unreadable {
-			names = append(names, u.Key)
-		}
-		fmt.Fprintf(e.stderr, "envark：%d 个键没有读取值的权限或引用已失效，未注入：%s\n", n, strings.Join(names, "、"))
+	for _, w := range runenv.Warnings(values.UnreadableKeys(), vars.Skipped, "未注入") {
+		fmt.Fprintf(e.stderr, "envark：%s\n", w)
 	}
-	for _, s := range vars.Skipped {
-		fmt.Fprintf(e.stderr, "envark：%s%s 与 %s 中的同名键冲突，使用后者\n", folderPrefix(s.Folder), s.Key, s.ShadowedBy)
-	}
-}
-
-func folderPrefix(folder string) string {
-	if folder == "/" {
-		return "/"
-	}
-	return folder + "/"
 }
 
 func (e *env) runCmd(f *rootFlags) *cobra.Command {

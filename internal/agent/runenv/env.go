@@ -155,3 +155,24 @@ func TempDir() (string, error) {
 	}
 	return dir, nil
 }
+
+// Warnings tells which keys did not become variables: those whose value did
+// not come back (unreadable names them) and those a shallower folder
+// shadowed. leftOut says what happened to them, for example 未注入.
+func Warnings(unreadable []string, skipped []Skipped, leftOut string) []string {
+	var out []string
+	if n := len(unreadable); n > 0 {
+		out = append(out, fmt.Sprintf("%d 个键没有读取值的权限或引用已失效，%s：%s", n, leftOut, strings.Join(unreadable, "、")))
+	}
+	for _, s := range skipped {
+		out = append(out, fmt.Sprintf("%s%s 与 %s 中的同名键冲突，使用后者", folderPrefix(s.Folder), s.Key, s.ShadowedBy))
+	}
+	return out
+}
+
+func folderPrefix(folder string) string {
+	if folder == "/" {
+		return "/"
+	}
+	return folder + "/"
+}

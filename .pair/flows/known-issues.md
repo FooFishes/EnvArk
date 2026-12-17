@@ -19,7 +19,6 @@ id: known-issues
 
 `envark` 与 `envarkd` 的行为与已确认规则不一致。
 
-- 开发者执行 `envark link` 时，被忽略的同名键与没有「读取」权限的键只写进 `envarkd` 的日志，终端不显示。规则见 @local-access#modes。
 - Jenkins 等 GitHub Actions 以外的流水线用 OIDC 联邦认证时，`envark` 没有读取 OIDC 令牌的方式。规则见 @remote-signing。
 
 ## Web 控制台 {#console}

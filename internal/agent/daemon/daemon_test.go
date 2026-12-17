@@ -30,7 +30,9 @@ type fakeServer struct {
 	url    string
 	mu     sync.Mutex
 	values []api.Value
-	reads  int
+	// unreadable lists keys whose value does not come back.
+	unreadable []api.Unreadable
+	reads      int
 	events chan string
 	envs   chan string
 	// end closes the open change streams.
@@ -65,7 +67,11 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/orgs/acme/projects/web/environments/dev/values":
 		f.mu.Lock()
 		f.reads++
-		body, _ := json.Marshal(map[string]any{"project": "web", "environment": "dev", "folder": "/", "values": f.values, "unreadable": []any{}})
+		unreadable := f.unreadable
+		if unreadable == nil {
+			unreadable = []api.Unreadable{}
+		}
+		body, _ := json.Marshal(map[string]any{"project": "web", "environment": "dev", "folder": "/", "values": f.values, "unreadable": unreadable})
 		f.mu.Unlock()
 		w.Write(body)
 	case "/api/v1/orgs/acme/projects/web/certs/api":
@@ -466,5 +472,27 @@ func TestHostedCertificateNeedsItsPassword(t *testing.T) {
 	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
 	if res.OK || !strings.Contains(res.Error, "password_key JKS_PW") {
 		t.Fatalf("link without the password: %+v", res)
+	}
+}
+
+func TestLinkNamesTheKeysLeftOut(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	fs.set(text("/", "API_KEY", "root"), text("/sub", "API_KEY", "deeper"),
+		api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	fs.mu.Lock()
+	fs.unreadable = []api.Unreadable{{Folder: "/", Key: "PAYMENT_TOKEN", Reason: "forbidden"}}
+	fs.mu.Unlock()
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if !res.OK {
+		if strings.Contains(res.Error, "privilege") || strings.Contains(res.Error, "symlink") {
+			t.Skip("symbolic links are not allowed here: " + res.Error)
+		}
+		t.Fatalf("link: %+v", res)
+	}
+	notices := strings.Join(res.Links[0].Notices, "\n")
+	for _, want := range []string{"1 个键没有读取值的权限或引用已失效，未写入 .env：PAYMENT_TOKEN", "/sub/API_KEY 与 / 中的同名键冲突，使用后者"} {
+		if !strings.Contains(notices, want) {
+			t.Fatalf("notices lack %q:\n%s", want, notices)
+		}
 	}
 }

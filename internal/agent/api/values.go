@@ -82,3 +82,12 @@ func (c *Client) GetProject(ctx context.Context, org, project string) (*Project,
 	}
 	return &out, nil
 }
+
+// UnreadableKeys names the keys whose value did not come back.
+func (v *Values) UnreadableKeys() []string {
+	out := make([]string, 0, len(v.Unreadable))
+	for _, u := range v.Unreadable {
+		out = append(out, u.Key)
+	}
+	return out
+}

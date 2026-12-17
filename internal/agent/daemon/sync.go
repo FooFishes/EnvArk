@@ -86,6 +86,8 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 	if len(values.Unreadable) > 0 {
 		d.Log.Warn("keys without read access left out", "dir", l.dir, "count", len(values.Unreadable))
 	}
+	// envark link and envark status show these in the terminal.
+	notices = append(runenv.Warnings(values.UnreadableKeys(), vars.Skipped, "未写入 .env"), notices...)
 	return synced{vars: len(vars.Vars), notices: notices}, nil
 }
 
