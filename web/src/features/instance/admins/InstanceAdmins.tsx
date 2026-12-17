@@ -25,7 +25,7 @@ export function InstanceAdmins({ org }: { org: string }) {
   const canEdit = permission(access, 'instance.admins') === 'edit';
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<InstanceAdmin | null>(null);
-  const active = data.admins.filter((a) => !a.disabled).length;
+  const active = data.admins.filter((a) => a.can_log_in).length;
 
   const action = canEdit ? (
     <Button variant="primary" onClick={() => setAdding(true)}>
@@ -60,7 +60,7 @@ export function InstanceAdmins({ org }: { org: string }) {
           </thead>
           <tbody>
             {data.admins.map((a) => {
-              const last = !a.disabled && active <= 1;
+              const last = a.can_log_in && active <= 1;
               return (
                 <tr key={a.id}>
                   <th scope="row">

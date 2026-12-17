@@ -51,7 +51,7 @@ import {
 import { kmsFlags, kmsKeys } from './kms';
 import { account, userByName } from './membersDb';
 import { mockSealed } from './rootKey';
-import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
+import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
 
 const API = '/api/v1';
@@ -74,6 +74,9 @@ export function resetDB(initialized = true) {
  */
 let loginFailures: Record<string, number> = {};
 const MAX_LOGIN_FAILURES = 10;
+
+/** Enabled, with a password or an identity provider, like the server counts. */
+const canLogIn = (u: MUser) => !account(u).disabled && loginMethod(u) !== 'none';
 
 const isLocked = (username: string) => (loginFailures[username.toLowerCase()] ?? 0) >= MAX_LOGIN_FAILURES;
 
@@ -1094,6 +1097,7 @@ export const handlers = [
         display_name: x.displayName,
         email: x.email ?? undefined,
         disabled: account(x).disabled,
+        can_log_in: canLogIn(x),
         you: x.id === u.id,
       }));
     return HttpResponse.json({ admins });
@@ -1130,8 +1134,8 @@ export const handlers = [
     if (stale) return stale;
     const target = userByName(String(params.user));
     if (!target?.instanceAdmin) return problem(404, 'not_found');
-    const active = db.users.filter((x) => x.instanceAdmin && !account(x).disabled).length;
-    if (!account(target).disabled && active <= 1) return problem(409, 'last_instance_admin');
+    const active = db.users.filter((x) => x.instanceAdmin && canLogIn(x)).length;
+    if (canLogIn(target) && active <= 1) return problem(409, 'last_instance_admin');
     target.instanceAdmin = false;
     audit(u.username, 'instance.admin_revoke', 'user', target.username, {});
     return new HttpResponse(null, { status: 204 });

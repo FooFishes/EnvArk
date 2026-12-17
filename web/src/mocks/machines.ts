@@ -7,9 +7,9 @@
 import { HttpResponse, http } from 'msw';
 import type {
   AppRole,
-  AppRoleSettings,
   FieldError,
   MachinePolicy,
+  NewAppRole,
   Problem,
   TrustRule,
   TrustRuleSettings,
@@ -263,7 +263,10 @@ function allowlistProblems(entries: string[]): { list: string[]; fields: FieldEr
   return { list, fields };
 }
 
-function appRoleProblems(b: AppRoleSettings, self?: string, keepExpiry?: string) {
+/** The fields of an AppRole, defaults filled in. */
+type AppRoleFields = Required<NewAppRole>;
+
+function appRoleProblems(b: AppRoleFields, self?: string, keepExpiry?: string) {
   const name = (b.name ?? '').trim();
   const naming = nameProblems(name, self);
   const fields = naming === 'taken' ? [] : [...naming];
@@ -342,7 +345,15 @@ export const machineHandlers = [
   http.post(`${API}/approles`, async ({ params, request }) => {
     const u = allow(params.org, 'edit');
     if (u instanceof Response) return u;
-    const body = (await request.json()) as AppRoleSettings;
+    const raw = (await request.json()) as NewAppRole;
+    // Like the server: six months and 12 renewals when left out.
+    const sixMonths = new Date();
+    sixMonths.setMonth(sixMonths.getMonth() + 6);
+    const body: AppRoleFields = {
+      ...raw,
+      expires_at: raw.expires_at ?? sixMonths.toISOString(),
+      max_renewals: raw.max_renewals ?? 12,
+    };
     const p = appRoleProblems(body);
     if (p.fields.length) return invalid(p.fields);
     if (p.taken) return nameTaken();
@@ -385,7 +396,7 @@ export const machineHandlers = [
     const r = findRole(params.approle);
     if (!r) return problem(404, 'not_found');
     const body = (await request.json()) as UpdateAppRoleInputBody;
-    const next: AppRoleSettings = {
+    const next: AppRoleFields = {
       name: body.name ?? r.name,
       ip_allowlist: body.ip_allowlist ?? r.ipAllowlist,
       expires_at: body.expires_at ?? r.expiresAt,

@@ -58,6 +58,7 @@ type InstanceAdmin struct {
 	DisplayName string  `json:"display_name"`
 	Email       *string `json:"email,omitempty"`
 	Disabled    bool    `json:"disabled"`
+	CanLogIn    bool    `json:"can_log_in" doc:"Enabled, with a password or an identity provider; a user of a removed identity provider cannot log in"`
 	You         bool    `json:"you" doc:"The caller"`
 }
 
@@ -80,7 +81,7 @@ func (s *Service) listInstanceAdmins(ctx context.Context, _ *struct{}) (*Instanc
 		for _, r := range rows {
 			out.Body.Admins = append(out.Body.Admins, InstanceAdmin{
 				ID: r.ID.String(), Username: r.Username, DisplayName: r.DisplayName, Email: r.Email,
-				Disabled: r.DisabledAt != nil, You: r.ID == p.UserID,
+				Disabled: r.DisabledAt != nil, CanLogIn: r.CanLogIn, You: r.ID == p.UserID,
 			})
 		}
 		return err
@@ -150,14 +151,14 @@ func (s *Service) revokeInstanceAdmin(ctx context.Context, in *RevokeInstanceAdm
 			if equalFold(a.Username, in.User) {
 				target = &admins[i]
 			}
-			if a.DisabledAt == nil {
+			if a.CanLogIn {
 				active++
 			}
 		}
 		if target == nil {
 			return apierr.NotFound("instance administrator")
 		}
-		if target.DisabledAt == nil && active <= 1 {
+		if target.CanLogIn && active <= 1 {
 			return apierr.Conflict(CodeLastInstanceAdmin, "the instance needs at least one administrator who can log in")
 		}
 		if err := q.SetInstanceAdmin(ctx, gen.SetInstanceAdminParams{ID: target.ID, IsInstanceAdmin: false}); err != nil {

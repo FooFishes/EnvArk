@@ -28,9 +28,11 @@ func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) 
 }
 
 const countActiveInstanceAdmins = `-- name: CountActiveInstanceAdmins :one
-select count(*) from users where is_instance_admin and disabled_at is null
+select count(*) from users
+where is_instance_admin and disabled_at is null and (password_hash is not null or idp_id is not null)
 `
 
+// Instance administrators who can log in.
 func (q *Queries) CountActiveInstanceAdmins(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countActiveInstanceAdmins)
 	var count int64
@@ -43,6 +45,7 @@ select count(distinct u.id)::int
 from users u
 join org_members m on m.user_id = u.id and m.org_id = $1 and m.disabled_at is null
 where u.disabled_at is null
+  and (u.password_hash is not null or u.idp_id is not null)
   and exists (
     select 1 from role_bindings b
     where b.org_id = $1 and b.builtin_role = 'org_admin'
@@ -51,8 +54,10 @@ where u.disabled_at is null
                  select gm.group_id from user_group_members gm where gm.user_id = u.id))))
 `
 
-// Enabled organization members who hold the organization administrator role,
-// directly or through a user group.
+// Enabled organization members who can log in, with a password or through
+// an identity provider, and hold the organization administrator role,
+// directly or through a user group. A user of a removed identity provider
+// has neither and cannot log in.
 func (q *Queries) CountActiveOrgAdmins(ctx context.Context, orgID uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, countActiveOrgAdmins, orgID)
 	var column_1 int32
@@ -319,7 +324,8 @@ func (q *Queries) ListGroups(ctx context.Context, orgID uuid.UUID) ([]UserGroup,
 }
 
 const listInstanceAdmins = `-- name: ListInstanceAdmins :many
-select id, username, display_name, email, disabled_at
+select id, username, display_name, email, disabled_at,
+       (disabled_at is null and (password_hash is not null or idp_id is not null))::boolean as can_log_in
 from users
 where is_instance_admin
 order by lower(username)
@@ -332,6 +338,7 @@ type ListInstanceAdminsRow struct {
 	DisplayName string
 	Email       *string
 	DisabledAt  *time.Time
+	CanLogIn    bool
 }
 
 // Locks the rows so that two removals cannot both leave the other in place.
@@ -350,6 +357,7 @@ func (q *Queries) ListInstanceAdmins(ctx context.Context) ([]ListInstanceAdminsR
 			&i.DisplayName,
 			&i.Email,
 			&i.DisabledAt,
+			&i.CanLogIn,
 		); err != nil {
 			return nil, err
 		}

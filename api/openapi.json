@@ -3596,6 +3596,10 @@
       "InstanceAdmin": {
         "additionalProperties": false,
         "properties": {
+          "can_log_in": {
+            "description": "Enabled, with a password or an identity provider; a user of a removed identity provider cannot log in",
+            "type": "boolean"
+          },
           "disabled": {
             "type": "boolean"
           },
@@ -3621,6 +3625,7 @@
           "username",
           "display_name",
           "disabled",
+          "can_log_in",
           "you"
         ],
         "type": "object"

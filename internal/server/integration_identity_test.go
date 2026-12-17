@@ -1369,10 +1369,30 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	if got.UserCount != 3 || !slices.Equal(users, []string{"bob", "dave", "frank"}) {
 		t.Fatalf("Keycloak lists %v (%d users)", users, got.UserCount)
 	}
+	// frank is an organization administrator through Keycloak only.
+	var frankID struct {
+		Member struct {
+			ID string `json:"id"`
+		} `json:"member"`
+	}
+	alice.must("GET", o+"/members/frank", nil, &frankID)
+	alice.must("POST", o+"/role-bindings", map[string]any{"role": "org_admin", "subject_type": "user", "subject_id": frankID.Member.ID}, nil)
+	org, err := env.deps.DB.GetOrgBySlug(t.Context(), strings.TrimPrefix(o, "/orgs/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminsBefore, err := env.deps.DB.CountActiveOrgAdmins(t.Context(), org.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	env.staleVerification(alice)
 	alice.expect(http.StatusForbidden, "reauth_required", "DELETE", "/instance/idps/"+b, nil)
 	alice.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
 	alice.must("DELETE", "/instance/idps/"+b, nil, nil)
+	// Without a login method frank no longer counts as an administrator who can log in.
+	if after, err := env.deps.DB.CountActiveOrgAdmins(t.Context(), org.ID); err != nil || after != adminsBefore-1 {
+		t.Fatalf("organization administrators who can log in: %d before, %d after (%v)", adminsBefore, after, err)
+	}
 
 	// Its users keep their accounts but cannot log in until they get another
 	// login method; logins they still have end, as on a login method change.
