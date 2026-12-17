@@ -241,20 +241,12 @@ func (s *Service) execute(ctx context.Context, r *run) {
 			_ = os.Remove(f.Name())
 		}()
 	}
-	if err != nil {
-		s.Log.ErrorContext(ctx, "take snapshot", "err", err)
-		for i := range results {
-			results[i].err = fmt.Errorf("%s: %w", ReasonSnapshotFailed, err)
-		}
-	} else {
-		for i, t := range r.targets {
-			results[i] = s.push(ctx, t, name, f, size, r.retention)
-		}
-	}
-
 	var failed, pushed, pruneFailed []string
 	pruned := map[string]int{}
-	for i, t := range r.targets {
+	// finish records one target's result as soon as it is known, so that a
+	// server stopping later leaves the targets already pushed as succeeded.
+	finish := func(i int) {
+		t := r.targets[i]
 		p := gen.FinishBackupSnapshotParams{ID: r.rows[i], Status: StatusSuccess, Object: &name}
 		now := s.now()
 		p.FinishedAt = &now
@@ -288,6 +280,18 @@ func (s *Service) execute(ctx context.Context, r *run) {
 		}
 		if err := s.DB.FinishBackupSnapshot(context.WithoutCancel(ctx), p); err != nil {
 			s.Log.ErrorContext(ctx, "record snapshot", "err", err)
+		}
+	}
+	if err != nil {
+		s.Log.ErrorContext(ctx, "take snapshot", "err", err)
+		for i := range results {
+			results[i].err = fmt.Errorf("%s: %w", ReasonSnapshotFailed, err)
+			finish(i)
+		}
+	} else {
+		for i, t := range r.targets {
+			results[i] = s.push(ctx, t, name, f, size, r.retention)
+			finish(i)
 		}
 	}
 	detail := map[string]any{"origin": r.origin, "pushed": pushed, "failed": failed}

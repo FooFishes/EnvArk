@@ -997,6 +997,12 @@ values (gen_random_uuid(), gen_random_uuid(), 'schedule', $1, 'local', 'local', 
 	case <-time.After(30 * time.Second):
 		t.Fatal("the scheduled snapshot did not reach the WebDAV target")
 	}
+	// The local target is recorded as soon as it is pushed: a server killed
+	// now would leave only the WebDAV push unfinished.
+	var localStatus string
+	if err := s.DB.Pool.QueryRow(ctx, `select status from backup_snapshots where target_name = 'local' and started_at > $1`, later.Add(time.Hour)).Scan(&localStatus); err != nil || localStatus != backup.StatusSuccess {
+		t.Fatalf("local target while WebDAV is still pushing: %q %v", localStatus, err)
+	}
 	stop()
 	release()
 	run = byTarget(a.waitRun(func(s backupSnapshot) bool { return s.StartedAt.After(later.Add(time.Hour)) }))
