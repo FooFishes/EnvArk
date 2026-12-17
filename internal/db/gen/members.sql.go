@@ -601,6 +601,19 @@ func (q *Queries) ListRoles(ctx context.Context, orgID uuid.UUID) ([]Role, error
 	return items, nil
 }
 
+const lockOrgAdmins = `-- name: LockOrgAdmins :exec
+select 1 from orgs where id = $1 for no key update
+`
+
+// Serializes the changes that check an organization keeps an administrator
+// who can log in: each locks the organization row before counting, so two
+// changes cannot both count the other's administrator. The lock does not
+// block rows that only reference the organization.
+func (q *Queries) LockOrgAdmins(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOrgAdmins, id)
+	return err
+}
+
 const removeGroupMember = `-- name: RemoveGroupMember :execrows
 delete from user_group_members where group_id = $1 and user_id = $2
 `

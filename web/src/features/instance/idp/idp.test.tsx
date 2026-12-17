@@ -1,8 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 import { db } from '@/mocks/handlers';
 import { setLoginIdp, ssoState } from '@/mocks/sso';
+import { server } from '@/test/setup';
 
 const page = `/o/${ORG}/instance/idp`;
 
@@ -135,6 +137,23 @@ describe('身份提供方', () => {
     await waitFor(() => expect(screen.queryByRole('rowheader', { name: /Keycloak/ })).toBeNull());
     expect(ssoState().logins[bob.id]).toBeUndefined();
     expect(db.audit[0]).toMatchObject({ action: 'idp.delete', resource: 'Keycloak' });
+  });
+
+  it('keeps a provider whose removal would leave an organization without an administrator', async () => {
+    server.use(
+      http.delete('/api/v1/instance/idps/:id', () =>
+        HttpResponse.json({ status: 409, code: 'last_org_admin', title: 'Conflict' }, { status: 409 }),
+      ),
+    );
+    const { user } = renderApp(page);
+    await user.click(await screen.findByRole('button', { name: '移除 Keycloak' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Keycloak？' });
+    await user.type(within(confirm).getByLabelText('输入 Keycloak 以确认'), 'Keycloak');
+    await user.click(within(confirm).getByRole('button', { name: '移除' }));
+    expect(
+      await within(confirm).findByText('移除后组织中将没有可登录的组织管理员，先为这些用户更换登录方式'),
+    ).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: /Keycloak/, hidden: true })).toBeTruthy();
   });
 
   it('lists the users of a provider before removing it, each linked to their detail page', async () => {

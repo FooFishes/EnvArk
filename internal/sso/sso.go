@@ -26,6 +26,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/members"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/version"
 )
@@ -86,7 +87,9 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "listIdentityProviders", Method: http.MethodGet, Path: base, Summary: "List the OIDC identity providers"}), s.list)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createIdentityProvider", Method: http.MethodPost, Path: base, Summary: "Connect an OIDC identity provider after checking it can be reached", DefaultStatus: http.StatusCreated}), s.create)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateIdentityProvider", Method: http.MethodPut, Path: base + "/{id}", Summary: "Change an OIDC identity provider after checking it can be reached"}), s.update)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteIdentityProvider", Method: http.MethodDelete, Path: base + "/{id}", Summary: "Remove an OIDC identity provider", DefaultStatus: http.StatusNoContent}), s.remove)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteIdentityProvider", Method: http.MethodDelete, Path: base + "/{id}", Summary: "Remove an OIDC identity provider",
+		Description:   "Its users can no longer log in. Refused with last_instance_admin or last_org_admin when the instance, or an organization of its users, would be left without an administrator who can log in.",
+		DefaultStatus: http.StatusNoContent}), s.remove)
 	registerLogin(api, s)
 }
 
@@ -417,7 +420,9 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 
 // remove deletes a provider. Its users keep their accounts but can no longer
 // log in until an administrator gives them another login method; the logins
-// they have end, as on a login method change.
+// they have end, as on a login method change. The removal is refused when it
+// would leave the instance, or an organization of its users, without an
+// administrator who can log in.
 func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, error) {
 	if _, err := requireAdmin(ctx); err != nil {
 		return nil, err
@@ -438,7 +443,15 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 	}
 	var users []uuid.UUID
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		var err error
+		// Lock the instance administrators first, as revoking one does, so
+		// the count below is not raced by a concurrent revocation.
+		if _, err := q.ListInstanceAdmins(ctx); err != nil {
+			return err
+		}
+		orgs, err := q.ListIdentityProviderUserOrgs(ctx, &id)
+		if err != nil {
+			return err
+		}
 		if users, err = q.ClearIdentityProviderSubjects(ctx, &id); err != nil {
 			return err
 		}
@@ -452,8 +465,26 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 		if _, err := q.DeleteIdentityProvider(ctx, id); err != nil {
 			return err
 		}
+		// Its users can no longer log in: the instance and every
+		// organization they belong to must keep an administrator who can.
+		n, err := q.CountActiveInstanceAdmins(ctx)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return apierr.Conflict(members.CodeLastInstanceAdmin, "the instance needs at least one administrator who can log in")
+		}
+		for _, org := range orgs {
+			if err := members.CheckOrgAdmins(ctx, q, org); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, q, audit.Event{Action: audit.ActionIdpDelete, ResourceType: "idp", Resource: cur.Name})
 	})
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
+	}
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

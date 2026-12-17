@@ -67,6 +67,13 @@ delete from role_bindings where org_id = $1 and id = $2;
 -- name: DeleteRoleBindingsForSubject :exec
 delete from role_bindings where org_id = $1 and subject_type = $2 and subject_id = $3;
 
+-- name: LockOrgAdmins :exec
+-- Serializes the changes that check an organization keeps an administrator
+-- who can log in: each locks the organization row before counting, so two
+-- changes cannot both count the other's administrator. The lock does not
+-- block rows that only reference the organization.
+select 1 from orgs where id = $1 for no key update;
+
 -- name: CountActiveOrgAdmins :one
 -- Enabled organization members who can log in, with a password or through
 -- an identity provider, and hold the organization administrator role,

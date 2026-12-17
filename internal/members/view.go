@@ -356,6 +356,18 @@ func (v *orgView) memberByName(name string) (gen.ListOrgMembersRow, bool) {
 // checkAdmins fails when the change left the organization without an
 // enabled organization administrator. Call it inside the transaction.
 func checkAdmins(ctx context.Context, q *gen.Queries, orgID uuid.UUID) error {
+	return CheckOrgAdmins(ctx, q, orgID)
+}
+
+// CheckOrgAdmins fails with last_org_admin when the change made in the
+// transaction left the organization without an enabled organization
+// administrator who can log in. Call it inside the transaction, after the
+// change: it locks the organization first, so concurrent changes are
+// counted one after the other.
+func CheckOrgAdmins(ctx context.Context, q *gen.Queries, orgID uuid.UUID) error {
+	if err := q.LockOrgAdmins(ctx, orgID); err != nil {
+		return err
+	}
 	n, err := q.CountActiveOrgAdmins(ctx, orgID)
 	if err != nil {
 		return err

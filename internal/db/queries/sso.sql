@@ -26,6 +26,13 @@ delete from identity_providers where id = $1;
 update users set idp_subject = null, password_hash = null, updated_at = now() where idp_id = $1
 returning id;
 
+-- name: ListIdentityProviderUserOrgs :many
+-- The organizations the users of a provider belong to, in a fixed order so
+-- that their rows are always locked in the same order.
+select distinct m.org_id from org_members m join users u on u.id = m.user_id
+where u.idp_id = $1
+order by m.org_id;
+
 -- name: GetUserByIdentity :one
 select * from users where idp_id = @idp_id and idp_subject = @subject::text;
 

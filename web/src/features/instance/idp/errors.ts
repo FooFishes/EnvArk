@@ -43,3 +43,14 @@ export function idpError(err: unknown): string | undefined {
   if (err instanceof ApiError && err.fields.length > 0) return undefined;
   return errorMessage(err);
 }
+
+/** Why removing a provider failed: its users could no longer log in, so an administrator must remain. */
+export function removeError(err: unknown): string {
+  if (err instanceof ApiError && err.code === 'last_org_admin') {
+    return '移除后组织中将没有可登录的组织管理员，先为这些用户更换登录方式';
+  }
+  if (err instanceof ApiError && err.code === 'last_instance_admin') {
+    return '移除后将没有可登录的实例管理员，先为这些用户更换登录方式';
+  }
+  return errorMessage(err);
+}

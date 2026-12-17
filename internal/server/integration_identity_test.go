@@ -1483,6 +1483,117 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 	}
 }
 
+// Removing a provider must leave the instance and each organization of its
+// users an administrator who can log in.
+func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
+	env := identityServer(t)
+	alice, o := env.setup(t)
+	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
+	id := alice.connect(idp, "Authentik")
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
+	carol := newClient(t, env.srv)
+	carol.ssoLogin(idp, id)
+
+	var detail struct {
+		Member struct {
+			ID    string `json:"id"`
+			Roles []struct {
+				Role struct {
+					ID string `json:"id"`
+				} `json:"role"`
+				BindingID string `json:"binding_id"`
+			} `json:"roles"`
+		} `json:"member"`
+	}
+	adminBinding := func(by *client, user string) (memberID, binding string) {
+		by.must("GET", o+"/members/"+user, nil, &detail)
+		for _, r := range detail.Member.Roles {
+			if r.Role.ID == "org_admin" {
+				binding = r.BindingID
+			}
+		}
+		return detail.Member.ID, binding
+	}
+	carolID, _ := adminBinding(alice, "carol")
+	_, aliceBinding := adminBinding(alice, "alice")
+
+	// carol is the only organization administrator: removing the provider
+	// would leave the organization without one who can log in.
+	alice.must("POST", o+"/role-bindings", map[string]any{"role": "org_admin", "subject_type": "user", "subject_id": carolID}, nil)
+	alice.must("DELETE", o+"/role-bindings/"+aliceBinding, nil, nil)
+	alice.expect(http.StatusConflict, "last_org_admin", "DELETE", "/instance/idps/"+id, nil)
+	if _, ok := alice.providers()["Authentik"]; !ok {
+		t.Fatal("the provider was removed")
+	}
+	carol.me() // and carol's login is untouched
+	aliceID, _ := adminBinding(carol, "alice")
+	carol.must("POST", o+"/role-bindings", map[string]any{"role": "org_admin", "subject_type": "user", "subject_id": aliceID}, nil)
+
+	// carol is the only instance administrator.
+	alice.must("POST", "/instance/admins", map[string]string{"username": "carol"}, nil)
+	carol.must("DELETE", "/instance/admins/alice", nil, nil)
+	carol.expect(http.StatusConflict, "last_instance_admin", "DELETE", "/instance/idps/"+id, nil)
+	carol.me()
+
+	// With another instance administrator who can log in, it goes.
+	carol.must("POST", "/instance/admins", map[string]string{"username": "alice"}, nil)
+	carol.must("DELETE", "/instance/idps/"+id, nil, nil)
+	carol.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
+}
+
+// The last organization administrator check takes the organization's lock,
+// so two changes cannot both count the other's administrator.
+func TestIntegrationOrgAdminCheckWaitsForLock(t *testing.T) {
+	env := identityServer(t)
+	alice, o := env.setup(t)
+	org, err := env.deps.DB.GetOrgBySlug(t.Context(), strings.TrimPrefix(o, "/orgs/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detail struct {
+		Member struct {
+			Roles []struct {
+				Role struct {
+					ID string `json:"id"`
+				} `json:"role"`
+				BindingID string `json:"binding_id"`
+			} `json:"roles"`
+		} `json:"member"`
+	}
+	alice.must("GET", o+"/members/alice", nil, &detail)
+	binding := ""
+	for _, r := range detail.Member.Roles {
+		if r.Role.ID == "org_admin" {
+			binding = r.BindingID
+		}
+	}
+
+	tx, err := env.deps.DB.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), "select 1 from orgs where id = $1 for no key update", org.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan [2]any, 1)
+	go func() {
+		status, code := alice.do("DELETE", o+"/role-bindings/"+binding, nil, nil)
+		done <- [2]any{status, code}
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("the check did not wait for the organization's lock: %v", got)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got[0] != http.StatusConflict || got[1] != "last_org_admin" {
+		t.Fatalf("removing the last administrator: %v", got)
+	}
+}
+
 func TestIntegrationIdentityTOTP(t *testing.T) {
 	env := identityServer(t)
 	alice, o := env.setup(t)

@@ -15,10 +15,10 @@ import { ListPager, useListState } from '@/features/lists/list';
 import { paginate } from '@/features/members/ui';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
-import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, Input, layout, Tag, useToast } from '@/ui';
 import { InstanceFrame } from '../InstanceFrame';
+import { removeError } from './errors';
 import styles from './Idp.module.css';
 import { IdpDialog } from './IdpDialog';
 
@@ -55,7 +55,7 @@ export function IdpPage({ org }: { org: string }) {
     <InstanceFrame org={org} current="idp" action={action}>
       {!available && (
         <p role="status" className={styles.notice}>
-          服务端未设置 ENVARK_PUBLIC_URL，单点登录不可用，也不能新增身份提供方
+          服务端未设置 ENVARK_PUBLIC_URL，单点登录与 Passkey 都不可用，也不能新增身份提供方
         </p>
       )}
       {data.providers.length === 0 ? (
@@ -221,7 +221,7 @@ function RemoveIdpDialog({
       // While the identity is being confirmed, the confirmation steps aside.
       if (!done) onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(removeError(err));
     }
   };
 

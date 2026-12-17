@@ -229,6 +229,34 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 	return i, err
 }
 
+const listIdentityProviderUserOrgs = `-- name: ListIdentityProviderUserOrgs :many
+select distinct m.org_id from org_members m join users u on u.id = m.user_id
+where u.idp_id = $1
+order by m.org_id
+`
+
+// The organizations the users of a provider belong to, in a fixed order so
+// that their rows are always locked in the same order.
+func (q *Queries) ListIdentityProviderUserOrgs(ctx context.Context, idpID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listIdentityProviderUserOrgs, idpID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdentityProviders = `-- name: ListIdentityProviders :many
 select p.id, p.name, p.issuer, p.client_id, p.client_secret, p.client_secret_key, p.created_at, p.updated_at, p.updated_by, p.updated_by_name, (select count(*) from users u where u.idp_id = p.id)::int as user_count
 from identity_providers p
