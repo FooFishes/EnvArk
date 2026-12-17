@@ -88,22 +88,6 @@
   font-weight: 600;
 }
 
-.offline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  margin-bottom: var(--space-8);
-  padding: var(--space-8) var(--space-14);
-  border-radius: var(--radius-lg);
-  background: var(--danger-tint);
-  color: var(--danger-text);
-  font: var(--text-body-sm);
-}
-
-.offline strong {
-  font-weight: 700;
-}
-
 /* After saving to a protected environment: the changes wait for approval. */
 .submitted {
   display: flex;

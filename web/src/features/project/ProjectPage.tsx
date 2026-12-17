@@ -46,7 +46,7 @@ import {
   useRefreshKeys,
 } from './KeyDialogs';
 import { KeyTable, type Row } from './KeyTable';
-import { OfflineBanner, useOffline } from './offline';
+import { useOffline } from './offline';
 import { DeleteProjectDialog, LeaveDialog } from './PageDialogs';
 import { ProjectMenu } from './ProjectMenu';
 import styles from './ProjectPage.module.css';
@@ -326,9 +326,6 @@ function EnvPage({
           />
         }
       />
-      <Reveal show={offline}>
-        <OfflineBanner />
-      </Reveal>
       <Reveal show={submitted !== undefined}>
         <div role="status" className={styles.submitted}>
           <strong>已提交审批</strong>

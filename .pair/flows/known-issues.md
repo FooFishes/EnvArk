@@ -48,7 +48,6 @@ Web 控制台的界面与已确认规则不一致。
 - 用户关闭审批保护时，控制台没有确认对话框。规则见 @web-console#common/danger。
 - 项目页顶部的路径没有上级的「密钥」。规则见 @web-console#layout。
 - 控制台不能修改项目描述，API 可以。规则见 @web-console#configurable。
-- 服务端无法连接时，项目页同时显示两条「无法连接服务端」。规则见 @web-console#common/explanations。
 - KMS 列表、动态凭据、到期提醒 Webhook、临时授权、证书详情与证书列表的空状态中，有解释系统运作方式的句子。规则见 @web-console#common/explanations。
 
 ## 需要修改文档的地方 {#doc-drift}

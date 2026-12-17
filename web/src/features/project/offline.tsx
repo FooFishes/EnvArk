@@ -1,8 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/api/client';
-import styles from './ProjectPage.module.css';
 
 const unreachable = (err: unknown) => err instanceof ApiError && err.status === 0;
 
@@ -40,14 +38,4 @@ export function useOffline(): boolean {
   }, [qc]);
 
   return offline;
-}
-
-/** The bar under the top bar while the server cannot be reached. */
-export function OfflineBanner() {
-  return (
-    <div role="alert" className={styles.offline}>
-      <WifiOff size={16} strokeWidth={2.2} aria-hidden />
-      <strong>无法连接服务端</strong>
-    </div>
-  );
 }
