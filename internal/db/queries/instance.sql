@@ -10,3 +10,11 @@ update instance set settings = $1 where singleton;
 
 -- name: SetInstanceCustody :exec
 update instance set custody = $1, unseal_shares = $2, unseal_threshold = $3 where singleton;
+
+-- name: GetInstanceForUpdate :one
+-- Holds off writes that wrap keys under the root key while it is replaced.
+select * from instance where singleton for update;
+
+-- name: ShareInstanceKeyCheck :one
+-- Keeps the root key from being replaced until the transaction ends.
+select root_key_check from instance where singleton for share;

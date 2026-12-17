@@ -56,6 +56,29 @@ func (q *Queries) GetInstance(ctx context.Context) (Instance, error) {
 	return i, err
 }
 
+const getInstanceForUpdate = `-- name: GetInstanceForUpdate :one
+select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold from instance where singleton for update
+`
+
+// Holds off writes that wrap keys under the root key while it is replaced.
+func (q *Queries) GetInstanceForUpdate(ctx context.Context) (Instance, error) {
+	row := q.db.QueryRow(ctx, getInstanceForUpdate)
+	var i Instance
+	err := row.Scan(
+		&i.Singleton,
+		&i.Fingerprint,
+		&i.RootKeyCheck,
+		&i.RootKeyEscrow,
+		&i.SystemKey,
+		&i.Settings,
+		&i.InitializedAt,
+		&i.Custody,
+		&i.UnsealShares,
+		&i.UnsealThreshold,
+	)
+	return i, err
+}
+
 const setInstanceCustody = `-- name: SetInstanceCustody :exec
 update instance set custody = $1, unseal_shares = $2, unseal_threshold = $3 where singleton
 `
@@ -69,6 +92,18 @@ type SetInstanceCustodyParams struct {
 func (q *Queries) SetInstanceCustody(ctx context.Context, arg SetInstanceCustodyParams) error {
 	_, err := q.db.Exec(ctx, setInstanceCustody, arg.Custody, arg.UnsealShares, arg.UnsealThreshold)
 	return err
+}
+
+const shareInstanceKeyCheck = `-- name: ShareInstanceKeyCheck :one
+select root_key_check from instance where singleton for share
+`
+
+// Keeps the root key from being replaced until the transaction ends.
+func (q *Queries) ShareInstanceKeyCheck(ctx context.Context) ([]byte, error) {
+	row := q.db.QueryRow(ctx, shareInstanceKeyCheck)
+	var root_key_check []byte
+	err := row.Scan(&root_key_check)
+	return root_key_check, err
 }
 
 const updateInstanceSettings = `-- name: UpdateInstanceSettings :exec

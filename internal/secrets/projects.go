@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
 )
 
@@ -185,12 +187,17 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 		return nil, apierr.Invalid(fields...)
 	}
 	projectID := uuid.NewV7()
-	wrapped, err := s.Keys.WrapProjectKey(projectID, crypto.NewKey())
-	if err != nil {
-		return nil, apierr.Internal(err)
-	}
 	creator := acc.Principal.UserID
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		// The project key is wrapped under the root key the instance uses,
+		// and a rotation waits until the project is stored.
+		if err := instance.LockRootKey(ctx, q, s.Keys); err != nil {
+			return err
+		}
+		wrapped, err := s.Keys.WrapProjectKey(projectID, crypto.NewKey())
+		if err != nil {
+			return err
+		}
 		if err := q.CreateProject(ctx, gen.CreateProjectParams{
 			ID: projectID, OrgID: acc.Org.ID, Name: name, Description: strings.TrimSpace(in.Body.Description), MasterKey: wrapped, CreatedBy: &creator,
 		}); err != nil {
@@ -229,6 +236,10 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 	})
 	if db.IsUniqueViolation(err, "") {
 		return nil, apierr.Conflict(apierr.CodeNameTaken, "project name taken", apierr.Field("body.name", apierr.CodeNameTaken, "project name taken"))
+	}
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return nil, prob
 	}
 	if err != nil {
 		return nil, apierr.Internal(err)

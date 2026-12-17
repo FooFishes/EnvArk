@@ -91,7 +91,9 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	api.UseMiddleware(authn.Middleware)
 
 	access := &policy.Loader{DB: d.DB}
-	instance.Register(api, &instance.Service{DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version, KeySource: keySource(d.Config)})
+	instance.Register(api, &instance.Service{
+		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version, KeySource: keySource(d.Config), DeployedKey: deployedKey(d.Config),
+	})
 	// The public address was validated at startup; without it SSO and Passkeys stay off.
 	public, _ := d.Config.Public()
 	passkeys, err := identity.NewPasskeys(public)
@@ -190,6 +192,19 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (Deps, func(
 }
 
 // keySource names where the configured root key comes from.
+// deployedKey is the root key the deployment sets, if any; a rotation leaves
+// it stale until the deployment is changed.
+func deployedKey(cfg config.Config) *crypto.Key {
+	if cfg.MasterKey == "" && cfg.MasterKeyFile == "" {
+		return nil
+	}
+	k, err := seal.LoadRootKey(cfg.MasterKey, cfg.MasterKeyFile)
+	if err != nil {
+		return nil
+	}
+	return &k
+}
+
 func keySource(cfg config.Config) string {
 	switch {
 	case cfg.MasterKeyFile != "":
@@ -290,6 +305,8 @@ func Serve(ctx context.Context, d Deps) error {
 	}
 	errc := make(chan error, 2)
 	go (&members.Expirer{DB: d.DB, Log: d.Log}).Run(ctx)
+	// A root key rotated on another server seals this one.
+	go instance.WatchRootKey(ctx, d.DB, d.Keys, d.Log, 5*time.Second)
 	// Background work reads what the root key protects: a sealed server
 	// starts it once unsealed.
 	go func() {

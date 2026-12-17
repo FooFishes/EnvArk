@@ -45,6 +45,8 @@ type Service struct {
 	// KeySource is where this server read the root key at start: env, file,
 	// or none with manual unseal.
 	KeySource string
+	// DeployedKey is the root key the deployment sets, nil with manual unseal.
+	DeployedKey *crypto.Key
 
 	unseal unsealProgress
 }

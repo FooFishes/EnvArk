@@ -2024,6 +2024,25 @@
         ],
         "type": "object"
       },
+      "ConfirmRotationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "root_key": {
+            "description": "The new root key as handed out",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "shares": {
+            "description": "The new shares as handed out; the threshold is enough",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "CreateCAInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6396,6 +6415,10 @@
             ],
             "type": "string"
           },
+          "deploy_stale": {
+            "description": "The root key was rotated: the deployment still sets the old one, and the server would not start with it",
+            "type": "boolean"
+          },
           "fingerprint": {
             "type": "string"
           },
@@ -6424,7 +6447,8 @@
           "source",
           "fingerprint",
           "shares",
-          "threshold"
+          "threshold",
+          "deploy_stale"
         ],
         "type": "object"
       },
@@ -6540,6 +6564,43 @@
         "required": [
           "code",
           "detail"
+        ],
+        "type": "object"
+      },
+      "RotationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kit": {
+            "description": "Text of the new recovery kit file",
+            "type": "string"
+          },
+          "kit_file_name": {
+            "type": "string"
+          },
+          "root_key": {
+            "description": "The whole new root key, in Base64 as ENVARK_MASTER_KEY takes it",
+            "type": "string"
+          },
+          "rotation_id": {
+            "description": "Pass to confirmRootKeyRotation",
+            "type": "string"
+          },
+          "shares": {
+            "description": "With manual unseal by shares: the new shares, as many as before",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "threshold": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rotation_id",
+          "kit_file_name",
+          "kit"
         ],
         "type": "object"
       },
@@ -10406,6 +10467,100 @@
           }
         ],
         "summary": "How the root key is kept",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/root-key/rotation": {
+      "post": {
+        "description": "Changes nothing yet: confirmRootKeyRotation, within ten minutes and with the key or the shares handed out, makes the switch. Needs a recent identity check.",
+        "operationId": "prepareRootKeyRotation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Hand out a new root key, or its shares, and a new recovery kit",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/root-key/rotation/{rotation}": {
+      "post": {
+        "description": "Wraps the system key and the master keys of every organization and project under the new root key in one transaction. This server uses the new key at once; the other servers of the instance seal themselves within seconds.",
+        "operationId": "confirmRootKeyRotation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rotation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRotationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootKey"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the root key with the one prepareRootKeyRotation handed out",
         "tags": [
           "instance"
         ]

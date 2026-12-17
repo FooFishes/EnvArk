@@ -14,7 +14,6 @@ import (
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/instance"
-	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 // ErrAlreadyInitialized means the database already holds an instance.
@@ -114,7 +113,7 @@ func Import(ctx context.Context, db interface {
 	}
 
 	if !opts.SourceRoot.Equal(opts.TargetRoot) {
-		if err := rewrapRootKeys(ctx, tx, opts.SourceRoot, opts.TargetRoot, opts.Kit.Recovery); err != nil {
+		if err := instance.RewrapRootKeys(ctx, tx, opts.SourceRoot, opts.TargetRoot, crypto.Seal(opts.Kit.Recovery, opts.TargetRoot[:], instance.EscrowAAD)); err != nil {
 			return res, fmt.Errorf("wrap keys with this server's root key: %w", err)
 		}
 		res.Rewrapped = true
@@ -211,67 +210,6 @@ func importTable(ctx context.Context, tx pgx.Tx, body *Body, up upgrader, sec Se
 	}
 	_, err := tx.Exec(ctx, `truncate `+stageTable)
 	return written, err
-}
-
-// rewrapRootKeys moves every key the old root key wrapped under the root key
-// of this server. The instance keeps its fingerprint, and the recovery code
-// of the kit now escrows the new root key, so the same kit keeps working.
-func rewrapRootKeys(ctx context.Context, tx pgx.Tx, from, to, recovery crypto.Key) error {
-	old, cur := seal.NewKeyring(from), seal.NewKeyring(to)
-	var wrapped []byte
-	if err := tx.QueryRow(ctx, `select system_key from instance where singleton`).Scan(&wrapped); err != nil {
-		return err
-	}
-	sys, err := old.UnwrapSystemKey(wrapped)
-	if err != nil {
-		return fmt.Errorf("system key: %w", err)
-	}
-	if wrapped, err = cur.WrapSystemKey(sys); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `update instance set system_key = $1, root_key_check = $2, root_key_escrow = $3 where singleton`,
-		wrapped, seal.CheckValue(to), crypto.Seal(recovery, to[:], instance.EscrowAAD)); err != nil {
-		return err
-	}
-	if err := rewrapTable(ctx, tx, "orgs", old.UnwrapOrgKey, cur.WrapOrgKey); err != nil {
-		return err
-	}
-	return rewrapTable(ctx, tx, "projects", old.UnwrapProjectKey, cur.WrapProjectKey)
-}
-
-func rewrapTable(ctx context.Context, tx pgx.Tx, table string,
-	unwrap func(uuid.UUID, []byte) (crypto.Key, error), wrap func(uuid.UUID, crypto.Key) ([]byte, error),
-) error {
-	rows, err := tx.Query(ctx, `select id, master_key from `+ident(table))
-	if err != nil {
-		return err
-	}
-	type item struct {
-		id  uuid.UUID
-		key []byte
-	}
-	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (item, error) {
-		var it item
-		err := r.Scan(&it.id, &it.key)
-		return it, err
-	})
-	if err != nil {
-		return err
-	}
-	for _, it := range items {
-		k, err := unwrap(it.id, it.key)
-		if err != nil {
-			return fmt.Errorf("%s %s: %w", table, it.id, err)
-		}
-		w, err := wrap(it.id, k)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `update `+ident(table)+` set master_key = $1 where id = $2`, w, it.id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // resetSequences moves every serial or identity sequence past the restored values.

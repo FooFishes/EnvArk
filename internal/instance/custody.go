@@ -100,6 +100,7 @@ func registerCustody(api *httpapi.API, s *Service) {
 		op.Tags = []string{"instance"}
 		return op
 	}
+	registerRotation(api, s)
 	const p = "/instance/root-key"
 	huma.Register(api.V1, authed(huma.Operation{
 		OperationID: "getRootKey", Method: http.MethodGet, Path: p,
@@ -249,6 +250,7 @@ type RootKey struct {
 	Fingerprint string `json:"fingerprint"`
 	Shares      int    `json:"shares" doc:"Shares handed out; 0 when the root key is kept whole or by automatic custody"`
 	Threshold   int    `json:"threshold" doc:"Shares that unseal the server"`
+	DeployStale bool   `json:"deploy_stale" doc:"The root key was rotated: the deployment still sets the old one, and the server would not start with it"`
 }
 
 // RootKeyOutput answers getRootKey.
@@ -281,6 +283,9 @@ func (s *Service) rootKey(ctx context.Context, _ *struct{}) (*RootKeyOutput, err
 	}
 	if inst.UnsealShares != nil && inst.UnsealThreshold != nil {
 		out.Body.Shares, out.Body.Threshold = int(*inst.UnsealShares), int(*inst.UnsealThreshold)
+	}
+	if root, err := s.Keys.Root(); err == nil && s.DeployedKey != nil && inst.Custody == CustodyAuto {
+		out.Body.DeployStale = !s.DeployedKey.Equal(root)
 	}
 	return out, nil
 }

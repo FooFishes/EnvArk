@@ -31,7 +31,7 @@ import (
 
 // ReauthWindow is how long a login or reauthentication counts as recent for
 // operations that require proof of identity.
-const ReauthWindow = 10 * time.Minute
+const ReauthWindow = auth.ReauthWindow
 
 // Login throttling.
 const (

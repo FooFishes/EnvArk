@@ -103,6 +103,17 @@ func (kr *Keyring) Root() (crypto.Key, error) {
 // Replace swaps the root key, used after a root key rotation commits.
 func (kr *Keyring) Replace(root crypto.Key) { kr.root.Store(&root) }
 
+// Reseal forgets the root key: another server rotated it, so the key this
+// server holds no longer opens anything. The server stays sealed until the
+// new root key is entered or the server restarts with it.
+// It does nothing when the keyring no longer holds stale, so that a rotation
+// committing on this server meanwhile keeps its new key.
+func (kr *Keyring) Reseal(stale crypto.Key) {
+	if p := kr.root.Load(); p != nil && p.Equal(stale) {
+		kr.root.CompareAndSwap(p, nil)
+	}
+}
+
 // CheckValue produces a value stored with the instance that later proves a
 // root key is the right one without revealing it.
 func CheckValue(root crypto.Key) []byte {

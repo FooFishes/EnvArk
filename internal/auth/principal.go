@@ -62,6 +62,10 @@ func (p *Principal) Name() string {
 	return p.Username
 }
 
+// ReauthWindow is how long a login or reauthentication counts as recent for
+// operations that require proof of identity.
+const ReauthWindow = 10 * time.Minute
+
 // RecentlyVerified reports whether the user proved their identity within d.
 // Machine identities never count as recently verified.
 func (p *Principal) RecentlyVerified(now time.Time, d time.Duration) bool {
