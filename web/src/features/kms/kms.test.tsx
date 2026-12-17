@@ -104,6 +104,8 @@ describe('KMS', () => {
     expect(within(page).getByText('受保护')).toBeTruthy();
     const facts = screen.getByRole('complementary', { name: '密钥概况' });
     expect(within(facts).getByText('RSA 4096')).toBeTruthy();
+    // The private key never leaves the server.
+    expect(within(facts).getByText('私钥').nextElementSibling?.textContent).toBe('不可导出');
   });
 
   it('deletes a key after typing its name', async () => {

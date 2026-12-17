@@ -145,6 +145,8 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
           <dd className={styles.mono}>{k.project}</dd>
           <dt>算法</dt>
           <dd>{algorithmLabel(k.algorithm)}</dd>
+          <dt>私钥</dt>
+          <dd>不可导出</dd>
           <dt>说明</dt>
           <dd className={k.description ? undefined : styles.none}>{k.description || EMPTY}</dd>
           <dt>创建</dt>
