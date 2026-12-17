@@ -3,6 +3,7 @@ package secrets
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,7 +17,8 @@ import (
 type ReadValuesInput struct {
 	EnvParams
 	Body struct {
-		Folder string `json:"folder,omitempty" maxLength:"255" doc:"Folder to read, with its subfolders; omit for the whole environment"`
+		Folder string   `json:"folder,omitempty" maxLength:"255" doc:"Folder to read, with its subfolders; omit for the whole environment"`
+		Keys   []string `json:"keys,omitempty" maxItems:"100" doc:"Only these keys, in the folder and its subfolders; omit for every key. Only the values returned are recorded as read."`
 	}
 }
 
@@ -93,6 +95,9 @@ func (s *Service) readValues(ctx context.Context, in *ReadValuesInput) (*ReadVal
 	out.Body.Values, out.Body.Unreadable = []Value{}, []UnreadableKey{}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		for _, r := range rows {
+			if len(in.Body.Keys) > 0 && !slices.Contains(in.Body.Keys, r.Key) {
+				continue
+			}
 			if !paths.Can(proj, env, r.FolderPath, r.Key, policy.ActionList) {
 				continue
 			}

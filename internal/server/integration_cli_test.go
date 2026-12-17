@@ -567,6 +567,12 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 		len(values.Unreadable) != 1 || values.Unreadable[0].Key != "API_TOKEN" || values.Unreadable[0].Reason != "forbidden" {
 		t.Fatalf("values = %+v", values)
 	}
+	// keys reads only the keys named.
+	values.Values, values.Unreadable = nil, nil
+	bob.must("POST", dev+"/values", map[string]any{"keys": []string{"OPENAI", "API_TOKEN"}}, &values)
+	if len(values.Values) != 1 || values.Values[0].Key != "OPENAI" || len(values.Unreadable) != 1 || values.Unreadable[0].Key != "API_TOKEN" {
+		t.Fatalf("values of two keys = %+v", values)
+	}
 	dbID, _ := view.secret("DATABASE_URL")
 	tokID, _ := view.secret("API_TOKEN")
 	if v := bob.reveal(f.org, dbID); v != "postgres://dev-1" {
@@ -632,7 +638,8 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 		}
 		reads[e.Resource]++
 	}
-	if len(events.Events) != 3 || reads["payment-api/dev:/db/DATABASE_URL"] != 2 || reads["payment-api/dev:/db/OPENAI"] != 1 {
+	// The read of two keys records only OPENAI.
+	if len(events.Events) != 4 || reads["payment-api/dev:/db/DATABASE_URL"] != 2 || reads["payment-api/dev:/db/OPENAI"] != 2 {
 		t.Fatalf("secret.read events = %+v", events.Events)
 	}
 }

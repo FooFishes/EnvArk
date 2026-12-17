@@ -5685,6 +5685,14 @@
             "description": "Folder to read, with its subfolders; omit for the whole environment",
             "maxLength": 255,
             "type": "string"
+          },
+          "keys": {
+            "description": "Only these keys, in the folder and its subfolders; omit for every key. Only the values returned are recorded as read.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
           }
         },
         "type": "object"
