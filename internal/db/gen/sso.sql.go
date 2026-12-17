@@ -33,12 +33,13 @@ func (q *Queries) BindUserIdentity(ctx context.Context, arg BindUserIdentityPara
 }
 
 const clearIdentityProviderSubjects = `-- name: ClearIdentityProviderSubjects :many
-update users set idp_subject = null, updated_at = now() where idp_id = $1
+update users set idp_subject = null, password_hash = null, updated_at = now() where idp_id = $1
 returning id
 `
 
 // Unbinds the users of a provider before it is removed; they keep their
-// account. Returns them, so their logins can be ended.
+// account but cannot log in: any password they have is cleared too. Returns
+// them, so their logins can be ended.
 func (q *Queries) ClearIdentityProviderSubjects(ctx context.Context, idpID *uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, clearIdentityProviderSubjects, idpID)
 	if err != nil {

@@ -90,7 +90,9 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.me)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "changePassword", Method: http.MethodPost, Path: "/me/password",
-		Summary: "Change the password", Tags: me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
+		Summary:     "Change the password",
+		Description: "Users of an identity provider cannot set a password.",
+		Tags:        me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.changePassword)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startTOTP", Method: http.MethodPost, Path: "/me/totp",
@@ -156,7 +158,8 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 		known = &user.ID
 	}
 	ok := false
-	if err == nil && user.PasswordHash != nil && user.DisabledAt == nil {
+	// A user bound to an identity provider logs in only through it.
+	if err == nil && user.PasswordHash != nil && user.IdpID == nil && user.DisabledAt == nil {
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
 		if err != nil {
 			return nil, apierr.Internal(err)
@@ -322,7 +325,7 @@ func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error
 	}
 	ok := false
 	switch {
-	case in.Body.Password != "" && user.PasswordHash != nil:
+	case in.Body.Password != "" && user.PasswordHash != nil && user.IdpID == nil:
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
 	case in.Body.Code != "" && user.TotpEnabledAt != nil:
 		ok, err = s.checkTOTP(ctx, user, in.Body.Code)
@@ -516,6 +519,10 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	return out, nil
 }
 
+// CodePasswordFromIdP: users of an identity provider log in only through it
+// and cannot set a password.
+const CodePasswordFromIdP = "password_managed_by_idp"
+
 // ChangePasswordInput replaces the password.
 type ChangePasswordInput struct {
 	Body struct {
@@ -529,6 +536,11 @@ func (s *Service) changePassword(ctx context.Context, in *ChangePasswordInput) (
 	user, err := s.DB.GetUserByID(ctx, p.UserID)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	// Users of an identity provider have no password: setting one would let
+	// them log in around the provider.
+	if user.IdpID != nil {
+		return nil, apierr.Conflict(CodePasswordFromIdP, "users of an identity provider cannot set a password")
 	}
 	if user.PasswordHash != nil {
 		ok, err := auth.VerifyPassword(*user.PasswordHash, in.Body.Current)

@@ -40,6 +40,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
@@ -1191,6 +1192,28 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 	// Users with a password confirm with it instead.
 	erin := env.browser(t, "erin", identityPW)
 	erin.expect(http.StatusConflict, "conflict", "POST", "/auth/oidc/reauth", map[string]string{})
+
+	// A user of a provider cannot set a password to log in around it.
+	carol.expect(http.StatusConflict, "password_managed_by_idp", "POST", "/me/password", map[string]string{"current": "", "new": identityPW})
+	// Nor does a password stored anyway let them in: their password login fails,
+	// and so does a password reauth.
+	hash, err := auth.HashPassword(identityPW)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carolID, err := env.deps.DB.GetUserByUsername(t.Context(), "carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.deps.DB.SetUserPassword(t.Context(), gen.SetUserPasswordParams{ID: carolID.ID, PasswordHash: &hash}); err != nil {
+		t.Fatal(err)
+	}
+	newClient(t, env.srv).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login",
+		map[string]string{"username": "carol", "password": identityPW})
+	// Removing the provider leaves its users unable to log in at all.
+	alice.must("DELETE", "/instance/idps/"+id, nil, nil)
+	newClient(t, env.srv).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login",
+		map[string]string{"username": "carol", "password": identityPW})
 }
 
 // cliLogin logs a command-line device in as the user of browser and returns

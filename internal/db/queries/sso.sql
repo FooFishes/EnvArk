@@ -21,8 +21,9 @@ delete from identity_providers where id = $1;
 
 -- name: ClearIdentityProviderSubjects :many
 -- Unbinds the users of a provider before it is removed; they keep their
--- account. Returns them, so their logins can be ended.
-update users set idp_subject = null, updated_at = now() where idp_id = $1
+-- account but cannot log in: any password they have is cleared too. Returns
+-- them, so their logins can be ended.
+update users set idp_subject = null, password_hash = null, updated_at = now() where idp_id = $1
 returning id;
 
 -- name: GetUserByIdentity :one

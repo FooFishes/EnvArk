@@ -11544,6 +11544,7 @@
     },
     "/api/v1/me/password": {
       "post": {
+        "description": "Users of an identity provider cannot set a password.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {

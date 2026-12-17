@@ -442,8 +442,8 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 		if users, err = q.ClearIdentityProviderSubjects(ctx, &id); err != nil {
 			return err
 		}
-		// Their password does not change, so the trigger that ends
-		// command-line logins does not fire: end them here.
+		// Users without a password see no change to it, so the trigger
+		// that ends command-line logins does not fire: end them here.
 		for _, u := range users {
 			if err := q.DeleteAllUserCLITokens(ctx, u); err != nil {
 				return err
