@@ -122,11 +122,11 @@ set lease_until = null,
     last_skipped = $5,
     failures = case when $2::text = 'failure' and coalesce($3::text, '') <> 'keys_skipped' then failures + 1 else 0 end,
     dirty_at = case when dirty_at > $1::timestamptz then dirty_at else null end,
-    -- The flag stays for the next run when this one failed, or when it was
-    -- set again while this one was going.
+    -- A run that failed is retried with every key in scope pushed again,
+    -- unchanged ones included; a flag set while this run was going stays.
     push_all = case
+        when $2::text = 'failure' and coalesce($3::text, '') <> 'keys_skipped' then true
         when dirty_at > $1::timestamptz then push_all
-        when $2::text = 'failure' and coalesce($3::text, '') <> 'keys_skipped' then push_all
         else false end,
     next_run_at = case when dirty_at > $1::timestamptz then now() else now() + make_interval(secs => $6::float8) end
 where id = $7

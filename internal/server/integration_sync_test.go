@@ -278,6 +278,35 @@ func TestIntegrationSync(t *testing.T) {
 		t.Fatalf("after retry: %+v", target)
 	}
 
+	// A run started by a change fails too: its retry also pushes every key,
+	// not only the changed one.
+	gh.mu.Lock()
+	gh.deny = true
+	gh.mu.Unlock()
+	c.must("GET", shared, nil, &sharedView)
+	src, sv = sharedView.secret("OPENAI_API_KEY")
+	c.must("POST", shared+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "update", "secret_id": src, "expected_version": sv, "value_type": "text", "value": "sk-3"},
+	}}, nil)
+	if _, err := d.DB.Pool.Exec(ctx, "update sync_targets set next_run_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	worker.RunDue(ctx)
+	if target = getTarget(c, ts+"/"+target.ID); target.Status != "failure" {
+		t.Fatalf("after denied change run: %+v", target)
+	}
+	gh.mu.Lock()
+	gh.deny = false
+	gh.mu.Unlock()
+	_, before = gh.snapshot()
+	if _, err := d.DB.Pool.Exec(ctx, "update sync_targets set next_run_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	worker.RunDue(ctx)
+	if got, after := gh.snapshot(); after-before != 4 || got["OPENAI"] != "sk-3" {
+		t.Fatalf("retry of a change run pushed %d keys (OPENAI %q), want all 4", after-before, got["OPENAI"])
+	}
+
 	// Renaming keeps what was pushed; the credential stays when left empty.
 	c.must("PATCH", ts+"/"+target.ID, map[string]any{"name": "web-production", "settings": body["settings"]}, nil)
 	worker.RunDue(ctx)

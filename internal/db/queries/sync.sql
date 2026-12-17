@@ -90,11 +90,11 @@ set lease_until = null,
     last_skipped = @skipped,
     failures = case when @status::text = 'failure' and coalesce(sqlc.narg(error_code)::text, '') <> 'keys_skipped' then failures + 1 else 0 end,
     dirty_at = case when dirty_at > @started_at::timestamptz then dirty_at else null end,
-    -- The flag stays for the next run when this one failed, or when it was
-    -- set again while this one was going.
+    -- A run that failed is retried with every key in scope pushed again,
+    -- unchanged ones included; a flag set while this run was going stays.
     push_all = case
+        when @status::text = 'failure' and coalesce(sqlc.narg(error_code)::text, '') <> 'keys_skipped' then true
         when dirty_at > @started_at::timestamptz then push_all
-        when @status::text = 'failure' and coalesce(sqlc.narg(error_code)::text, '') <> 'keys_skipped' then push_all
         else false end,
     next_run_at = case when dirty_at > @started_at::timestamptz then now() else now() + make_interval(secs => sqlc.narg(retry_seconds)::float8) end
 where id = @id;

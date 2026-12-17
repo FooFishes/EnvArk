@@ -14,7 +14,6 @@ id: known-issues
 
 服务端的行为与已确认规则不一致。
 
-- 外部同步失败后重试时，EnvArk 只推送值有变化的键，没有把范围内的全部密钥重新推送一次。规则见 @integrations#sync。
 - 自动轮换的新密码保存失败后重试时，EnvArk 再次修改数据库中的密码；数据库连不上时，新密码也无法保存到密钥。规则见 @integrations#rotation。
 
 ## 命令行 {#cli}
