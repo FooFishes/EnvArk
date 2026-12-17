@@ -112,6 +112,22 @@ describe('approvals', () => {
     await waitFor(() => expect(staging.getAttribute('aria-checked')).toBe('true'));
     const key = within(region).getByRole('switch', { name: 'payment-api/android-release 的审批保护' });
     expect(key.getAttribute('aria-checked')).toBe('true');
+
+    // Turning it off asks first.
+    await user.click(key);
+    const confirm = await screen.findByRole('alertdialog', {
+      name: '关闭 payment-api/android-release 的审批保护？',
+    });
+    await user.click(within(confirm).getByRole('button', { name: '取消' }));
+    expect(key.getAttribute('aria-checked')).toBe('true');
+    await user.click(key);
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: /android-release/ })).getByRole('button', {
+        name: '关闭',
+      }),
+    );
+    expect(await screen.findByText('已关闭 payment-api/android-release 的审批保护')).toBeTruthy();
+    await waitFor(() => expect(key.getAttribute('aria-checked')).toBe('false'));
     // Encryption keys sign nothing, so they have no switch.
     expect(within(region).queryByText('config-encryption')).toBeNull();
   });

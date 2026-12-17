@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   getApprovalProtectionOptions,
   setEnvironmentProtectionMutation,
@@ -8,7 +8,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { errorMessage } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
-import { EnvChip, layout, Switch, Tag, useToast } from '@/ui';
+import { ConfirmDialog, EnvChip, layout, Switch, Tag, useToast } from '@/ui';
 import styles from './Approvals.module.css';
 import { invalidateProtection } from './access';
 
@@ -40,9 +40,27 @@ export function Protection({ org }: { org: string }) {
   });
   const env = useMutation(setEnvironmentProtectionMutation());
   const key = useMutation(setKmsKeyProtectionMutation());
+  // Turning protection off waits for a confirmation.
+  const [off, setOff] = useState<{ name: string; kind: 'env' | 'key'; run: () => void }>();
 
   return (
     <>
+      <ConfirmDialog
+        open={off !== undefined}
+        onOpenChange={(o) => !o && setOff(undefined)}
+        title={`关闭 ${off?.name ?? ''} 的审批保护？`}
+        description={
+          off?.kind === 'key'
+            ? '关闭后，使用这个密钥签名不再需要审批。'
+            : '关闭后，这个环境的改动不再需要审批，保存即生效。'
+        }
+        confirmLabel="关闭"
+        danger
+        onConfirm={() => {
+          off?.run();
+          setOff(undefined);
+        }}
+      />
       {!data.edit && (
         <div>
           <Tag variant="weak">只读</Tag>
@@ -74,15 +92,18 @@ export function Protection({ org }: { org: string }) {
                         checked={e.protected}
                         disabled={!data.edit || env.isPending}
                         label={<span className="sr-only">{name} 的审批保护</span>}
-                        onCheckedChange={(on) =>
-                          env.mutate(
-                            {
-                              path: { org, project: e.project, environment: e.environment },
-                              body: { protected: on },
-                            },
-                            settle(name, on),
-                          )
-                        }
+                        onCheckedChange={(on) => {
+                          const run = () =>
+                            env.mutate(
+                              {
+                                path: { org, project: e.project, environment: e.environment },
+                                body: { protected: on },
+                              },
+                              settle(name, on),
+                            );
+                          if (on) run();
+                          else setOff({ name, kind: 'env', run });
+                        }}
                       />
                     </td>
                   </tr>
@@ -121,12 +142,15 @@ export function Protection({ org }: { org: string }) {
                           checked={k.protected}
                           disabled={!data.edit || key.isPending}
                           label={<span className="sr-only">{name} 的审批保护</span>}
-                          onCheckedChange={(on) =>
-                            key.mutate(
-                              { path: { org, project: k.project, key: k.key }, body: { protected: on } },
-                              settle(name, on),
-                            )
-                          }
+                          onCheckedChange={(on) => {
+                            const run = () =>
+                              key.mutate(
+                                { path: { org, project: k.project, key: k.key }, body: { protected: on } },
+                                settle(name, on),
+                              );
+                            if (on) run();
+                            else setOff({ name, kind: 'key', run });
+                          }}
                         />
                       </td>
                     </tr>
