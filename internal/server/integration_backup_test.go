@@ -110,6 +110,17 @@ func startBackupServer(t *testing.T, dbURL string, flushRedis bool) backupServer
 	return backupServer{Server: srv, Deps: d, root: root}
 }
 
+// snapshotTag is the part of the snapshot file names that tells this
+// instance's snapshots apart from those of others.
+func snapshotTag(t *testing.T, d *db.DB) string {
+	t.Helper()
+	inst, err := d.GetInstance(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inst.SnapshotTag
+}
+
 // waitSnapshotsDone waits until no snapshot holds the snapshot lock.
 func waitSnapshotsDone(t *testing.T, d *db.DB) {
 	ctx := context.Background()
@@ -387,6 +398,10 @@ func (c *client) fieldCode(location string) string {
 }
 
 // snapshotFiles lists the snapshot files EnvArk wrote to dir, oldest first.
+// otherInstanceTag names the snapshot files of another instance writing to
+// the same storage target.
+const otherInstanceTag = "ba9876543210"
+
 func snapshotFiles(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -395,7 +410,7 @@ func snapshotFiles(t *testing.T, dir string) []string {
 	}
 	var out []string
 	for _, e := range entries {
-		if e.Type().IsRegular() && backup.IsSnapshotName(e.Name()) {
+		if e.Type().IsRegular() && backup.IsSnapshotName(e.Name()) && !strings.Contains(e.Name(), otherInstanceTag) {
 			out = append(out, e.Name())
 		}
 	}
@@ -416,7 +431,7 @@ func dirNames(t *testing.T, dir string) []string {
 	return out
 }
 
-var objectName = regexp.MustCompile(`^envark-snapshot-\d{8}-\d{6}\.snap(\.age)?$`)
+var objectName = regexp.MustCompile(`^envark-snapshot-\d{8}-\d{6}-[0-9a-f]{12}\.snap(\.age)?$`)
 
 func TestIntegrationBackupSnapshots(t *testing.T) {
 	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
@@ -780,7 +795,9 @@ func TestIntegrationBackupRetention(t *testing.T) {
 
 	// Files that EnvArk did not write, and snapshots in a subdirectory.
 	dir := t.TempDir()
-	foreign := []string{"notes.txt", "envark-snapshot-latest.snap", "envark-snapshot-20200101-000000.snap.bak", ".envark-snapshot-20200101-000000.snap"}
+	foreign := []string{"notes.txt", "envark-snapshot-latest.snap", "envark-snapshot-20200101-000000.snap.bak", ".envark-snapshot-20200101-000000.snap",
+		// Another instance's snapshot, older than any of this one's.
+		backup.ObjectName(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), otherInstanceTag, false)}
 	for _, n := range foreign {
 		if err := os.WriteFile(filepath.Join(dir, n), []byte("keep"), 0o600); err != nil {
 			t.Fatal(err)
@@ -839,7 +856,7 @@ func TestIntegrationBackupRetention(t *testing.T) {
 	// A failed push removes nothing: block the file names of the next seconds.
 	var blocks []string
 	for i := range 60 {
-		name := filepath.Join(dir, "."+backup.ObjectName(time.Now().Add(time.Duration(i)*time.Second), false)+".partial")
+		name := filepath.Join(dir, "."+backup.ObjectName(time.Now().Add(time.Duration(i)*time.Second), snapshotTag(t, s.DB), false)+".partial")
 		if err := os.Mkdir(name, 0o700); err == nil {
 			blocks = append(blocks, name)
 		}
@@ -967,7 +984,7 @@ values (gen_random_uuid(), gen_random_uuid(), 'schedule', $1, 'local', 'local', 
 	stop()
 	waitSnapshotsDone(t, s.DB)
 	snap := run["local"]
-	if snap.Status != backup.StatusSuccess || snap.Origin != backup.OriginSchedule || snap.Object != backup.ObjectName(later, false) {
+	if snap.Status != backup.StatusSuccess || snap.Origin != backup.OriginSchedule || snap.Object != backup.ObjectName(later, snapshotTag(t, s.DB), false) {
 		t.Fatalf("scheduled snapshot = %+v", run)
 	}
 	if files := snapshotFiles(t, dir); !slices.Equal(files, []string{snap.Object}) {
@@ -1464,6 +1481,11 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	}
 	if _, err := restart(t, dst.Deps.Config); err != nil {
 		t.Fatalf("restart after restore: %v", err)
+	}
+	// Its snapshot files are named apart from the source instance's, which
+	// may still push to the same storage targets.
+	if snapshotTag(t, dst.DB) == snapshotTag(t, src.DB) {
+		t.Fatal("the restored instance names its snapshots like the source instance")
 	}
 
 	// Secrets decrypt to the same values, with their history.

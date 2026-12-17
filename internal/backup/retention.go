@@ -25,24 +25,25 @@ const (
 	pruneTimeout = 10 * time.Minute
 )
 
-var snapshotName = regexp.MustCompile(`^envark-snapshot-(\d{8}-\d{6})\.snap(?:\.age)?$`)
+var snapshotName = regexp.MustCompile(`^envark-snapshot-(\d{8}-\d{6})-([0-9a-f]{12})\.snap(?:\.age)?$`)
 
-// snapshotTimeOf returns the time in the name of a snapshot file; ok is false
-// for every other file.
-func snapshotTimeOf(name string) (t time.Time, ok bool) {
+// snapshotOf returns the time and the instance tag in the name of a snapshot
+// file; ok is false for every other file.
+func snapshotOf(name string) (t time.Time, tag string, ok bool) {
 	m := snapshotName.FindStringSubmatch(name)
 	if m == nil {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
 	t, err := time.Parse(stampLayout, m[1])
-	return t, err == nil
+	return t, m[2], err == nil
 }
 
 // IsSnapshotName reports whether name is the file name of a snapshot EnvArk
-// wrote: envark-snapshot-YYYYMMDD-HHMMSS.snap, with .age when encrypted to the
-// backup public key.
+// wrote: envark-snapshot-YYYYMMDD-HHMMSS-<instance>.snap, with .age when
+// encrypted to the backup public key. <instance> tells the instances that
+// write to one storage target apart.
 func IsSnapshotName(name string) bool {
-	_, ok := snapshotTimeOf(name)
+	_, _, ok := snapshotOf(name)
 	return ok
 }
 
@@ -58,17 +59,22 @@ func retentionOf(n int32) int {
 // so that keep remain, newest first by the time in their names. current, the
 // file just pushed, always stays and counts as one of them, even when the
 // listing does not show it yet or an older clock named the others later.
-// Names that are not snapshot files are never picked.
+// Only snapshot files of the instance that wrote current are picked: other
+// files, and the snapshots of other instances, stay.
 func selectPrune(names []string, keep int, current string) []string {
 	type snap struct {
 		name string
 		at   time.Time
 	}
+	_, own, ok := snapshotOf(current)
+	if !ok {
+		return nil
+	}
 	seen := map[string]bool{current: true}
 	var others []snap
 	for _, n := range names {
-		at, ok := snapshotTimeOf(n)
-		if !ok || seen[n] {
+		at, tag, ok := snapshotOf(n)
+		if !ok || tag != own || seen[n] {
 			continue
 		}
 		seen[n] = true

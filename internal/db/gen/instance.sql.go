@@ -35,7 +35,7 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 }
 
 const getInstance = `-- name: GetInstance :one
-select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold from instance where singleton
+select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold, snapshot_tag from instance where singleton
 `
 
 func (q *Queries) GetInstance(ctx context.Context) (Instance, error) {
@@ -52,12 +52,13 @@ func (q *Queries) GetInstance(ctx context.Context) (Instance, error) {
 		&i.Custody,
 		&i.UnsealShares,
 		&i.UnsealThreshold,
+		&i.SnapshotTag,
 	)
 	return i, err
 }
 
 const getInstanceForUpdate = `-- name: GetInstanceForUpdate :one
-select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold from instance where singleton for update
+select singleton, fingerprint, root_key_check, root_key_escrow, system_key, settings, initialized_at, custody, unseal_shares, unseal_threshold, snapshot_tag from instance where singleton for update
 `
 
 // Holds off writes that wrap keys under the root key while it is replaced.
@@ -75,6 +76,7 @@ func (q *Queries) GetInstanceForUpdate(ctx context.Context) (Instance, error) {
 		&i.Custody,
 		&i.UnsealShares,
 		&i.UnsealThreshold,
+		&i.SnapshotTag,
 	)
 	return i, err
 }

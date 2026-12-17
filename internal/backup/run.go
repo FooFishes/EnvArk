@@ -188,9 +188,11 @@ type run struct {
 	publicKey string
 	// retention is how many snapshots each target keeps.
 	retention int
-	targets   []gen.BackupTarget
-	rows      []uuid.UUID
-	conn      *pgxpool.Conn
+	// tag names this instance's snapshot files.
+	tag     string
+	targets []gen.BackupTarget
+	rows    []uuid.UUID
+	conn    *pgxpool.Conn
 }
 
 // begin takes the snapshot lock and records one running snapshot per target.
@@ -226,6 +228,12 @@ func (s *Service) begin(ctx context.Context, origin string) (*run, error) {
 		r.publicKey = *st.PublicKey
 	}
 	r.retention = retentionOf(st.Retention)
+	inst, err := q.GetInstance(ctx)
+	if err != nil {
+		unlock(conn)
+		return nil, err
+	}
+	r.tag = inst.SnapshotTag
 	for _, t := range r.targets {
 		id := uuid.NewV7()
 		tid := t.ID
@@ -241,9 +249,9 @@ func (s *Service) begin(ctx context.Context, origin string) (*run, error) {
 	return r, nil
 }
 
-// ObjectName is the file name of a snapshot taken at t.
-func ObjectName(t time.Time, encrypted bool) string {
-	name := snapshotPrefix + t.UTC().Format(stampLayout) + ".snap"
+// ObjectName is the file name of a snapshot the instance tagged tag took at t.
+func ObjectName(t time.Time, tag string, encrypted bool) string {
+	name := snapshotPrefix + t.UTC().Format(stampLayout) + "-" + tag + ".snap"
 	if encrypted {
 		name += ".age"
 	}
@@ -255,7 +263,7 @@ func ObjectName(t time.Time, encrypted bool) string {
 // not to the log of the organization a manual run was started from.
 func (s *Service) execute(ctx context.Context, r *run) {
 	defer unlock(r.conn)
-	name := ObjectName(r.started, r.publicKey != "")
+	name := ObjectName(r.started, r.tag, r.publicKey != "")
 	results := make([]delivery, len(r.targets))
 	f, size, err := s.writeSnapshot(ctx, r)
 	if f != nil {

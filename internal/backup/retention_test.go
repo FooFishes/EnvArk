@@ -11,9 +11,17 @@ import (
 	"time"
 )
 
+// testTag is the instance tag of the snapshots in these tests.
+const testTag = "0123456789ab"
+
 // snapAt names the snapshot taken the given number of days before sampleTime.
 func snapAt(daysAgo int, encrypted bool) string {
-	return ObjectName(sampleTime.Add(-time.Duration(daysAgo)*24*time.Hour), encrypted)
+	return ObjectName(sampleTime.Add(-time.Duration(daysAgo)*24*time.Hour), testTag, encrypted)
+}
+
+// otherAt names a snapshot another instance writing to the same target took.
+func otherAt(daysAgo int) string {
+	return ObjectName(sampleTime.Add(-time.Duration(daysAgo)*24*time.Hour), "ba9876543210", false)
 }
 
 // foreign are files a storage target may hold besides EnvArk's snapshots.
@@ -26,10 +34,13 @@ var foreign = []string{
 	"old-envark-snapshot-20261201-030000.snap",
 	".envark-snapshot-20261201-030000.snap.partial",
 	"ENVARK-SNAPSHOT-20261201-030000.SNAP",
+	"envark-snapshot-20261203-030000.snap", // no instance
+	"envark-snapshot-20261201-030000-0123456789AB.snap",
+	"envark-snapshot-20261201-030000-0123456789.snap",
 }
 
 func TestIsSnapshotName(t *testing.T) {
-	for _, name := range []string{snapAt(0, false), snapAt(0, true), "envark-snapshot-20200229-235959.snap"} {
+	for _, name := range []string{snapAt(0, false), snapAt(0, true), "envark-snapshot-20200229-235959-0123456789ab.snap", otherAt(1)} {
 		if !IsSnapshotName(name) {
 			t.Errorf("%s is a snapshot", name)
 		}
@@ -46,6 +57,8 @@ func TestSelectPruneOrdersByTimeInName(t *testing.T) {
 	// Listed out of order, with and without the .age suffix and among other files.
 	names := []string{snapAt(3, false), "notes.txt", snapAt(1, true), current, snapAt(5, true), snapAt(2, false), snapAt(4, false)}
 	names = append(names, foreign...)
+	// Snapshots of another instance stay, however old.
+	names = append(names, otherAt(9), otherAt(10))
 	got := selectPrune(names, 3, current)
 	want := []string{snapAt(3, false), snapAt(4, false), snapAt(5, true)}
 	if !slices.Equal(got, want) {
@@ -70,6 +83,7 @@ func TestSelectPruneBoundary(t *testing.T) {
 		// The listing may not show the file just pushed yet; it still takes a place.
 		{"current not listed", older, 4, []string{snapAt(4, false)}},
 		{"only foreign files", append([]string{current}, foreign...), 1, nil},
+		{"only other instances", []string{current, otherAt(1), otherAt(2)}, 1, nil},
 		// A clock that went back named the new file earlier than the others.
 		{"current is not the newest", []string{snapAt(-2, false), snapAt(-1, false), current}, 2, []string{snapAt(-1, false)}},
 		{"duplicates in the listing", []string{current, snapAt(1, false), snapAt(1, false), snapAt(2, false)}, 2, []string{snapAt(2, false)}},
@@ -124,6 +138,9 @@ func TestDeliverPrunesLocalDirectory(t *testing.T) {
 	old := []string{snapAt(1, true), snapAt(2, false), snapAt(3, true), snapAt(4, false)}
 	fill(t, dir, old...)
 	fill(t, dir, foreign...)
+	// Older snapshots of another instance writing to the same directory stay.
+	others := []string{otherAt(5), otherAt(6)}
+	fill(t, dir, others...)
 	// A folder named like a snapshot, and a snapshot inside a folder, stay.
 	sub := filepath.Join(dir, snapAt(9, false))
 	if err := os.Mkdir(sub, 0o700); err != nil {
@@ -142,6 +159,7 @@ func TestDeliverPrunesLocalDirectory(t *testing.T) {
 		t.Fatalf("removed %v, want %v", d.removed, want)
 	}
 	want := append([]string{name, snapAt(1, true), snapAt(2, false), snapAt(9, false)}, foreign...)
+	want = append(want, others...)
 	slices.Sort(want)
 	if got := listDir(t, dir); !slices.Equal(got, want) {
 		t.Fatalf("directory holds %v, want %v", got, want)
@@ -244,7 +262,7 @@ func TestRetentionOf(t *testing.T) {
 			t.Errorf("retentionOf(%d) = %d, want %d", in, got, want)
 		}
 	}
-	if !strings.HasPrefix(ObjectName(sampleTime, false), snapshotPrefix) {
+	if !strings.HasPrefix(ObjectName(sampleTime, testTag, false), snapshotPrefix) {
 		t.Fatal("object names start with the snapshot prefix")
 	}
 }

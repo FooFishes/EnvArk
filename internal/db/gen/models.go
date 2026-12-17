@@ -368,6 +368,7 @@ type Instance struct {
 	Custody         string
 	UnsealShares    *int16
 	UnsealThreshold *int16
+	SnapshotTag     string
 }
 
 type IssuedCertificate struct {

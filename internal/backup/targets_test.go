@@ -34,7 +34,7 @@ func TestLocalStorePutAndProbe(t *testing.T) {
 		t.Fatalf("probe left %d files", len(entries))
 	}
 
-	name := ObjectName(sampleTime, true)
+	name := ObjectName(sampleTime, testTag, true)
 	if err := store.Put(ctx, name, strings.NewReader("snapshot bytes"), 14); err != nil {
 		t.Fatalf("put: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestWebDAVStorePutsLargeSnapshotsOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		name := ObjectName(sampleTime, false)
+		name := ObjectName(sampleTime, testTag, false)
 		if err := store.Put(ctx, name, io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), int64(len(data))); err != nil {
 			t.Fatalf("password %q: put: %v", password, err)
 		}
@@ -132,7 +132,7 @@ func TestWebDAVStorePutsLargeSnapshotsOnce(t *testing.T) {
 
 	url, _, _ := davServer(t, "dav-password")
 	store, _ := OpenStore(KindWebDAV, Location{Endpoint: url, Username: "envark"}, "wrong")
-	if err := store.Put(ctx, ObjectName(sampleTime, false), bytes.NewReader(data), int64(len(data))); ReasonOf(err) != ReasonDenied {
+	if err := store.Put(ctx, ObjectName(sampleTime, testTag, false), bytes.NewReader(data), int64(len(data))); ReasonOf(err) != ReasonDenied {
 		t.Fatalf("wrong password: %v, want %s", err, ReasonDenied)
 	}
 }

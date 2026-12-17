@@ -121,7 +121,10 @@ func Import(ctx context.Context, db interface {
 	// The new instance keeps its root key automatically, whatever custody
 	// the source instance had: it runs with the key its deployment sets,
 	// and shares of the old key mean nothing for it.
-	if _, err := tx.Exec(ctx, `update instance set custody = 'auto', unseal_shares = null, unseal_threshold = null where singleton`); err != nil {
+	// Its snapshot files get names of their own: the source instance may
+	// still write to the same storage targets, and retention removes only
+	// the files of the instance that wrote them.
+	if _, err := tx.Exec(ctx, `update instance set custody = 'auto', unseal_shares = null, unseal_threshold = null, snapshot_tag = default where singleton`); err != nil {
 		return res, err
 	}
 	if err := resetSequences(ctx, tx); err != nil {
