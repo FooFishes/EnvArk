@@ -19,8 +19,6 @@ id: known-issues
 
 `envark` 与 `envarkd` 的行为与已确认规则不一致。
 
-- 项目目录中已有普通 `.env` 时，`envark link` 执行失败，但失败前已经写入 `.envark.yaml`，并把 `.env` 写入了 `.git/info/exclude`，开发者原有的 `.env` 从此被 Git 忽略。规则见 @local-access#link。
-- `envarkd` 没有运行时，`envark unlink` 报错退出，`.env` 软链接留在项目目录中。规则见 @local-access#link。
 - 开发者执行 `envark link` 时，被忽略的同名键与没有「读取」权限的键只写进 `envarkd` 的日志，终端不显示。规则见 @local-access#modes。
 - Jenkins 等 GitHub Actions 以外的流水线用 OIDC 联邦认证时，`envark` 没有读取 OIDC 令牌的方式。规则见 @remote-signing。
 

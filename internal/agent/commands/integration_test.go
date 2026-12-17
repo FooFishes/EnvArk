@@ -384,6 +384,25 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 		t.Fatalf("whoami: %d\n%s\n%s", code, out, errOut)
 	}
 
+	// A regular .env stays, and envark link writes nothing at all.
+	own := filepath.Join(repo, ".env")
+	if err := os.WriteFile(own, []byte("MINE=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := e.execute(context.Background(), []string{"envark", "link", "--org", org, "-p", "web", "-e", "dev"}); code == 0 || !strings.Contains(errOut.String(), "项目中已有同名的普通文件") {
+		t.Fatalf("link over a regular .env: %d\n%s", code, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".envark.yaml")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(".envark.yaml written although link failed")
+	}
+	if exclude, _ := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude")); strings.Contains(string(exclude), "/.env") {
+		t.Fatalf("the developer's .env is excluded from Git:\n%s", exclude)
+	}
+	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+
 	// envark link: .envark.yaml, the exclude rules, a .env link into the store
 	// and a directory of one file per key for Docker Compose.
 	out.Reset()

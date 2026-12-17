@@ -76,7 +76,7 @@ func main() {
 				Store:     store,
 				Log:       log,
 				Version:   api.Version,
-				StatePath: filepath.Join(stateDir, "links.json"),
+				StatePath: daemon.StateFile(stateDir),
 				Certs:     &certfiles.List{Path: certfiles.ListPath(stateDir)},
 			}
 			return d.Run(ctx)

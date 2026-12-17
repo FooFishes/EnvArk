@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/FooFishes/EnvArk/internal/agent/creds"
+	"github.com/FooFishes/EnvArk/internal/agent/daemon"
 	"github.com/FooFishes/EnvArk/internal/agent/gitexclude"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
@@ -65,6 +69,12 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	if err != nil {
 		return err
 	}
+	// A regular .env (or certificate, or secrets directory) stays where it
+	// is, and nothing is written: .envark.yaml and the Git exclusion would
+	// otherwise hide the developer's own file from Git.
+	if p := fileInTheWay(dir, next); p != "" {
+		return fmt.Errorf("项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", p)
+	}
 	if !sameConfig(cfg, next) {
 		if err := project.Save(dir, next); err != nil {
 			return err
@@ -106,6 +116,25 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 		fmt.Fprintf(e.stdout, "注意：%s\n", n)
 	}
 	return nil
+}
+
+// fileInTheWay is the first path envarkd would link that already holds
+// something other than a link, empty when there is none.
+func fileInTheWay(dir string, cfg *project.Config) string {
+	paths := []string{cfg.EnvFileOrDefault()}
+	for _, ce := range cfg.Certs {
+		paths = append(paths, ce.Path)
+	}
+	if cfg.SecretsDir != "" {
+		paths = append(paths, cfg.SecretsDir)
+	}
+	for _, p := range paths {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if fi, err := os.Lstat(full); err == nil && fi.Mode()&fs.ModeSymlink == 0 {
+			return full
+		}
+	}
+	return ""
 }
 
 // sameConfig reports whether saving b would change nothing.
@@ -180,7 +209,7 @@ func (e *env) unlinkCmd(*rootFlags) *cobra.Command {
 		Short: "停止托管当前项目的 .env：删除软链接与密钥文件，保留 .envark.yaml",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			dir, _, err := e.binding()
+			dir, cfg, err := e.binding()
 			if err != nil {
 				return err
 			}
@@ -189,7 +218,22 @@ func (e *env) unlinkCmd(*rootFlags) *cobra.Command {
 			}
 			res, err := ipc.Call(cmd.Context(), ipc.Request{Op: ipc.OpUnlink, Dir: dir})
 			if errors.Is(err, ipc.ErrNotRunning) {
-				return errors.New("envarkd 没有运行，没有需要停止托管的 .env")
+				// envarkd is not there to do it: remove its links here, and
+				// keep the next envarkd from linking the project again.
+				stateDir, err := creds.StateDir()
+				if err != nil {
+					return err
+				}
+				found, err := daemon.UnlinkOffline(daemon.StateFile(stateDir), dir, cfg)
+				if err != nil {
+					return fmt.Errorf("停止托管 %s 的 .env 失败：%w", dir, err)
+				}
+				if !found {
+					fmt.Fprintf(e.stdout, "%s 的 .env 没有由 envarkd 托管\n", dir)
+					return nil
+				}
+				fmt.Fprintf(e.stdout, "已停止托管 %s 的 .env\n", dir)
+				return nil
 			}
 			if err != nil {
 				return err

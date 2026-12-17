@@ -11,7 +11,7 @@ sections:
     pending: ["d130d91387d8", "7111e356c71f", "3cc14ab807ac", "4f95296db286", "45564cc25936"]
   link:
     confirmed_hash: "41ffbbd9a221"
-    pending: ["027328116ee4"]
+    pending: ["479e2d7872c9", "027328116ee4", "e51f01569067"]
   run:
     confirmed_hash: "c7ac41131bcf"
   activate:
@@ -61,6 +61,7 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
   - Git 不把 `.env` 列为未跟踪文件，防止开发者误提交 `.env`。
 - 项目目录不在 Git 仓库中时，`envark link` 照常绑定，终端提示没有写入排除规则。
 - 项目目录中已有普通的 `.env` 文件时，`envark link` 执行失败，`envarkd` 不覆盖该文件。
+  - `envark link` 失败时不写入任何文件，`.envark.yaml` 与 `.git/info/exclude` 都保持原样。
 - `.env` 与证书的导出路径都必须在项目目录内。
 - `.envark.yaml` 的 `certs` 可以列出项目中的托管证书，每一项写明证书名称（`cert`）、导出路径（`path`）与格式（`format`）。
   - 格式为 `pem`、`pkcs12`、`jks` 或 `base64`，没有写明时为 `pem`。
@@ -74,6 +75,7 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 - `envarkd` 没有运行时，`envark link` 在后台启动 `envarkd`。
 - `envarkd` 启动时，先清除上次异常退出时留下的密钥文件，再恢复全部已绑定的项目。
 - 开发者执行 `envark unlink` 时，`envarkd` 删除 `.env` 软链接与密钥文件，`.envark.yaml` 保留。
+  - `envarkd` 没有运行时，`envark unlink` 删除 `.env` 软链接与密钥文件，`envarkd` 下次启动时不再托管这个项目。
 
 ### Linux、macOS 与 WSL2 {#unix}
 
