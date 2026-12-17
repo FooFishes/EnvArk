@@ -40,15 +40,15 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.search)
 }
 
-// Input carries the text.
-type Input struct {
+// SearchInput carries the text.
+type SearchInput struct {
 	Org string `path:"org" doc:"Organization slug"`
 	Q   string `query:"q" maxLength:"100" doc:"Text the names contain"`
 }
 
-// Result is one match. Project is empty for a project itself; Environment is
+// SearchResult is one match. Project is empty for a project itself; Environment is
 // set for environments, folders and keys; Folder for folders and keys.
-type Result struct {
+type SearchResult struct {
 	Kind        string `json:"kind" enum:"project,environment,folder,secret,certificate,kms_key"`
 	Name        string `json:"name" doc:"The matched name: a project, environment, the last part of a folder path, a key, a certificate or a KMS key"`
 	Project     string `json:"project"`
@@ -57,26 +57,26 @@ type Result struct {
 	ID          string `json:"id,omitempty" doc:"Key or certificate id"`
 }
 
-// Output carries the matches, grouped by kind in the order of Result.Kind.
-type Output struct {
+// SearchOutput carries the matches, grouped by kind in the order of SearchResult.Kind.
+type SearchOutput struct {
 	Body struct {
-		Results []Result `json:"results"`
+		Results []SearchResult `json:"results"`
 	}
 }
 
-func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
+func (s *Service) search(ctx context.Context, in *SearchInput) (*SearchOutput, error) {
 	acc, err := s.Access.ForOrg(ctx, in.Org)
 	if err != nil {
 		return nil, err
 	}
-	out := &Output{}
-	out.Body.Results = []Result{}
+	out := &SearchOutput{}
+	out.Body.Results = []SearchResult{}
 	q := strings.TrimSpace(in.Q)
 	if q == "" {
 		return out, nil
 	}
 	org, paths := acc.Org.ID, acc.Paths
-	add := func(n *int, r Result) bool {
+	add := func(n *int, r SearchResult) bool {
 		if *n >= PerKind {
 			return false
 		}
@@ -91,7 +91,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 	}
 	n := 0
 	for _, p := range projects {
-		if secrets.CanSeeProject(acc, p.ID) && !add(&n, Result{Kind: "project", Name: p.Name}) {
+		if secrets.CanSeeProject(acc, p.ID) && !add(&n, SearchResult{Kind: "project", Name: p.Name}) {
 			break
 		}
 	}
@@ -102,7 +102,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 	}
 	n = 0
 	for _, e := range envs {
-		if secrets.CanSeeEnv(acc, e.ProjectID, e.Name) && !add(&n, Result{Kind: "environment", Name: e.Name, Project: e.ProjectName, Environment: e.Name}) {
+		if secrets.CanSeeEnv(acc, e.ProjectID, e.Name) && !add(&n, SearchResult{Kind: "environment", Name: e.Name, Project: e.ProjectName, Environment: e.Name}) {
 			break
 		}
 	}
@@ -117,7 +117,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 			continue
 		}
 		name := f.Path[strings.LastIndexByte(f.Path, '/')+1:]
-		if !add(&n, Result{Kind: "folder", Name: name, Project: f.ProjectName, Environment: f.EnvironmentName, Folder: f.Path}) {
+		if !add(&n, SearchResult{Kind: "folder", Name: name, Project: f.ProjectName, Environment: f.EnvironmentName, Folder: f.Path}) {
 			break
 		}
 	}
@@ -131,7 +131,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 		if !paths.Can(k.ProjectID, k.EnvironmentName, k.FolderPath, k.Key, policy.ActionList) {
 			continue
 		}
-		if !add(&n, Result{Kind: "secret", Name: k.Key, Project: k.ProjectName, Environment: k.EnvironmentName, Folder: k.FolderPath, ID: k.ID.String()}) {
+		if !add(&n, SearchResult{Kind: "secret", Name: k.Key, Project: k.ProjectName, Environment: k.EnvironmentName, Folder: k.FolderPath, ID: k.ID.String()}) {
 			break
 		}
 	}
@@ -142,7 +142,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 	}
 	n = 0
 	for _, c := range certs {
-		if pki.Sees(acc, c.ProjectID, c.Name) && !add(&n, Result{Kind: "certificate", Name: c.Name, Project: c.ProjectName, ID: c.ID.String()}) {
+		if pki.Sees(acc, c.ProjectID, c.Name) && !add(&n, SearchResult{Kind: "certificate", Name: c.Name, Project: c.ProjectName, ID: c.ID.String()}) {
 			break
 		}
 	}
@@ -153,7 +153,7 @@ func (s *Service) search(ctx context.Context, in *Input) (*Output, error) {
 	}
 	n = 0
 	for _, k := range kmsKeys {
-		if kms.Visible(acc, k.ProjectID, k.Name) && !add(&n, Result{Kind: "kms_key", Name: k.Name, Project: k.ProjectName}) {
+		if kms.Visible(acc, k.ProjectID, k.Name) && !add(&n, SearchResult{Kind: "kms_key", Name: k.Name, Project: k.ProjectName}) {
 			break
 		}
 	}

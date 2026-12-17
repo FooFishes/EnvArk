@@ -40,3 +40,19 @@
   font: var(--text-ui);
   font-weight: 400;
 }
+
+.group {
+  display: block;
+  padding: var(--space-8) var(--space-10) var(--space-2);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.key {
+  font: var(--text-key);
+  font-family: var(--font-mono);
+}
+
+.item {
+  width: 100%;
+}

@@ -23,6 +23,7 @@ import type {
   RollbackChange,
   RollbackEnvironmentInputBody,
   RollbackSecretInputBody,
+  SearchResult,
   Secret,
   SecretDetailBody,
   SetupInputBody,
@@ -31,6 +32,7 @@ import type {
 import { isEmail } from '@/lib/email';
 import { holdChanges, holdRollback, pendingRequestOf } from './approvals';
 import { applyWebhooks, certFlags, webhookSetting } from './certs';
+import { certsState } from './certsDb';
 import { databaseFlags, projectDatabases, rotatedKeyIds, rotatedKeysIn } from './databases';
 import {
   ancestors,
@@ -44,7 +46,7 @@ import {
   newId,
   updateKey,
 } from './db';
-import { kmsFlags } from './kms';
+import { kmsFlags, kmsKeys } from './kms';
 import { account } from './membersDb';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
@@ -1033,6 +1035,73 @@ export const handlers = [
       ref_label: v.refLabel,
     };
     return HttpResponse.json(out);
+  }),
+  http.get(`${API}/orgs/:org/search`, async ({ request }) => {
+    await delay(80);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const q = (new URL(request.url).searchParams.get('q') ?? '').trim().toLowerCase();
+    const results: SearchResult[] = [];
+    if (!q) return HttpResponse.json({ results });
+    const has = (name: string) => name.toLowerCase().includes(q);
+    const take = (list: SearchResult[]) => results.push(...list.slice(0, 8));
+    const projectName = (id: string) => db.projects.find((p) => p.id === id)?.name ?? '';
+    const listed = (project: string) => keyAccess(u, project) !== 'none';
+    take(
+      db.projects
+        .filter((p) => has(p.name) && canSeeProject(u, p.name))
+        .map((p) => ({ kind: 'project', name: p.name, project: '' })),
+    );
+    take(
+      db.envs
+        .filter((e) => has(e.name) && canSeeProject(u, projectName(e.projectId)))
+        .map((e) => ({
+          kind: 'environment',
+          name: e.name,
+          project: projectName(e.projectId),
+          environment: e.name,
+        })),
+    );
+    take(
+      db.envs.flatMap((e) =>
+        [...e.folders]
+          .filter(
+            (f) => f !== '/' && has(f.slice(f.lastIndexOf('/') + 1)) && listed(projectName(e.projectId)),
+          )
+          .map((f) => ({
+            kind: 'folder' as const,
+            name: f.slice(f.lastIndexOf('/') + 1),
+            project: projectName(e.projectId),
+            environment: e.name,
+            folder: f,
+          })),
+      ),
+    );
+    take(
+      db.keys
+        .filter((k) => !k.deleted && has(k.key))
+        .map((k) => ({ k, ...locate(k) }))
+        .filter((x) => listed(x.p?.name ?? ''))
+        .map(({ k, p, e }) => ({
+          kind: 'secret' as const,
+          name: k.key,
+          project: p?.name ?? '',
+          environment: e?.name ?? '',
+          folder: k.folder,
+          id: k.id,
+        })),
+    );
+    take(
+      certsState()
+        .certs.filter((c) => has(c.name) && (u.role !== 'member' || listed(c.project)))
+        .map((c) => ({ kind: 'certificate', name: c.name, project: c.project, id: c.id })),
+    );
+    take(
+      kmsKeys()
+        .filter((k) => has(k.name) && (u.role !== 'member' || listed(k.project)))
+        .map((k) => ({ kind: 'kms_key', name: k.name, project: k.project })),
+    );
+    return HttpResponse.json({ results });
   }),
   http.post(`${API}/orgs/:org/secrets/:secret/share`, async ({ params }) => {
     await delay(120);

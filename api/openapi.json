@@ -4966,21 +4966,6 @@
         },
         "type": "object"
       },
-      "OutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/Result"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
-        ],
-        "type": "object"
-      },
       "Overview": {
         "additionalProperties": false,
         "properties": {
@@ -5937,46 +5922,6 @@
         ],
         "type": "object"
       },
-      "Result": {
-        "additionalProperties": false,
-        "properties": {
-          "environment": {
-            "type": "string"
-          },
-          "folder": {
-            "description": "Folder path; for a folder, its own path",
-            "type": "string"
-          },
-          "id": {
-            "description": "Key or certificate id",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "project",
-              "environment",
-              "folder",
-              "secret",
-              "certificate",
-              "kms_key"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "description": "The matched name: a project, environment, the last part of a folder path, a key, a certificate or a KMS key",
-            "type": "string"
-          },
-          "project": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "name",
-          "project"
-        ],
-        "type": "object"
-      },
       "RetentionInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6691,6 +6636,61 @@
           "count",
           "keys",
           "environments"
+        ],
+        "type": "object"
+      },
+      "SearchOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "SearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "folder": {
+            "description": "Folder path; for a folder, its own path",
+            "type": "string"
+          },
+          "id": {
+            "description": "Key or certificate id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "environment",
+              "folder",
+              "secret",
+              "certificate",
+              "kms_key"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The matched name: a project, environment, the last part of a folder path, a key, a certificate or a KMS key",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "project"
         ],
         "type": "object"
       },
@@ -18118,7 +18118,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OutputBody"
+                  "$ref": "#/components/schemas/SearchOutputBody"
                 }
               }
             },
