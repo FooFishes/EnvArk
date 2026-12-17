@@ -55,6 +55,7 @@ import { RefsDialog, type RefsMode } from './RefsDialog';
 import { recentProjects } from './recent';
 import type { SaveItem } from './SaveConfirm';
 import { SaveConfirm } from './SaveConfirm';
+import { ShareDialog } from './ShareDialog';
 import {
   buildChanges,
   changedDrafts,
@@ -87,6 +88,7 @@ type DialogState =
   | { type: 'newFolder' }
   | { type: 'deleteFolder'; path: string }
   | { type: 'deleteKey'; secret: Secret }
+  | { type: 'share'; secret: Secret }
   | { type: 'localize'; secret: Secret }
   | { type: 'history'; secret: Secret }
   | { type: 'rollback'; secret: Secret; version: Version }
@@ -418,6 +420,7 @@ function EnvPage({
                     issues={issues}
                     fileSizeLimit={view.file_size_limit}
                     onSelect={(id) => go({ folder, key: id })}
+                    onShare={(secret) => setDialog({ type: 'share', secret })}
                     dispatch={dispatch}
                   />
                 ) : all.length > 0 ? (
@@ -519,6 +522,7 @@ function EnvPage({
           dispatch({ type: 'edit', id: secret.id, secret, value: { kind: 'ref', source } })
         }
       />
+      <ShareDialog org={org} secret={d?.type === 'share' ? d.secret : null} onClose={() => setDialog(null)} />
       <KeyDeleteConfirm
         secret={d?.type === 'deleteKey' ? d.secret : null}
         onOpenChange={(o) => !o && setDialog(null)}

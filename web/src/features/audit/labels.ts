@@ -9,6 +9,8 @@ const actions: Record<string, string> = {
   'secret.update': '修改密钥',
   'secret.delete': '删除密钥',
   'secret.rollback': '回滚密钥',
+  'secret.share': '分享密钥',
+  'secret.share_open': '打开分享链接',
   'environment.rollback': '回滚环境',
   'project.create': '新建项目',
   'project.update': '修改项目',

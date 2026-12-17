@@ -284,6 +284,9 @@ const namePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 let pendingSetup: { id: string; fingerprint: string } | null = null;
 
+/** One-time share links made in this session: token → the key version shared. */
+const shareLinks = new Map<string, { keyId: string; version: number; by: string; expires: string }>();
+
 export const handlers = [
   // Instance ---------------------------------------------------------------
   http.get(`${API}/meta`, () =>
@@ -1030,6 +1033,46 @@ export const handlers = [
       ref_label: v.refLabel,
     };
     return HttpResponse.json(out);
+  }),
+  http.post(`${API}/orgs/:org/secrets/:secret/share`, async ({ params }) => {
+    await delay(120);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const k = db.keys.find((x) => x.id === params.secret && !x.deleted);
+    if (!k) return problem(404, 'not_found');
+    const { p, e } = locate(k);
+    if (keyAccess(u, p?.name ?? '') === 'none') return problem(403, 'forbidden');
+    const token = crypto.randomUUID().replaceAll('-', '');
+    const expires = new Date(Date.now() + 24 * 3600_000).toISOString();
+    shareLinks.set(token, { keyId: k.id, version: k.version, by: u.username, expires });
+    audit(
+      u.username,
+      'secret.share',
+      'secret',
+      `${p?.name}/${e?.name}:${k.folder === '/' ? '' : k.folder}/${k.key}`,
+      {
+        version: k.version,
+      },
+    );
+    return HttpResponse.json({ token, expires_at: expires }, { status: 201 });
+  }),
+  http.post(`${API}/shares/:token`, async ({ params }) => {
+    await delay(120);
+    const link = shareLinks.get(String(params.token));
+    shareLinks.delete(String(params.token));
+    const k = link && db.keys.find((x) => x.id === link.keyId && !x.deleted);
+    const v = k?.versions.find((x) => x.version === link?.version);
+    if (!link || !k || !v || Date.parse(link.expires) < Date.now()) return problem(404, 'not_found');
+    const type = v.valueType;
+    return HttpResponse.json({
+      key: k.key,
+      value_type: type,
+      value: type === 'file' ? undefined : v.value,
+      file: type === 'file' ? v.value : undefined,
+      file_name: v.fileName ?? undefined,
+      shared_by: link.by,
+      expires_at: link.expires,
+    });
   }),
   http.post(`${API}/orgs/:org/secrets/:secret/rollback`, async ({ params, request }) => {
     const u = requireUser();

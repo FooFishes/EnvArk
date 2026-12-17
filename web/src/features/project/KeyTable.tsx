@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { Undo2, Upload, X } from 'lucide-react';
+import { Share2, Undo2, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type MouseEvent, useRef, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
 import { useFlipRows } from '@/lib/flip';
@@ -28,6 +28,8 @@ interface KeyTableProps {
   issues: Record<string, RowIssue>;
   fileSizeLimit: number;
   onSelect: (secretId: string) => void;
+  /** 分享: a one-time link to the value of a saved key. */
+  onShare: (secret: Secret) => void;
   dispatch: (action: StagedAction) => void;
 }
 
@@ -48,6 +50,7 @@ export function KeyTable({
   issues,
   fileSizeLimit,
   onSelect,
+  onShare,
   dispatch,
 }: KeyTableProps) {
   // The row whose value box should take focus when it appears.
@@ -81,6 +84,7 @@ export function KeyTable({
             fileSizeLimit={fileSizeLimit}
             focus={focusId === row.id}
             onSelect={onSelect}
+            onShare={onShare}
             onEdit={(id) => setFocusId(id)}
             dispatch={dispatch}
           />
@@ -99,6 +103,7 @@ interface KeyRowProps {
   fileSizeLimit: number;
   focus: boolean;
   onSelect: (secretId: string) => void;
+  onShare: (secret: Secret) => void;
   onEdit: (id: string) => void;
   dispatch: (action: StagedAction) => void;
 }
@@ -134,6 +139,7 @@ function KeyRow({
   fileSizeLimit,
   focus,
   onSelect,
+  onShare,
   onEdit,
   dispatch,
 }: KeyRowProps) {
@@ -252,6 +258,11 @@ function KeyRow({
             <span className={layout.muted}>{EMPTY}</span>
           ) : (
             <Stamp time={relativeTime(s.updated.at)} by={s.updated.by} />
+          )}
+          {s?.can.read && !d && !mark && (
+            <IconButton label={`分享 ${s.key}`} size="sm" className={styles.undo} onClick={() => onShare(s)}>
+              <Share2 size={14} strokeWidth={2.2} aria-hidden />
+            </IconButton>
           )}
           {d && (
             <IconButton

@@ -14,7 +14,7 @@ const SHOW_FOR = 30_000;
 
 type Purpose = RevealInputBody['purpose'];
 
-function saveFile(base64: string, name: string) {
+export function saveFile(base64: string, name: string) {
   const bin = atob(base64);
   const data = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);

@@ -1,0 +1,37 @@
+.value {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-6) var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  max-height: 320px;
+  margin: 0;
+  padding-top: var(--space-4);
+  overflow: auto;
+  font: var(--text-value-sm);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.file {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding-top: var(--space-4);
+  font: var(--text-value-sm);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+}

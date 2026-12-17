@@ -407,3 +407,33 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 一次性分享 */
+
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.share p {
+  margin: 0;
+}
+
+.shareLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control-lg);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+
+.shareUrl {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-value-sm);
+  font-family: var(--font-mono);
+}
