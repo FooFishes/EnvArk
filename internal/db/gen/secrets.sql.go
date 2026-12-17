@@ -890,6 +890,39 @@ func (q *Queries) ListFolders(ctx context.Context, environmentID uuid.UUID) ([]F
 	return items, nil
 }
 
+const listFoldersDeletedSince = `-- name: ListFoldersDeletedSince :many
+select path from folders
+where environment_id = $1 and deleted_at is not null
+  and created_at <= $2 and deleted_at > $2
+order by path
+`
+
+type ListFoldersDeletedSinceParams struct {
+	EnvironmentID uuid.UUID
+	AtTime        time.Time
+}
+
+// Folders that existed at a point in time and were deleted after it.
+func (q *Queries) ListFoldersDeletedSince(ctx context.Context, arg ListFoldersDeletedSinceParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listFoldersDeletedSince, arg.EnvironmentID, arg.AtTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		items = append(items, path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveSecretKeys = `-- name: ListLiveSecretKeys :many
 select f.path as folder_path, s.key
 from secrets s

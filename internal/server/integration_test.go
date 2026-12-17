@@ -306,6 +306,38 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 		t.Fatalf("DATABASE_URL after rollback = %q", got)
 	}
 
+	// An empty folder deleted later comes back with a rollback.
+	alice.must("POST", dev+"/folders", map[string]string{"parent": "/", "name": "empty"}, nil)
+	time.Sleep(10 * time.Millisecond)
+	withFolder := time.Now().UTC()
+	time.Sleep(10 * time.Millisecond)
+	alice.must("DELETE", dev+"/folders?path=/empty", nil, nil)
+	folders := func() []string {
+		var v struct {
+			Folders []struct {
+				Path string `json:"path"`
+			} `json:"folders"`
+		}
+		alice.must("GET", dev, nil, &v)
+		var out []string
+		for _, f := range v.Folders {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	if slices.Contains(folders(), "/empty") {
+		t.Fatal("the folder is still there")
+	}
+	preview.Changes = nil
+	alice.must("GET", dev+"/rollback?at="+withFolder.Format(time.RFC3339Nano), nil, &preview)
+	if len(preview.Changes) != 1 || preview.Changes[0].Change != "restore_folder" {
+		t.Fatalf("folder rollback preview = %+v", preview)
+	}
+	alice.must("POST", dev+"/rollback", map[string]string{"at": withFolder.Format(time.RFC3339Nano)}, nil)
+	if !slices.Contains(folders(), "/empty") {
+		t.Fatalf("folders after rollback = %v", folders())
+	}
+
 	// A reference to another project.
 	alice.must("POST", o+"/projects/shared/environments/prod/changes", map[string]any{"changes": []map[string]any{
 		{"op": "create", "folder": "/", "key": "OPENAI_API_KEY", "value_type": "text", "value": "sk-test"},

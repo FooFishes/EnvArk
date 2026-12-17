@@ -65,6 +65,8 @@ type writer struct {
 	// auditEach records one audit event per key.
 	auditEach bool
 	count     int
+	// folders counts folders an environment rollback brought back.
+	folders int
 	// onWrite, when set, hears about every key written.
 	onWrite func(op string, cur *keyState, next keyState)
 }

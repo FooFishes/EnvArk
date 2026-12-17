@@ -6324,11 +6324,12 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "restore brings back a deleted key; delete removes a key created later",
+            "description": "restore brings back a deleted key; delete removes a key created later; restore_folder brings back a folder deleted later, empty ones included",
             "enum": [
               "restore",
               "update",
-              "delete"
+              "delete",
+              "restore_folder"
             ],
             "type": "string"
           },
@@ -6336,15 +6337,16 @@
             "type": "string"
           },
           "key": {
+            "description": "Empty for restore_folder",
             "type": "string"
           },
           "secret_id": {
+            "description": "Empty for restore_folder",
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "secret_id",
           "folder",
           "key",
           "change"

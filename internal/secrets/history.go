@@ -105,10 +105,10 @@ type RollbackPreviewInput struct {
 
 // RollbackChange is one key a rollback would change.
 type RollbackChange struct {
-	SecretID string `json:"secret_id" format:"uuid"`
+	SecretID string `json:"secret_id,omitempty" format:"uuid" doc:"Empty for restore_folder"`
 	Folder   string `json:"folder"`
-	Key      string `json:"key"`
-	Change   string `json:"change" enum:"restore,update,delete" doc:"restore brings back a deleted key; delete removes a key created later"`
+	Key      string `json:"key" doc:"Empty for restore_folder"`
+	Change   string `json:"change" enum:"restore,update,delete,restore_folder" doc:"restore brings back a deleted key; delete removes a key created later; restore_folder brings back a folder deleted later, empty ones included"`
 }
 
 // RollbackPreviewOutput lists what would change.
@@ -167,8 +167,15 @@ func (s *Service) previewRollback(ctx context.Context, in *RollbackPreviewInput)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	folders, err := s.DB.ListFoldersDeletedSince(ctx, gen.ListFoldersDeletedSinceParams{EnvironmentID: sc.env.ID, AtTime: in.At})
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	out := &RollbackPreviewOutput{}
-	out.Body.Changes = make([]RollbackChange, 0, len(steps))
+	out.Body.Changes = make([]RollbackChange, 0, len(folders)+len(steps))
+	for _, f := range folders {
+		out.Body.Changes = append(out.Body.Changes, RollbackChange{Folder: f, Change: "restore_folder"})
+	}
 	for _, st := range steps {
 		key := st.cur.Key
 		if st.target != nil {
@@ -209,7 +216,25 @@ func rollbackEnv(ctx context.Context, q *gen.Queries, sc *scope, w *writer, at t
 	if err != nil {
 		return err
 	}
+	// Folders deleted after at come back, empty ones too; keys restored
+	// below would bring back only the folders that hold them.
+	folders, err := q.ListFoldersDeletedSince(ctx, gen.ListFoldersDeletedSinceParams{EnvironmentID: sc.env.ID, AtTime: at})
+	if err != nil {
+		return err
+	}
+	for _, f := range folders {
+		if _, err := q.EnsureFolder(ctx, gen.EnsureFolderParams{ID: uuid.NewV7(), EnvironmentID: sc.env.ID, Path: f}); err != nil {
+			return err
+		}
+	}
+	w.folders += len(folders)
 	if len(steps) == 0 {
+		if len(folders) > 0 {
+			return audit.Record(ctx, q, audit.Event{
+				OrgID: &sc.acc.Org.ID, Action: audit.ActionEnvRollback, ResourceType: "environment",
+				Resource: sc.project.Name + "/" + sc.env.Name, Detail: map[string]any{"at": at, "changed": 0, "folders": folders},
+			})
+		}
 		return nil
 	}
 	w.auditEach = false
@@ -240,7 +265,7 @@ func rollbackEnv(ctx context.Context, q *gen.Queries, sc *scope, w *writer, at t
 	}
 	return audit.Record(ctx, q, audit.Event{
 		OrgID: &sc.acc.Org.ID, Action: audit.ActionEnvRollback, ResourceType: "environment",
-		Resource: sc.project.Name + "/" + sc.env.Name, Detail: map[string]any{"at": at, "changed": w.count},
+		Resource: sc.project.Name + "/" + sc.env.Name, Detail: map[string]any{"at": at, "changed": w.count, "folders": folders},
 	})
 }
 
@@ -269,6 +294,12 @@ func (s *Service) rollbackEnvironment(ctx context.Context, in *RollbackEnvironme
 				return err
 			}
 			if len(items) == 0 {
+				// Nothing to approve: only folders, if any, come back.
+				w := newWriter(ctx, q, sc, sc.env, "rollback", &at)
+				if err := rollbackEnv(ctx, q, sc, w, at); err != nil {
+					return err
+				}
+				out.Body.Changed = w.folders
 				return nil
 			}
 			base, err := latestChangeset(ctx, q, sc.env.ID)
@@ -292,7 +323,7 @@ func (s *Service) rollbackEnvironment(ctx context.Context, in *RollbackEnvironme
 		if w.started {
 			out.Body.ChangesetID = ptr(w.changesetID.String())
 		}
-		out.Body.Changed = w.count
+		out.Body.Changed = w.count + w.folders
 		return nil
 	})
 	var prob *apierr.Problem

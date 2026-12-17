@@ -16,7 +16,6 @@ id: known-issues
 
 - 外部同步失败后重试时，EnvArk 只推送值有变化的键，没有把范围内的全部密钥重新推送一次。规则见 @integrations#sync。
 - 自动轮换的新密码保存失败后重试时，EnvArk 再次修改数据库中的密码；数据库连不上时，新密码也无法保存到密钥。规则见 @integrations#rotation。
-- 成员把环境回滚到删除文件夹之前的版本时，同时被删除的空文件夹没有恢复。规则见 @secrets#hierarchy。
 - 服务端在快照完成前停止时，已经推送成功的存储目标也被记为失败。规则见 @backup#snapshots。
 
 ## 命令行 {#cli}

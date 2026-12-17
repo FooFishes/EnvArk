@@ -246,3 +246,10 @@ from secrets s
 join folders f on f.id = s.folder_id
 where s.environment_id = @environment_id and f.path = @folder and f.deleted_at is null
   and s.key = @key and s.deleted_at is null;
+
+-- name: ListFoldersDeletedSince :many
+-- Folders that existed at a point in time and were deleted after it.
+select path from folders
+where environment_id = @environment_id and deleted_at is not null
+  and created_at <= @at_time and deleted_at > @at_time
+order by path;

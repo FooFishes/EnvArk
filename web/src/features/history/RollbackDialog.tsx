@@ -111,9 +111,9 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
             </thead>
             <tbody>
               {changes.map((c) => (
-                <tr key={c.secret_id}>
-                  <th scope="row" title={keyPath(c.folder, c.key)}>
-                    {keyPath(c.folder, c.key)}
+                <tr key={c.secret_id ?? `folder:${c.folder}`}>
+                  <th scope="row" title={c.key ? keyPath(c.folder, c.key) : c.folder}>
+                    {c.key ? keyPath(c.folder, c.key) : c.folder}
                   </th>
                   <td>{rollbackChangeLabels[c.change]}</td>
                 </tr>

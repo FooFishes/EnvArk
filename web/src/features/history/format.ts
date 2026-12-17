@@ -18,6 +18,7 @@ export const rollbackChangeLabels: Record<RollbackChange['change'], string> = {
   restore: '恢复',
   update: '修改',
   delete: '删除',
+  restore_folder: '恢复文件夹',
 };
 
 /** Whether a key path matches the folder and key-name filters. */
