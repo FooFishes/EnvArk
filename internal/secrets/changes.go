@@ -585,25 +585,41 @@ type plainValue struct {
 
 // readSource decrypts the current value of a reference source.
 func (s *Service) readSource(ctx context.Context, q *gen.Queries, org uuid.UUID, id *uuid.UUID) (plainValue, error) {
+	src, err := sourceVersion(ctx, q, org, id)
+	if err != nil {
+		return plainValue{}, err
+	}
+	return s.decryptVersion(ctx, q, src.project, src.secret, src.version)
+}
+
+// sourceRef is one version of a reference source.
+type sourceRef struct {
+	project, secret uuid.UUID
+	version         int32
+}
+
+// sourceVersion finds the current version of a reference source, failing
+// with ref_invalid or ref_is_reference when it can no longer be read.
+func sourceVersion(ctx context.Context, q *gen.Queries, org uuid.UUID, id *uuid.UUID) (sourceRef, error) {
 	broken := apierr.Conflict(apierr.CodeRefInvalid, "source key was deleted")
 	if id == nil {
-		return plainValue{}, broken
+		return sourceRef{}, broken
 	}
 	loc, err := q.ResolveSecretLocation(ctx, *id)
 	if db.IsNotFound(err) || (err == nil && (loc.OrgID != org || loc.DeletedAt != nil)) {
-		return plainValue{}, broken
+		return sourceRef{}, broken
 	}
 	if err != nil {
-		return plainValue{}, err
+		return sourceRef{}, err
 	}
 	if loc.RefSecretID != nil {
-		return plainValue{}, apierr.Conflict(apierr.CodeRefIsReference, "the source value is itself a reference")
+		return sourceRef{}, apierr.Conflict(apierr.CodeRefIsReference, "the source value is itself a reference")
 	}
 	src, err := q.GetSecret(ctx, *id)
 	if err != nil {
-		return plainValue{}, err
+		return sourceRef{}, err
 	}
-	return s.decryptVersion(ctx, q, loc.ProjectID, *id, src.Version)
+	return sourceRef{project: loc.ProjectID, secret: *id, version: src.Version}, nil
 }
 
 func (s *Service) decryptVersion(ctx context.Context, q *gen.Queries, projectID, id uuid.UUID, version int32) (plainValue, error) {

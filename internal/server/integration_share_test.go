@@ -48,6 +48,25 @@ func TestIntegrationShareLinks(t *testing.T) {
 	stranger.expect(http.StatusNotFound, "not_found", "POST", "/shares/"+l.Token, nil)
 	stranger.expect(http.StatusNotFound, "not_found", "POST", "/shares/not-a-token", nil)
 
+	// A reference shows its source's value as it was when the link was made.
+	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "SRC", "value_type": "text", "value": "source v1"},
+	}}, nil)
+	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "REF", "value_type": "text", "value": "${web.dev.SRC}"},
+	}}, nil)
+	alice.must("GET", dev, nil, &view)
+	srcID, _ := view.secret("SRC")
+	refID, _ := view.secret("REF")
+	alice.must("POST", o+"/secrets/"+refID+"/share", nil, &l)
+	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "update", "secret_id": srcID, "expected_version": 1, "value_type": "text", "value": "source v2"},
+	}}, nil)
+	stranger.must("POST", "/shares/"+l.Token, nil, &opened)
+	if opened.Key != "REF" || opened.Value == nil || *opened.Value != "source v1" {
+		t.Fatalf("opened reference = %+v", opened)
+	}
+
 	// A key deleted after sharing takes its link with it.
 	alice.must("POST", o+"/secrets/"+otherID+"/share", nil, &l)
 	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
@@ -67,10 +86,10 @@ func TestIntegrationShareLinks(t *testing.T) {
 	bobc.login("bob", certsPW)
 	bobc.expect(http.StatusForbidden, "forbidden", "POST", o+"/secrets/"+id+"/share", nil)
 
-	if ev := auditEvents(alice, o+"/audit", "secret.share"); len(ev) != 2 || ev[0].Actor != "alice" {
+	if ev := auditEvents(alice, o+"/audit", "secret.share"); len(ev) != 3 || ev[0].Actor != "alice" {
 		t.Fatalf("share events = %+v", ev)
 	}
-	if ev := auditEvents(alice, o+"/audit", "secret.share_open"); len(ev) != 1 || ev[0].Detail["shared_by"] != "alice" {
+	if ev := auditEvents(alice, o+"/audit", "secret.share_open"); len(ev) != 2 || ev[0].Detail["shared_by"] != "alice" {
 		t.Fatalf("open events = %+v", ev)
 	}
 }

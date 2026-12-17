@@ -43,6 +43,15 @@ type shareEntry struct {
 	Version  int32     `json:"version"`
 	SharedBy string    `json:"shared_by"`
 	Expires  time.Time `json:"expires"`
+	// Source pins the version of a reference's source when the link was
+	// made: the recipient sees that value, not a later one.
+	Source *shareSource `json:"source,omitempty"`
+}
+
+type shareSource struct {
+	Project uuid.UUID `json:"project"`
+	Secret  uuid.UUID `json:"secret"`
+	Version int32     `json:"version"`
 }
 
 func registerShare(api *httpapi.API, s *Service) {
@@ -91,6 +100,17 @@ func (s *Service) share(ctx context.Context, in *ShareInput) (*ShareOutput, erro
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	expires := time.Now().Add(ShareTTL).UTC().Truncate(time.Second)
 	entry := shareEntry{Org: sc.acc.Org.ID, Secret: row.ID, Version: row.Version, Expires: expires}
+	if row.RefLabel != nil {
+		src, err := sourceVersion(ctx, s.DB.Queries, sc.acc.Org.ID, row.RefSecretID)
+		var prob *apierr.Problem
+		if errors.As(err, &prob) {
+			return nil, prob
+		}
+		if err != nil {
+			return nil, apierr.Internal(err)
+		}
+		entry.Source = &shareSource{Project: src.project, Secret: src.secret, Version: src.version}
+	}
 	if p := auth.FromContext(ctx); p != nil {
 		entry.SharedBy = p.Name()
 	}
@@ -174,9 +194,24 @@ func (s *Service) openShare(ctx context.Context, in *OpenShareInput) (*OpenShare
 		return nil, apierr.Internal(err)
 	}
 	var val plainValue
-	if v.RefLabel != nil {
+	switch {
+	case e.Source != nil:
+		// The source as it was when the link was made; a deleted source
+		// ends the link like a deleted key does.
+		var src gen.ResolveSecretLocationRow
+		src, err = s.DB.ResolveSecretLocation(ctx, e.Source.Secret)
+		if db.IsNotFound(err) || (err == nil && (src.OrgID != e.Org || src.DeletedAt != nil)) {
+			return nil, gone
+		}
+		if err == nil {
+			val, err = s.decryptVersion(ctx, s.DB.Queries, e.Source.Project, e.Source.Secret, e.Source.Version)
+			if db.IsNotFound(err) {
+				return nil, gone
+			}
+		}
+	case v.RefLabel != nil:
 		val, err = s.readSource(ctx, s.DB.Queries, e.Org, v.RefSecretID)
-	} else {
+	default:
 		val, err = s.decryptVersion(ctx, s.DB.Queries, loc.ProjectID, e.Secret, e.Version)
 	}
 	var prob *apierr.Problem
