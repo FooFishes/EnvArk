@@ -139,7 +139,7 @@ describe('自动轮换', () => {
 
   it('marks a rotated key on the secrets page and does not offer editing it', async () => {
     renderApp(`/o/${ORG}/projects/data-pipeline/e/prod`);
-    const key = await screen.findByRole('button', { name: /WAREHOUSE_PASSWORD/ });
+    const key = await screen.findByRole('button', { name: '分享 WAREHOUSE_PASSWORD' });
     const row = key.closest('tr');
     if (!row) throw new Error('no row');
     expect(within(row).getByText('自动轮换')).toBeTruthy();
