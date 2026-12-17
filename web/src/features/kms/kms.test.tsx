@@ -31,6 +31,24 @@ describe('KMS', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${PAGE}/payment-api/android-release`));
   });
 
+  it('searches by name and keeps the search text in the address', async () => {
+    const { user, router } = renderApp(PAGE);
+    const region = await list();
+    await within(region).findByText('firmware');
+    await user.type(within(region).getByLabelText('搜索 KMS 密钥'), 'firm');
+    await waitFor(() => expect(within(region).queryByText('config-encryption')).toBeNull());
+    expect(within(region).getByText('firmware')).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ q: 'firm' });
+  });
+
+  it('opens with the search text of the address', async () => {
+    renderApp(`${PAGE}?q=firm`);
+    const region = await list();
+    await within(region).findByText('firmware');
+    expect(within(region).queryByText('config-encryption')).toBeNull();
+    expect((within(region).getByLabelText('搜索 KMS 密钥') as HTMLInputElement).value).toBe('firm');
+  });
+
   it('narrows to one project or several', async () => {
     const { user } = renderApp(`${PAGE}?projects=payment-api`);
     const region = await list();

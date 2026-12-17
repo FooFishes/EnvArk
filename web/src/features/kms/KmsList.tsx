@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { ShieldCheck } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { listKmsKeysOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
@@ -28,6 +29,7 @@ export function KmsList({
   const { data, isPending } = useQuery(listKmsKeysOptions({ path: { org }, query: { project: names } }));
   const keys = data?.keys ?? [];
   const many = selection.all || names.length > 1;
+  const list = useList(keys, (k) => [k.name, k.description, k.project]);
   const navigate = useNavigate();
   // The whole row opens the key; links and buttons in it keep their own target.
   const onRowClick = (e: MouseEvent, project: string, key: string) => {
@@ -46,6 +48,9 @@ export function KmsList({
     <section className={clsx(layout.island, styles.frame)} aria-label="KMS 密钥" data-surface>
       <div className={styles.frameHead}>
         <ProjectPicker projects={visible} value={selection} onChange={onSelect} />
+        {keys.length > 0 && (
+          <ListSearch inline label="搜索 KMS 密钥" value={list.q} onChange={list.setQuery} />
+        )}
         <span className={layout.spacer} />
         {keys.length > 0 && add}
       </div>
@@ -70,7 +75,7 @@ export function KmsList({
               </tr>
             </thead>
             <tbody>
-              {keys.map((k) => (
+              {list.rows.map((k) => (
                 <tr
                   key={`${k.project}/${k.name}`}
                   className={layout.rowLink}
@@ -101,6 +106,7 @@ export function KmsList({
               ))}
             </tbody>
           </table>
+          <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
         </div>
       )}
 

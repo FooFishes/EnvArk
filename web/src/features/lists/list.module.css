@@ -1,0 +1,18 @@
+.search {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-12);
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  width: var(--size-search);
+}
+
+.pager {
+  margin-top: var(--space-12);
+}
