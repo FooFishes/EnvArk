@@ -366,7 +366,8 @@ func (s *Service) renew(ctx context.Context, _ *struct{}) (*RenewOutput, error) 
 		if err != nil {
 			return err
 		}
-		rec.ExpiresAt = time.Now().Add(s.ttl())
+		// Each renewal adds the token lifetime to the current expiry.
+		rec.ExpiresAt = rec.ExpiresAt.Add(s.ttl())
 		if row.ExpiresAt != nil && row.ExpiresAt.Before(rec.ExpiresAt) {
 			rec.ExpiresAt = *row.ExpiresAt
 		}

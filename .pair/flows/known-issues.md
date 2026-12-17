@@ -18,8 +18,6 @@ id: known-issues
 - 自动轮换的新密码保存失败后重试时，EnvArk 再次修改数据库中的密码；数据库连不上时，新密码也无法保存到密钥。规则见 @integrations#rotation。
 - 身份提供方被移除后，通过该身份提供方登录的组织管理员仍被算作可以登录，组织可能没有能登录的组织管理员。规则见 @identity#org。
 - 用户在登录的第二步第 {10} 次输错验证码时，等待验证码的会话没有立即结束，下一次提交时才失败。规则见 @identity#human-auth。
-- AppRole 续期时，访问令牌的到期时间被重设为「当前时间加有效时长」，没有在原到期时间上延长 {1} 小时。规则见 @identity#machine-auth/approle。
-- 调用方直接调用 API 新建 AppRole 或 OIDC 信任关系时，有效期、最大续期次数与签发方都必须填写，服务端没有默认值。规则见 @identity#machine-auth/approle 与 @identity#machine-auth/oidc-federation。
 - 机器身份不能列出自己提交的审批请求，也不能撤回请求。规则见 @access-control#change-request。
 - 成员把环境回滚到删除文件夹之前的版本时，同时被删除的空文件夹没有恢复。规则见 @secrets#hierarchy。
 - 服务端在快照完成前停止时，已经推送成功的存储目标也被记为失败。规则见 @backup#snapshots。

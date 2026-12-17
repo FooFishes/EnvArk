@@ -76,10 +76,37 @@ type AppRoleSettings struct {
 	MaxRenewals int       `json:"max_renewals" doc:"1 to 100000"`
 }
 
+// Defaults of a new AppRole.
+const (
+	defaultAppRoleMonths   = 6
+	defaultAppRoleRenewals = 12
+)
+
+// NewAppRole are the fields of a new AppRole; the validity and the renewal
+// limit have defaults.
+type NewAppRole struct {
+	Name        string     `json:"name" maxLength:"63"`
+	IPAllowlist []string   `json:"ip_allowlist" maxItems:"50" doc:"CIDRs or single addresses; at least one"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty" doc:"Must be in the future; six months from now when left out"`
+	MaxRenewals *int       `json:"max_renewals,omitempty" doc:"1 to 100000; 12 when left out"`
+}
+
+// settings fills in the defaults.
+func (n NewAppRole) settings(now time.Time) AppRoleSettings {
+	out := AppRoleSettings{Name: n.Name, IPAllowlist: n.IPAllowlist, ExpiresAt: now.AddDate(0, defaultAppRoleMonths, 0), MaxRenewals: defaultAppRoleRenewals}
+	if n.ExpiresAt != nil {
+		out.ExpiresAt = *n.ExpiresAt
+	}
+	if n.MaxRenewals != nil {
+		out.MaxRenewals = *n.MaxRenewals
+	}
+	return out
+}
+
 // CreateAppRoleInput creates an AppRole.
 type CreateAppRoleInput struct {
 	Org  string `path:"org"`
-	Body AppRoleSettings
+	Body NewAppRole
 }
 
 // AppRoleSecretOutput returns an AppRole with its Secret, the only time the Secret is shown.
@@ -129,7 +156,8 @@ func (s *Service) createAppRole(ctx context.Context, in *CreateAppRoleInput) (*A
 		return nil, err
 	}
 	now := time.Now()
-	b, fields := in.Body.validate(now, "body.")
+	settings := in.Body.settings(now)
+	b, fields := settings.validate(now, "body.")
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}

@@ -133,40 +133,6 @@
         ],
         "type": "object"
       },
-      "AppRoleSettings": {
-        "additionalProperties": false,
-        "properties": {
-          "expires_at": {
-            "description": "Must be in the future",
-            "format": "date-time",
-            "type": "string"
-          },
-          "ip_allowlist": {
-            "description": "CIDRs or single addresses; at least one",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          },
-          "max_renewals": {
-            "description": "1 to 100000",
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "maxLength": 63,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "ip_allowlist",
-          "expires_at",
-          "max_renewals"
-        ],
-        "type": "object"
-      },
       "ApplyChangesInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4819,6 +4785,38 @@
         ],
         "type": "object"
       },
+      "NewAppRole": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "Must be in the future; six months from now when left out",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ip_allowlist": {
+            "description": "CIDRs or single addresses; at least one",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "max_renewals": {
+            "description": "1 to 100000; 12 when left out",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ip_allowlist"
+        ],
+        "type": "object"
+      },
       "NewCredential": {
         "additionalProperties": false,
         "properties": {
@@ -8190,7 +8188,7 @@
             "type": "string"
           },
           "issuer": {
-            "description": "https URL of the OIDC issuer, e.g. https://token.actions.githubusercontent.com",
+            "description": "https URL of the OIDC issuer; GitHub Actions (https://token.actions.githubusercontent.com) when left out",
             "maxLength": 255,
             "type": "string"
           },
@@ -8206,7 +8204,6 @@
         },
         "required": [
           "name",
-          "issuer",
           "audience",
           "repository",
           "branches"
@@ -11455,7 +11452,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AppRoleSettings"
+                "$ref": "#/components/schemas/NewAppRole"
               }
             }
           },

@@ -526,6 +526,17 @@ func TestIntegrationMachineIdentities(t *testing.T) {
 	if _, leaked := detail.AppRole["secret"]; leaked {
 		t.Fatal("the Secret came back after creation")
 	}
+	// The validity and the renewal limit default to six months and 12.
+	var defaulted struct {
+		AppRole struct {
+			ExpiresAt   time.Time `json:"expires_at"`
+			MaxRenewals int       `json:"max_renewals"`
+		} `json:"approle"`
+	}
+	alice.must("POST", o+"/approles", map[string]any{"name": "defaults", "ip_allowlist": []string{"10.0.0.0/8"}}, &defaulted)
+	if want := time.Now().AddDate(0, 6, 0); defaulted.AppRole.MaxRenewals != 12 || defaulted.AppRole.ExpiresAt.Sub(want).Abs() > time.Minute {
+		t.Fatalf("defaults = %+v", defaulted.AppRole)
+	}
 
 	anon := newClient(t, srv)
 	creds := map[string]string{"client_id": created.AppRole.ClientID, "secret": created.Secret}
@@ -534,6 +545,7 @@ func TestIntegrationMachineIdentities(t *testing.T) {
 		AccessToken string `json:"access_token"`
 		Org         string `json:"org"`
 		Renewable   bool   `json:"renewable"`
+		ExpiresIn   int    `json:"expires_in"`
 	}
 	anon.must("POST", "/auth/machine/approle", creds, &tok)
 	if tok.AccessToken == "" || tok.Org != org || !tok.Renewable {
@@ -569,8 +581,16 @@ func TestIntegrationMachineIdentities(t *testing.T) {
 		t.Fatalf("values = %+v", values)
 	}
 
-	// One renewal, then the limit refuses both renewals and logins.
-	bot.must("POST", "/auth/machine/renew", nil, nil)
+	// One renewal adds an hour to the expiry, then the limit refuses both
+	// renewals and logins.
+	var renewed struct {
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	issued := time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second)
+	bot.must("POST", "/auth/machine/renew", nil, &renewed)
+	if d := renewed.ExpiresAt.Sub(issued.Add(time.Hour)); d.Abs() > 5*time.Second {
+		t.Fatalf("renewed until %v, want an hour after %v", renewed.ExpiresAt, issued)
+	}
 	bot.expect(http.StatusForbidden, "renewal_limit_reached", "POST", "/auth/machine/renew", nil)
 	anon.expect(http.StatusForbidden, "renewal_limit_reached", "POST", "/auth/machine/approle", creds)
 	bot.must("GET", "/auth/machine/token", nil, nil)

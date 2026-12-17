@@ -55,7 +55,7 @@ func trustRuleView(m gen.MachineIdentity, policies int) TrustRule {
 // TrustRuleSettings are the fields an administrator sets.
 type TrustRuleSettings struct {
 	Name        string   `json:"name" maxLength:"63"`
-	Issuer      string   `json:"issuer" maxLength:"255" doc:"https URL of the OIDC issuer, e.g. https://token.actions.githubusercontent.com"`
+	Issuer      string   `json:"issuer,omitempty" maxLength:"255" doc:"https URL of the OIDC issuer; GitHub Actions (https://token.actions.githubusercontent.com) when left out"`
 	Audience    string   `json:"audience" maxLength:"255" doc:"Audience the pipeline requests its token for, e.g. envark"`
 	Repository  string   `json:"repository" maxLength:"255" doc:"owner/repo"`
 	Branches    []string `json:"branches" maxItems:"20" doc:"At least one; a trailing * matches every branch with that prefix"`
@@ -134,6 +134,9 @@ func (s *Service) createTrustRule(ctx context.Context, in *CreateTrustRuleInput)
 	}
 	if err := acc.Require("members.machine", policy.Edit); err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(in.Body.Issuer) == "" {
+		in.Body.Issuer = GitHubIssuer
 	}
 	b, fields := in.Body.validate("body.")
 	if len(fields) > 0 {
