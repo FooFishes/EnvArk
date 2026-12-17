@@ -55,6 +55,9 @@ type Service struct {
 	Version  string
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
+	// TickEvery is how often the scheduler checks whether a snapshot is
+	// due; zero means every minute.
+	TickEvery time.Duration
 
 	base    context.Context
 	restore restoreJob

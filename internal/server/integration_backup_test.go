@@ -43,6 +43,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 const backupPW = "correct horse battery"
@@ -1021,6 +1022,108 @@ values (gen_random_uuid(), gen_random_uuid(), 'schedule', $1, 'local', 'local', 
 	}
 	if n != 2 {
 		t.Fatalf("%d system backup.snapshot events, want 2", n)
+	}
+}
+
+// A sealed server takes no snapshot and records no failure; a snapshot that
+// came due meanwhile is taken after unsealing. A server holding a root key
+// the instance replaced takes none either. Snapshots left running by a
+// stopped replica are marked failed while the others run, and the failure
+// notice follows the last run finished on every target.
+func TestIntegrationBackupSealedAndInterrupted(t *testing.T) {
+	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	a := setupBackupAdmin(t, s.Server)
+	dir := t.TempDir()
+	var target backupTarget
+	a.c.must("POST", a.b+"/targets", map[string]any{"name": "local", "kind": "local", "path": dir}, &target)
+	ctx := context.Background()
+	count := func(where string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := s.DB.Pool.QueryRow(ctx, `select count(*) from backup_snapshots where `+where, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	runScheduler := func(keys *seal.Keyring, now time.Time) context.CancelFunc {
+		ctx, cancel := context.WithCancel(context.Background())
+		(&backup.Service{DB: s.DB, Keys: keys, Log: s.Log, Version: Version, Now: func() time.Time { return now }, TickEvery: 50 * time.Millisecond}).Start(ctx)
+		return func() {
+			cancel()
+			waitSnapshotsDone(t, s.DB)
+		}
+	}
+
+	// Sealed and a snapshot due: nothing is taken or recorded.
+	later := time.Now().Add(25 * time.Hour)
+	keys := seal.NewSealedKeyring()
+	stop := runScheduler(keys, later)
+	time.Sleep(400 * time.Millisecond)
+	if n := count(`true`); n != 0 {
+		t.Fatalf("a sealed server recorded %d snapshots", n)
+	}
+
+	// Another replica stopped while taking a snapshot; this one, still
+	// running, marks it failed.
+	if _, err := s.DB.Pool.Exec(ctx, `
+insert into backup_snapshots (id, run_id, origin, target_id, target_name, target_kind, started_at, status)
+values (gen_random_uuid(), gen_random_uuid(), 'manual', $1, 'local', 'local', now() - interval '1 hour', 'running')`, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("the left-over snapshot to fail", func() bool {
+		return count(`status = 'failure' and error_code = $1`, backup.ReasonInterrupted) == 1
+	})
+
+	// Unsealed, the snapshot that came due is taken.
+	keys.Unseal(s.root)
+	run := byTarget(a.waitRun(func(r backupSnapshot) bool { return r.StartedAt.After(time.Now().Add(time.Hour)) }))
+	stop()
+	if run["local"].Status != backup.StatusSuccess || run["local"].Origin != backup.OriginSchedule {
+		t.Fatalf("snapshot after unsealing = %+v", run)
+	}
+
+	// A server still holding the root key the instance replaced takes no
+	// snapshot that its escrow would not open, records nothing and seals.
+	staleKeys := seal.NewKeyring(crypto.NewKey())
+	evenLater := later.Add(25 * time.Hour)
+	stop = runScheduler(staleKeys, evenLater)
+	waitFor("the stale server to seal", staleKeys.Sealed)
+	stop()
+	if n := count(`started_at > $1`, later.Add(time.Hour)); n != 0 {
+		t.Fatalf("a server with a replaced root key recorded %d snapshots", n)
+	}
+	if files := snapshotFiles(t, dir); len(files) != 1 {
+		t.Fatalf("files = %v", files)
+	}
+
+	// The failure notice: a run that failed stays the latest until the next
+	// run has finished on every target.
+	if _, err := s.DB.Pool.Exec(ctx, `
+insert into backup_snapshots (id, run_id, origin, target_id, target_name, target_kind, started_at, status, finished_at, error_code)
+values (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', 'manual', $1, 'local', 'local', $2, 'failure', $2, 'write_failed'),
+       (gen_random_uuid(), '00000000-0000-7000-8000-000000000002', 'manual', $1, 'local', 'local', $3, 'success', $3, null),
+       (gen_random_uuid(), '00000000-0000-7000-8000-000000000002', 'manual', null, 'dav', 'webdav', $3, 'running', null, null)`,
+		target.ID, evenLater, evenLater.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.status(); !st.Failed || len(st.Failures) != 1 || st.Failures[0].ErrorCode != "write_failed" {
+		t.Fatalf("status while the next run is still pushing = %+v", st)
+	}
+	if _, err := s.DB.Pool.Exec(ctx, `update backup_snapshots set status = 'success', finished_at = now() where status = 'running'`); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.status(); st.Failed {
+		t.Fatalf("status after the next run succeeded on every target = %+v", st)
 	}
 }
 

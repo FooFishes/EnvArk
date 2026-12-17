@@ -59,6 +59,16 @@ func (q *Queries) CreateBackupTarget(ctx context.Context, arg CreateBackupTarget
 	return err
 }
 
+const deleteBackupRun = `-- name: DeleteBackupRun :exec
+delete from backup_snapshots where run_id = $1
+`
+
+// A run the server could not take, being sealed meanwhile, leaves no records.
+func (q *Queries) DeleteBackupRun(ctx context.Context, runID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteBackupRun, runID)
+	return err
+}
+
 const deleteBackupTarget = `-- name: DeleteBackupTarget :execrows
 delete from backup_targets where id = $1
 `
@@ -212,14 +222,15 @@ select id, run_id, origin, target_id, target_name, target_kind, started_at, fini
 from backup_snapshots
 where run_id = (
     select s.run_id from backup_snapshots s
-    where s.status <> 'running'
+    where not exists (select 1 from backup_snapshots r where r.run_id = s.run_id and r.status = 'running')
     order by s.started_at desc, s.id desc
     limit 1
 )
 order by target_name
 `
 
-// Every row of the most recent run that has finished.
+// Every row of the most recent run that has finished on every target; a run
+// still pushing to some target does not count yet.
 func (q *Queries) LatestBackupRun(ctx context.Context) ([]BackupSnapshot, error) {
 	rows, err := q.db.Query(ctx, latestBackupRun)
 	if err != nil {

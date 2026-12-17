@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 type pgxTx = pgx.Tx
@@ -66,8 +68,11 @@ func (s *Service) Start(ctx context.Context) {
 }
 
 func (s *Service) loop(ctx context.Context) {
-	s.failInterrupted(ctx)
-	t := time.NewTicker(tickEvery)
+	every := s.TickEvery
+	if every <= 0 {
+		every = tickEvery
+	}
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		s.tick(ctx)
@@ -80,6 +85,13 @@ func (s *Service) loop(ctx context.Context) {
 }
 
 func (s *Service) tick(ctx context.Context) {
+	s.failInterrupted(ctx)
+	// A snapshot needs the root key: while the server is sealed nothing is
+	// taken, and a snapshot that came due meanwhile is taken at the first
+	// check after unsealing.
+	if s.Keys.Sealed() {
+		return
+	}
 	next, err := s.nextAt(ctx)
 	if err != nil {
 		s.Log.ErrorContext(ctx, "backup schedule", "err", err)
@@ -123,8 +135,13 @@ func (s *Service) nextAt(ctx context.Context) (*time.Time, error) {
 }
 
 // failInterrupted marks snapshots left running by a stopped server as failed.
-// It runs only when no process is taking a snapshot.
+// A running snapshot holds the snapshot lock until it is recorded, so
+// running records found while no process holds the lock were left by a
+// server that stopped, this one or another replica.
 func (s *Service) failInterrupted(ctx context.Context) {
+	if n, err := s.DB.CountRunningBackupSnapshots(ctx); err != nil || n == 0 {
+		return
+	}
 	conn, ok, err := s.lock(ctx)
 	if err != nil {
 		s.Log.ErrorContext(ctx, "backup lock", "err", err)
@@ -187,6 +204,12 @@ func (s *Service) begin(ctx context.Context, origin string) (*run, error) {
 	}
 	r := &run{id: uuid.NewV7(), origin: origin, started: s.now(), conn: conn}
 	q := gen.New(conn)
+	if n, err := q.FailRunningBackupSnapshots(ctx); err != nil {
+		unlock(conn)
+		return nil, err
+	} else if n > 0 {
+		s.Log.WarnContext(ctx, "snapshots interrupted by a stopped server marked failed", "count", n)
+	}
 	if r.targets, err = q.ListBackupTargets(ctx); err != nil || len(r.targets) == 0 {
 		unlock(conn)
 		if err == nil {
@@ -240,6 +263,15 @@ func (s *Service) execute(ctx context.Context, r *run) {
 			_ = f.Close()
 			_ = os.Remove(f.Name())
 		}()
+	}
+	if errors.Is(err, seal.ErrSealed) {
+		// The server was sealed meanwhile: the snapshot is not taken and not
+		// recorded, and a scheduled one is taken again after unsealing.
+		s.Log.WarnContext(ctx, "the server is sealed: snapshot not taken", "origin", r.origin)
+		if err := s.DB.DeleteBackupRun(context.WithoutCancel(ctx), r.id); err != nil {
+			s.Log.ErrorContext(ctx, "drop the records of a snapshot not taken", "err", err)
+		}
+		return
 	}
 	var failed, pushed, pruneFailed []string
 	pruned := map[string]int{}
@@ -311,13 +343,46 @@ func (s *Service) execute(ctx context.Context, r *run) {
 	audit.RecordBestEffort(context.WithoutCancel(ctx), s.DB.Queries, s.Log, ev)
 }
 
+// Attempts to take a snapshot with the root key the instance uses: a
+// rotation committing meanwhile changes it.
+const (
+	exportAttempts = 3
+	exportRetry    = 500 * time.Millisecond
+)
+
 // writeSnapshot exports the database to a temporary file, encrypted to the
-// backup public key when one is set.
+// backup public key when one is set. The snapshot escrows and opens with
+// one root key: when the root key this server holds is not the instance's,
+// as right after a rotation, it tries again. A server still holding a key
+// the instance replaced is sealed, and writeSnapshot returns seal.ErrSealed.
 func (s *Service) writeSnapshot(ctx context.Context, r *run) (*os.File, int64, error) {
-	root, err := s.Keys.Root()
-	if err != nil {
-		return nil, 0, err
+	for attempt := 1; ; attempt++ {
+		root, err := s.Keys.Root()
+		if err != nil {
+			return nil, 0, err
+		}
+		f, size, err := s.exportTo(ctx, r, root)
+		if !errors.Is(err, ErrRootKeyChanged) {
+			return f, size, err
+		}
+		if f != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+		}
+		if attempt == exportAttempts {
+			s.Keys.Reseal(root)
+			s.Log.WarnContext(ctx, "the root key was rotated on another server: this server is sealed until it is unsealed with the new root key or restarted with it")
+			return nil, 0, seal.ErrSealed
+		}
+		select {
+		case <-ctx.Done():
+			return nil, 0, ctx.Err()
+		case <-time.After(exportRetry):
+		}
 	}
+}
+
+func (s *Service) exportTo(ctx context.Context, r *run, root crypto.Key) (*os.File, int64, error) {
 	f, err := os.CreateTemp("", "envark-snapshot-*")
 	if err != nil {
 		return nil, 0, err

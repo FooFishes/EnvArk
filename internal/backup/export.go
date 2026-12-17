@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 // excludedTables never go into a snapshot: migration bookkeeping belongs to
@@ -23,6 +24,11 @@ var excludedTables = []string{"goose_db_version", "backup_snapshots", "cli_token
 
 // ErrNotInitialized means there is nothing to snapshot yet.
 var ErrNotInitialized = errors.New("backup: instance is not initialized")
+
+// ErrRootKeyChanged means the root key given to Export is not the one the
+// instance uses: a snapshot taken with it would not open with the escrow it
+// carries.
+var ErrRootKeyChanged = errors.New("backup: the root key is not the instance's")
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -184,6 +190,11 @@ func Export(ctx context.Context, db interface {
 	}
 	if err != nil {
 		return Header{}, fmt.Errorf("read instance: %w", err)
+	}
+	// The escrow and the body must open with one root key; the transaction
+	// sees the instance as of one moment, so check the key against it here.
+	if !seal.VerifyCheckValue(opts.Root, h.RootKeyCheck) {
+		return Header{}, ErrRootKeyChanged
 	}
 	tables, err := loadTables(ctx, tx)
 	if err != nil {

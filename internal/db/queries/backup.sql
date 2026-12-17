@@ -56,6 +56,10 @@ update backup_snapshots
 set status = 'failure', finished_at = now(), error_code = 'interrupted', error_detail = 'server stopped before the snapshot finished'
 where status = 'running';
 
+-- name: DeleteBackupRun :exec
+-- A run the server could not take, being sealed meanwhile, leaves no records.
+delete from backup_snapshots where run_id = $1;
+
 -- name: ListBackupSnapshots :many
 select *
 from backup_snapshots
@@ -65,12 +69,13 @@ order by started_at desc, id desc
 limit @row_limit;
 
 -- name: LatestBackupRun :many
--- Every row of the most recent run that has finished.
+-- Every row of the most recent run that has finished on every target; a run
+-- still pushing to some target does not count yet.
 select *
 from backup_snapshots
 where run_id = (
     select s.run_id from backup_snapshots s
-    where s.status <> 'running'
+    where not exists (select 1 from backup_snapshots r where r.run_id = s.run_id and r.status = 'running')
     order by s.started_at desc, s.id desc
     limit 1
 )
