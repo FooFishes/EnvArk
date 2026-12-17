@@ -65,8 +65,29 @@ describe('private CA list', () => {
     expect(within(region).queryByRole('button', { name: '新建 CA' })).toBeNull();
   });
 
-  it('forbids members without 私有 CA and hides the tab', async () => {
-    renderApp(PAGE, 'bob');
+  it('offers members without 私有 CA the CA certificates to download, and nothing else', async () => {
+    const { user } = renderApp(PAGE, 'bob');
+    const region = await frame();
+    const table = await within(region).findByRole('table');
+    // Names and kinds only: no subject, no expiry, no link into a CA.
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((c) => c.textContent),
+    ).toEqual(['名称', '类型', '操作']);
+    expect(within(table).queryAllByRole('link')).toHaveLength(0);
+    expect(within(table).queryByText('mtls')).toBeNull();
+    const services = within(table).getByRole('rowheader', { name: 'services' }).closest('tr') as HTMLElement;
+    expect(within(services).getByText('中间 CA')).toBeTruthy();
+    await user.click(within(services).getByRole('button', { name: '下载 services 的证书链' }));
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+    const root = within(table).getByRole('rowheader', { name: 'acme-root' }).closest('tr') as HTMLElement;
+    expect(within(root).queryByRole('button', { name: /证书链$/ })).toBeNull();
+    expect(within(region).queryByRole('button', { name: '新建 CA' })).toBeNull();
+  });
+
+  it('forbids members without 私有 CA to open a CA', async () => {
+    renderApp(`${PAGE}/services`, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();
   });
 });

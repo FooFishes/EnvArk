@@ -3,11 +3,13 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { ShieldCheck } from 'lucide-react';
 import { type CSSProperties, type MouseEvent, useState } from 'react';
-import { listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { getMetaOptions, getOrgAccessOptions, listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca, TemplateRef } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { EMPTY } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
+import { canViewCA } from './access';
+import { CACertificates } from './CACertificates';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -39,8 +41,16 @@ export function caTree(cas: Ca[], templates: TemplateRef[] = []): TreeRow[] {
   return out;
 }
 
-/** 证书 / 私有 CA: the root CAs and the intermediate CAs below them. */
+/** 证书 / 私有 CA: the CAs for holders of view, else the CA certificates to download. */
 export function CAList({ org }: { org: string }) {
+  const { data: meta } = useQuery(getMetaOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  if (!access) return null;
+  return canViewCA(meta, access) ? <CATree org={org} /> : <CACertificates org={org} />;
+}
+
+/** The root CAs and the intermediate CAs below them. */
+function CATree({ org }: { org: string }) {
   const navigate = useNavigate();
   const { data, isPending } = useQuery(listCasOptions({ path: { org } }));
   const [creating, setCreating] = useState(false);

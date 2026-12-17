@@ -83,11 +83,13 @@ describe('certificate list', () => {
     expect(screen.queryByRole('button', { name: '上传证书' })).toBeNull();
   });
 
-  it('forbids members without the certificate group', async () => {
+  it('sends members without the certificate group to the CA certificates', async () => {
     withoutHosted();
-    renderApp(`/o/${ORG}/certs`, 'bob');
-    expect(await screen.findByText('无权访问')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: '证书' })).toBeNull();
+    const { router } = renderApp(`/o/${ORG}/certs`, 'bob');
+    const region = await screen.findByRole('region', { name: '私有 CA' });
+    expect(router.state.location.pathname).toBe(`/o/${ORG}/ca`);
+    expect(within(region).queryByRole('link', { name: '托管证书' })).toBeNull();
+    expect(screen.getByRole('link', { name: '证书' })).toBeTruthy();
   });
 });
 

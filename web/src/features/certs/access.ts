@@ -30,9 +30,17 @@ export function canViewHosted(
   return permission(access, HOSTED) !== 'none' || Boolean(projects?.projects.some((p) => p.certificates));
 }
 
-/** Whether 私有 CA shows: delivered by the server and granted at least view on 私有 CA 与签发模板. */
+/** Whether the CAs themselves show: delivered by the server and granted at least view on 私有 CA 与签发模板. */
 export function canViewCA(meta: MetaOutputBody | undefined, access: OrgAccessOutputBody | undefined) {
   return hasCapability(meta, 'private_ca') && permission(access, PRIVATE_CA) !== 'none';
+}
+
+/**
+ * Whether the 私有 CA tab shows: delivered by the server. Every member may
+ * download CA certificates; only holders of view see the CAs themselves.
+ */
+export function canOpenCATab(meta: MetaOutputBody | undefined) {
+  return hasCapability(meta, 'private_ca');
 }
 
 /** Whether 证书 shows: either of its tabs does. */
@@ -41,7 +49,7 @@ export function canViewCerts(
   access: OrgAccessOutputBody | undefined,
   projects: ListProjectsResponse | undefined,
 ) {
-  return canViewHosted(meta, access, projects) || canViewCA(meta, access);
+  return canViewHosted(meta, access, projects) || canOpenCATab(meta);
 }
 
 /** The tabs of 证书 the caller can open. */
@@ -49,7 +57,7 @@ export function useCertTabs(org: string): { hosted: boolean; ca: boolean } {
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
   const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
-  return { hosted: canViewHosted(meta, access, projects), ca: canViewCA(meta, access) };
+  return { hosted: canViewHosted(meta, access, projects), ca: canOpenCATab(meta) };
 }
 
 /** The projects whose certificates the caller sees, and those they may upload to. */
@@ -78,14 +86,21 @@ export async function requireCerts(qc: QueryClient, org: string): Promise<OrgAcc
   ]);
   if (!hasCapability(meta, 'certificates')) throw notFound();
   if (!canViewHosted(meta, access, projects)) {
-    // Holders of 私有 CA only land on their tab.
-    if (canViewCA(meta, access)) throw redirect({ to: '/o/$org/ca', params: { org } });
+    // Without hosted certificates, members land on the CA certificates they may download.
+    if (canOpenCATab(meta)) throw redirect({ to: '/o/$org/ca', params: { org } });
     throw new ApiError(403, 'forbidden', '');
   }
   return access;
 }
 
-/** For the 私有 CA routes: missing unless delivered, forbidden without view. */
+/** For the 私有 CA tab: missing unless delivered; open to every member. */
+export async function requireCATab(qc: QueryClient, org: string): Promise<OrgAccessOutputBody> {
+  const [meta, access] = await Promise.all([loadMeta(qc), requireOrg(qc, org)]);
+  if (!canOpenCATab(meta)) throw notFound();
+  return access;
+}
+
+/** For the page of one CA: missing unless delivered, forbidden without view. */
 export async function requireCA(qc: QueryClient, org: string): Promise<OrgAccessOutputBody> {
   const [meta, access] = await Promise.all([loadMeta(qc), requireOrg(qc, org)]);
   if (!hasCapability(meta, 'private_ca')) throw notFound();

@@ -11,11 +11,11 @@ import {
   listCasQueryKey,
   revokeCaMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
-import { getCaCertificate } from '@/api/gen/sdk.gen';
 import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { useCADownload } from './CACertificates';
 import { IssuedSection, TemplatesSection } from './CAIssuance';
 import { Section } from './CASection';
 import { CertItems, Extension } from './CertDetail';
@@ -30,16 +30,6 @@ import {
   revokeReasons,
 } from './labels';
 import { NewCADialog } from './NewCADialog';
-
-/** Saves text as a file through a temporary link. */
-function save(text: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/x-x509-ca-cert' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /** A CA: its certificate, its place in the tree, and the CAs it signed. */
 export function CADetail({ org, name }: { org: string; name: string }) {
@@ -61,18 +51,8 @@ export function CADetail({ org, name }: { org: string; name: string }) {
   const expired = expiry.status === 'expired';
   const revoked = Boolean(c.revocation);
 
-  const download = async (chain: boolean) => {
-    try {
-      const { data } = await getCaCertificate({
-        path: { org, ca: name },
-        query: { chain },
-        throwOnError: true,
-      });
-      save(data.pem, data.file_name);
-    } catch (err) {
-      toast(errorMessage(err));
-    }
-  };
+  const downloadCA = useCADownload(org);
+  const download = (chain: boolean) => downloadCA(name, chain);
 
   const confirmDelete = async () => {
     setError(undefined);

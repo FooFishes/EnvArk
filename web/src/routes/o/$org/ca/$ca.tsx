@@ -1,10 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { getCaOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { requireCA } from '@/features/certs/access';
 import { CADetail } from '@/features/certs/CADetail';
 import styles from '@/features/certs/Certs.module.css';
 import { TopBar } from '@/features/shell/TopBar';
 
 export const Route = createFileRoute('/o/$org/ca/$ca')({
+  // The CA itself needs view on 私有 CA 与签发模板.
+  beforeLoad: ({ context, params }) => requireCA(context.queryClient, params.org),
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(getCaOptions({ path: { org: params.org, ca: params.ca } })),
   component: Page,

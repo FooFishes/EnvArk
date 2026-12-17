@@ -91,6 +91,12 @@ func Register(api *httpapi.API, s *Service) {
 	})
 	dl.Security = httpapi.SessionOrMachineAuth
 	huma.Register(api.V1, dl, s.certificate)
+	names := reg(huma.Operation{
+		OperationID: "listCACertificates", Method: http.MethodGet, Path: "/orgs/{org}/ca-certificates", Summary: "The CAs whose certificate a member may download",
+		Description: "Every member and machine identity of the organization may list them: only names and kinds, to download each certificate. Revoked CAs are left out.",
+	})
+	names.Security = httpapi.SessionOrMachineAuth
+	huma.Register(api.V1, names, s.certificates)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteCA", Method: http.MethodDelete, Path: c + "/{ca}", Summary: "Delete a CA that has no CAs below it", DefaultStatus: http.StatusNoContent}), s.delete)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "revokeCA", Method: http.MethodPost, Path: c + "/{ca}/revoke", Summary: "Revoke an intermediate CA: its parent lists it in the CRL at once"}), s.revoke)
 	huma.Register(api.V1, huma.Operation{
@@ -493,6 +499,40 @@ func (s *Service) get(ctx context.Context, in *CAParam) (*CADetailOutput, error)
 		return nil, err
 	}
 	return s.detail(ctx, acc, c, parent)
+}
+
+// CACertificateRef is a CA as every member sees it: enough to download its certificate.
+type CACertificateRef struct {
+	Name string `json:"name"`
+	Kind string `json:"kind" enum:"root,intermediate" doc:"An intermediate CA also offers its chain up to the root"`
+}
+
+// CACertificateListOutput lists the CAs whose certificate may be downloaded.
+type CACertificateListOutput struct {
+	Body struct {
+		CAs []CACertificateRef `json:"cas"`
+	}
+}
+
+func (s *Service) certificates(ctx context.Context, in *OrgParam) (*CACertificateListOutput, error) {
+	// CA certificates are public: anyone in the organization finds them.
+	acc, err := s.Access.ForOrg(ctx, in.Org)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.ListCAs(ctx, acc.Org.ID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	out := &CACertificateListOutput{}
+	out.Body.CAs = []CACertificateRef{}
+	for _, r := range rows {
+		if r.RevokedAt != nil {
+			continue
+		}
+		out.Body.CAs = append(out.Body.CAs, CACertificateRef{Name: r.Name, Kind: r.Kind})
+	}
+	return out, nil
 }
 
 // CACertificateInput asks for a CA certificate, alone or with its chain.

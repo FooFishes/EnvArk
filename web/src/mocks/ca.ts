@@ -352,6 +352,14 @@ export const caHandlers = [
     return HttpResponse.json(detail(u, c));
   }),
 
+  // Every member finds the CAs to download, by name and kind only.
+  http.get(`${ORG}/ca-certificates`, ({ params }) => {
+    const u = caller(params.org);
+    if (u instanceof Response) return u;
+    const shown = cas.filter((c) => !c.revoked_at).sort((a, b) => a.name.localeCompare(b.name));
+    return HttpResponse.json({ cas: shown.map((c) => ({ name: c.name, kind: c.kind })) });
+  }),
+
   http.get(`${ORG}/cas/:ca/certificate`, ({ params, request }) => {
     const u = caller(params.org);
     if (u instanceof Response) return u;
