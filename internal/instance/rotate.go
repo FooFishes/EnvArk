@@ -186,7 +186,7 @@ func rotationRoot(key string, shares []string) (crypto.Key, error) {
 	if len(shares) == 0 {
 		return crypto.Key{}, errors.New("no key")
 	}
-	parts := make([][]byte, 0, len(shares))
+	parts := make([]seal.Share, 0, len(shares))
 	for _, sh := range shares {
 		b, err := seal.ParseShare(sh)
 		if err != nil {

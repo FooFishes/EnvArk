@@ -37,7 +37,7 @@ const (
 	CodeWrongRootKey     = "wrong_root_key"
 	CodeInvalidShare     = "invalid_share"
 	CodeShareDuplicate   = "share_duplicate"
-	CodeSharesOff        = "shares_off"
+	CodeShareOtherSet    = "share_other_set"
 	CodeCustodyUnchanged = "custody_unchanged"
 	CodeInvalidShares    = "invalid_shares"
 	CodeSwitchExpired    = "switch_expired"
@@ -55,21 +55,49 @@ func switchKey(id string) string { return "envark:custody-switch:" + id }
 // only.
 type unsealProgress struct {
 	mu     sync.Mutex
-	shares [][]byte
-	last   time.Time
+	shares []seal.Share
+	// first is when the first of the shares was entered: the rest are due
+	// within shareTTL of it.
+	first time.Time
 }
 
 // taken returns the shares still waiting, dropping them once they are stale.
-func (u *unsealProgress) taken(now time.Time) [][]byte {
-	if len(u.shares) > 0 && now.Sub(u.last) > shareTTL {
+func (u *unsealProgress) taken(now time.Time) []seal.Share {
+	if len(u.shares) > 0 && now.Sub(u.first) > shareTTL {
 		u.reset()
 	}
 	return u.shares
 }
 
+// errShareDuplicate means the share was entered already.
+var errShareDuplicate = errors.New("share entered already")
+
+// add takes one more share at now. Once the shares make up as many as their
+// set needs, it returns them to combine. A share of another set than the
+// ones entered, or one entered already, is refused and the others stay.
+func (u *unsealProgress) add(part seal.Share, now time.Time) ([]seal.Share, error) {
+	taken := u.taken(now)
+	for _, p := range taken {
+		if p.Set != part.Set {
+			return nil, seal.ErrShareSetMismatch
+		}
+		if p.ID() == part.ID() {
+			return nil, errShareDuplicate
+		}
+	}
+	if len(taken) == 0 {
+		u.first = now
+	}
+	u.shares = append(u.shares, part)
+	if len(u.shares) < part.Threshold {
+		return nil, nil
+	}
+	return u.shares, nil
+}
+
 func (u *unsealProgress) reset() {
 	for _, s := range u.shares {
-		clear(s)
+		s.Clear()
 	}
 	u.shares = nil
 }
@@ -151,7 +179,11 @@ func (s *Service) status(ctx context.Context, admin string) (*UnsealOutput, erro
 		out.Body.Threshold = int(*inst.UnsealThreshold)
 	}
 	s.unseal.mu.Lock()
-	out.Body.Provided = len(s.unseal.taken(time.Now()))
+	// Shares entered so far tell how many their set needs, which may differ
+	// from the shares handed out last.
+	if taken := s.unseal.taken(time.Now()); len(taken) > 0 {
+		out.Body.Provided, out.Body.Threshold = len(taken), taken[0].Threshold
+	}
 	s.unseal.mu.Unlock()
 	return out, nil
 }
@@ -203,9 +235,8 @@ func (s *Service) unsealEnter(ctx context.Context, in *UnsealInput) (*UnsealOutp
 		}
 		return s.open(ctx, inst, root, "key", "body.key", us.Username)
 	}
-	if inst.UnsealThreshold == nil {
-		return nil, apierr.Invalid(apierr.Field("body.share", CodeSharesOff, "the root key was kept whole"))
-	}
+	// Shares handed out before a custody switch still unseal: each share
+	// carries its set and how many of the set rebuild the key.
 	part, err := seal.ParseShare(share)
 	if err != nil {
 		s.refused(ctx, "shares", us.Username)
@@ -213,20 +244,21 @@ func (s *Service) unsealEnter(ctx context.Context, in *UnsealInput) (*UnsealOutp
 	}
 	u := &s.unseal
 	u.mu.Lock()
-	now := time.Now()
-	for _, p := range u.taken(now) {
-		if seal.ShareID(p) == seal.ShareID(part) {
-			u.mu.Unlock()
+	complete, err := u.add(part, time.Now())
+	if err != nil || complete == nil {
+		u.mu.Unlock()
+		if err != nil {
+			part.Clear()
+		}
+		switch {
+		case errors.Is(err, seal.ErrShareSetMismatch):
+			return nil, apierr.Invalid(apierr.Field("body.share", CodeShareOtherSet, "this share was handed out with another set than the shares entered so far"))
+		case err != nil:
 			return nil, apierr.Invalid(apierr.Field("body.share", CodeShareDuplicate, "this share was entered already"))
 		}
-	}
-	u.shares = append(u.shares, part)
-	u.last = now
-	if len(u.shares) < int(*inst.UnsealThreshold) {
-		u.mu.Unlock()
 		return s.status(ctx, us.Username)
 	}
-	root, err := seal.Combine(u.shares)
+	root, err := seal.Combine(complete)
 	u.reset()
 	u.mu.Unlock()
 	if err != nil {

@@ -87,6 +87,7 @@ func TestIntegrationManualUnseal(t *testing.T) {
 	if len(sw.Shares) != 5 || sw.RootKey != "" || sw.SwitchID == "" {
 		t.Fatalf("switch: %d shares, key %v", len(sw.Shares), sw.RootKey != "")
 	}
+	sw0 := sw
 	c.must("GET", "/instance/root-key", nil, &rk)
 	if rk.Custody != "auto" {
 		t.Fatalf("switched before confirming: %+v", rk)
@@ -229,7 +230,39 @@ func TestIntegrationManualUnseal(t *testing.T) {
 	if _, err := restart(t, manual); err == nil {
 		t.Fatal("automatic custody started without a key")
 	}
-	if _, err := restart(t, auto); err != nil {
+	back, err := restart(t, auto)
+	if err != nil {
 		t.Fatalf("restart with the key: %v", err)
+	}
+
+	// Kept whole now, the shares handed out before still unseal, with the
+	// number of shares their own set needs.
+	shares := sw0.Shares
+	b := newClient(t, back)
+	b.login("alice", backupPW)
+	b.must("POST", "/auth/reauth", map[string]string{"password": backupPW}, nil)
+	sw = switchView{}
+	b.must("POST", "/instance/root-key/switch", map[string]any{"custody": "manual"}, &sw)
+	b.must("POST", "/instance/root-key/switch/"+sw.SwitchID, nil, &rk)
+	if rk.Custody != "manual" || rk.Shares != 0 {
+		t.Fatalf("manual, whole key: %+v", rk)
+	}
+	sealed3, err := restart(t, manual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s3 := newClient(t, sealed3)
+	s3.must("POST", "/unseal/login", map[string]string{"username": "alice", "password": backupPW}, nil)
+	s3.must("POST", "/unseal", map[string]string{"share": shares[1]}, &st)
+	if !st.Sealed || st.Provided != 1 || st.Threshold != 3 {
+		t.Fatalf("earlier share: %+v", st)
+	}
+	// A share of another set is refused and the entered ones stay.
+	foreign, _ := seal.Split(crypto.NewKey(), 2, 2)
+	s3.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.share", "share_other_set", "POST", "/unseal", map[string]string{"share": foreign[0]})
+	s3.must("POST", "/unseal", map[string]string{"share": shares[3]}, &st)
+	s3.must("POST", "/unseal", map[string]string{"share": shares[2]}, &st)
+	if st.Sealed {
+		t.Fatalf("earlier shares did not unseal: %+v", st)
 	}
 }

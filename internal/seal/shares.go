@@ -1,6 +1,7 @@
 package seal
 
 import (
+	"crypto/rand"
 	"encoding/base32"
 	"errors"
 	"fmt"
@@ -17,10 +18,39 @@ const (
 	MaxShares = 10
 )
 
-// ErrInvalidShare means a share is not one of ours.
-var ErrInvalidShare = errors.New("seal: invalid share")
+var (
+	// ErrInvalidShare means a share is not one of ours.
+	ErrInvalidShare = errors.New("seal: invalid share")
+	// ErrShareSetMismatch means shares handed out at different times were
+	// put together: they never rebuild a key.
+	ErrShareSetMismatch = errors.New("seal: shares of different sets")
+	// ErrTooFewShares means fewer shares than their set needs.
+	ErrTooFewShares = errors.New("seal: too few shares")
+)
 
 var shareEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// setSize is the length of the set identifier every share starts with.
+const setSize = 4
+
+// shareLen is the length of a share: the set identifier, the threshold and
+// the Shamir share of the key.
+const shareLen = setSize + 1 + crypto.KeySize + shamir.ShareOverhead
+
+// Share is one share of a root key. Every share carries the set it was
+// handed out with and how many shares of that set rebuild the key, so a
+// complete set unseals whatever the instance's current threshold is.
+type Share struct {
+	Set       [setSize]byte
+	Threshold int
+	data      []byte
+}
+
+// ID tells shares of a set apart: two shares with the same ID are the same share.
+func (s Share) ID() byte { return s.data[len(s.data)-1] }
+
+// Clear wipes the share from memory.
+func (s Share) Clear() { clear(s.data) }
 
 // Split cuts root into n shares, any threshold of which rebuild it. Each is
 // rendered as groups of four characters, like the recovery code.
@@ -32,31 +62,56 @@ func Split(root crypto.Key, n, threshold int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	var set [setSize]byte
+	if _, err := rand.Read(set[:]); err != nil {
+		return nil, err
+	}
 	out := make([]string, len(parts))
 	for i, p := range parts {
-		out[i] = group(shareEncoding.EncodeToString(p))
+		b := make([]byte, 0, shareLen)
+		b = append(b, set[:]...)
+		b = append(b, byte(threshold))
+		b = append(b, p...)
+		out[i] = group(shareEncoding.EncodeToString(b))
 	}
 	return out, nil
 }
 
 // ParseShare reads a share as Split renders it; case, spaces and dashes do
 // not matter.
-func ParseShare(s string) ([]byte, error) {
+func ParseShare(s string) (Share, error) {
 	clean := strings.ToUpper(strings.NewReplacer("-", "", " ", "", "\n", "", "\r", "", "\t", "").Replace(s))
 	b, err := shareEncoding.DecodeString(clean)
-	if err != nil || len(b) != crypto.KeySize+shamir.ShareOverhead {
-		return nil, ErrInvalidShare
+	if err != nil || len(b) != shareLen {
+		return Share{}, ErrInvalidShare
 	}
-	return b, nil
+	sh := Share{Threshold: int(b[setSize]), data: b[setSize+1:]}
+	copy(sh.Set[:], b[:setSize])
+	if sh.Threshold < 2 || sh.Threshold > MaxShares {
+		return Share{}, ErrInvalidShare
+	}
+	return sh, nil
 }
 
-// ShareID tells shares apart: two shares with the same ID are the same share.
-func ShareID(share []byte) byte { return share[len(share)-1] }
-
-// Combine rebuilds a root key from enough shares. Wrong shares give a wrong
-// key, which the instance's check value then refuses.
-func Combine(shares [][]byte) (crypto.Key, error) {
-	b, err := shamir.Combine(shares)
+// Combine rebuilds a root key from enough shares of one set. Shares of
+// different sets give ErrShareSetMismatch, too few ErrTooFewShares; shares
+// of some other key give a wrong key, which the instance's check value then
+// refuses.
+func Combine(shares []Share) (crypto.Key, error) {
+	if len(shares) == 0 {
+		return crypto.Key{}, ErrTooFewShares
+	}
+	parts := make([][]byte, 0, len(shares))
+	for _, s := range shares {
+		if s.Set != shares[0].Set || s.Threshold != shares[0].Threshold {
+			return crypto.Key{}, ErrShareSetMismatch
+		}
+		parts = append(parts, s.data)
+	}
+	if len(parts) < shares[0].Threshold {
+		return crypto.Key{}, ErrTooFewShares
+	}
+	b, err := shamir.Combine(parts)
 	if err != nil {
 		return crypto.Key{}, ErrInvalidShare
 	}

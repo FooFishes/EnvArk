@@ -13,8 +13,8 @@ func TestSplitCombine(t *testing.T) {
 	if err != nil || len(shares) != 5 {
 		t.Fatalf("split: %v %d", err, len(shares))
 	}
-	parse := func(ss ...string) [][]byte {
-		var out [][]byte
+	parse := func(ss ...string) []Share {
+		var out []Share
 		for _, s := range ss {
 			b, err := ParseShare(s)
 			if err != nil {
@@ -29,12 +29,30 @@ func TestSplitCombine(t *testing.T) {
 	if err != nil || got != root {
 		t.Fatalf("combine: %v", err)
 	}
-	// Two give some other key.
-	if got, err := Combine(parse(shares[0], shares[1])); err == nil && got == root {
-		t.Fatal("two shares rebuilt the key")
+	// Two are too few for their set.
+	if _, err := Combine(parse(shares[0], shares[1])); err != ErrTooFewShares {
+		t.Fatalf("two shares: %v", err)
 	}
-	if ShareID(parse(shares[1])[0]) == ShareID(parse(shares[3])[0]) {
+	if parse(shares[1])[0].ID() == parse(shares[3])[0].ID() {
 		t.Fatal("shares share an ID")
+	}
+	// A set split later, with another threshold, still rebuilds the key on
+	// its own; mixing the two sets is refused instead of giving a wrong key.
+	later, err := Split(root, 3, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Combine(parse(later[2], later[0])); err != nil || got != root {
+		t.Fatalf("later set: %v", err)
+	}
+	if got, err := Combine(parse(shares[0], shares[1], shares[2])); err != nil || got != root {
+		t.Fatalf("earlier set: %v", err)
+	}
+	if _, err := Combine(parse(shares[0], later[1], shares[2])); err != ErrShareSetMismatch {
+		t.Fatalf("mixed sets: %v", err)
+	}
+	if p := parse(later[0])[0]; p.Threshold != 2 || p.Set == parse(shares[0])[0].Set {
+		t.Fatalf("later share: %+v", p)
 	}
 	for _, bad := range []string{"", "ABCD", shares[0][:len(shares[0])-4], "!!!!"} {
 		if _, err := ParseShare(bad); err == nil {

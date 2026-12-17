@@ -1,11 +1,13 @@
 package instance
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 func TestRecoveryCodeRoundTrip(t *testing.T) {
@@ -90,5 +92,78 @@ func TestNewOrgSlug(t *testing.T) {
 	}
 	if len(seen) < 199 {
 		t.Fatalf("only %d distinct slugs in 200", len(seen))
+	}
+}
+
+func parseShares(t *testing.T, ss ...string) []seal.Share {
+	t.Helper()
+	out := make([]seal.Share, 0, len(ss))
+	for _, s := range ss {
+		p, err := seal.ParseShare(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// Shares are dropped ten minutes after the first one, however recently the
+// others came.
+func TestUnsealSharesExpireFromTheFirst(t *testing.T) {
+	root := crypto.NewKey()
+	set, _ := seal.Split(root, 5, 3)
+	sh := parseShares(t, set...)
+	var u unsealProgress
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if got, err := u.add(sh[0], t0); err != nil || got != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if got, err := u.add(sh[1], t0.Add(9*time.Minute)); err != nil || got != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if n := len(u.taken(t0.Add(shareTTL + time.Second))); n != 0 {
+		t.Fatalf("%d shares kept past ten minutes after the first", n)
+	}
+	// A fresh start counts from its own first share.
+	if _, err := u.add(sh[2], t0.Add(11*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.add(sh[2], t0.Add(12*time.Minute)); err == nil {
+		t.Fatal("duplicate share taken")
+	}
+	if _, err := u.add(sh[3], t0.Add(12*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := u.add(sh[4], t0.Add(13*time.Minute))
+	if err != nil || len(got) != 3 {
+		t.Fatalf("complete set: %d %v", len(got), err)
+	}
+	if k, err := seal.Combine(got); err != nil || k != root {
+		t.Fatalf("combine: %v", err)
+	}
+}
+
+// Shares handed out with another threshold, before a custody switch, still
+// make up a set of their own; a share of another set is refused and the
+// shares entered stay.
+func TestUnsealSharesOfEarlierSet(t *testing.T) {
+	root := crypto.NewKey()
+	early, _ := seal.Split(root, 3, 2)
+	later, _ := seal.Split(root, 5, 4)
+	var u unsealProgress
+	now := time.Now()
+	if _, err := u.add(parseShares(t, early[0])[0], now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.add(parseShares(t, later[0])[0], now); !errors.Is(err, seal.ErrShareSetMismatch) {
+		t.Fatalf("mixed sets: %v", err)
+	}
+	got, err := u.add(parseShares(t, early[2])[0], now)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("earlier set with its own threshold: %d %v", len(got), err)
+	}
+	if k, err := seal.Combine(got); err != nil || k != root {
+		t.Fatalf("combine: %v", err)
 	}
 }
