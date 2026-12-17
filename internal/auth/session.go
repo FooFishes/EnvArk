@@ -98,6 +98,16 @@ func (s *Sessions) save(ctx context.Context, sess *Session) error {
 
 // Lookup returns the session for a cookie token and records activity.
 func (s *Sessions) Lookup(ctx context.Context, token string) (*Session, error) {
+	return s.lookup(ctx, token, true)
+}
+
+// LookupIdle returns the session for a cookie token without recording
+// activity: the request was sent while the user was away, such as a poll.
+func (s *Sessions) LookupIdle(ctx context.Context, token string) (*Session, error) {
+	return s.lookup(ctx, token, false)
+}
+
+func (s *Sessions) lookup(ctx context.Context, token string, active bool) (*Session, error) {
 	if token == "" {
 		return nil, ErrNoSession
 	}
@@ -120,7 +130,7 @@ func (s *Sessions) Lookup(ctx context.Context, token string) (*Session, error) {
 		return nil, ErrNoSession
 	}
 	// Refresh the idle timer at most once a minute.
-	if !sess.MFAPending && now.Sub(sess.LastSeenAt) > time.Minute {
+	if active && !sess.MFAPending && now.Sub(sess.LastSeenAt) > time.Minute {
 		sess.LastSeenAt = now
 		if err := s.save(ctx, &sess); err != nil && !errors.Is(err, ErrNoSession) {
 			return nil, err

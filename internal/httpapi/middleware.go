@@ -228,6 +228,9 @@ func (a *Authenticator) Recheck(ctx huma.Context) (*auth.Principal, error) {
 	return p, nil
 }
 
+// IdleHeader marks a request the Web console sent while the user was away.
+const IdleHeader = "X-Envark-Idle"
+
 // authenticate loads the caller of an operation with a security requirement.
 func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip string) (*auth.Principal, *apierr.Problem) {
 	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
@@ -243,7 +246,13 @@ func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip st
 	if err != nil {
 		return nil, apierr.Unauthenticated()
 	}
-	sess, err := a.Sessions.Lookup(ctx.Context(), cookie.Value)
+	lookup := a.Sessions.Lookup
+	// The Web console marks requests sent while the user is away, such as
+	// polls; they do not keep the session alive.
+	if ctx.Header(IdleHeader) != "" {
+		lookup = a.Sessions.LookupIdle
+	}
+	sess, err := lookup(ctx.Context(), cookie.Value)
 	if err != nil {
 		if !errors.Is(err, auth.ErrNoSession) {
 			a.Log.ErrorContext(ctx.Context(), "look up session", "err", err)
