@@ -212,6 +212,8 @@ export const rootKeyHandlers = [
   http.post(`${API}/instance/root-key/switch`, async ({ request }) => {
     const u = admin();
     if (u instanceof Response) return u;
+    const reauth = requireRecentAuth();
+    if (reauth) return reauth;
     const b = (await request.json()) as SwitchInputBody;
     if (b.custody === st.custody) return problem(409, 'custody_unchanged');
     const n = b.shares ?? 0;

@@ -54,7 +54,7 @@ func restart(t *testing.T, cfg config.Config) (*httptest.Server, error) {
 }
 
 func TestIntegrationManualUnseal(t *testing.T) {
-	srv, _ := testServerDeps(t)
+	srv, deps := testServerDeps(t)
 	cfg, _ := testConfigs.Load(srv.URL)
 	auto := cfg.(config.Config)
 	admin := setupBackupAdmin(t, srv)
@@ -74,6 +74,12 @@ func TestIntegrationManualUnseal(t *testing.T) {
 	c.expect(http.StatusConflict, "custody_unchanged", "POST", "/instance/root-key/switch", map[string]any{"custody": "auto"})
 	c.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.shares", "invalid_shares", "POST", "/instance/root-key/switch", map[string]any{"custody": "manual", "shares": 11, "threshold": 3})
 	c.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.threshold", "invalid_shares", "POST", "/instance/root-key/switch", map[string]any{"custody": "manual", "shares": 3, "threshold": 4})
+
+	// Switching needs a recent proof of identity.
+	env := &identityEnv{deps: deps}
+	env.staleVerification(c)
+	c.expect(http.StatusForbidden, "reauth_required", "POST", "/instance/root-key/switch", map[string]any{"custody": "manual", "shares": 5, "threshold": 3})
+	c.must("POST", "/auth/reauth", map[string]string{"password": backupPW}, nil)
 
 	// Preparing changes nothing until confirmed.
 	var sw switchView

@@ -18,6 +18,7 @@ describe('根密钥', () => {
   });
 
   it('switches to shares once they are saved', async () => {
+    markVerified();
     const { user } = renderApp(PAGE);
     await user.click(await screen.findByRole('button', { name: '切换为手动解封' }));
     const dialog = await screen.findByRole('dialog', { name: '切换为手动解封' });
@@ -49,6 +50,7 @@ describe('根密钥', () => {
   });
 
   it('keeps the custody when the shares are not saved', async () => {
+    markVerified();
     const { user } = renderApp(PAGE);
     await user.click(await screen.findByRole('button', { name: '切换为手动解封' }));
     const dialog = await screen.findByRole('dialog', { name: '切换为手动解封' });
@@ -60,6 +62,16 @@ describe('根密钥', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('自动')).toBeTruthy();
     expect(screen.getByRole('button', { name: '切换为手动解封' })).toBeTruthy();
+  });
+
+  it('asks to confirm identity before switching', async () => {
+    const { user } = renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: '切换为手动解封' }));
+    const dialog = await screen.findByRole('dialog', { name: '切换为手动解封' });
+    await user.type(within(dialog).getByLabelText('输入 手动解封 以确认'), '手动解封');
+    await user.click(within(dialog).getByRole('button', { name: '生成分片' }));
+    expect(await screen.findByRole('dialog', { name: '重新验证身份' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: '保存分片' })).toBeNull();
   });
 
   it('rotates the root key once the key is saved and the kit downloaded', async () => {

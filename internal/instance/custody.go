@@ -350,6 +350,9 @@ func (s *Service) prepareSwitch(ctx context.Context, in *SwitchInput) (*SwitchOu
 	if err != nil {
 		return nil, err
 	}
+	if !p.RecentlyVerified(time.Now(), auth.ReauthWindow) {
+		return nil, apierr.New(http.StatusForbidden, apierr.CodeReauthRequired, "confirm your identity first")
+	}
 	inst, err := s.DB.GetInstance(ctx)
 	if err != nil {
 		return nil, apierr.Internal(err)

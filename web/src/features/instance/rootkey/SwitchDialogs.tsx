@@ -9,6 +9,7 @@ import {
 import type { SwitchOutputBody } from '@/api/gen/types.gen';
 import { downloadText } from '@/features/entry/download';
 import { Dots } from '@/features/project/bits';
+import { useReauth } from '@/features/project/Reauth';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import {
   Button,
@@ -53,6 +54,7 @@ export function ManualDialog({
   const [typed, setTyped] = useState('');
   const prepare = useMutation(prepareCustodySwitchMutation());
   const { reset } = prepare;
+  const { guard, dialog } = useReauth();
   useEffect(() => {
     if (!open) return;
     reset();
@@ -79,93 +81,94 @@ export function ManualDialog({
   const ready = typed === MANUAL && !(split && (sharesError || thresholdError));
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="切换为手动解封"
-      width={520}
-      onSubmit={() => {
-        if (!ready) return;
-        prepare.mutate(
-          { body: split ? { custody: 'manual', shares: n, threshold: k } : { custody: 'manual' } },
-          {
-            onSuccess: (out) => {
-              onOpenChange(false);
-              onPrepared({ custody: 'manual', out, threshold: split ? k : undefined });
-            },
-          },
-        );
-      }}
-      actions={
-        <>
-          <CancelButton onClick={() => onOpenChange(false)} />
-          <Button type="submit" variant="primary" size="lg" disabled={!ready} pending={prepare.isPending}>
-            {split ? '生成分片' : '显示根密钥'}
-          </Button>
-        </>
-      }
-    >
-      <div className={styles.body}>
-        <p className={styles.text}>
-          切换后，服务端每次重启都处于封存状态，由实例管理员在解封页面输入根密钥或分片。根密钥本身不更换。
-        </p>
-        <fieldset className={styles.chips}>
-          <legend>解封方式</legend>
-          <FilterChip pressed={split} onClick={() => setSplit(true)}>
-            分片
-          </FilterChip>
-          <FilterChip pressed={!split} onClick={() => setSplit(false)}>
-            完整根密钥
-          </FilterChip>
-        </fieldset>
-        {split && (
-          <div className={styles.pair}>
-            <Field label="分片数量" error={sharesError}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  size="lg"
-                  inputMode="numeric"
-                  aria-describedby={describedBy}
-                  invalid={invalid}
-                  value={shares}
-                  onChange={(e) => setShares(e.target.value)}
-                />
-              )}
-            </Field>
-            <Field label="解封所需分片" error={thresholdError}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  size="lg"
-                  inputMode="numeric"
-                  aria-describedby={describedBy}
-                  invalid={invalid}
-                  value={threshold}
-                  onChange={(e) => setThreshold(e.target.value)}
-                />
-              )}
-            </Field>
-          </div>
-        )}
-        <Field label={`输入 ${MANUAL} 以确认`}>
-          {({ id }) => (
-            <Input
-              id={id}
-              size="lg"
-              autoComplete="off"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          )}
-        </Field>
-        {failed && (
-          <p role="alert" className={layout.errorText}>
-            {failed}
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="切换为手动解封"
+        width={520}
+        onSubmit={() => {
+          if (!ready) return;
+          void guard('切换为手动解封', async () => {
+            const out = await prepare.mutateAsync({
+              body: split ? { custody: 'manual', shares: n, threshold: k } : { custody: 'manual' },
+            });
+            onOpenChange(false);
+            onPrepared({ custody: 'manual', out, threshold: split ? k : undefined });
+          }).catch(() => {});
+        }}
+        actions={
+          <>
+            <CancelButton onClick={() => onOpenChange(false)} />
+            <Button type="submit" variant="primary" size="lg" disabled={!ready} pending={prepare.isPending}>
+              {split ? '生成分片' : '显示根密钥'}
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.body}>
+          <p className={styles.text}>
+            切换后，服务端每次重启都处于封存状态，由实例管理员在解封页面输入根密钥或分片。根密钥本身不更换。
           </p>
-        )}
-      </div>
-    </Dialog>
+          <fieldset className={styles.chips}>
+            <legend>解封方式</legend>
+            <FilterChip pressed={split} onClick={() => setSplit(true)}>
+              分片
+            </FilterChip>
+            <FilterChip pressed={!split} onClick={() => setSplit(false)}>
+              完整根密钥
+            </FilterChip>
+          </fieldset>
+          {split && (
+            <div className={styles.pair}>
+              <Field label="分片数量" error={sharesError}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    size="lg"
+                    inputMode="numeric"
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    value={shares}
+                    onChange={(e) => setShares(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="解封所需分片" error={thresholdError}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    size="lg"
+                    inputMode="numeric"
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    value={threshold}
+                    onChange={(e) => setThreshold(e.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          )}
+          <Field label={`输入 ${MANUAL} 以确认`}>
+            {({ id }) => (
+              <Input
+                id={id}
+                size="lg"
+                autoComplete="off"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            )}
+          </Field>
+          {failed && (
+            <p role="alert" className={layout.errorText}>
+              {failed}
+            </p>
+          )}
+        </div>
+      </Dialog>
+      {dialog}
+    </>
   );
 }
 
@@ -181,31 +184,31 @@ export function AutoDialog({
 }) {
   const prepare = useMutation(prepareCustodySwitchMutation());
   const { reset } = prepare;
+  const { guard, dialog } = useReauth();
   useEffect(() => {
     if (open) reset();
   }, [open, reset]);
   return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="切换为自动保管？"
-      description="切换后，服务端重启时从部署中的 ENVARK_MASTER_KEY 读取根密钥，不再需要解封。"
-      confirmLabel="显示根密钥"
-      confirmName={AUTO}
-      pending={prepare.isPending}
-      error={prepare.isError ? errorMessage(prepare.error) : undefined}
-      onConfirm={() =>
-        prepare.mutate(
-          { body: { custody: 'auto' } },
-          {
-            onSuccess: (out) => {
-              onOpenChange(false);
-              onPrepared({ custody: 'auto', out });
-            },
-          },
-        )
-      }
-    />
+    <>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="切换为自动保管？"
+        description="切换后，服务端重启时从部署中的 ENVARK_MASTER_KEY 读取根密钥，不再需要解封。"
+        confirmLabel="显示根密钥"
+        confirmName={AUTO}
+        pending={prepare.isPending}
+        error={prepare.isError ? errorMessage(prepare.error) : undefined}
+        onConfirm={() =>
+          void guard('切换为自动保管', async () => {
+            const out = await prepare.mutateAsync({ body: { custody: 'auto' } });
+            onOpenChange(false);
+            onPrepared({ custody: 'auto', out });
+          }).catch(() => {})
+        }
+      />
+      {dialog}
+    </>
   );
 }
 
