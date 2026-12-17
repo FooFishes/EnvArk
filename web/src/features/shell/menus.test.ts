@@ -25,4 +25,12 @@ describe('sidebar menus', () => {
       true,
     );
   });
+
+  it('shows 审批 to holders of the 审批 group without any project', () => {
+    const shown = visibleMenus(meta, access({ 'approvals.requests': 'view' }), projects(0));
+    expect([...shown]).toEqual(['approvals']);
+    expect([...visibleMenus(meta, access({ 'approvals.protection': 'view' }), projects(0))]).toEqual([
+      'approvals',
+    ]);
+  });
 });

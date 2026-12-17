@@ -70,8 +70,9 @@ export function visibleMenus(
     certs: canViewCerts(meta, access, projects),
     kms,
     sync: canViewSync(meta, access, projects),
-    // Requests are about environments and KMS signing keys.
-    approvals: hasCapability(meta, 'approvals') && (secrets || kms),
+    // Requests are about environments and KMS signing keys; holders of the 审批 group see it too.
+    approvals:
+      hasCapability(meta, 'approvals') && (secrets || kms || groupPermission(access, 'approvals') !== 'none'),
     audit: hasCapability(meta, 'audit') && permission(access, 'audit.logs') !== 'none',
     members: hasCapability(meta, 'members') && groupPermission(access, 'members') !== 'none',
     settings: hasCapability(meta, 'org_settings') && canViewOrgSettings(meta, access),
