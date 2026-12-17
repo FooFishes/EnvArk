@@ -48,7 +48,7 @@ import {
 } from './KeyDialogs';
 import { KeyTable, type Row } from './KeyTable';
 import { useOffline } from './offline';
-import { DeleteProjectDialog, LeaveDialog } from './PageDialogs';
+import { DeleteProjectDialog, DescribeProjectDialog, LeaveDialog } from './PageDialogs';
 import { ProjectMenu } from './ProjectMenu';
 import styles from './ProjectPage.module.css';
 import { useReauth } from './Reauth';
@@ -93,7 +93,8 @@ type DialogState =
   | { type: 'localize'; secret: Secret }
   | { type: 'history'; secret: Secret }
   | { type: 'rollback'; secret: Secret; version: Version }
-  | { type: 'deleteProject' };
+  | { type: 'deleteProject' }
+  | { type: 'describeProject' };
 
 /** The project page: environment tabs, folders, keys with unsaved changes, and the inspector. */
 export function ProjectPage(props: ProjectPageProps) {
@@ -331,6 +332,7 @@ function EnvPage({
               name={project.name}
               canDelete={project.can.delete}
               onDelete={() => setDialog({ type: 'deleteProject' })}
+              onEdit={project.can.update ? () => setDialog({ type: 'describeProject' }) : undefined}
             />
           </>
         }
@@ -627,6 +629,12 @@ function EnvPage({
           void refresh();
           if (folder && isInsideFolder(folder, path)) go({});
         }}
+      />
+      <DescribeProjectDialog
+        open={d?.type === 'describeProject'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        org={org}
+        project={project}
       />
       <DeleteProjectDialog
         open={d?.type === 'deleteProject'}

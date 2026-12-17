@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { ChevronDown, PencilLine, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import shell from '@/features/shell/AppShell.module.css';
@@ -17,10 +17,12 @@ interface ProjectMenuProps {
   name: string;
   canDelete: boolean;
   onDelete: () => void;
+  /** Set when the user may change the project's 说明. */
+  onEdit?: () => void;
 }
 
 /** The project name in the top bar; opens a menu that switches projects. */
-export function ProjectMenu({ org, name, canDelete, onDelete }: ProjectMenuProps) {
+export function ProjectMenu({ org, name, canDelete, onDelete, onEdit }: ProjectMenuProps) {
   const navigate = useNavigate();
   const { data } = useQuery(listProjectsOptions({ path: { org } }));
   const [query, setQuery] = useState('');
@@ -73,9 +75,17 @@ export function ProjectMenu({ org, name, canDelete, onDelete }: ProjectMenuProps
       <MenuItem tone="quiet" onClick={() => void navigate({ to: '/o/$org/projects', params: { org } })}>
         全部项目
       </MenuItem>
-      {canDelete && (
+      {onEdit && (
         <>
           <MenuSeparator />
+          <MenuItem icon={<PencilLine size={15} strokeWidth={2} aria-hidden />} onClick={onEdit}>
+            修改说明
+          </MenuItem>
+        </>
+      )}
+      {canDelete && (
+        <>
+          {!onEdit && <MenuSeparator />}
           <MenuItem tone="danger" icon={<Trash2 size={15} strokeWidth={2} aria-hidden />} onClick={onDelete}>
             删除项目
           </MenuItem>

@@ -1,12 +1,17 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { useState } from 'react';
-import { deleteProjectMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { useEffect, useState } from 'react';
+import {
+  deleteProjectMutation,
+  getProjectQueryKey,
+  listProjectsQueryKey,
+  updateProjectMutation,
+} from '@/api/gen/@tanstack/react-query.gen';
 import type { Project } from '@/api/gen/types.gen';
-import { errorMessage } from '@/lib/errors';
+import { errorMessage, fieldMessage } from '@/lib/errors';
 import { dialogPopup } from '@/lib/motion';
-import { Button, ConfirmDialog } from '@/ui';
+import { Button, CancelButton, ConfirmDialog, Dialog, Field, Input, layout, useToast } from '@/ui';
 import dialogStyles from '@/ui/Dialog.module.css';
 
 interface DeleteProjectDialogProps {
@@ -102,5 +107,89 @@ export function LeaveDialog({ open, count, env, onStay, onLeave }: LeaveDialogPr
         </AlertDialog.Popup>
       </AlertDialog.Portal>
     </AlertDialog.Root>
+  );
+}
+
+const DESCRIPTION_MAX = 500;
+
+/** 修改说明: the one line under the project name. */
+export function DescribeProjectDialog({
+  open,
+  onOpenChange,
+  org,
+  project,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  org: string;
+  project: Project;
+}) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [value, setValue] = useState(project.description);
+  const update = useMutation(updateProjectMutation());
+  const { reset } = update;
+  useEffect(() => {
+    if (!open) return;
+    setValue(project.description);
+    reset();
+  }, [open, project.description, reset]);
+  const tooLong = value.trim().length > DESCRIPTION_MAX;
+  const fieldError = tooLong
+    ? `说明最多 ${DESCRIPTION_MAX} 个字符`
+    : fieldMessage(update.error, 'body.description');
+  const formError = update.isError && !fieldError ? errorMessage(update.error) : undefined;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="修改说明"
+      meta={<span className={layout.mono}>{project.name}</span>}
+      width={480}
+      onSubmit={() => {
+        if (tooLong) return;
+        update.mutate(
+          { path: { org, project: project.name }, body: { description: value.trim() } },
+          {
+            onSuccess: () => {
+              void qc.invalidateQueries({
+                queryKey: getProjectQueryKey({ path: { org, project: project.name } }),
+              });
+              void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
+              toast('已修改说明');
+              onOpenChange(false);
+            },
+          },
+        );
+      }}
+      actions={
+        <>
+          <CancelButton onClick={() => onOpenChange(false)} />
+          <Button type="submit" variant="primary" size="lg" pending={update.isPending}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      {formError && (
+        <p role="alert" className={layout.errorText}>
+          {formError}
+        </p>
+      )}
+      <Field label="说明" error={fieldError}>
+        {({ id, describedBy, invalid }) => (
+          <Input
+            id={id}
+            size="lg"
+            autoFocus
+            autoComplete="off"
+            aria-describedby={describedBy}
+            invalid={invalid}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        )}
+      </Field>
+    </Dialog>
   );
 }
