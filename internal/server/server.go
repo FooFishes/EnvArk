@@ -40,6 +40,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/search"
 	"github.com/FooFishes/EnvArk/internal/secrets"
 	"github.com/FooFishes/EnvArk/internal/sso"
 )
@@ -144,6 +145,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	authn.Machines = machines
 	pki.Register(api, &pki.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	notify.RegisterMail(api, &notify.MailService{DB: d.DB, Keys: d.Keys, Log: d.Log})
+	search.Register(api, &search.Service{DB: d.DB, Access: access})
 	return r, api
 }
 

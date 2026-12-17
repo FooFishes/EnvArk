@@ -294,3 +294,11 @@ func resourceName(project, env, folder, key string) string {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// CanSeeProject reports whether the caller sees the project in lists.
+func CanSeeProject(acc *policy.Access, id uuid.UUID) bool { return canSeeProject(acc, id) }
+
+// CanSeeEnv reports whether the caller sees the environment in lists.
+func CanSeeEnv(acc *policy.Access, project uuid.UUID, env string) bool {
+	return canSeeEnv(acc, project, env)
+}

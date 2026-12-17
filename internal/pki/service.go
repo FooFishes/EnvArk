@@ -164,3 +164,6 @@ func fail(err error) error {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Sees reports whether the caller sees the hosted certificate in lists.
+func Sees(acc *policy.Access, project uuid.UUID, name string) bool { return sees(acc, project, name) }

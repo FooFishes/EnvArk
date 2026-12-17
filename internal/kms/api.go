@@ -631,3 +631,8 @@ func (s *Service) decrypt(ctx context.Context, in *KMSDecryptInput) (*KMSDecrypt
 	out.Body.Plaintext = base64.StdEncoding.EncodeToString(pt)
 	return out, nil
 }
+
+// Visible reports whether the caller sees the KMS key in lists.
+func Visible(acc *policy.Access, project uuid.UUID, name string) bool {
+	return visible(acc, project, name)
+}

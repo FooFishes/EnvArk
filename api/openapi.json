@@ -4966,6 +4966,21 @@
         },
         "type": "object"
       },
+      "OutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
       "Overview": {
         "additionalProperties": false,
         "properties": {
@@ -5919,6 +5934,46 @@
           "rows_written",
           "rows_total",
           "upgrade"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "folder": {
+            "description": "Folder path; for a folder, its own path",
+            "type": "string"
+          },
+          "id": {
+            "description": "Key or certificate id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "environment",
+              "folder",
+              "secret",
+              "certificate",
+              "kms_key"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The matched name: a project, environment, the last part of a folder path, a key, a certificate or a KMS key",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "project"
         ],
         "type": "object"
       },
@@ -18028,6 +18083,66 @@
         "summary": "List the keys a scope matches in a project",
         "tags": [
           "policies"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/search": {
+      "get": {
+        "description": "Matches names that contain the text, ignoring case, and returns only what the caller may see. Values are not searched.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text the names contain",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text the names contain",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Find projects, environments, folders, keys, certificates and KMS keys by name",
+        "tags": [
+          "search"
         ]
       }
     },
