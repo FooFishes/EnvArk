@@ -22,28 +22,36 @@ func (d *Daemon) sync(ctx context.Context, l *link) error {
 	l.mu.Lock()
 	l.err = err
 	if err == nil {
-		l.keys = keys
+		l.keys = keys.vars
+		l.notices = keys.notices
 		l.syncedAt = time.Now()
 	}
 	l.mu.Unlock()
 	return err
 }
 
-// syncLocked writes the files and returns the number of variables.
-func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
+// synced is the outcome of a sync: the number of variables and what the
+// developer should know about the files written.
+type synced struct {
+	vars    int
+	notices []string
+}
+
+// syncLocked writes the files.
+func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 	cfg := l.config()
 	c, err := d.clientFor(cfg.Server, cfg.Org)
 	if err != nil {
-		return 0, err
+		return synced{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	values, err := c.api.ReadValues(ctx, cfg.Org, cfg.Project, cfg.Environment, cfg.FolderOrRoot())
 	if err != nil {
-		return 0, err
+		return synced{}, err
 	}
 	if d.isLocked() {
-		return 0, errors.New("the session is locked; files are written again on unlock")
+		return synced{}, errors.New("the session is locked; files are written again on unlock")
 	}
 	filesDir := d.Store.Path(l.id, "files")
 	vars := runenv.FromValues(values.Values, filesDir)
@@ -51,15 +59,25 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
 	// File values first, so the .env never names a file not yet written.
 	for key, f := range vars.Files {
 		if err := d.Store.Write(filepath.Join(l.id, "files", key, f.Name), f.Content); err != nil {
-			return 0, err
+			return synced{}, err
 		}
 		d.removeOthers(filepath.Join(filesDir, key), f.Name)
 	}
 	if err := d.writeSecretsDir(l, cfg, vars); err != nil {
-		return 0, err
+		return synced{}, err
+	}
+	text := map[string]string{}
+	for _, v := range vars.Vars {
+		if _, file := vars.Files[v.Name]; !file {
+			text[v.Name] = v.Value
+		}
+	}
+	notices, err := d.writeHosted(ctx, l, c.api, cfg, text)
+	if err != nil {
+		return synced{}, err
 	}
 	if err := d.Store.Write(filepath.Join(l.id, ".env"), dotenv.Render(vars.Vars)); err != nil {
-		return 0, err
+		return synced{}, err
 	}
 	d.removeOthers(filesDir, keysOf(vars.Files)...)
 	for _, s := range vars.Skipped {
@@ -68,7 +86,7 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (int, error) {
 	if len(values.Unreadable) > 0 {
 		d.Log.Warn("keys without read access left out", "dir", l.dir, "count", len(values.Unreadable))
 	}
-	return len(vars.Vars), nil
+	return synced{vars: len(vars.Vars), notices: notices}, nil
 }
 
 // composeDir is the store directory the project's secrets_dir links to.

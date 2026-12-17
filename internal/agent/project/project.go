@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -35,18 +36,67 @@ type Config struct {
 	Folder string `yaml:"folder,omitempty"`
 	// EnvFile is the path of the .env link, relative to the project directory.
 	EnvFile string `yaml:"env_file,omitempty"`
-	// Certs places file values (certificates, keys) at paths in the project.
+	// Certs places file values (certificates, keys) and hosted certificates
+	// at paths in the project.
 	Certs []CertExport `yaml:"certs,omitempty"`
 	// SecretsDir is a directory in the project holding one file per key,
 	// for the file secrets of Docker Compose; empty for none.
 	SecretsDir string `yaml:"secrets_dir,omitempty"`
 }
 
-// CertExport places the file value of a key at a path in the project
-// directory, as a link to the copy envarkd keeps.
+// CertExport places a file at a path in the project directory, as a link to
+// the copy envarkd keeps: the file value of a key, or a hosted certificate of
+// the project in a chosen format.
 type CertExport struct {
-	Key  string `yaml:"key"`
+	// Key names a file value of the environment.
+	Key string `yaml:"key,omitempty"`
+	// Cert names a hosted certificate of the project.
+	Cert string `yaml:"cert,omitempty"`
 	Path string `yaml:"path"`
+	// Format of a hosted certificate: pem (the default), pkcs12, jks or base64.
+	Format string `yaml:"format,omitempty"`
+	// PasswordKey names the text value that is the export password of a
+	// pkcs12 or jks file.
+	PasswordKey string `yaml:"password_key,omitempty"`
+}
+
+// CertFormats are the formats a hosted certificate is written in.
+var CertFormats = []string{"pem", "pkcs12", "jks", "base64"}
+
+// Name is what the entry is called in messages: its key or certificate.
+func (ce CertExport) Name() string {
+	if ce.Cert != "" {
+		return ce.Cert
+	}
+	return ce.Key
+}
+
+// FormatOrDefault is the format of a hosted certificate, pem when unset.
+func (ce CertExport) FormatOrDefault() string {
+	if ce.Format == "" {
+		return "pem"
+	}
+	return ce.Format
+}
+
+func (ce CertExport) validate() error {
+	switch {
+	case (ce.Key == "") == (ce.Cert == ""):
+		return fmt.Errorf("certs: each entry names either key or cert")
+	case ce.Key != "" && !ValidKey(ce.Key):
+		return fmt.Errorf("certs: %q is not a valid key", ce.Key)
+	case ce.Key != "" && (ce.Format != "" || ce.PasswordKey != ""):
+		return fmt.Errorf("certs.%s: format and password_key apply to cert entries only", ce.Key)
+	case ce.Cert != "" && !ValidName(ce.Cert):
+		return fmt.Errorf("certs: %q is not a valid certificate name", ce.Cert)
+	case ce.Cert != "" && !slices.Contains(CertFormats, ce.FormatOrDefault()):
+		return fmt.Errorf("certs.%s: format %q is not one of pem, pkcs12, jks, base64", ce.Cert, ce.Format)
+	case ce.PasswordKey != "" && !ValidKey(ce.PasswordKey):
+		return fmt.Errorf("certs.%s: %q is not a valid key", ce.Cert, ce.PasswordKey)
+	case (ce.Format == "pkcs12" || ce.Format == "jks") && ce.PasswordKey == "":
+		return fmt.Errorf("certs.%s: %s needs password_key, the key holding the export password", ce.Cert, ce.Format)
+	}
+	return nil
 }
 
 // ErrNotFound means no .envark.yaml exists in the directory or above it.
@@ -98,18 +148,18 @@ func (c *Config) Validate() error {
 		}
 	}
 	for _, ce := range c.Certs {
-		if !ValidKey(ce.Key) {
-			return fmt.Errorf("certs: %q is not a valid key", ce.Key)
+		if err := ce.validate(); err != nil {
+			return err
 		}
-		if err := validRelPath("certs."+ce.Key, ce.Path); err != nil {
+		if err := validRelPath("certs."+ce.Name(), ce.Path); err != nil {
 			return err
 		}
 		p := path.Clean(ce.Path)
 		if dir != "" && under(p, dir) {
-			return fmt.Errorf("certs.%s: path %q is inside secrets_dir", ce.Key, ce.Path)
+			return fmt.Errorf("certs.%s: path %q is inside secrets_dir", ce.Name(), ce.Path)
 		}
 		if seen[p] {
-			return fmt.Errorf("certs.%s: path %q is used twice", ce.Key, ce.Path)
+			return fmt.Errorf("certs.%s: path %q is used twice", ce.Name(), ce.Path)
 		}
 		seen[p] = true
 	}

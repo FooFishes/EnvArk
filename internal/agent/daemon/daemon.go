@@ -85,6 +85,9 @@ type link struct {
 	syncedAt time.Time
 	err      error
 	live     bool
+	// hosted is what was written for each hosted certificate, by path.
+	hosted  map[string]hostedWritten
+	notices []string
 }
 
 func (l *link) config() *project.Config {
@@ -136,6 +139,7 @@ func (d *Daemon) start(ctx context.Context) {
 		}
 	}
 	go d.refreshLoop(ctx)
+	go d.hostedLoop(ctx)
 	if d.Certs != nil {
 		go d.renewLoop(ctx)
 	}
@@ -231,7 +235,7 @@ func (d *Daemon) status() ipc.Response {
 			Dir: l.dir, Server: l.cfg.Server, Org: l.cfg.Org, Project: l.cfg.Project,
 			Environment: l.cfg.Environment, Folder: l.cfg.FolderOrRoot(),
 			EnvFile: filepath.Join(l.dir, filepath.FromSlash(l.cfg.EnvFileOrDefault())),
-			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live,
+			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live, Notices: l.notices,
 		}
 		if l.cfg.SecretsDir != "" {
 			s.SecretsDir = filepath.Join(l.dir, filepath.FromSlash(l.cfg.SecretsDir))
@@ -325,7 +329,7 @@ func (d *Daemon) placeLinks(l *link) error {
 		return err
 	}
 	for _, ce := range cfg.Certs {
-		target, err := d.certFile(l, ce.Key)
+		target, err := d.certTarget(l, ce)
 		if err != nil {
 			return err
 		}
@@ -364,7 +368,7 @@ func (d *Daemon) unlink(dir string) bool {
 	cfg := l.config()
 	_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(cfg.EnvFileOrDefault())), d.Store.Path(l.id, ".env"))
 	for _, ce := range cfg.Certs {
-		if target, err := d.certFile(l, ce.Key); err == nil {
+		if target, err := d.certTarget(l, ce); err == nil {
 			_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(ce.Path)), target)
 		}
 	}

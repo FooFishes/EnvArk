@@ -68,20 +68,27 @@ func TestFindWalksUp(t *testing.T) {
 
 func TestLoadRejectsBadFiles(t *testing.T) {
 	cases := map[string]string{
-		"unknown field":    "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ntoken: abc\n",
-		"bad server":       "server: ftp://e.example\norg: acme\nproject: web\nenvironment: dev\n",
-		"server with user": "server: https://me:pw@e.example\norg: acme\nproject: web\nenvironment: dev\n",
-		"missing env":      "server: https://e.example\norg: acme\nproject: web\n",
-		"bad folder":       "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nfolder: payment\n",
-		"env file outside": "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: ../.env\n",
-		"env file in git":  "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: .git/env\n",
-		"absolute cert":    "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: /etc/tls.pem\n",
-		"cert on env file": "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: .env\n",
-		"bad cert key":     "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: 1TLS\n    path: tls.pem\n",
-		"secrets outside":  "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: ../secrets\n",
-		"secrets on env":   "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: .env\n",
-		"env in secrets":   "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: secrets/.env\nsecrets_dir: secrets\n",
-		"cert in secrets":  "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: secrets\ncerts:\n  - key: TLS\n    path: secrets/tls.pem\n",
+		"unknown field":        "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ntoken: abc\n",
+		"bad server":           "server: ftp://e.example\norg: acme\nproject: web\nenvironment: dev\n",
+		"server with user":     "server: https://me:pw@e.example\norg: acme\nproject: web\nenvironment: dev\n",
+		"missing env":          "server: https://e.example\norg: acme\nproject: web\n",
+		"bad folder":           "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nfolder: payment\n",
+		"env file outside":     "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: ../.env\n",
+		"env file in git":      "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: .git/env\n",
+		"absolute cert":        "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: /etc/tls.pem\n",
+		"cert on env file":     "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    path: .env\n",
+		"bad cert key":         "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: 1TLS\n    path: tls.pem\n",
+		"secrets outside":      "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: ../secrets\n",
+		"secrets on env":       "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: .env\n",
+		"env in secrets":       "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nenv_file: secrets/.env\nsecrets_dir: secrets\n",
+		"cert in secrets":      "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\nsecrets_dir: secrets\ncerts:\n  - key: TLS\n    path: secrets/tls.pem\n",
+		"key and cert":         "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    cert: api\n    path: tls.pem\n",
+		"neither key nor cert": "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - path: tls.pem\n",
+		"bad cert name":        "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - cert: API\n    path: tls.pem\n",
+		"bad format":           "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - cert: api\n    format: der\n    path: tls.der\n",
+		"format on a key":      "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - key: TLS\n    format: pem\n    path: tls.pem\n",
+		"p12 without password": "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - cert: api\n    format: pkcs12\n    path: api.p12\n",
+		"bad password key":     "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n  - cert: api\n    format: jks\n    password_key: 1PW\n    path: api.jks\n",
 	}
 	for name, body := range cases {
 		dir := t.TempDir()
@@ -91,5 +98,22 @@ func TestLoadRejectsBadFiles(t *testing.T) {
 		if _, err := Load(dir); err == nil {
 			t.Errorf("%s: Load succeeded", name)
 		}
+	}
+}
+
+func TestHostedCertEntry(t *testing.T) {
+	dir := t.TempDir()
+	body := "server: https://e.example\norg: acme\nproject: web\nenvironment: dev\ncerts:\n" +
+		"  - cert: api\n    path: tls/api.pem\n" +
+		"  - cert: android\n    format: jks\n    password_key: JKS_PASSWORD\n    path: android.jks\n"
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Certs[0].FormatOrDefault() != "pem" || cfg.Certs[1].PasswordKey != "JKS_PASSWORD" || cfg.Certs[1].Name() != "android" {
+		t.Fatalf("certs = %+v", cfg.Certs)
 	}
 }

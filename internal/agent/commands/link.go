@@ -102,6 +102,9 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	if s.SecretsDir != "" {
 		fmt.Fprintf(e.stdout, "%s → %s（每个键一个文件，供 Docker Compose 的文件密钥使用）\n", s.SecretsDir, s.SecretsTarget)
 	}
+	for _, n := range s.Notices {
+		fmt.Fprintf(e.stdout, "注意：%s\n", n)
+	}
 	return nil
 }
 

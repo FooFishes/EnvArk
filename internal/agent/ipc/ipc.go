@@ -82,6 +82,9 @@ type LinkStatus struct {
 	// Live is true while the change stream for the project is connected.
 	Live  bool   `json:"live"`
 	Error string `json:"error,omitempty"`
+	// Notices are what the developer should know about the files written,
+	// such as a certificate written without its private key.
+	Notices []string `json:"notices,omitempty"`
 }
 
 // MaxMessage bounds one request or response.

@@ -10,6 +10,7 @@ sections:
     confirmed_hash: "17d928d728ef"
   link:
     confirmed_hash: "41ffbbd9a221"
+    pending: ["027328116ee4"]
   run:
     confirmed_hash: "c7ac41131bcf"
   activate:
@@ -54,6 +55,15 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 - 项目目录不在 Git 仓库中时，`envark link` 照常绑定，终端提示没有写入排除规则。
 - 项目目录中已有普通的 `.env` 文件时，`envark link` 执行失败，`envarkd` 不覆盖该文件。
 - `.env` 与证书的导出路径都必须在项目目录内。
+- `.envark.yaml` 的 `certs` 可以列出项目中的托管证书，每一项写明证书名称（`cert`）、导出路径（`path`）与格式（`format`）。
+  - 格式为 `pem`、`pkcs12`、`jks` 或 `base64`，没有写明时为 `pem`。
+  - 格式为 `pkcs12` 或 `jks` 时，`password_key` 写明存放导出密码的键，`envarkd` 从绑定的环境读取这个键的值作为导出密码。
+  - `password_key` 写明的键不在绑定的环境中时，`envark link` 执行失败，终端写明缺少的键。
+  - `envarkd` 把证书写入密钥文件所在的位置，并在导出路径创建指向该文件的软链接。
+  - 成员上传新版本后，`envarkd` 在 {10} 秒内写入新版本。
+  - 证书没有新版本时，`envarkd` 不重复下载证书。
+  - `envarkd` 每次下载证书，审计日志都记录一条。
+  - 绑定所用的身份没有该证书的「下载私钥」权限时，`envarkd` 只写入证书，`envark link` 与 `envark status` 提示「<导出路径> 只包含证书 <证书名称>：没有「下载私钥」权限，或证书没有私钥」。
 - `envarkd` 没有运行时，`envark link` 在后台启动 `envarkd`。
 - `envarkd` 启动时，先清除上次异常退出时留下的密钥文件，再恢复全部已绑定的项目。
 - 开发者执行 `envark unlink` 时，`envarkd` 删除 `.env` 软链接与密钥文件，`.envark.yaml` 保留。

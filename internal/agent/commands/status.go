@@ -73,6 +73,9 @@ func (e *env) statusCmd(f *rootFlags) *cobra.Command {
 				if l.Error != "" {
 					fmt.Fprintf(out, "最近一次同步失败：%s\n", l.Error)
 				}
+				for _, n := range l.Notices {
+					fmt.Fprintf(out, "注意：%s\n", n)
+				}
 			}
 			if cfg != nil && !found {
 				fmt.Fprintln(out, "托管 .env：—（执行 envark link 开始托管）")

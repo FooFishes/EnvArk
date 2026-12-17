@@ -39,6 +39,11 @@ type fakeServer struct {
 	revoked bool
 	// onStream runs when a change stream is requested, before it opens.
 	onStream func()
+	// The hosted certificate api: its version, whether exports carry the
+	// private key, and the exports served.
+	certVersion int
+	certKeyless bool
+	exports     []map[string]any
 }
 
 func (f *fakeServer) set(values ...api.Value) {
@@ -61,6 +66,20 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.reads++
 		body, _ := json.Marshal(map[string]any{"project": "web", "environment": "dev", "folder": "/", "values": f.values, "unreadable": []any{}})
+		f.mu.Unlock()
+		w.Write(body)
+	case "/api/v1/orgs/acme/projects/web/certs/api":
+		f.mu.Lock()
+		body, _ := json.Marshal(map[string]any{"certificate": map[string]any{"name": "api"}, "current": map[string]any{"version": f.certVersion}})
+		f.mu.Unlock()
+		w.Write(body)
+	case "/api/v1/orgs/acme/projects/web/certs/api/export":
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.mu.Lock()
+		f.exports = append(f.exports, in)
+		content := fmt.Sprintf("CERT v%v %v %v", in["version"], in["format"], in["password"])
+		body, _ := json.Marshal(map[string]any{"file_name": "api.p12", "content": []byte(content), "private_key": !f.certKeyless})
 		f.mu.Unlock()
 		w.Write(body)
 	case "/api/v1/orgs/acme/changes":
@@ -380,5 +399,72 @@ func TestTouches(t *testing.T) {
 		if got := touches(folder, keys); got != want {
 			t.Errorf("touches(%q) = %v", folder, got)
 		}
+	}
+}
+
+func TestHostedCertificateFollowsNewVersions(t *testing.T) {
+	hostedPoll = 50 * time.Millisecond
+	t.Cleanup(func() { hostedPoll = 10 * time.Second })
+	d, fs, dir, ctx := setup(t)
+	fs.mu.Lock()
+	fs.certVersion = 1
+	fs.mu.Unlock()
+	fs.set(text("/", "P12_PW", "changeit"))
+	if err := project.Save(dir, &project.Config{
+		Server: fs.url, Org: "acme", Project: "web", Environment: "dev",
+		Certs: []project.CertExport{{Cert: "api", Path: "tls/api.p12", Format: "pkcs12", PasswordKey: "P12_PW"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if !res.OK {
+		t.Fatalf("link: %+v", res)
+	}
+	if len(res.Links[0].Notices) != 0 {
+		t.Fatalf("notices with the private key: %v", res.Links[0].Notices)
+	}
+	read := func() string {
+		b, _ := os.ReadFile(filepath.Join(dir, "tls", "api.p12"))
+		return string(b)
+	}
+	if got := read(); got != "CERT v1 pkcs12 changeit" {
+		t.Fatalf("written %q", got)
+	}
+
+	// An unchanged certificate is not downloaded again.
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpSync, Dir: dir}); !res.OK {
+		t.Fatalf("sync: %+v", res)
+	}
+	fs.mu.Lock()
+	n := len(fs.exports)
+	fs.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("exports after an unchanged sync = %d", n)
+	}
+
+	// A new version is written within the poll, without the key this time.
+	fs.mu.Lock()
+	fs.certVersion = 2
+	fs.certKeyless = true
+	fs.mu.Unlock()
+	eventually(t, 5*time.Second, func() bool { return read() == "CERT v2 pkcs12 changeit" }, "the new version is written")
+	eventually(t, 5*time.Second, func() bool {
+		st := d.status()
+		return len(st.Links) == 1 && len(st.Links[0].Notices) == 1 && strings.Contains(st.Links[0].Notices[0], "只包含证书 api")
+	}, "the missing private key is reported")
+}
+
+func TestHostedCertificateNeedsItsPassword(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	fs.set(text("/", "OTHER", "x"))
+	if err := project.Save(dir, &project.Config{
+		Server: fs.url, Org: "acme", Project: "web", Environment: "dev",
+		Certs: []project.CertExport{{Cert: "api", Path: "api.jks", Format: "jks", PasswordKey: "JKS_PW"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if res.OK || !strings.Contains(res.Error, "password_key JKS_PW") {
+		t.Fatalf("link without the password: %+v", res)
 	}
 }
