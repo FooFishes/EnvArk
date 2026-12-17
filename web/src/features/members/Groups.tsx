@@ -511,13 +511,7 @@ function GroupDetail({
         )}
       </div>
 
-      <RenameGroupDialog
-        key={`${group.id}-${group.name}`}
-        org={org}
-        group={group}
-        open={renaming}
-        onOpenChange={setRenaming}
-      />
+      <RenameGroupDialog key={group.id} org={org} group={group} open={renaming} onOpenChange={setRenaming} />
 
       <ConfirmDialog
         open={deleting}

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { createAppRoleMutation, updateAppRoleMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { AppRole, AppRoleSecretOutputBody, UpdateAppRoleInputBody } from '@/api/gen/types.gen';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, Textarea, useToast } from '@/ui';
 import { invalidateMembers } from '../access';
 import { machineError, machineFieldError } from './errors';
@@ -97,6 +98,7 @@ export function AppRoleDialog({
       onCreated?.(out);
     },
   });
+  const version = useAtOpen(open, approle?.version);
   const update = useMutation({
     ...updateAppRoleMutation(),
     onSuccess: (r) => {
@@ -139,7 +141,7 @@ export function AppRoleDialog({
       close();
       return;
     }
-    update.mutate({ path: { org, approle: approle.id }, body });
+    update.mutate({ path: { org, approle: approle.id }, body: { ...body, version } });
   });
 
   const err = save.error;

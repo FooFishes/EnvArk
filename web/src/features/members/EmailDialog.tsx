@@ -8,6 +8,7 @@ import { changeMemberEmailMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { MemberSummary } from '@/api/gen/types.gen';
 import { optionalEmail } from '@/lib/email';
 import { EMPTY } from '@/lib/format';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import { invalidateMembers } from './access';
 import { memberError, memberFieldError } from './errors';
@@ -72,7 +73,10 @@ function EmailDialog({
   const toast = useToast();
   const current = member.email ?? '';
   const sso = member.login_method === 'sso';
-  const form = useForm<Values>({ resolver: zodResolver(schema), values: { email: current } });
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, { email: current, version: member.version });
+  const version = loaded.version;
+  const form = useForm<Values>({ resolver: zodResolver(schema), values: { email: loaded.email } });
   const change = useMutation({
     ...changeMemberEmailMutation(),
     onSuccess: (_, { body }) => {
@@ -93,8 +97,8 @@ function EmailDialog({
       form.setError('email', { message: '单点登录用户需填写邮箱' });
       return;
     }
-    if (v.email === current) return close();
-    change.mutate({ path: { org, user: member.username }, body: { email: v.email } });
+    if (v.email === loaded.email) return close();
+    change.mutate({ path: { org, user: member.username }, body: { email: v.email, version } });
   });
 
   const err = change.error;

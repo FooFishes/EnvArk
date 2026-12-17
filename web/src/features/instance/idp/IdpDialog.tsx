@@ -12,6 +12,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { IdentityProvider } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, Tag, useToast } from '@/ui';
 import { checkFailure, idpError, idpFieldError } from './errors';
 import styles from './Idp.module.css';
@@ -63,14 +64,17 @@ export function IdpDialog({
   const creating = !provider;
   const form = useForm<FormValues>({ resolver: zodResolver(schemaFor(creating)), defaultValues: empty });
 
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, provider);
+  const version = loaded?.version;
   useEffect(() => {
     if (open)
       form.reset(
-        provider
-          ? { name: provider.name, issuer: provider.issuer, client_id: provider.client_id, client_secret: '' }
+        loaded
+          ? { name: loaded.name, issuer: loaded.issuer, client_id: loaded.client_id, client_secret: '' }
           : empty,
       );
-  }, [open, provider, form]);
+  }, [open, loaded, form]);
 
   const done = (saved: IdentityProvider, verb: string) => {
     void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
@@ -95,7 +99,7 @@ export function IdpDialog({
       client_id: v.client_id.trim(),
       client_secret: v.client_secret || undefined,
     };
-    if (provider) update.mutate({ path: { id: provider.id }, body });
+    if (provider) update.mutate({ path: { id: provider.id }, body: { ...body, version } });
     else create.mutate({ body });
   });
 

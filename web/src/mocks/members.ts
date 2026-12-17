@@ -7,6 +7,7 @@
 import { HttpResponse, http } from 'msw';
 import type {
   BuiltinRole,
+  ChangeLoginMethodInputBody,
   CreateGroupInputBody,
   CreateMemberInputBody,
   CreatePolicyInputBody,
@@ -17,7 +18,6 @@ import type {
   GroupDetailOutputBody,
   GroupMemberInputBody,
   GroupSummary,
-  LoginMethodBody,
   MemberDetailOutputBody,
   MemberSummary,
   Policy,
@@ -27,6 +27,7 @@ import type {
   ScopePreviewOutputBody,
   Subject,
   UpdateGroupInputBody,
+  UpdateRoleInputBody,
 } from '@/api/gen/types.gen';
 import {
   parseResourceScope,
@@ -68,6 +69,7 @@ import {
   userByName,
 } from './membersDb';
 import { clearLoginIdp, idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
+import { staleAnswer, versionOf } from './version';
 
 export { resetMembers };
 
@@ -177,6 +179,11 @@ function userGrants(u: MUser): Grant[] {
   return out.sort((a, b) => roleRank(a.role) - roleRank(b.role));
 }
 
+/** Like the server: the email and the login method an administrator changes. */
+function memberVersion(u: MUser): string {
+  return versionOf(u.email ?? '', loginMethod(u), loginIdp(u)?.id ?? '');
+}
+
 function memberSummary(u: MUser): MemberSummary {
   const acc = account(u);
   return {
@@ -192,6 +199,7 @@ function memberSummary(u: MUser): MemberSummary {
     disabled: acc.disabled,
     last_login_at: acc.lastLoginAt ?? undefined,
     joined_at: acc.joinedAt,
+    version: memberVersion(u),
   };
 }
 
@@ -208,6 +216,7 @@ function groupSummary(g: MGroup): GroupSummary {
     member_count: g.members.filter((m) => userById(m.userId)).length,
     role_count: grantsTo('group', g.id).length,
     policy_count: policiesTo('group', g.id).length,
+    version: versionOf(g.name, g.description),
   };
 }
 
@@ -282,7 +291,12 @@ function customRole(r: MRole): CustomRole {
     grantees,
     user_count: users.size,
     updated_at: r.updatedAt,
+    version: roleVersion(r),
   };
+}
+
+function roleVersion(r: MRole): string {
+  return versionOf(r.name, r.description, r.permissions);
 }
 
 /** Validates a role body like the server; returns the stored form or the field errors. */
@@ -471,7 +485,9 @@ export const memberHandlers = [
     if (holdsBuiltin(m.id, 'org_admin') && !holdsBuiltin(u.id, 'org_admin')) return problem(403, 'forbidden');
     const stale = requireRecentAuth();
     if (stale) return stale;
-    const body = (await request.json()) as LoginMethodBody;
+    const body = (await request.json()) as ChangeLoginMethodInputBody;
+    const refused = staleAnswer(body.version, memberVersion(m));
+    if (refused) return refused;
     const sso = body.login_method === 'sso';
     const idp = sso ? idpById(body.idp) : undefined;
     const fields: FieldError[] = [];
@@ -515,7 +531,10 @@ export const memberHandlers = [
     if (!m) return problem(404, 'not_found');
     if (m.id === u.id) return problem(409, 'self_not_allowed');
     if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
-    const email = ((await request.json()) as { email: string }).email.trim();
+    const sent = (await request.json()) as { email: string; version?: string };
+    const refused = staleAnswer(sent.version, memberVersion(m));
+    if (refused) return refused;
+    const email = sent.email.trim();
     const idp = loginIdp(m);
     if (!email && idp) return invalid([field('body.email', 'email_required')]);
     if (email && !isEmail(email)) return invalid([field('body.email', 'invalid_email')]);
@@ -581,6 +600,8 @@ export const memberHandlers = [
     const g = groupById(params.group);
     if (!g) return problem(404, 'not_found');
     const body = (await request.json()) as UpdateGroupInputBody;
+    const refused = staleAnswer(body.version, versionOf(g.name, g.description));
+    if (refused) return refused;
     let name = g.name;
     if (body.name !== undefined) {
       name = body.name.trim();
@@ -697,11 +718,13 @@ export const memberHandlers = [
   http.put(`${API}/roles/:role`, async ({ params, request }) => {
     const u = allow(params.org, 'members.roles', 'edit');
     if (u instanceof Response) return u;
-    const body = (await request.json()) as RoleBody;
+    const body = (await request.json()) as UpdateRoleInputBody;
     const v = validateRole(body);
     if (Array.isArray(v)) return invalid(v);
     const r = roleById(params.role);
     if (!r) return problem(404, 'not_found');
+    const refused = staleAnswer(body.version, roleVersion(r));
+    if (refused) return refused;
     if (st().roles.some((x) => x.id !== r.id && x.name === v.name)) return nameTaken('body.name');
     r.name = v.name;
     r.description = (body.description ?? '').trim();

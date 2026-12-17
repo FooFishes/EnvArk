@@ -80,6 +80,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
     name: role?.name ?? '',
     description: role?.description ?? '',
     permissions: role?.permissions ?? emptyPermissions(),
+    version: role?.version,
   }));
   const [name, setName] = useState(base.name);
   const [description, setDescription] = useState(base.description);
@@ -117,11 +118,16 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
     const count = changes;
     if (role) {
       update.mutate(
-        { path: { org, role: role.id }, body },
+        { path: { org, role: role.id }, body: { ...body, version: base.version } },
         {
           onSuccess: (saved) => {
             void invalidateMembers(qc);
-            const next = { name: saved.name, description: saved.description, permissions: saved.permissions };
+            const next = {
+              name: saved.name,
+              description: saved.description,
+              permissions: saved.permissions,
+              version: saved.version,
+            };
             setBase(next);
             setName(next.name);
             setDescription(next.description);

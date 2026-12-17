@@ -17,6 +17,7 @@ sections:
     confirmed_hash: "5a16534e5006"
   common:
     confirmed_hash: "cec55a27c9ad"
+    pending: ["9f94aad2178f", "98b2f9bbc6be"]
   secrets:
     confirmed_hash: "6b6302b218aa"
     pending: ["9b0491ee27f1", "80d8d00bfc99", "ba9879c49502"]
@@ -215,6 +216,9 @@ EnvArk 的全部业务与系统能力都可以在 Web 控制台中配置，并�
 | 用户离开有未保存内容的表单 | 确认对话框询问是否放弃未保存的内容 |
 
 - 保存成功后，新内容立即生效，见 @web-console#configurable。
+- 用户在表单中看到「内容已被其他用户修改」时，表单保留用户填写的内容，控制台在后台重新读取最新内容。
+  - 用户关闭表单后再次打开时，表单显示其他用户修改后的内容。
+- 不经过 Web 控制台的修改（例如直接调用 API）没有带上读取时的版本时，EnvArk 不检查冲突，新内容直接覆盖。
 
 ### 危险操作 {#danger}
 

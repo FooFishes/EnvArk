@@ -13,6 +13,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Target, TargetBody } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import styles from './Backup.module.css';
 import { kindLabels, type TargetKind, targetKinds } from './labels';
@@ -151,6 +152,9 @@ export function TargetDialog({
   const create = useMutation(createBackupTargetMutation());
   const update = useMutation(updateBackupTargetMutation());
   const save = target ? update : create;
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, target);
+  const version = loaded?.version;
 
   // A result belongs to the values it was tested with.
   const { reset: resetTest } = test;
@@ -160,8 +164,8 @@ export function TargetDialog({
   }, [form, resetTest]);
 
   useEffect(() => {
-    if (open) form.reset(defaults(target));
-  }, [open, target, form]);
+    if (open) form.reset(defaults(loaded));
+  }, [open, loaded, form]);
 
   /** Puts field errors of a failed request under their fields; true when there were any. */
   const applyFieldErrors = (err: unknown): boolean => {
@@ -198,7 +202,10 @@ export function TargetDialog({
     };
     const onError = (err: unknown) => void applyFieldErrors(err);
     if (target)
-      update.mutate({ path: { org, target: target.id }, body: toBody(v) }, { onSuccess: done, onError });
+      update.mutate(
+        { path: { org, target: target.id }, body: { ...toBody(v), version } },
+        { onSuccess: done, onError },
+      );
     else create.mutate({ path: { org }, body: toBody(v) }, { onSuccess: done, onError });
   });
 

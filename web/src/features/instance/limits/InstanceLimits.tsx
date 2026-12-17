@@ -34,6 +34,8 @@ interface Draft {
   fileMaxReset: boolean;
   reminders: number[];
   remindersReset: boolean;
+  /** The version the draft started from, sent back with the save. */
+  version: string;
 }
 
 function draftOf(l: InstanceLimitsOutputBody): Draft {
@@ -44,6 +46,7 @@ function draftOf(l: InstanceLimitsOutputBody): Draft {
     fileMaxReset: false,
     reminders: l.expiry_reminders.value,
     remindersReset: false,
+    version: l.version,
   };
 }
 
@@ -99,7 +102,7 @@ export function InstanceLimits({ org }: { org: string }) {
 
   const submit = () => {
     if (!changes || invalid) return;
-    const body: UpdateInstanceLimitsInputBody = {};
+    const body: UpdateInstanceLimitsInputBody = { version: draft.version };
     const reset: NonNullable<UpdateInstanceLimitsInputBody['reset']> = [];
     if (defaultDirty) {
       if (draft.fileDefaultReset) reset.push('file_size_default');

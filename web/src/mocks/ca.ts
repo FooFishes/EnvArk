@@ -18,12 +18,13 @@ import type {
   RevokedEntry,
   RevokeIssuedInputBody,
   Template,
-  TemplateFields,
+  UpdateTemplateInputBody,
 } from '@/api/gen/types.gen';
 import { dn, hex } from './certsDb';
 import type { MUser } from './db';
 import { db, requireRecentAuth } from './handlers';
 import { account, can } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 const ORG = '/api/v1/orgs/:org';
 const SESSION_KEY = 'envark.mock.session';
@@ -102,12 +103,20 @@ let cas = seed();
 
 /** Issuing templates, with the CA each belongs to. */
 let templates: Template[] = [];
+
+/** What a template allows, as forms send it. */
+type TemplateFields = Omit<UpdateTemplateInputBody, 'version'>;
+
+/** Like the server: the version covers what a template allows. */
+const templateVersion = (t: Omit<Template, 'version'>) =>
+  versionOf(t.description, t.domains, t.ip_ranges, t.usage, t.max_days);
+const withVersion = (t: Omit<Template, 'version'>): Template => ({ ...t, version: templateVersion(t) });
 /** Issued certificates, by CA name, newest first. */
 let issued: Record<string, IssuedCertificate[]> = {};
 
 function seedTemplates() {
   const day = (n: number) => iso(Date.now() - n * DAY);
-  templates = [
+  const seed: Omit<Template, 'version'>[] = [
     {
       name: 'mtls',
       project: 'payment-api',
@@ -135,6 +144,7 @@ function seedTemplates() {
       can_issue: true,
     },
   ];
+  templates = seed.map(withVersion);
   issued = {
     services: [
       {
@@ -411,7 +421,7 @@ export const caHandlers = [
     if (fields.length) return problem(422, 'validation_failed', fields);
     if (templateExists(b.project, b.name.trim()))
       return problem(409, 'name_taken', [{ location: 'body.name', code: 'name_taken' }]);
-    const t: Template = {
+    const t: Template = withVersion({
       name: b.name.trim(),
       project: b.project,
       ca: c.name,
@@ -423,7 +433,7 @@ export const caHandlers = [
       created_by: u.username,
       updated_at: new Date().toISOString(),
       can_issue: true,
-    };
+    });
     templates.push(t);
     return HttpResponse.json(t, { status: 201 });
   }),
@@ -440,16 +450,23 @@ export const caHandlers = [
     if (!can(u, ITEM, 'edit')) return problem(403, 'forbidden');
     const t = templates.find((x) => x.project === params.project && x.name === params.template);
     if (!t) return problem(404, 'not_found');
-    const { fields, out } = cleanTemplate((await request.json()) as TemplateFields);
+    const sent = (await request.json()) as UpdateTemplateInputBody;
+    const refused = staleAnswer(sent.version, t.version);
+    if (refused) return refused;
+    const { fields, out } = cleanTemplate(sent);
     if (fields.length) return problem(422, 'validation_failed', fields);
-    Object.assign(t, {
-      description: out.description ?? '',
-      domains: out.domains ?? [],
-      ip_ranges: out.ip_ranges ?? [],
-      usage: out.usage,
-      max_days: out.max_days,
-      updated_at: new Date().toISOString(),
-    });
+    Object.assign(
+      t,
+      withVersion({
+        ...t,
+        description: out.description ?? '',
+        domains: out.domains ?? [],
+        ip_ranges: out.ip_ranges ?? [],
+        usage: out.usage,
+        max_days: out.max_days,
+        updated_at: new Date().toISOString(),
+      }),
+    );
     return HttpResponse.json(t);
   }),
 

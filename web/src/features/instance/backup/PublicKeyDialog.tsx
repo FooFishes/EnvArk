@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client';
 import { getBackupQueryKey, setBackupPublicKeyMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { Overview } from '@/api/gen/types.gen';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import styles from './Backup.module.css';
 import { day, shortKey, snapshotTime } from './labels';
@@ -43,6 +44,7 @@ export function PublicKeyDialog({
     formState: { errors },
   } = form;
   const save = useMutation(setBackupPublicKeyMutation());
+  const version = useAtOpen(open, overview.public_key_version);
 
   useEffect(() => {
     if (open) form.reset({ publicKey: '' });
@@ -55,7 +57,7 @@ export function PublicKeyDialog({
 
   const onSubmit = form.handleSubmit((v) => {
     save.mutate(
-      { path: { org }, body: { public_key: v.publicKey.trim() } },
+      { path: { org }, body: { public_key: v.publicKey.trim(), version } },
       {
         onSuccess: () => {
           void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org } }) });

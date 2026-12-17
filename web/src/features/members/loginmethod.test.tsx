@@ -3,7 +3,7 @@ import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import { changeMemberLoginMethod } from '@/api/gen/sdk.gen';
-import type { LoginMethodBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
+import type { ChangeLoginMethodInputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
 import { db, markVerified } from '@/mocks/handlers';
 import { memberId, settingsOf, st, syncRoles, userByName } from '@/mocks/membersDb';
@@ -106,7 +106,7 @@ async function settled(username: string, as: 'alice' | 'bob') {
 }
 
 /** What the mock server answers a login method change with, called directly. */
-async function answer(as: string, username: string, body: LoginMethodBody) {
+async function answer(as: string, username: string, body: ChangeLoginMethodInputBody) {
   localStorage.setItem('envark.mock.session', as);
   try {
     await changeMemberLoginMethod({ path: { org: ORG, user: username }, body });
@@ -148,7 +148,10 @@ describe('changing the login method of a user', () => {
     expect(await screen.findByText('已将 bob 的登录方式改为本地账号')).toBeTruthy();
     await waitFor(async () => expect(await shownMethod()).toBe('本地账号'));
 
-    expect(posted).toEqual([{ login_method: 'local', password: 'a-new-password' }]);
+    // The change carries the version the dialog opened with.
+    expect(posted).toEqual([
+      { login_method: 'local', password: 'a-new-password', version: expect.any(String) },
+    ]);
     expect(ssoState().logins[bob.id]).toBeUndefined();
     expect(bob.password).toBe('a-new-password');
     expect(db.audit[0]).toMatchObject({
@@ -172,7 +175,7 @@ describe('changing the login method of a user', () => {
     expect(await screen.findByText('已将 bob 的登录方式改为 Authentik 单点登录')).toBeTruthy();
     await waitFor(async () => expect(await shownMethod()).toBe('Authentik 单点登录'));
 
-    expect(posted).toEqual([{ login_method: 'sso', idp: authentik.id }]);
+    expect(posted).toEqual([{ login_method: 'sso', idp: authentik.id, version: expect.any(String) }]);
     expect(ssoState().logins[bob.id]).toBe(authentik.id);
     expect(bob.password).toBe('');
   });
@@ -257,7 +260,7 @@ describe("an organization administrator's login method", () => {
 
   it('is refused by the server to a custom role, before asking to verify the identity', async () => {
     customRoleEditsUsers();
-    const toLocal: LoginMethodBody = { login_method: 'local', password: 'bob-knows-this' };
+    const toLocal: ChangeLoginMethodInputBody = { login_method: 'local', password: 'bob-knows-this' };
     expect(await answer('bob', 'carol', toLocal)).toBe('403 forbidden');
     // dave is no organization administrator: bob goes on to the verification.
     expect(await answer('bob', 'dave', toLocal)).toBe('403 reauth_required');
@@ -293,7 +296,7 @@ describe('verifying the identity before the change', () => {
     await waitFor(async () => expect(await shownMethod()).toBe('Keycloak 单点登录'));
     expect(ssoState().logins[bob.id]).toBe(keycloak.id);
     // The refused request, then the same one again.
-    const body = { login_method: 'sso', idp: keycloak.id };
+    const body = { login_method: 'sso', idp: keycloak.id, version: expect.any(String) };
     expect(posted).toEqual([body, body]);
   });
 });

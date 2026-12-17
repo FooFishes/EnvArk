@@ -21,6 +21,7 @@ import { normalizeIssuer, validBranch, validRepository } from '@/features/member
 import { type MUser, newId } from './db';
 import { db } from './handlers';
 import { account, can, st } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 const API = '/api/v1/orgs/:org';
@@ -211,8 +212,13 @@ function appRoleView(r: MAppRole): AppRole {
     ...(r.lastAuthAt ? { last_auth_at: r.lastAuthAt } : {}),
     policy_count: policiesOf(r.id).length,
     created_at: r.createdAt,
+    version: appRoleVersion(r),
   };
 }
+
+const appRoleVersion = (r: MAppRole) => versionOf(r.name, r.ipAllowlist, r.expiresAt, r.maxRenewals);
+const trustRuleVersion = (r: MTrustRule) =>
+  versionOf(r.name, r.issuer, r.audience, r.repository, r.branches, r.environment);
 
 function trustRuleView(r: MTrustRule): TrustRule {
   return {
@@ -227,6 +233,7 @@ function trustRuleView(r: MTrustRule): TrustRule {
     ...(r.lastAuthAt ? { last_auth_at: r.lastAuthAt } : {}),
     policy_count: policiesOf(r.id).length,
     created_at: r.createdAt,
+    version: trustRuleVersion(r),
   };
 }
 
@@ -396,6 +403,8 @@ export const machineHandlers = [
     const r = findRole(params.approle);
     if (!r) return problem(404, 'not_found');
     const body = (await request.json()) as UpdateAppRoleInputBody;
+    const refused = staleAnswer(body.version, appRoleVersion(r));
+    if (refused) return refused;
     const next: AppRoleFields = {
       name: body.name ?? r.name,
       ip_allowlist: body.ip_allowlist ?? r.ipAllowlist,
@@ -475,6 +484,8 @@ export const machineHandlers = [
     const r = findRule(params.rule);
     if (!r) return problem(404, 'not_found');
     const body = (await request.json()) as UpdateTrustRuleInputBody;
+    const refused = staleAnswer(body.version, trustRuleVersion(r));
+    if (refused) return refused;
     const p = ruleProblems(
       {
         name: body.name ?? r.name,

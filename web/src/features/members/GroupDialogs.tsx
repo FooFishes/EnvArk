@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useEffect, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
   createGroupMutation,
@@ -7,6 +7,7 @@ import {
   updateGroupMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { GroupDetailOutputBody } from '@/api/gen/types.gen';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError } from './errors';
@@ -200,13 +201,15 @@ export function RenameGroupDialog({
   onOpenChange,
 }: {
   org: string;
-  group: { id: string; name: string };
+  group: { id: string; name: string; version: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [name, setName] = useState(group.name);
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, group);
+  const [name, setName] = useState(loaded.name);
   const [problem, setProblem] = useState<string>();
   const update = useMutation({
     ...updateGroupMutation(),
@@ -217,22 +220,27 @@ export function RenameGroupDialog({
     },
   });
 
+  const { reset } = update;
+  useEffect(() => {
+    if (!open) return;
+    setName(loaded.name);
+    setProblem(undefined);
+    reset();
+  }, [open, loaded, reset]);
+
   function close() {
     onOpenChange(false);
-    setName(group.name);
-    setProblem(undefined);
-    update.reset();
   }
 
   const submit = () => {
     const p = nameProblem(name);
     setProblem(p);
     if (p) return;
-    if (name.trim() === group.name) {
+    if (name.trim() === loaded.name) {
       close();
       return;
     }
-    update.mutate({ path: { org, group: group.id }, body: { name: name.trim() } });
+    update.mutate({ path: { org, group: group.id }, body: { name: name.trim(), version: loaded.version } });
   };
 
   const nameError = problem ?? nameServerError(update.error);

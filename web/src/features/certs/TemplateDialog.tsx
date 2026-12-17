@@ -11,6 +11,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Template } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, Textarea, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { type Usage, usages } from './labels';
@@ -66,21 +67,24 @@ export function TemplateDialog({
   const create = useMutation(createCertTemplateMutation());
   const update = useMutation(updateCertTemplateMutation());
   const m = template ? update : create;
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, template);
+  const version = loaded?.version;
   const projectNames = projects?.projects.map((p) => p.name) ?? [];
 
   useEffect(() => {
     if (!open) return;
-    setProject(template?.project ?? '');
-    setName(template?.name ?? '');
-    setDescription(template?.description ?? '');
-    setDomains(template?.domains.join('\n') ?? '');
-    setRanges(template?.ip_ranges.join('\n') ?? '');
-    setUsage((template?.usage as Usage | undefined) ?? 'server');
-    setDays(String(template?.max_days ?? 90));
+    setProject(loaded?.project ?? '');
+    setName(loaded?.name ?? '');
+    setDescription(loaded?.description ?? '');
+    setDomains(loaded?.domains.join('\n') ?? '');
+    setRanges(loaded?.ip_ranges.join('\n') ?? '');
+    setUsage((loaded?.usage as Usage | undefined) ?? 'server');
+    setDays(String(loaded?.max_days ?? 90));
     setSubmitted(false);
     create.reset();
     update.reset();
-  }, [open, template, create.reset, update.reset]);
+  }, [open, loaded, create.reset, update.reset]);
 
   useEffect(() => {
     if (open && !template && !project && projectNames[0]) setProject(projectNames[0]);
@@ -124,7 +128,7 @@ export function TemplateDialog({
     };
     if (template) {
       update.mutate(
-        { path: { org, project: template.project, template: template.name }, body: fields },
+        { path: { org, project: template.project, template: template.name }, body: { ...fields, version } },
         { onSuccess: (t) => done('保存', t) },
       );
     } else {

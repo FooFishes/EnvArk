@@ -15,6 +15,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Database } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import { dbError, type Kind, kindLabels, kinds, type TLS, tlsLabels, tlsModes } from './dbLabels';
 import styles from './Sync.module.css';
@@ -143,6 +144,9 @@ export function DatabaseDialog({
   const test = useMutation(testDatabaseMutation());
   const create = useMutation(createDatabaseMutation());
   const update = useMutation(updateDatabaseMutation());
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, database);
+  const version = loaded?.version;
   const save = database ? update : create;
 
   const { reset: resetTest } = test;
@@ -152,8 +156,8 @@ export function DatabaseDialog({
   }, [form, resetTest]);
 
   useEffect(() => {
-    if (open) form.reset(defaults(database, projects.length === 1 ? projects[0] : undefined));
-  }, [open, database, projects, form]);
+    if (open) form.reset(defaults(loaded, projects.length === 1 ? projects[0] : undefined));
+  }, [open, loaded, projects, form]);
 
   const applyFieldErrors = (err: unknown): boolean => {
     if (!(err instanceof ApiError)) return false;
@@ -194,7 +198,10 @@ export function DatabaseDialog({
     const onError = (err: unknown) => void applyFieldErrors(err);
     if (database)
       update.mutate(
-        { path: { org, project: database.project, name: database.name }, body: settingsOf(v) },
+        {
+          path: { org, project: database.project, name: database.name },
+          body: { ...settingsOf(v), version },
+        },
         { onSuccess: done, onError },
       );
     else

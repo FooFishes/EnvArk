@@ -27,9 +27,20 @@ function notify(err: unknown) {
   }
 }
 
+/**
+ * A save refused because someone else changed the resource meanwhile: the
+ * form keeps what the user typed and says so, and every query loads again,
+ * so the form opened again shows the latest content.
+ */
+function reloadAfterStale(err: unknown) {
+  notify(err);
+  if (err instanceof ApiError && err.status === 409 && err.code === 'stale')
+    void queryClient.invalidateQueries();
+}
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: notify }),
-  mutationCache: new MutationCache({ onError: notify }),
+  mutationCache: new MutationCache({ onError: reloadAfterStale }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,

@@ -25,6 +25,7 @@ import type {
   MailSettings,
   MailSettingsBody,
   Problem,
+  UpdateMailSettingsData,
   WebhookInput,
   WebhookListSetting,
 } from '@/api/gen/types.gen';
@@ -44,6 +45,7 @@ import {
 import { type MUser, newId } from './db';
 import { db } from './handlers';
 import { account, can } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 export { resetCerts };
 
@@ -476,7 +478,9 @@ export const certsHandlers = [
     const u = caller();
     if (u instanceof Response) return u;
     if (!u.instanceAdmin) return problem(403, 'forbidden');
-    const b = (await request.json()) as MailSettingsBody;
+    const b = (await request.json()) as UpdateMailSettingsData['body'];
+    const refused = staleAnswer(b.version, mailVersion(certsState().mail));
+    if (refused) return refused;
     const bad = mailProblem(b);
     if (bad) return bad;
     const old = certsState().mail;
@@ -549,6 +553,9 @@ export function applyWebhooks(list: WebhookInput[]): Response | null {
   return null;
 }
 
+/** Like the server: changes with every save and with removing the settings. */
+const mailVersion = (m: MMail | null) => versionOf(m?.updatedAt ?? null);
+
 function mailView(m: MMail | null): MailSettings {
   if (!m)
     return {
@@ -559,6 +566,7 @@ function mailView(m: MMail | null): MailSettings {
       username: '',
       has_password: false,
       from: '',
+      version: mailVersion(m),
     };
   return {
     configured: true,
@@ -569,6 +577,7 @@ function mailView(m: MMail | null): MailSettings {
     has_password: Boolean(m.password),
     from: m.from,
     updated_at: m.updatedAt,
+    version: mailVersion(m),
   };
 }
 

@@ -21,10 +21,12 @@ import type {
   Target,
   TargetBody,
   TestTargetInputBody,
+  UpdateBackupTargetData,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
 import { db } from './handlers';
 import { account, can } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 const API = '/api/v1/orgs/:org/instance/backup';
 const SESSION_KEY = 'envark.mock.session';
@@ -36,8 +38,16 @@ const MAX_RETENTION = 1000;
 const PAGE = 50;
 const HOUR = 3_600_000;
 
-interface MTarget extends Target {
+interface MTarget extends Omit<Target, 'version'> {
   secret: string;
+}
+
+/** Like the server: the version changes with every save of the target. */
+const targetVersion = (t: MTarget) => versionOf(t.name, t.kind, t.location, t.updated_at);
+
+/** The target as the console sees it. */
+function targetOut({ secret: _, ...t }: MTarget): Target {
+  return { ...t, version: targetVersion({ ...t, secret: '' }) };
 }
 
 interface BackupState {
@@ -160,13 +170,15 @@ function overview(): Overview {
   return {
     targets: [...state.targets]
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-      .map(({ secret: _, ...t }) => t),
+      .map(targetOut),
     public_key: state.publicKey ?? undefined,
     public_key_set_at: state.publicKeySetAt ?? undefined,
     interval_hours: INTERVAL_HOURS,
     next_at: nextAt(),
     running: running(),
     retention: state.retention,
+    retention_version: versionOf(state.retention),
+    public_key_version: versionOf(state.publicKey ?? ''),
   };
 }
 
@@ -379,8 +391,7 @@ export const backupHandlers = [
       kind: t.kind,
       location: t.location,
     });
-    const { secret: _, ...out } = t;
-    return HttpResponse.json<Target>(out, { status: 201 });
+    return HttpResponse.json<Target>(targetOut(t), { status: 201 });
   }),
 
   http.put(`${API}/targets/:target`, async ({ params, request }) => {
@@ -388,7 +399,9 @@ export const backupHandlers = [
     if (u instanceof Response) return u;
     const cur = state.targets.find((t) => t.id === params.target);
     if (!cur) return problem(404, 'not_found');
-    const body = (await request.json()) as TargetBody;
+    const body = (await request.json()) as UpdateBackupTargetData['body'];
+    const refused = staleAnswer(body.version, targetVersion(cur));
+    if (refused) return refused;
     const { fields, target } = validate(body, cur);
     if (fields.length > 0) return problem(422, 'validation_failed', fields);
     if (nameTaken(target.name, cur.id)) return problem(409, 'name_taken', [field('body.name', 'name_taken')]);
@@ -403,8 +416,7 @@ export const backupHandlers = [
       kind: next.kind,
       location: next.location,
     });
-    const { secret: _, ...out } = next;
-    return HttpResponse.json<Target>(out);
+    return HttpResponse.json<Target>(targetOut(next));
   }),
 
   http.delete(`${API}/targets/:target`, ({ params }) => {
@@ -420,13 +432,20 @@ export const backupHandlers = [
   http.put(`${API}/public-key`, async ({ params, request }) => {
     const u = allow(params.org, 'edit');
     if (u instanceof Response) return u;
-    const key = ((await request.json()) as PublicKeyInputBody).public_key.trim();
+    const sent = (await request.json()) as PublicKeyInputBody;
+    const refused = staleAnswer(sent.version, versionOf(state.publicKey ?? ''));
+    if (refused) return refused;
+    const key = sent.public_key.trim();
     if (!publicKeyPattern.test(key))
       return problem(422, 'validation_failed', [field('body.public_key', 'invalid_public_key')]);
     state.publicKey = key;
     state.publicKeySetAt = new Date().toISOString();
     record(u.username, 'backup.key_set', 'backup_key', key);
-    return HttpResponse.json({ public_key: key, public_key_set_at: state.publicKeySetAt });
+    return HttpResponse.json({
+      public_key: key,
+      public_key_set_at: state.publicKeySetAt,
+      version: versionOf(key),
+    });
   }),
 
   http.delete(`${API}/public-key`, ({ params }) => {
@@ -441,7 +460,10 @@ export const backupHandlers = [
   http.put(`${API}/retention`, async ({ params, request }) => {
     const u = allow(params.org, 'edit');
     if (u instanceof Response) return u;
-    const n = ((await request.json()) as Partial<RetentionInputBody>).retention;
+    const sent = (await request.json()) as Partial<RetentionInputBody>;
+    const refused = staleAnswer(sent.version, versionOf(state.retention));
+    if (refused) return refused;
+    const n = sent.retention;
     if (typeof n !== 'number' || !Number.isInteger(n))
       return problem(422, 'validation_failed', [field('body.retention', 'invalid')]);
     if (n < 1 || n > MAX_RETENTION)
@@ -453,7 +475,7 @@ export const backupHandlers = [
       });
       state.retention = n;
     }
-    return HttpResponse.json({ retention: n });
+    return HttpResponse.json({ retention: n, version: versionOf(n) });
   }),
 
   http.get(`${API}/snapshots`, ({ params, request }) => {

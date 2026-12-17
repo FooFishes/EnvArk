@@ -20,12 +20,14 @@ import type {
   NewCredential,
   Problem,
   Rotation,
+  UpdateDatabaseData,
   UpdateDatabaseInputBody,
 } from '@/api/gen/types.gen';
 import { type MChangeset, type MUser, newId, updateKey } from './db';
 import { gatewayExists, gatewayOnline } from './gateways';
 import { db } from './handlers';
 import { account, can } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 /** The settings of a connection as the form sends them. */
 type DatabaseSettings = UpdateDatabaseInputBody;
@@ -36,12 +38,12 @@ const ITEM = 'sync.databases';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
-interface MDatabase extends Omit<Database, 'can' | 'rotations' | 'live_credentials' | 'dynamic'> {
+interface MDatabase extends Omit<Database, 'can' | 'rotations' | 'live_credentials' | 'dynamic' | 'version'> {
   id: string;
   password: string;
 }
 
-interface MRotation extends Omit<Rotation, 'can'> {
+interface MRotation extends Omit<Rotation, 'can' | 'version'> {
   secretId: string;
 }
 
@@ -238,6 +240,10 @@ export function databaseFlags(u: MUser, project: string) {
 const hasGrant = (d: MDatabase) =>
   d.kind === 'redis' ? d.grant_acl.trim() !== '' : d.grant_roles.length > 0;
 
+/** Like the server: what the form changes and shows, the password left out. */
+const databaseVersion = (d: MDatabase) =>
+  versionOf(d.host, d.port, d.database, d.username, d.tls, d.grant_roles, d.grant_acl, d.gateway);
+
 function view(u: MUser, d: MDatabase): Database {
   const { id: _, password: __, ...rest } = d;
   const c = canIn(u, d.project);
@@ -249,12 +255,13 @@ function view(u: MUser, d: MDatabase): Database {
     rotations: s.rotations.filter((r) => r.project === d.project && r.database === d.name).length,
     live_credentials: s.credentials.filter((x) => x.project === d.project && x.database === d.name).length,
     can: { manage: c.manage, request: c.request },
+    version: databaseVersion(d),
   };
 }
 
 function rotationView(u: MUser, r: MRotation): Rotation {
   const { secretId: _, ...rest } = r;
-  return { ...rest, can: { manage: canIn(u, r.project).manage } };
+  return { ...rest, can: { manage: canIn(u, r.project).manage }, version: versionOf(r.period_days) };
 }
 
 function credentialView(u: MUser, c: MCredential): Credential {
@@ -466,7 +473,9 @@ export const databaseHandlers = [
     const d = load(u, params.project, params.name);
     if (d instanceof Response) return d;
     if (!canIn(u, d.project).manage) return problem(403, 'forbidden');
-    const b = (await request.json()) as DatabaseSettings;
+    const b = (await request.json()) as UpdateDatabaseData['body'];
+    const refused = staleAnswer(b.version, databaseVersion(d));
+    if (refused) return refused;
     const bad = settingsProblems(d.kind, b);
     if (bad.length) return problem(422, 'validation_failed', bad);
     apply(d, d.kind, b);
@@ -546,7 +555,9 @@ export const databaseHandlers = [
     const r = current().rotations.find((x) => x.id === params.id);
     if (!r || !canIn(u, r.project).see) return problem(404, 'not_found');
     if (!canIn(u, r.project).manage) return problem(403, 'forbidden');
-    const b = (await request.json()) as { period_days: number };
+    const b = (await request.json()) as { period_days: number; version?: string };
+    const refused = staleAnswer(b.version, versionOf(r.period_days));
+    if (refused) return refused;
     r.period_days = b.period_days;
     r.next_at = new Date(Date.parse(r.last_rotated_at ?? r.created_at) + b.period_days * DAY).toISOString();
     return HttpResponse.json(rotationView(u, r));

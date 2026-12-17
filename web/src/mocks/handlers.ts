@@ -53,6 +53,7 @@ import { account, userByName } from './membersDb';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
+import { staleAnswer, versionOf } from './version';
 
 const API = '/api/v1';
 const SESSION_KEY = 'envark.mock.session';
@@ -283,6 +284,7 @@ function projectBody(u: MUser, name: string): Project | null {
       delete: admin,
       manage_environments: admin || keyAccess(u, name) === 'write',
     },
+    version: versionOf(p.description),
   };
 }
 
@@ -541,6 +543,8 @@ export const handlers = [
     if (u instanceof Response) return u;
     if (u.role !== 'org_admin') return problem(403, 'forbidden');
     const body = (await request.json()) as UpdateOrgSettingsInputBody;
+    const refused = staleAnswer(body.version, orgSettingsVersion());
+    if (refused) return refused;
     // Like the server: reminder points are 1 to 365 days.
     const badDay = (body.expiry_reminders ?? []).findIndex((d) => !Number.isInteger(d) || d < 1 || d > 365);
     if (badDay >= 0)
@@ -675,7 +679,9 @@ export const handlers = [
     if (u instanceof Response) return u;
     const p = findProject(String(params.project));
     if (!p) return problem(404, 'not_found');
-    const body = (await request.json()) as { description?: string };
+    const body = (await request.json()) as { description?: string; version?: string };
+    const refused = staleAnswer(body.version, versionOf(p.description));
+    if (refused) return refused;
     if (body.description !== undefined) p.description = body.description;
     return HttpResponse.json(projectBody(u, p.name));
   }),
@@ -1063,6 +1069,8 @@ export const handlers = [
     if (u instanceof Response) return u;
     if (!u.instanceAdmin) return problem(403, 'forbidden');
     const body = (await request.json()) as UpdateInstanceLimitsInputBody;
+    const refused = staleAnswer(body.version, limitsVersion());
+    if (refused) return refused;
     const badDay = (body.expiry_reminders ?? []).findIndex((d) => !Number.isInteger(d) || d < 1 || d > 365);
     if (badDay >= 0)
       return problem(422, 'validation_failed', [
@@ -1290,8 +1298,18 @@ function orgFileLimit(): { value: number; limited: boolean } {
   return own > fileMax() ? { value: fileMax(), limited: true } : { value: own, limited: false };
 }
 
+function limitsVersion(): string {
+  return versionOf(db.limits);
+}
+
+/** Like the server, one version covers every organization setting. */
+function orgSettingsVersion(): string {
+  return versionOf(db.org.fileSizeLimit, db.org.expiryReminders, webhookSetting(true).value);
+}
+
 function limitsBody(): InstanceLimitsOutputBody {
   return {
+    version: limitsVersion(),
     file_size_default: { value: fileDefault(), default: BUILTIN_FILE_DEFAULT, editable: true },
     file_size_max: { value: fileMax(), default: BUILTIN_FILE_MAX, editable: true },
     expiry_reminders: { value: defaultReminders(), default: BUILTIN_REMINDERS, editable: true },
@@ -1302,6 +1320,7 @@ function settingsBody(u: MUser): OrgSettingsOutputBody {
   const perms = permissions(u);
   const file = orgFileLimit();
   return {
+    version: orgSettingsVersion(),
     file_size_limit: perms['secrets.file_size_limit']
       ? {
           value: file.value,

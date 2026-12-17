@@ -12,6 +12,7 @@ import {
 import type { Database, Rotation } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
@@ -278,14 +279,17 @@ export function PeriodDialog({
 }) {
   const toast = useToast();
   const refresh = useRefresh(org);
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(r !== undefined, r);
+  const version = loaded?.version;
   const [period, setPeriod] = useState('');
   const update = useMutation(updateRotationMutation());
   const { reset } = update;
   useEffect(() => {
-    if (!r) return;
+    if (!loaded) return;
     reset();
-    setPeriod(String(r.period_days));
-  }, [r, reset]);
+    setPeriod(String(loaded.period_days));
+  }, [loaded, reset]);
   const error = periodError(period);
 
   return (
@@ -299,7 +303,7 @@ export function PeriodDialog({
         r &&
         !error &&
         update.mutate(
-          { path: { org, id: r.id }, body: { period_days: Number(period) } },
+          { path: { org, id: r.id }, body: { period_days: Number(period), version } },
           {
             onSuccess: () => {
               refresh();

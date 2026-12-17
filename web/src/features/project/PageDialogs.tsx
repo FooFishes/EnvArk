@@ -11,6 +11,7 @@ import {
 import type { Project } from '@/api/gen/types.gen';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { dialogPopup } from '@/lib/motion';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, ConfirmDialog, Dialog, Field, Input, layout, useToast } from '@/ui';
 import dialogStyles from '@/ui/Dialog.module.css';
 
@@ -126,14 +127,17 @@ export function DescribeProjectDialog({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [value, setValue] = useState(project.description);
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, { description: project.description, version: project.version });
+  const version = loaded.version;
+  const [value, setValue] = useState(loaded.description);
   const update = useMutation(updateProjectMutation());
   const { reset } = update;
   useEffect(() => {
     if (!open) return;
-    setValue(project.description);
+    setValue(loaded.description);
     reset();
-  }, [open, project.description, reset]);
+  }, [open, loaded, reset]);
   const tooLong = value.trim().length > DESCRIPTION_MAX;
   const fieldError = tooLong
     ? `说明最多 ${DESCRIPTION_MAX} 个字符`
@@ -149,7 +153,7 @@ export function DescribeProjectDialog({
       onSubmit={() => {
         if (tooLong) return;
         update.mutate(
-          { path: { org, project: project.name }, body: { description: value.trim() } },
+          { path: { org, project: project.name }, body: { description: value.trim(), version } },
           {
             onSuccess: () => {
               void qc.invalidateQueries({

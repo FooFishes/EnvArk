@@ -78,10 +78,13 @@ export function MailSettings({ org }: { org: string }) {
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
   const editable = permission(access, 'instance.mail') === 'edit';
   const [draft, setDraft] = useState<Draft>(() => draftOf(data));
+  // The version the draft started from, sent back with the save.
+  const [version, setVersion] = useState(data.version);
   const [clearing, setClearing] = useState(false);
   const saved = (next: Mail) => {
     qc.setQueryData(getMailSettingsQueryKey(), next);
     setDraft(draftOf(next));
+    setVersion(next.version);
   };
   const save = useMutation({ ...updateMailSettingsMutation(), onSuccess: saved });
   const test = useMutation(testMailSettingsMutation());
@@ -90,7 +93,10 @@ export function MailSettings({ org }: { org: string }) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: getMailSettingsQueryKey() });
       const next = qc.getQueryData<Mail>(getMailSettingsQueryKey());
-      if (next) setDraft(draftOf(next));
+      if (next) {
+        setDraft(draftOf(next));
+        setVersion(next.version);
+      }
       setClearing(false);
       toast('已停用邮件发信');
     },
@@ -154,7 +160,8 @@ export function MailSettings({ org }: { org: string }) {
         className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          if (editable && complete) save.mutate({ body }, { onSuccess: () => toast('已保存邮件发信设置') });
+          if (editable && complete)
+            save.mutate({ body: { ...body, version } }, { onSuccess: () => toast('已保存邮件发信设置') });
         }}
       >
         <div className={styles.pair}>

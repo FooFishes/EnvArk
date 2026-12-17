@@ -159,6 +159,7 @@ export function BackupPage({ org }: { org: string }) {
             org={org}
             open={open?.type === 'retention'}
             current={data.retention}
+            version={data.retention_version}
             onOpenChange={(o) => !o && close()}
           />
           <ConfirmDialog

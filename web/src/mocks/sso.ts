@@ -25,10 +25,12 @@ import type {
   SsoCallbackOutputBody,
   SsoReauthInputBody,
   SsoStartInputBody,
+  UpdateIdentityProviderData,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
 import { db, markVerified, requireRecentAuth } from './handlers';
 import { account } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 const API = '/api/v1';
 const SESSION_KEY = 'envark.mock.session';
@@ -299,8 +301,12 @@ function idpView(p: MIdp, withUsers = false): IdentityProvider {
     users: withUsers ? users : [],
     updated_at: p.updatedAt,
     updated_by: p.updatedBy,
+    version: idpVersion(p),
   };
 }
+
+/** Like the server: the Client Secret is never shown, and an empty one keeps what is stored. */
+const idpVersion = (p: MIdp) => versionOf(p.name, p.issuer, p.clientId);
 
 function validIssuer(raw: string): boolean {
   let u: URL;
@@ -396,7 +402,10 @@ export const ssoHandlers = [
     if (u instanceof Response) return u;
     const p = idpById(params.id);
     if (!p) return problem(404, 'not_found');
-    const b = trimmed((await request.json()) as IdentityProviderBody);
+    const sent = (await request.json()) as UpdateIdentityProviderData['body'];
+    const refused = staleAnswer(sent.version, idpVersion(p));
+    if (refused) return refused;
+    const b = trimmed(sent);
     const fields = validate(b, false);
     if (fields.length) return invalid(fields);
     const secret = b.client_secret || p.clientSecret;

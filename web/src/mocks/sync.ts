@@ -21,6 +21,7 @@ import type {
 import { type MUser, newId } from './db';
 import { db } from './handlers';
 import { account, can } from './membersDb';
+import { staleAnswer, versionOf } from './version';
 
 const API = '/api/v1/orgs/:org/sync/targets';
 const SESSION_KEY = 'envark.mock.session';
@@ -31,7 +32,7 @@ const RUN_MS = 1500;
 
 type Provider = SyncTarget['provider'];
 
-interface MTarget extends SyncTarget {
+interface MTarget extends Omit<SyncTarget, 'version'> {
   credential: string;
   /** Keys pushed, so deleting the target can remove them. */
   pushed: string[];
@@ -273,7 +274,12 @@ function scheduleRun(t: MTarget) {
   state.timers.push(timer);
 }
 
-const view = ({ credential: _, pushed: __, ...t }: MTarget): SyncTarget => ({ ...t });
+/** Like the server: the credential is never shown, and an empty one keeps what is stored. */
+const targetVersion = (t: MTarget) => versionOf(t.name, t.settings);
+const view = (m: MTarget): SyncTarget => {
+  const { credential: _, pushed: __, ...t } = m;
+  return { ...t, version: targetVersion(m) };
+};
 const find = (id: unknown) => state.targets.find((t) => t.id === id);
 
 export const syncHandlers = [
@@ -356,6 +362,8 @@ export const syncHandlers = [
     const t = find(params.id);
     if (!t) return problem(404, 'not_found');
     const b = (await request.json()) as UpdateSyncTargetInputBody;
+    const refused = staleAnswer(b.version, targetVersion(t));
+    if (refused) return refused;
     const name = b.name.trim();
     const fields: FieldError[] = [];
     if (!namePattern.test(name)) fields.push(field('body.name', 'invalid_target_name'));

@@ -15,6 +15,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncSettings, SyncTarget } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import { type Provider, providerLabels, providers, scopeLabel } from './labels';
 import styles from './Sync.module.css';
@@ -207,6 +208,9 @@ export function TargetDialog({
   const test = useMutation(testSyncTargetMutation());
   const create = useMutation(createSyncTargetMutation());
   const update = useMutation(updateSyncTargetMutation());
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, target);
+  const version = loaded?.version;
   const save = target ? update : create;
 
   // A result belongs to the values it was tested with.
@@ -217,8 +221,8 @@ export function TargetDialog({
   }, [form, resetTest]);
 
   useEffect(() => {
-    if (open) form.reset(defaults(target));
-  }, [open, target, form]);
+    if (open) form.reset(defaults(loaded));
+  }, [open, loaded, form]);
 
   /** Puts field errors of a failed request under their fields; true when there were any. */
   const applyFieldErrors = (err: unknown): boolean => {
@@ -264,7 +268,7 @@ export function TargetDialog({
       update.mutate(
         {
           path: { org, id: target.id },
-          body: { name: v.name.trim(), settings, credential: credential || undefined },
+          body: { name: v.name.trim(), settings, credential: credential || undefined, version },
         },
         { onSuccess: done, onError },
       );

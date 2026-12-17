@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { createTrustRuleMutation, updateTrustRuleMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { TrustRule, UpdateTrustRuleInputBody } from '@/api/gen/types.gen';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, Tag, useToast } from '@/ui';
 import { invalidateMembers } from '../access';
 import { Picker } from '../Picker';
@@ -100,6 +101,7 @@ export function TrustRuleDialog({
   });
   const update = useMutation({ ...updateTrustRuleMutation(), onSuccess: (r) => done(r.name, '已保存') });
   const save = rule ? update : create;
+  const version = useAtOpen(open, rule?.version);
 
   function close() {
     onOpenChange(false);
@@ -132,7 +134,7 @@ export function TrustRuleDialog({
       close();
       return;
     }
-    update.mutate({ path: { org, rule: rule.id }, body });
+    update.mutate({ path: { org, rule: rule.id }, body: { ...body, version } });
   });
 
   const err = save.error;

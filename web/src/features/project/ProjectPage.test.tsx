@@ -92,6 +92,30 @@ describe('project page', () => {
     expect(db.projects.find((p) => p.name === 'payment-api')?.description).toBe('支付服务');
   });
 
+  it('refuses to overwrite a description someone else changed while the form was open', async () => {
+    const user = userEvent.setup();
+    renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
+    await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow);
+    await user.click(
+      within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: /payment-api/ }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: '修改说明' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改说明' });
+    const project = db.projects.find((p) => p.name === 'payment-api');
+    if (!project) throw new Error('no project');
+    project.description = '另一位成员写的说明';
+    const field = within(dialog).getByLabelText('说明');
+    await user.clear(field);
+    await user.type(field, '支付服务');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await within(dialog).findByText('内容已被其他用户修改', undefined, slow)).toBeTruthy();
+    expect(project.description).toBe('另一位成员写的说明');
+    // The page loads again behind the form; the form keeps what was typed.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(within(dialog).getByText('内容已被其他用户修改')).toBeTruthy();
+    expect((field as HTMLTextAreaElement).value).toBe('支付服务');
+  });
+
   it('keeps the key filter after a reload', async () => {
     renderAt(`/o/${ORG}/projects/payment-api/e/dev?q=LOG_`);
     expect(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow)).toBeTruthy();

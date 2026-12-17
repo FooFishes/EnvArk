@@ -13,6 +13,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { MemberSummary } from '@/api/gen/types.gen';
 import { useReauth } from '@/features/project/Reauth';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, useToast } from '@/ui';
 import { invalidateMembers } from './access';
 import { memberError, memberFieldError } from './errors';
@@ -112,6 +113,7 @@ export function LoginMethodDialog({
   const option = options.find((o) => o.id === method);
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { password: '' } });
   const change = useMutation(changeMemberLoginMethodMutation());
+  const version = useAtOpen(open, member.version);
   const { guard, dialog } = useReauth();
 
   function close() {
@@ -138,7 +140,7 @@ export function LoginMethodDialog({
       : { login_method: 'sso' as const, idp: method };
     try {
       const done = await guard(sentence('更换', user, '的登录方式'), async () => {
-        await change.mutateAsync({ path: { org, user }, body });
+        await change.mutateAsync({ path: { org, user }, body: { ...body, version } });
         void invalidateMembers(qc);
         void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
         toast(sentence('已将', user, '的登录方式改为', name));

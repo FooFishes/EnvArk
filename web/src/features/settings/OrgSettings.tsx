@@ -42,6 +42,8 @@ interface Draft {
   reminders: number[];
   remindersReset: boolean;
   hooks: WebhookDraft[];
+  /** The version the draft started from, sent back with the save. */
+  version: string;
 }
 
 function draftOf(s: OrgSettingsOutputBody): Draft {
@@ -51,6 +53,7 @@ function draftOf(s: OrgSettingsOutputBody): Draft {
     reminders: s.expiry_reminders?.value ?? [],
     remindersReset: false,
     hooks: draftHooks(s.expiry_webhooks),
+    version: s.version,
   };
 }
 
@@ -108,7 +111,7 @@ export function OrgSettings({ org }: { org: string }) {
 
   const submit = () => {
     if (!changes || (fileDirty && fileProblem(draft.file, file?.max))) return;
-    const body: UpdateOrgSettingsInputBody = {};
+    const body: UpdateOrgSettingsInputBody = { version: draft.version };
     const reset: NonNullable<UpdateOrgSettingsInputBody['reset']> = [];
     if (fileDirty) {
       if (draft.fileReset) reset.push('file_size_limit');

@@ -180,7 +180,7 @@ describe('备份与恢复', () => {
       expect(res.body.errors).toEqual([{ location: 'body.retention', code: 'invalid_retention' }]);
     }
     expect((await put(2.5)).status).toBe(422);
-    expect((await put(12)).body).toEqual({ retention: 12 });
+    expect((await put(12)).body).toEqual({ retention: 12, version: expect.any(String) });
   });
 
   it('removes older snapshots after a push, unless removing fails', async () => {

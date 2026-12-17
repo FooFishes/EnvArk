@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { getBackupQueryKey, setBackupRetentionMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
+import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import styles from './Backup.module.css';
 
@@ -27,12 +28,15 @@ export function RetentionDialog({
   org,
   open,
   current,
+  version: currentVersion,
   onOpenChange,
 }: {
   org: string;
   open: boolean;
   /** The stored count. */
   current: number;
+  /** Its version, sent back with the change. */
+  version: string;
   onOpenChange: (open: boolean) => void;
 }) {
   const qc = useQueryClient();
@@ -48,10 +52,13 @@ export function RetentionDialog({
     formState: { errors },
   } = form;
   const save = useMutation(setBackupRetentionMutation());
+  // What the form loaded: data loaded again while it is open does not move it.
+  const loaded = useAtOpen(open, { retention: current, version: currentVersion });
+  const version = loaded.version;
 
   useEffect(() => {
-    if (open) form.reset({ retention: String(current) });
-  }, [open, current, form]);
+    if (open) form.reset({ retention: String(loaded.retention) });
+  }, [open, loaded, form]);
 
   const close = () => {
     onOpenChange(false);
@@ -60,7 +67,7 @@ export function RetentionDialog({
 
   const onSubmit = form.handleSubmit((v) => {
     save.mutate(
-      { path: { org }, body: { retention: Number(v.retention.trim()) } },
+      { path: { org }, body: { retention: Number(v.retention.trim()), version } },
       {
         onSuccess: () => {
           void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org } }) });
