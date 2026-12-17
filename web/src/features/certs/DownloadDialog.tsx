@@ -67,6 +67,7 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
 
   return (
     <Dialog
+      dirty={false}
       open={open}
       onOpenChange={onOpenChange}
       title="下载证书"

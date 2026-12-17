@@ -61,6 +61,32 @@ describe('project list', () => {
     ]);
   });
 
+  it('asks before closing a dialog with unsaved content', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: '新建项目' }));
+    let dialog = await screen.findByRole('dialog', { name: '新建项目' });
+    // Untouched: closes at once.
+    await new Promise((r) => setTimeout(r, 50));
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建项目' })).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: '新建项目' }));
+    dialog = await screen.findByRole('dialog', { name: '新建项目' });
+    await new Promise((r) => setTimeout(r, 50));
+    await user.type(within(dialog).getByLabelText('项目名称'), 'draft');
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    const ask = await screen.findByRole('alertdialog', { name: '放弃未保存的内容？' });
+    await user.click(within(ask).getByRole('button', { name: '取消' }));
+    expect(screen.getByRole('dialog', { name: '新建项目' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: '放弃未保存的内容？' })).getByRole('button', {
+        name: '放弃',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建项目' })).toBeNull());
+  });
+
   it('shows the empty state when the organization has no projects', async () => {
     const { db } = await import('@/mocks/handlers');
     db.projects.length = 0;

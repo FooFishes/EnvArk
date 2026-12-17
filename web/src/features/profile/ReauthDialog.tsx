@@ -62,6 +62,7 @@ export function ReauthDialog({
 
   return (
     <Dialog
+      dirty={false}
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
       title="重新验证身份"

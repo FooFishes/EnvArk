@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useBlocker } from '@tanstack/react-router';
+import { useId, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
   deleteMailSettingsMutation,
@@ -120,6 +121,15 @@ export function MailSettings({ org }: { org: string }) {
     test.reset();
     setDraft((d) => ({ ...d, ...next }));
   };
+
+  // Leaving with changes not yet saved asks first.
+  const dirtyRef = useRef(false);
+  dirtyRef.current = editable && JSON.stringify(draft) !== JSON.stringify(draftOf(data));
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => dirtyRef.current && current.pathname !== next.pathname,
+    enableBeforeUnload: () => dirtyRef.current,
+    withResolver: true,
+  });
 
   const disabled = !editable;
   return (
@@ -307,6 +317,15 @@ export function MailSettings({ org }: { org: string }) {
         pending={clear.isPending}
         error={clear.error ? errorMessage(clear.error) : undefined}
         onConfirm={() => clear.mutate({})}
+      />
+      <ConfirmDialog
+        open={blocker.status === 'blocked'}
+        onOpenChange={(o) => !o && blocker.reset?.()}
+        title="放弃未保存的内容？"
+        description="离开后，已填写的内容不会保留。"
+        confirmLabel="放弃"
+        danger
+        onConfirm={() => blocker.proceed?.()}
       />
     </InstanceFrame>
   );

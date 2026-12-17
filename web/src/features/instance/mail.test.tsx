@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 
@@ -35,6 +35,16 @@ describe('邮件发信', () => {
       security: 'tls',
       password: 'smtp-secret',
     });
+  });
+
+  it('asks before leaving with unsaved settings', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/instance/mail`);
+    await user.type(await screen.findByLabelText('SMTP 服务器'), 'smtp.example.com');
+    await user.click(screen.getByRole('link', { name: '密钥' }));
+    const ask = await screen.findByRole('alertdialog', { name: '放弃未保存的内容？' });
+    expect(router.state.location.pathname).toBe(`/o/${ORG}/instance/mail`);
+    await user.click(within(ask).getByRole('button', { name: '放弃' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
   });
 
   it('stops sending email after confirming', async () => {

@@ -2,7 +2,16 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
-import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react';
+import {
+  type CSSProperties,
+  createContext,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { dialogPopup } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
@@ -30,8 +39,33 @@ interface DialogProps {
    * shrinks while the user types: the field stays put and only the bottom moves.
    */
   pinTop?: boolean;
+  /**
+   * The form has content not yet saved: closing asks before dropping it.
+   * Without it, a form dialog compares its fields with how they were when it
+   * opened; false never asks.
+   */
+  dirty?: boolean;
   children: ReactNode;
 }
+
+/** The values of the fields in a dialog, to tell whether the user changed any. */
+function fieldValues(root: HTMLElement | null): string {
+  if (!root) return '';
+  const parts: string[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>(
+    'input, textarea, select, [aria-checked], [aria-pressed]',
+  )) {
+    if (el instanceof HTMLInputElement) {
+      if (el.type === 'hidden' || el.type === 'file') continue;
+      parts.push(el.type === 'checkbox' || el.type === 'radio' ? String(el.checked) : el.value);
+    } else if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) parts.push(el.value);
+    else parts.push(`${el.getAttribute('aria-checked') ?? ''}${el.getAttribute('aria-pressed') ?? ''}`);
+  }
+  return parts.join('\u0000');
+}
+
+/** Lets 取消 in a dialog footer ask before dropping unsaved content. */
+const CloseGuard = createContext<((close: () => void) => void) | null>(null);
 
 /** A dialog for a task with several steps or fields. Esc and the close button cancel. */
 export function Dialog({
@@ -45,8 +79,35 @@ export function Dialog({
   ruled,
   onSubmit,
   pinTop,
+  dirty,
   children,
 }: DialogProps) {
+  // The close waiting for 放弃 while there is unsaved content.
+  const [pendingClose, setPendingClose] = useState<(() => void) | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const initial = useRef<string | null>(null);
+  const isForm = Boolean(onSubmit);
+  // How the fields were once the dialog opened and set its starting values.
+  useEffect(() => {
+    initial.current = null;
+    if (!open || !isForm || dirty !== undefined) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        initial.current = fieldValues(popupRef.current);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [open, isForm, dirty]);
+  const changed = () =>
+    dirty ?? (initial.current !== null && fieldValues(popupRef.current) !== initial.current);
+  const guard = (close: () => void) => {
+    if (changed()) setPendingClose(() => close);
+    else close();
+  };
   const inner = (
     <>
       <div className={clsx(styles.body, ruled && styles.ruled)}>{children}</div>
@@ -59,50 +120,72 @@ export function Dialog({
     </>
   );
   return (
-    <BaseDialog.Root open={open} onOpenChange={(o) => onOpenChange(o)}>
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className={styles.backdrop} />
-        <BaseDialog.Popup
-          ref={dialogPopup}
-          className={clsx(styles.popup, pinTop && styles.pinTop)}
-          data-pin-top={pinTop ? '' : undefined}
-          style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
-        >
-          <div className={styles.head}>
-            <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
-            {meta && <div className={styles.meta}>{meta}</div>}
-            <BaseDialog.Close
-              className={styles.close}
-              render={
-                <IconButton label="关闭" size="sm">
-                  <X size={15} strokeWidth={2.2} aria-hidden />
-                </IconButton>
-              }
-            />
-          </div>
-          {onSubmit ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSubmit(e);
-              }}
-              style={{ display: 'contents' }}
-            >
-              {inner}
-            </form>
-          ) : (
-            inner
-          )}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <CloseGuard.Provider value={guard}>
+      <BaseDialog.Root
+        open={open}
+        onOpenChange={(o) => (o ? onOpenChange(true) : guard(() => onOpenChange(false)))}
+      >
+        <BaseDialog.Portal>
+          <BaseDialog.Backdrop className={styles.backdrop} />
+          <BaseDialog.Popup
+            ref={(el) => {
+              popupRef.current = el;
+              return dialogPopup(el);
+            }}
+            className={clsx(styles.popup, pinTop && styles.pinTop)}
+            data-pin-top={pinTop ? '' : undefined}
+            style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
+          >
+            <div className={styles.head}>
+              <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
+              {meta && <div className={styles.meta}>{meta}</div>}
+              <BaseDialog.Close
+                className={styles.close}
+                render={
+                  <IconButton label="关闭" size="sm">
+                    <X size={15} strokeWidth={2.2} aria-hidden />
+                  </IconButton>
+                }
+              />
+            </div>
+            {onSubmit ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onSubmit(e);
+                }}
+                style={{ display: 'contents' }}
+              >
+                {inner}
+              </form>
+            ) : (
+              inner
+            )}
+          </BaseDialog.Popup>
+        </BaseDialog.Portal>
+      </BaseDialog.Root>
+      <ConfirmDialog
+        open={pendingClose !== null}
+        onOpenChange={(o) => !o && setPendingClose(null)}
+        title="放弃未保存的内容？"
+        description="关闭后，已填写的内容不会保留。"
+        confirmLabel="放弃"
+        danger
+        onConfirm={() => {
+          const close = pendingClose;
+          setPendingClose(null);
+          close?.();
+        }}
+      />
+    </CloseGuard.Provider>
   );
 }
 
 /** The cancel button of a dialog footer. */
 export function CancelButton({ onClick }: { onClick: () => void }) {
+  const guard = useContext(CloseGuard);
   return (
-    <Button variant="secondary" size="lg" onClick={onClick}>
+    <Button variant="secondary" size="lg" onClick={() => (guard ? guard(onClick) : onClick())}>
       取消
     </Button>
   );

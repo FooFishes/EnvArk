@@ -76,6 +76,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
   const gap = /[A-Za-z0-9_./*:@-]$/.test(reason) ? ' ' : '';
   return (
     <Dialog
+      dirty={false}
       open={open}
       onOpenChange={close}
       title="重新验证身份"

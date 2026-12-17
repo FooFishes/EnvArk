@@ -25,7 +25,6 @@ id: known-issues
 Web 控制台的界面与已确认规则不一致。
 
 - 其他用户在用户填写期间修改了同一资源时，只有密钥的保存与回滚会提示，其他表单直接覆盖。规则见 @web-console#common/forms。
-- 用户关闭有未保存内容的对话框式表单或邮件发信页时，控制台不要求确认。规则见 @web-console#common/forms。
 
 ## 需要修改文档的地方 {#doc-drift}
 
