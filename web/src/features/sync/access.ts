@@ -7,7 +7,7 @@ import {
   listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { ListProjectsResponse, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
-import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import { hasCapability, loadMeta, loadProjects, permission, requireOrg } from '@/features/session/session';
 
 /** The settings item of sync targets. */
 export const TARGETS = 'sync.targets';
@@ -90,7 +90,7 @@ async function load(qc: QueryClient, org: string) {
   const [meta, access, projects] = await Promise.all([
     loadMeta(qc),
     requireOrg(qc, org),
-    qc.ensureQueryData(listProjectsOptions({ path: { org } })),
+    loadProjects(qc, org),
   ]);
   return { meta, access, projects };
 }

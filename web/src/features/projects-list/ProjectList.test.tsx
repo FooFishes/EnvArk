@@ -97,6 +97,14 @@ describe('project list', () => {
     expect(screen.getAllByRole('button', { name: '新建项目' })).toHaveLength(2);
   });
 
+  it('forbids members given no project', async () => {
+    const { db } = await import('@/mocks/handlers');
+    db.memberAccess = {};
+    renderApp(`/o/${ORG}/projects`, 'bob');
+    expect(await screen.findByText('无权访问')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
   it('hides 新建项目 from members', async () => {
     renderApp(`/o/${ORG}/projects`, 'bob');
     await screen.findByRole('table');

@@ -93,7 +93,8 @@ export function TopBar({ org, title }: TopBarProps) {
             <MenuItem
               key={o.slug}
               current={o.slug === org}
-              onClick={() => navigate({ to: '/o/$org/projects', params: { org: o.slug } })}
+              // The organization's own link opens the first menu the user sees there.
+              onClick={() => navigate({ to: '/o/$org', params: { org: o.slug } })}
             >
               {o.name}
             </MenuItem>

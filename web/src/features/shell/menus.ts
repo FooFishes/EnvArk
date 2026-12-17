@@ -1,10 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { notFound } from '@tanstack/react-router';
+import { ApiError } from '@/api/client';
 import type { ListProjectsResponse, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { canViewCerts } from '@/features/certs/access';
 import { visibleInstanceTabs } from '@/features/instance/access';
 import { canViewKMS } from '@/features/kms/access';
-import { groupPermission, hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import {
+  groupPermission,
+  hasCapability,
+  loadMeta,
+  loadProjects,
+  permission,
+  requireOrg,
+} from '@/features/session/session';
 import { canViewSync } from '@/features/sync/access';
 import { canViewOrgSettings } from './access';
 
@@ -37,6 +45,18 @@ export function canViewSecrets(
   return projects === undefined || projects.projects.length > 0;
 }
 
+/** For the 密钥 routes: missing unless delivered, forbidden without any project to see or create. */
+export async function requireSecrets(qc: QueryClient, org: string): Promise<OrgAccessOutputBody> {
+  const [meta, access, projects] = await Promise.all([
+    loadMeta(qc),
+    requireOrg(qc, org),
+    loadProjects(qc, org),
+  ]);
+  if (!hasCapability(meta, 'secrets')) throw notFound();
+  if (!canViewSecrets(meta, access, projects)) throw new ApiError(403, 'forbidden', '');
+  return access;
+}
+
 /** The menus the user sees, in sidebar order. */
 export function visibleMenus(
   meta: MetaOutputBody | undefined,
@@ -65,7 +85,7 @@ export async function firstMenu(qc: QueryClient, org: string): Promise<MenuPath>
   const [meta, access, projects] = await Promise.all([
     loadMeta(qc),
     requireOrg(qc, org),
-    qc.ensureQueryData(listProjectsOptions({ path: { org } })),
+    loadProjects(qc, org),
   ]);
   const [first] = visibleMenus(meta, access, projects);
   return first ?? 'projects';

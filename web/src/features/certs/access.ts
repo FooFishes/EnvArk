@@ -9,7 +9,7 @@ import {
   listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { ListProjectsResponse, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
-import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import { hasCapability, loadMeta, loadProjects, permission, requireOrg } from '@/features/session/session';
 
 /** The settings item that grants the hosted certificates of every project. */
 export const HOSTED = 'certificates.hosted';
@@ -74,7 +74,7 @@ export async function requireCerts(qc: QueryClient, org: string): Promise<OrgAcc
   const [meta, access, projects] = await Promise.all([
     loadMeta(qc),
     requireOrg(qc, org),
-    qc.ensureQueryData(listProjectsOptions({ path: { org } })),
+    loadProjects(qc, org),
   ]);
   if (!hasCapability(meta, 'certificates')) throw notFound();
   if (!canViewHosted(meta, access, projects)) {

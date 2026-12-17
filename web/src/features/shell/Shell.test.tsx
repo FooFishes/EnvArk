@@ -38,6 +38,18 @@ describe('shell', () => {
     expect(item.getAttribute('aria-current')).toBe('true');
   });
 
+  it('opens the first menu the user sees when switching organization', async () => {
+    const { db } = await import('@/mocks/handlers');
+    db.memberAccess = {};
+    const { user, router } = renderApp(`/o/${ORG}/profile`, 'bob');
+    await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
+    await user.click(await screen.findByRole('menuitem'));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/o/${ORG}/profile`));
+    // bob sees no project, so 密钥 is not the first menu.
+    expect(router.state.location.pathname).not.toBe(`/o/${ORG}/projects`);
+    expect(screen.queryByText('无权访问')).toBeNull();
+  });
+
   it('shows a missing page inside the shell', async () => {
     renderApp(`/o/${ORG}/projects/legacy-api`);
     expect(await screen.findByText('资源不存在')).toBeTruthy();

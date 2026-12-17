@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { ProjectList } from '@/features/projects-list/ProjectList';
+import { requireSecrets } from '@/features/shell/menus';
 import { TopBar } from '@/features/shell/TopBar';
 
 interface ProjectsSearch {
@@ -18,6 +19,8 @@ export const Route = createFileRoute('/o/$org/projects/')({
         ? search.page
         : undefined,
   }),
+  // 密钥 shows when the user was given some project or may create one.
+  beforeLoad: ({ context, params }) => requireSecrets(context.queryClient, params.org),
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(listProjectsOptions({ path: { org: params.org } })),
   component: Page,

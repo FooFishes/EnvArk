@@ -1,9 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { notFound } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
-import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { ListProjectsResponse, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
-import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import { hasCapability, loadMeta, loadProjects, permission, requireOrg } from '@/features/session/session';
 
 /** The settings item that shows and manages the KMS keys of every project. */
 export const SIGNING_KEYS = 'kms.signing_keys';
@@ -26,7 +25,7 @@ export async function requireKMS(qc: QueryClient, org: string): Promise<OrgAcces
   const [meta, access, projects] = await Promise.all([
     loadMeta(qc),
     requireOrg(qc, org),
-    qc.ensureQueryData(listProjectsOptions({ path: { org } })),
+    loadProjects(qc, org),
   ]);
   if (!hasCapability(meta, 'kms')) throw notFound();
   if (!canViewKMS(meta, access, projects)) throw new ApiError(403, 'forbidden', '');

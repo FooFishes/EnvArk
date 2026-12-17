@@ -1,8 +1,18 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { isCancelledError, type QueryClient } from '@tanstack/react-query';
 import { redirect } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
-import { getMeOptions, getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
-import type { MeOutputBody, MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
+import {
+  getMeOptions,
+  getMetaOptions,
+  getOrgAccessOptions,
+  listProjectsOptions,
+} from '@/api/gen/@tanstack/react-query.gen';
+import type {
+  ListProjectsResponse,
+  MeOutputBody,
+  MetaOutputBody,
+  OrgAccessOutputBody,
+} from '@/api/gen/types.gen';
 
 const LAST_ORG = 'envark.lastOrg';
 
@@ -41,6 +51,21 @@ export async function requireSession(qc: QueryClient, returnTo: string): Promise
 /** Loads the caller's view of an organization. */
 export async function requireOrg(qc: QueryClient, slug: string): Promise<OrgAccessOutputBody> {
   return qc.ensureQueryData(getOrgAccessOptions({ path: { org: slug } }));
+}
+
+/**
+ * Loads the projects the caller sees, for route guards. A guard can join a
+ * fetch started by the page being left; that fetch is cancelled when the page
+ * unmounts, so the guard then fetches again instead of failing.
+ */
+export async function loadProjects(qc: QueryClient, org: string): Promise<ListProjectsResponse> {
+  const options = listProjectsOptions({ path: { org } });
+  try {
+    return await qc.ensureQueryData(options);
+  } catch (err) {
+    if (!isCancelledError(err)) throw err;
+    return qc.fetchQuery(options);
+  }
 }
 
 /** Whether the server delivers a capability; menus and pages of missing ones stay hidden. */
