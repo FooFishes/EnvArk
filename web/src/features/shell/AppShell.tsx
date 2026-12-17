@@ -83,6 +83,8 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
 export function AppShell({ org, children }: { org: string; children: ReactNode }) {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  // The whole address, search included, to come back to after signing in again.
+  const href = useRouterState({ select: (s) => s.location.href });
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
   // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
@@ -127,9 +129,9 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     () =>
       onSessionExpired(() => {
         if (path === '/login' || path.startsWith('/login/')) return;
-        void navigate({ to: '/login', search: { redirect: path } });
+        void navigate({ to: '/login', search: { redirect: href } });
       }),
-    [navigate, path],
+    [navigate, path, href],
   );
 
   const base = `/o/${org}`;

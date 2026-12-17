@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/api/client';
+import { queryClient } from '@/api/query';
 import { server } from '@/test/setup';
 import { ORG, renderApp } from './testing';
 
@@ -48,6 +50,22 @@ describe('shell', () => {
     // bob sees no project, so 密钥 is not the first menu.
     expect(router.state.location.pathname).not.toBe(`/o/${ORG}/projects`);
     expect(screen.queryByText('无权访问')).toBeNull();
+  });
+
+  it('returns to the same page, search included, after the session expires', async () => {
+    const { router } = renderApp(`/o/${ORG}/projects?q=pay`);
+    await screen.findByRole('table');
+    // Any request that finds the session ended sends the user to login.
+    localStorage.removeItem('envark.mock.session');
+    await queryClient
+      .fetchQuery({
+        queryKey: ['expired'],
+        queryFn: () => Promise.reject(new ApiError(401, 'unauthenticated', '')),
+        retry: false,
+      })
+      .catch(() => {});
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(router.state.location.search).toEqual({ redirect: `/o/${ORG}/projects?q=pay` });
   });
 
   it('shows a missing page inside the shell', async () => {
