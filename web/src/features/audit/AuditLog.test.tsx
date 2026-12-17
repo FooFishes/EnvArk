@@ -46,6 +46,38 @@ describe('audit log', () => {
     expect(within(table).getByText('v1')).toBeTruthy();
   });
 
+  it('keeps the page in the address, so a refresh stays on it', async () => {
+    const { db } = await import('@/mocks/handlers');
+    for (let i = 0; i < 60; i++)
+      db.audit.unshift({
+        id: `seed-${i}`,
+        at: new Date(Date.now() - i * 1000).toISOString(),
+        actorType: 'user',
+        actor: 'alice',
+        action: 'secret.read',
+        resourceType: 'secret',
+        resource: `payment-api/dev/KEY_${i}`,
+        result: 'success',
+        ip: '127.0.0.1',
+        detail: {},
+      });
+    const { user, router, unmount } = renderApp(`/o/${ORG}/audit`);
+    await user.click(await screen.findByRole('button', { name: '下一页' }));
+    expect(await screen.findByText('第 2 页')).toBeTruthy();
+    const pages = (router.state.location.search as { pages?: string[] }).pages;
+    expect(pages).toHaveLength(1);
+    const href = router.state.location.href;
+
+    // A refresh opens the same address and the same page.
+    unmount();
+    const again = renderApp(href);
+    expect(await screen.findByText('第 2 页')).toBeTruthy();
+    // Another filter starts again from the first page.
+    await again.user.click(screen.getByRole('button', { name: /^操作类型/ }));
+    await again.user.click(await screen.findByRole('menuitem', { name: '读取密钥' }));
+    await waitFor(() => expect(again.router.state.location.search).not.toHaveProperty('pages'));
+  });
+
   it('is denied to members without the audit permission', async () => {
     renderApp(`/o/${ORG}/audit`, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();

@@ -90,7 +90,9 @@ export function AuditLog({ org, ...rest }: Omit<AuditEventsProps, 'scope'> & { o
  * The filter bar, events and pages of an audit log, for an island or the
  * frame of 实例设置 to hold.
  */
-export function AuditEvents({ scope, search, onSearchChange }: AuditEventsProps) {
+export function AuditEvents({ scope, search, onSearchChange: changeSearch }: AuditEventsProps) {
+  // Another filter starts again from the first page.
+  const onSearchChange = (next: Partial<AuditSearch>) => changeSearch({ ...next, pages: undefined });
   const [now, setNow] = useState(() => new Date());
   const range = search.range ?? DEFAULT_RANGE;
   const resolved = resolveRange(range, search.from, search.to, now);
@@ -102,10 +104,9 @@ export function AuditEvents({ scope, search, onSearchChange }: AuditEventsProps)
     to: resolved.to,
   };
 
-  // Cursor paging: the stack holds the cursor of every page after the first.
-  const filterKey = JSON.stringify(filters);
-  const [paging, setPaging] = useState<{ key: string; stack: string[] }>({ key: filterKey, stack: [] });
-  const stack = paging.key === filterKey ? paging.stack : [];
+  // Cursor paging, kept in the address: the cursor of every page after the first.
+  const stack = search.pages ?? [];
+  const setPages = (pages: string[]) => changeSearch({ pages: pages.length > 0 ? pages : undefined });
   const cursor = stack.at(-1);
   const page = stack.length + 1;
 
@@ -280,18 +281,14 @@ export function AuditEvents({ scope, search, onSearchChange }: AuditEventsProps)
         <div className={styles.pager}>
           <span>第 {page} 页</span>
           <span className={layout.spacer} />
-          <Button
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => setPaging({ key: filterKey, stack: stack.slice(0, -1) })}
-          >
+          <Button size="sm" disabled={page <= 1} onClick={() => setPages(stack.slice(0, -1))}>
             上一页
           </Button>
           <Button
             size="sm"
             variant="secondary"
             disabled={!nextCursor || query.isPlaceholderData}
-            onClick={() => nextCursor && setPaging({ key: filterKey, stack: [...stack, nextCursor] })}
+            onClick={() => nextCursor && setPages([...stack, nextCursor])}
           >
             下一页
           </Button>
