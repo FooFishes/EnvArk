@@ -226,11 +226,12 @@ func (s *Service) recordFailure(ctx context.Context, username string, user *uuid
 }
 
 // countFailure adds a failed attempt to the account's count and returns the
-// new count; 0 when Redis could not be reached.
+// new count; 0 when Redis could not be reached. The window is fixed from the
+// first failure: later failures do not extend it.
 func (s *Service) countFailure(ctx context.Context, username string) int64 {
 	pipe := s.Redis.TxPipeline()
 	n := pipe.Incr(ctx, failKey(username))
-	pipe.Expire(ctx, failKey(username), loginFailWindow)
+	pipe.ExpireNX(ctx, failKey(username), loginFailWindow)
 	_, _ = pipe.Exec(ctx)
 	return n.Val()
 }

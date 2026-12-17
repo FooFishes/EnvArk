@@ -1632,8 +1632,16 @@ func TestIntegrationIdentityLockout(t *testing.T) {
 	// 10 wrong passwords lock the account, whatever the case of the name;
 	// even the right password is refused then.
 	anon := newClient(t, env.srv)
-	for range 10 {
+	for i := range 10 {
 		anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", login("luke", "wrong password"))
+		if i == 0 {
+			// The window is fixed from the first failure: shorten what is
+			// left of it, and later failures must not extend it again.
+			env.deps.Redis.Expire(context.Background(), "envark:login-fail:luke", time.Minute)
+		}
+	}
+	if ttl := env.deps.Redis.TTL(context.Background(), "envark:login-fail:luke").Val(); ttl <= 0 || ttl > time.Minute {
+		t.Fatalf("later failures moved the end of the window: %v left", ttl)
 	}
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("luke", identityPW))
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("LUKE", identityPW))
