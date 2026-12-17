@@ -7,6 +7,6 @@ export const Route = createFileRoute('/')({
     const me = await requireSession(context.queryClient, '/');
     const org = pickOrg(me);
     if (!org) throw redirect({ to: '/no-org' });
-    throw redirect({ to: '/o/$org/projects', params: { org } });
+    throw redirect({ to: '/o/$org', params: { org } });
   },
 });

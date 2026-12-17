@@ -21,16 +21,12 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
-import { canViewCerts } from '@/features/certs/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
-import { visibleInstanceTabs } from '@/features/instance/access';
-import { canViewKMS } from '@/features/kms/access';
-import { groupPermission, hasCapability, permission } from '@/features/session/session';
-import { canViewSync } from '@/features/sync/access';
+import { hasCapability } from '@/features/session/session';
 import { useGlide } from '@/lib/glide';
 import { Count, layout } from '@/ui';
 import styles from './AppShell.module.css';
-import { canViewOrgSettings } from './access';
+import { visibleMenus } from './menus';
 
 interface NavEntry {
   to: string;
@@ -89,11 +85,9 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { data: meta } = useQuery(getMetaOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
-  // 证书 and KMS show for whoever sees some project's certificates or keys.
-  const { data: projects } = useQuery({
-    ...listProjectsOptions({ path: { org } }),
-    enabled: hasCapability(meta, 'certificates') || hasCapability(meta, 'kms'),
-  });
+  // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
+  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
+  const shown = visibleMenus(meta, access, projects);
   const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(path);
@@ -140,53 +134,53 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
 
   const base = `/o/${org}`;
   const entries: NavEntry[] = [
-    { to: `${base}/projects`, label: '密钥', icon: KeyRound, visible: hasCapability(meta, 'secrets') },
+    { to: `${base}/projects`, label: '密钥', icon: KeyRound, visible: shown.has('projects') },
     {
       to: `${base}/certs`,
       label: '证书',
       icon: FileBadge,
-      visible: canViewCerts(meta, access, projects),
+      visible: shown.has('certs'),
       also: [`${base}/ca`],
     },
-    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: canViewKMS(meta, access, projects) },
+    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: shown.has('kms') },
     {
       to: `${base}/sync`,
       label: '同步与轮换',
       icon: RefreshCw,
       group: true,
-      visible: canViewSync(meta, access, projects),
+      visible: shown.has('sync'),
     },
     {
       to: `${base}/approvals`,
       label: '审批',
       icon: Stamp,
-      visible: hasCapability(meta, 'approvals'),
+      visible: shown.has('approvals'),
       count: approvals?.pending,
     },
     {
       to: `${base}/audit`,
       label: '审计日志',
       icon: ScrollText,
-      visible: hasCapability(meta, 'audit') && permission(access, 'audit.logs') !== 'none',
+      visible: shown.has('audit'),
     },
     {
       to: `${base}/members`,
       label: '成员与权限',
       icon: Users,
       group: true,
-      visible: hasCapability(meta, 'members') && groupPermission(access, 'members') !== 'none',
+      visible: shown.has('members'),
     },
     {
       to: `${base}/settings`,
       label: '组织设置',
       icon: Building2,
-      visible: hasCapability(meta, 'org_settings') && canViewOrgSettings(meta, access),
+      visible: shown.has('settings'),
     },
     {
       to: `${base}/instance`,
       label: '实例设置',
       icon: Server,
-      visible: visibleInstanceTabs(meta, access).length > 0,
+      visible: shown.has('instance'),
     },
   ];
 
