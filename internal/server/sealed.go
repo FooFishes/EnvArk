@@ -12,8 +12,9 @@ import (
 // sealedOpen are the API paths a sealed server still serves: what the Web
 // console needs to show the unseal page, and unsealing itself.
 var sealedOpen = map[string]bool{
-	"/api/v1/meta":   true,
-	"/api/v1/unseal": true,
+	"/api/v1/meta":         true,
+	"/api/v1/unseal":       true,
+	"/api/v1/unseal/login": true,
 }
 
 // sealedGate refuses every API request but unsealing while the root key is

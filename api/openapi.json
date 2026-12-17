@@ -8250,9 +8250,33 @@
         },
         "type": "object"
       },
+      "UnsealLoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
       "UnsealStatus": {
         "additionalProperties": false,
         "properties": {
+          "admin": {
+            "description": "The instance administrator signed in to the unseal page, empty when nobody is",
+            "type": "string"
+          },
           "provided": {
             "description": "Shares entered so far on this server",
             "format": "int64",
@@ -19886,7 +19910,17 @@
     },
     "/api/v1/unseal": {
       "delete": {
+        "description": "Needs the unseal page sign-in of an instance administrator.",
         "operationId": "resetUnseal",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "envark_unseal",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19915,8 +19949,17 @@
         ]
       },
       "get": {
-        "description": "Needs no session: a sealed server serves nothing else but meta.",
+        "description": "Needs no session: a sealed server serves nothing else but meta. Tells which instance administrator is signed in to the unseal page.",
         "operationId": "getUnsealStatus",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "envark_unseal",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19945,8 +19988,17 @@
         ]
       },
       "post": {
-        "description": "The whole key unseals at once. Shares are kept in this server's memory until enough have been entered; wrong shares are only found then, and all entered shares are dropped. Each server of the instance is unsealed on its own.",
+        "description": "Needs the unseal page sign-in of an instance administrator. The whole key unseals at once. Shares are kept in this server's memory until enough have been entered; wrong shares are only found then, and all entered shares are dropped. Each server of the instance is unsealed on its own.",
         "operationId": "unseal",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "envark_unseal",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -19980,6 +20032,55 @@
           }
         },
         "summary": "Enter the root key, or one of its shares",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/unseal/login": {
+      "post": {
+        "description": "Password only: second factors cannot be checked while the server is sealed. The sign-in lets the administrator enter and drop shares, nothing else.",
+        "operationId": "unsealLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsealLoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsealStatus"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign in to the unseal page as an instance administrator",
         "tags": [
           "instance"
         ]

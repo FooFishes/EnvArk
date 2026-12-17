@@ -82,18 +82,20 @@ func registerCustody(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, open(huma.Operation{
 		OperationID: "getUnsealStatus", Method: http.MethodGet, Path: "/unseal",
 		Summary:     "Whether this server is sealed, and the shares entered so far",
-		Description: "Needs no session: a sealed server serves nothing else but meta.",
+		Description: "Needs no session: a sealed server serves nothing else but meta. Tells which instance administrator is signed in to the unseal page.",
 	}), s.unsealStatus)
 	huma.Register(api.V1, open(huma.Operation{
 		OperationID: "unseal", Method: http.MethodPost, Path: "/unseal",
 		Summary: "Enter the root key, or one of its shares",
-		Description: "The whole key unseals at once. Shares are kept in this server's memory until enough have been entered; " +
+		Description: "Needs the unseal page sign-in of an instance administrator. The whole key unseals at once. Shares are kept in this server's memory until enough have been entered; " +
 			"wrong shares are only found then, and all entered shares are dropped. Each server of the instance is unsealed on its own.",
 	}), s.unsealEnter)
 	huma.Register(api.V1, open(huma.Operation{
 		OperationID: "resetUnseal", Method: http.MethodDelete, Path: "/unseal",
-		Summary: "Drop the shares entered so far",
+		Summary:     "Drop the shares entered so far",
+		Description: "Needs the unseal page sign-in of an instance administrator.",
 	}), s.unsealReset)
+	registerUnsealLogin(api, s)
 
 	authed := func(op huma.Operation) huma.Operation {
 		op.Security = httpapi.SessionAuth
@@ -120,20 +122,27 @@ func registerCustody(api *httpapi.API, s *Service) {
 
 // UnsealStatus is this server's seal state.
 type UnsealStatus struct {
-	Sealed    bool `json:"sealed"`
-	Threshold int  `json:"threshold" doc:"Shares that unseal the server; 0 when the root key was kept whole"`
-	Provided  int  `json:"provided" doc:"Shares entered so far on this server"`
+	Sealed    bool   `json:"sealed"`
+	Threshold int    `json:"threshold" doc:"Shares that unseal the server; 0 when the root key was kept whole"`
+	Provided  int    `json:"provided" doc:"Shares entered so far on this server"`
+	Admin     string `json:"admin,omitempty" doc:"The instance administrator signed in to the unseal page, empty when nobody is"`
+}
+
+// UnsealCookie carries the unseal page's sign-in.
+type UnsealCookie struct {
+	Token string `cookie:"envark_unseal"`
 }
 
 // UnsealOutput answers the unseal operations.
 type UnsealOutput struct{ Body UnsealStatus }
 
-func (s *Service) status(ctx context.Context) (*UnsealOutput, error) {
+func (s *Service) status(ctx context.Context, admin string) (*UnsealOutput, error) {
 	out := &UnsealOutput{}
 	out.Body.Sealed = s.Keys.Sealed()
 	if !out.Body.Sealed {
 		return out, nil
 	}
+	out.Body.Admin = admin
 	inst, err := s.DB.GetInstance(ctx)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -147,12 +156,23 @@ func (s *Service) status(ctx context.Context) (*UnsealOutput, error) {
 	return out, nil
 }
 
-func (s *Service) unsealStatus(ctx context.Context, _ *struct{}) (*UnsealOutput, error) {
-	return s.status(ctx)
+func (s *Service) unsealStatus(ctx context.Context, in *UnsealCookie) (*UnsealOutput, error) {
+	admin := ""
+	if s.Keys.Sealed() {
+		us, err := s.unsealAdmin(ctx, in.Token)
+		if err != nil {
+			return nil, err
+		}
+		if us != nil {
+			admin = us.Username
+		}
+	}
+	return s.status(ctx, admin)
 }
 
 // UnsealInput carries the root key or a share.
 type UnsealInput struct {
+	UnsealCookie
 	Body struct {
 		Key   string `json:"key,omitempty" maxLength:"200" doc:"The whole root key, in Base64 as ENVARK_MASTER_KEY takes it"`
 		Share string `json:"share,omitempty" maxLength:"200" doc:"One share, as handed out"`
@@ -167,6 +187,10 @@ func (s *Service) unsealEnter(ctx context.Context, in *UnsealInput) (*UnsealOutp
 	if !s.Keys.Sealed() {
 		return nil, apierr.Conflict(CodeNotSealed, "the server is not sealed")
 	}
+	us, err := s.requireUnsealAdmin(ctx, in.Token)
+	if err != nil {
+		return nil, err
+	}
 	inst, err := s.DB.GetInstance(ctx)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -174,15 +198,17 @@ func (s *Service) unsealEnter(ctx context.Context, in *UnsealInput) (*UnsealOutp
 	if key != "" {
 		root, err := crypto.ParseKey(key)
 		if err != nil {
+			s.refused(ctx, "key", us.Username)
 			return nil, apierr.Invalid(apierr.Field("body.key", CodeInvalidRootKey, "not a root key"))
 		}
-		return s.open(ctx, inst, root, "key", "body.key")
+		return s.open(ctx, inst, root, "key", "body.key", us.Username)
 	}
 	if inst.UnsealThreshold == nil {
 		return nil, apierr.Invalid(apierr.Field("body.share", CodeSharesOff, "the root key was kept whole"))
 	}
 	part, err := seal.ParseShare(share)
 	if err != nil {
+		s.refused(ctx, "shares", us.Username)
 		return nil, apierr.Invalid(apierr.Field("body.share", CodeInvalidShare, "not a share"))
 	}
 	u := &s.unseal
@@ -198,49 +224,52 @@ func (s *Service) unsealEnter(ctx context.Context, in *UnsealInput) (*UnsealOutp
 	u.last = now
 	if len(u.shares) < int(*inst.UnsealThreshold) {
 		u.mu.Unlock()
-		return s.status(ctx)
+		return s.status(ctx, us.Username)
 	}
 	root, err := seal.Combine(u.shares)
 	u.reset()
 	u.mu.Unlock()
 	if err != nil {
-		s.refused(ctx, "shares")
+		s.refused(ctx, "shares", us.Username)
 		return nil, apierr.Invalid(apierr.Field("body.share", CodeWrongRootKey, "the shares do not rebuild this instance's root key"))
 	}
-	return s.open(ctx, inst, root, "shares", "body.share")
+	return s.open(ctx, inst, root, "shares", "body.share", us.Username)
 }
 
 // open unseals the server with root, once the instance accepts it.
-func (s *Service) open(ctx context.Context, inst gen.Instance, root crypto.Key, method, field string) (*UnsealOutput, error) {
+func (s *Service) open(ctx context.Context, inst gen.Instance, root crypto.Key, method, field, admin string) (*UnsealOutput, error) {
 	if !seal.VerifyCheckValue(root, inst.RootKeyCheck) {
-		s.refused(ctx, method)
+		s.refused(ctx, method, admin)
 		return nil, apierr.Invalid(apierr.Field(field, CodeWrongRootKey, "not this instance's root key"))
 	}
 	s.Keys.Unseal(root)
 	s.Log.Info("unsealed", "method", method)
-	if err := audit.Record(ctx, s.DB.Queries, audit.Event{
+	s.recordUnseal(ctx, audit.Event{
 		Action: audit.ActionInstanceUnseal, ResourceType: "instance", Resource: inst.Fingerprint, Detail: map[string]any{"method": method},
-	}); err != nil {
-		s.Log.Error("audit unseal", "err", err)
-	}
-	return s.status(ctx)
+		ActorName: admin,
+	})
+	return s.status(ctx, admin)
 }
 
 // refused records a root key or a set of shares that did not unseal.
-func (s *Service) refused(ctx context.Context, method string) {
-	if err := audit.Record(ctx, s.DB.Queries, audit.Event{
+// method is key, shares or login; admin is the instance administrator
+// signed in to the unseal page, or the username tried at login.
+func (s *Service) refused(ctx context.Context, method, admin string) {
+	s.recordUnseal(ctx, audit.Event{
 		Action: audit.ActionInstanceUnseal, ResourceType: "instance", Resource: "unseal",
-		Detail: map[string]any{"method": method}, Result: audit.ResultFailure,
-	}); err != nil {
-		s.Log.Error("audit unseal", "err", err)
-	}
+		Detail: map[string]any{"method": method}, Result: audit.ResultFailure, ActorName: admin,
+	})
 }
 
-func (s *Service) unsealReset(ctx context.Context, _ *struct{}) (*UnsealOutput, error) {
+func (s *Service) unsealReset(ctx context.Context, in *UnsealCookie) (*UnsealOutput, error) {
+	us, err := s.requireUnsealAdmin(ctx, in.Token)
+	if err != nil {
+		return nil, err
+	}
 	s.unseal.mu.Lock()
 	s.unseal.reset()
 	s.unseal.mu.Unlock()
-	return s.status(ctx)
+	return s.status(ctx, us.Username)
 }
 
 // RootKey tells how the root key is kept; never the key.

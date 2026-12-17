@@ -3,11 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/features/shell/testing';
 import { sealMock } from '@/mocks/rootKey';
 
+/** Signs in to the unseal page as the instance administrator. */
+async function signIn(user: ReturnType<typeof renderApp>['user']) {
+  await user.type(await screen.findByLabelText('账号'), 'alice');
+  await user.type(screen.getByLabelText('密码'), 'envark-demo');
+  await user.click(screen.getByRole('button', { name: '登录' }));
+}
+
 describe('解封', () => {
   it('opens before anything else and unseals with the whole root key', async () => {
     const { key } = sealMock();
     const { user, router } = renderApp('/');
     await waitFor(() => expect(router.state.location.pathname).toBe('/unseal'));
+    await signIn(user);
     const field = await screen.findByLabelText('根密钥');
     expect(screen.queryByRole('button', { name: '改为输入根密钥分片' })).toBeNull();
 
@@ -27,6 +35,7 @@ describe('解封', () => {
     const { shares } = sealMock({ shares: 3, threshold: 2 });
     const { user, router } = renderApp('/login');
     await waitFor(() => expect(router.state.location.pathname).toBe('/unseal'));
+    await signIn(user);
     await user.click(await screen.findByRole('button', { name: '改为输入根密钥分片' }));
     expect(screen.getByText('已输入 0 / 2 个分片')).toBeTruthy();
 
@@ -49,6 +58,16 @@ describe('解封', () => {
       await user.click(screen.getByRole('button', { name: '输入分片' }));
     }
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/unseal'));
+  }, 15_000);
+
+  it('asks an instance administrator to sign in first', async () => {
+    sealMock();
+    const { user } = renderApp('/unseal');
+    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(screen.getByLabelText('密码'), 'wrong-password');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    expect(await screen.findByText('账号或密码不正确，或账号不是实例管理员')).toBeTruthy();
+    expect(screen.queryByLabelText('根密钥')).toBeNull();
   });
 
   it('leaves an unsealed server', async () => {

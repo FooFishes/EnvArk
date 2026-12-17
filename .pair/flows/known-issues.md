@@ -9,7 +9,6 @@ id: known-issues
 
 这些问题会让未授权的人执行操作，或让本该失效的登录、连接继续可用，优先修复。
 
-- 服务端处于封存状态时，任何能访问服务端的人都能输入根密钥或分片，也能清除已输入的分片，不需要是实例管理员。规则见 @encryption#unseal。
 - 实例管理员切换根密钥的保管方式时，距上一次验证身份超过 {10} 分钟也不要求重新验证身份。规则见 @web-console#common/danger。
 - 命令行登录可以执行 KMS 签名与加解密、按模板签发证书、上传与删除托管证书、申请与收回动态凭据。@local-access#login 规定命令行登录只能读取，而 @kms#cli 与 @certificates#cli 规定 `envark kms`、`envark cert` 的认证方式与 `envark run` 相同，几篇文档的口径需要先统一。
 - 服务端有多个副本时，删除内网网关或重新注册网关后，连在其他副本上的旧网关连接继续工作，直到网关自己断开。规则见 @integrations#gateway。
@@ -27,7 +26,6 @@ id: known-issues
 - 机器身份不能列出自己提交的审批请求，也不能撤回请求。规则见 @access-control#change-request。
 - 成员把环境回滚到删除文件夹之前的版本时，同时被删除的空文件夹没有恢复。规则见 @secrets#hierarchy。
 - 服务端在快照完成前停止时，已经推送成功的存储目标也被记为失败。规则见 @backup#snapshots。
-- 用户输入格式不正确的根密钥或分片时，「实例审计」没有记录这次解封失败。规则见 @encryption#unseal。
 
 ## 命令行 {#cli}
 

@@ -12,6 +12,7 @@ import type {
   SwitchInputBody,
   SwitchOutputBody,
   UnsealInputBody,
+  UnsealLoginInputBody,
   UnsealStatus,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
@@ -36,6 +37,8 @@ interface State {
   rotations: Map<string, { by: string; key: string; shares: string[] }>;
   /** The deployment still sets the key replaced by a rotation. */
   deployStale: boolean;
+  /** The instance administrator signed in to the unseal page. */
+  unsealAdmin: string;
 }
 
 function fresh(): State {
@@ -51,6 +54,7 @@ function fresh(): State {
     pending: new Map(),
     rotations: new Map(),
     deployStale: false,
+    unsealAdmin: '',
   };
 }
 
@@ -74,6 +78,7 @@ export function sealMock(opts: { shares?: number; threshold?: number } = {}) {
   st.threshold = opts.threshold ?? 0;
   st.issued = Array.from({ length: st.shares }, (_, i) => shareText(i));
   st.provided = [];
+  st.unsealAdmin = '';
   return { key: st.key, shares: st.issued };
 }
 
@@ -102,7 +107,12 @@ function admin(): MUser | Response {
 
 function status(): UnsealStatus {
   return st.sealed
-    ? { sealed: true, threshold: st.threshold, provided: st.provided.length }
+    ? {
+        sealed: true,
+        threshold: st.threshold,
+        provided: st.provided.length,
+        admin: st.unsealAdmin || undefined,
+      }
     : { sealed: false, threshold: 0, provided: 0 };
 }
 
@@ -139,7 +149,19 @@ function record(
 
 export const rootKeyHandlers = [
   http.get(`${API}/unseal`, () => HttpResponse.json<UnsealStatus>(status())),
+  http.post(`${API}/unseal/login`, async ({ request }) => {
+    const b = (await request.json()) as UnsealLoginInputBody;
+    if (!st.sealed) return problem(409, 'not_sealed');
+    const u = db.users.find((x) => x.username === b.username.trim());
+    if (!u?.password || u.password !== b.password || account(u).disabled || !u.instanceAdmin) {
+      record(b.username.trim(), 'instance.unseal', { method: 'login' }, 'failure');
+      return problem(401, 'invalid_credentials');
+    }
+    st.unsealAdmin = u.username;
+    return HttpResponse.json<UnsealStatus>(status());
+  }),
   http.delete(`${API}/unseal`, () => {
+    if (!st.unsealAdmin) return problem(401, 'unseal_login_required');
     st.provided = [];
     return HttpResponse.json<UnsealStatus>(status());
   }),
@@ -147,31 +169,38 @@ export const rootKeyHandlers = [
     const b = (await request.json()) as UnsealInputBody;
     const key = b.key?.trim() ?? '';
     const share = b.share?.trim() ?? '';
-    if (!key === !share) return invalid('body.key', 'key_or_share');
     if (!st.sealed) return problem(409, 'not_sealed');
+    if (!st.unsealAdmin) return problem(401, 'unseal_login_required');
+    if (!key === !share) return invalid('body.key', 'key_or_share');
     if (key) {
-      if (key.length < 40) return invalid('body.key', 'invalid_root_key');
+      if (key.length < 40) {
+        record(st.unsealAdmin, 'instance.unseal', { method: 'key' }, 'failure');
+        return invalid('body.key', 'invalid_root_key');
+      }
       if (key !== st.key) {
-        record('system', 'instance.unseal', { method: 'key' }, 'failure');
+        record(st.unsealAdmin, 'instance.unseal', { method: 'key' }, 'failure');
         return invalid('body.key', 'wrong_root_key');
       }
       st.sealed = false;
-      record('system', 'instance.unseal', { method: 'key' });
+      record(st.unsealAdmin, 'instance.unseal', { method: 'key' });
       return HttpResponse.json<UnsealStatus>(status());
     }
     if (st.threshold === 0) return invalid('body.share', 'shares_off');
-    if (norm(share).length !== 53) return invalid('body.share', 'invalid_share');
+    if (norm(share).length !== 53) {
+      record(st.unsealAdmin, 'instance.unseal', { method: 'shares' }, 'failure');
+      return invalid('body.share', 'invalid_share');
+    }
     if (st.provided.some((p) => norm(p) === norm(share))) return invalid('body.share', 'share_duplicate');
     st.provided.push(share);
     if (st.provided.length < st.threshold) return HttpResponse.json<UnsealStatus>(status());
     const good = st.provided.every((p) => st.issued.some((i) => norm(i) === norm(p)));
     st.provided = [];
     if (!good) {
-      record('system', 'instance.unseal', { method: 'shares' }, 'failure');
+      record(st.unsealAdmin, 'instance.unseal', { method: 'shares' }, 'failure');
       return invalid('body.share', 'wrong_root_key');
     }
     st.sealed = false;
-    record('system', 'instance.unseal', { method: 'shares' });
+    record(st.unsealAdmin, 'instance.unseal', { method: 'shares' });
     return HttpResponse.json<UnsealStatus>(status());
   }),
 

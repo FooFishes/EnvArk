@@ -47,6 +47,8 @@ type Service struct {
 	KeySource string
 	// DeployedKey is the root key the deployment sets, nil with manual unseal.
 	DeployedKey *crypto.Key
+	// CookieSecure marks the unseal page's cookie Secure.
+	CookieSecure bool
 
 	unseal unsealProgress
 }

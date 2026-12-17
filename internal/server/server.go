@@ -93,6 +93,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	access := &policy.Loader{DB: d.DB}
 	instance.Register(api, &instance.Service{
 		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version, KeySource: keySource(d.Config), DeployedKey: deployedKey(d.Config),
+		CookieSecure: d.Config.CookieSecure,
 	})
 	// The public address was validated at startup; without it SSO and Passkeys stay off.
 	public, _ := d.Config.Public()

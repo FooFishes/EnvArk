@@ -23,9 +23,10 @@ type rootKeyView struct {
 }
 
 type unsealView struct {
-	Sealed    bool `json:"sealed"`
-	Threshold int  `json:"threshold"`
-	Provided  int  `json:"provided"`
+	Sealed    bool   `json:"sealed"`
+	Threshold int    `json:"threshold"`
+	Provided  int    `json:"provided"`
+	Admin     string `json:"admin"`
 }
 
 type switchView struct {
@@ -115,8 +116,22 @@ func TestIntegrationManualUnseal(t *testing.T) {
 	s.expect(http.StatusServiceUnavailable, "sealed", "POST", "/auth/login", map[string]string{"username": "alice", "password": backupPW})
 	var st unsealView
 	s.must("GET", "/unseal", nil, &st)
-	if !st.Sealed || st.Threshold != 3 || st.Provided != 0 {
+	if !st.Sealed || st.Threshold != 3 || st.Provided != 0 || st.Admin != "" {
 		t.Fatalf("status: %+v", st)
+	}
+
+	// Only an instance administrator, signed in with the password, enters
+	// or drops shares.
+	s.expect(http.StatusUnauthorized, "unseal_login_required", "POST", "/unseal", map[string]string{"share": sw.Shares[0]})
+	s.expect(http.StatusUnauthorized, "unseal_login_required", "DELETE", "/unseal", nil)
+	s.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/unseal/login", map[string]string{"username": "alice", "password": "wrong-password"})
+	s.must("POST", "/unseal/login", map[string]string{"username": "alice", "password": backupPW}, &st)
+	if st.Admin != "alice" || st.Provided != 0 {
+		t.Fatalf("after sign-in: %+v", st)
+	}
+	s.must("GET", "/unseal", nil, &st)
+	if st.Admin != "alice" {
+		t.Fatalf("sign-in not kept: %+v", st)
 	}
 
 	// Shares of another key are found out once enough are entered.
@@ -149,6 +164,17 @@ func TestIntegrationManualUnseal(t *testing.T) {
 	}
 	s.expect(http.StatusConflict, "not_sealed", "POST", "/unseal", map[string]string{"share": sw.Shares[1]})
 	s.login("alice", backupPW)
+	// Failures: the password, the shares of another key, the malformed share.
+	var failed []string
+	for _, ev := range auditEvents(s, "/instance/audit", "instance.unseal") {
+		if ev.Result == "failure" {
+			failed = append(failed, ev.Detail["method"].(string)+":"+ev.Actor)
+		}
+	}
+	slices.Sort(failed)
+	if want := []string{"login:alice", "shares:alice", "shares:alice"}; !slices.Equal(failed, want) {
+		t.Fatalf("failed unseal events = %v, want %v", failed, want)
+	}
 	var e envView
 	s.must("GET", prod, nil, &e)
 	var revealed struct {
@@ -166,6 +192,7 @@ func TestIntegrationManualUnseal(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := newClient(t, sealed2)
+	s2.must("POST", "/unseal/login", map[string]string{"username": "alice", "password": backupPW}, nil)
 	s2.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.key", "invalid_root_key", "POST", "/unseal", map[string]string{"key": "nope"})
 	s2.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.key", "wrong_root_key", "POST", "/unseal", map[string]string{"key": crypto.NewKey().Base64()})
 	s2.must("POST", "/unseal", map[string]string{"key": auto.MasterKey}, &st)
@@ -179,7 +206,7 @@ func TestIntegrationManualUnseal(t *testing.T) {
 		}
 		return out
 	}()
-	if !slices.Equal(results, []string{"success:key", "failure:key", "success:shares", "failure:shares"}) {
+	if !slices.Equal(results, []string{"success:key", "failure:key", "failure:key", "success:shares", "failure:shares", "failure:shares", "failure:login"}) {
 		t.Fatalf("unseal audit: %v", results)
 	}
 

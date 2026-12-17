@@ -35,6 +35,7 @@ const messages: Record<string, string> = {
   not_initialized: '实例尚未初始化',
   already_initialized: '实例已初始化',
   invalid_credentials: '账号或密码不正确',
+  unseal_login_required: '登录已失效，重新登录',
   mfa_required: '需要完成二次验证',
   invalid_mfa_code: '验证码错误',
   reauth_required: '需要重新验证身份',

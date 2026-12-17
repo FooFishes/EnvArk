@@ -1,12 +1,16 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import {
   getMetaQueryKey,
   getUnsealStatusOptions,
   getUnsealStatusQueryKey,
   resetUnsealMutation,
+  unsealLoginMutation,
   unsealMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { UnsealStatus } from '@/api/gen/types.gen';
@@ -24,7 +28,76 @@ function fieldCode(err: unknown): string | undefined {
   return err.fields.map((f) => f.code).find((c) => FIELD_CODES.includes(c));
 }
 
-/** 解封: the root key, or the shares of it, while the server is sealed. Needs no login. */
+const loginSchema = z.object({
+  username: z.string().trim().min(1, '账号不能为空'),
+  password: z.string().min(1, '密码不能为空'),
+});
+
+/**
+ * The instance administrator signs in with the password alone: second
+ * factors cannot be checked while the server is sealed.
+ */
+function UnsealLogin({ onDone }: { onDone: (s: UnsealStatus) => void }) {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({ resolver: zodResolver(loginSchema), defaultValues: { username: '', password: '' } });
+  const login = useMutation({ ...unsealLoginMutation(), onSuccess: onDone });
+  const failed =
+    login.error instanceof ApiError && login.error.code === 'invalid_credentials'
+      ? '账号或密码不正确，或账号不是实例管理员'
+      : login.isError
+        ? errorMessage(login.error)
+        : undefined;
+
+  return (
+    <EntryPage>
+      <div className={styles.heading}>
+        <h1 className={styles.title}>解封</h1>
+        <span className={styles.subtitle}>服务端处于封存状态。实例管理员登录后输入根密钥或分片。</span>
+      </div>
+      <form className={styles.form} onSubmit={handleSubmit((v) => login.mutate({ body: v }))} noValidate>
+        {failed && <ErrorBanner>{failed}</ErrorBanner>}
+        <Field label="账号" error={errors.username?.message}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              autoComplete="username"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-describedby={describedBy}
+              invalid={invalid}
+              {...register('username')}
+            />
+          )}
+        </Field>
+        <Field label="密码" error={errors.password?.message}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              size="lg"
+              type="password"
+              autoComplete="current-password"
+              aria-describedby={describedBy}
+              invalid={invalid}
+              {...register('password')}
+            />
+          )}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" className={styles.submit} pending={login.isPending}>
+          登录
+        </Button>
+      </form>
+    </EntryPage>
+  );
+}
+
+/**
+ * 解封: the root key, or the shares of it, while the server is sealed. An
+ * instance administrator signs in with the password first.
+ */
 export function UnsealPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -49,11 +122,15 @@ export function UnsealPage() {
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === 'not_sealed') void done();
-      // Wrong shares are dropped by the server.
+      // Wrong shares are dropped by the server; an ended sign-in shows the login again.
       void qc.invalidateQueries({ queryKey: getUnsealStatusQueryKey() });
     },
   });
-  const reset = useMutation({ ...resetUnsealMutation(), onSuccess: update });
+  const reset = useMutation({
+    ...resetUnsealMutation(),
+    onSuccess: update,
+    onError: () => void qc.invalidateQueries({ queryKey: getUnsealStatusQueryKey() }),
+  });
 
   const threshold = status?.threshold ?? 0;
   const provided = status?.provided ?? 0;
@@ -90,6 +167,8 @@ export function UnsealPage() {
     setEmpty(false);
     unseal.mutate({ body: shares ? { share: value.trim() } : { key: value.trim() } });
   };
+
+  if (status?.sealed && !status.admin) return <UnsealLogin onDone={update} />;
 
   return (
     <EntryPage>

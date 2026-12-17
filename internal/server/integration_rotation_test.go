@@ -106,6 +106,7 @@ func TestIntegrationRootKeyRotation(t *testing.T) {
 	// the new root key unseals it.
 	aliceThere.expect(http.StatusServiceUnavailable, "sealed", "POST", o+"/projects", map[string]any{"name": "there", "environments": []map[string]string{{"name": "dev", "color": "celadon"}}})
 	aliceThere.expect(http.StatusServiceUnavailable, "sealed", "GET", o+"/projects", nil)
+	aliceThere.must("POST", "/unseal/login", map[string]string{"username": "alice", "password": certsPW}, nil)
 	aliceThere.must("POST", "/unseal", map[string]string{"key": rot.RootKey}, nil)
 	if got := aliceThere.reveal(strings.TrimPrefix(o, "/orgs/"), id); got != "before-rotation" {
 		t.Fatalf("value on the other server = %q", got)
