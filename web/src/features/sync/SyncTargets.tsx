@@ -9,6 +9,7 @@ import {
   runSyncTargetMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncTarget } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -72,11 +73,15 @@ export function SyncTargets({ org }: { org: string }) {
     </Button>
   );
 
+  const rowsShown = useList(data.targets, (t) => [t.name, t.project, t.environment, t.location]);
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="同步目标" data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="targets" />
         {level === 'view' && <Tag variant="weak">只读</Tag>}
+        {data.targets.length > 0 && (
+          <ListSearch inline label="搜索同步目标" value={rowsShown.q} onChange={rowsShown.setQuery} />
+        )}
         <span className={layout.spacer} />
         {data.targets.length > 0 && add}
       </div>
@@ -112,7 +117,7 @@ export function SyncTargets({ org }: { org: string }) {
               </tr>
             </thead>
             <tbody>
-              {data.targets.map((t) => (
+              {rowsShown.rows.map((t) => (
                 <tr key={t.id}>
                   <th scope="row" className={styles.name}>
                     {t.name}
@@ -164,6 +169,7 @@ export function SyncTargets({ org }: { org: string }) {
               ))}
             </tbody>
           </table>
+          <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
 

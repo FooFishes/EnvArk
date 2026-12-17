@@ -9,6 +9,7 @@ import {
   listProjectsQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Database, NewCredential } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, useToast } from '@/ui';
@@ -69,10 +70,14 @@ export function DatabaseList({
   );
   const actions = list.some((d) => d.can.manage || (d.can.request && d.dynamic));
 
+  const rowsShown = useList(list, (d) => [d.name, d.project, d.host, d.database]);
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="数据库" data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="databases" projects={names} />
+        {list.length > 0 && (
+          <ListSearch inline label="搜索数据库" value={rowsShown.q} onChange={rowsShown.setQuery} />
+        )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
       </div>
@@ -112,7 +117,7 @@ export function DatabaseList({
               </tr>
             </thead>
             <tbody>
-              {list.map((d) => {
+              {rowsShown.rows.map((d) => {
                 const grant = grantOf(d);
                 const used = usage(d);
                 return (
@@ -182,6 +187,7 @@ export function DatabaseList({
               })}
             </tbody>
           </table>
+          <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
 

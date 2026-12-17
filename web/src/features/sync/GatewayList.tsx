@@ -8,6 +8,7 @@ import {
   listGatewaysQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Gateway, TokenOutputBody } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -53,11 +54,15 @@ export function GatewayList({ org }: { org: string }) {
     },
   });
 
+  const rowsShown = useList(list, (g) => [g.name, g.hostname]);
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="内网网关" data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="gateways" />
         {level === 'view' && <Tag variant="weak">只读</Tag>}
+        {list.length > 0 && (
+          <ListSearch inline label="搜索内网网关" value={rowsShown.q} onChange={rowsShown.setQuery} />
+        )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
       </div>
@@ -97,7 +102,7 @@ export function GatewayList({ org }: { org: string }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((g) => {
+              {rowsShown.rows.map((g) => {
                 const where = [g.hostname, g.address].filter(Boolean).join(' ');
                 return (
                   <tr key={g.name}>
@@ -154,6 +159,7 @@ export function GatewayList({ org }: { org: string }) {
               })}
             </tbody>
           </table>
+          <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
 

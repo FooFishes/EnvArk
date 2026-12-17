@@ -10,6 +10,7 @@ import {
   revokeCredentialMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Credential, NewCredential } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -66,10 +67,14 @@ export function CredentialList({
   );
   const actions = list.some((c) => c.can.revoke);
 
+  const rowsShown = useList(list, (c) => [c.username, c.database, c.project, c.requester]);
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="动态凭据" data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="credentials" projects={names} />
+        {list.length > 0 && (
+          <ListSearch inline label="搜索临时账号" value={rowsShown.q} onChange={rowsShown.setQuery} />
+        )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
       </div>
@@ -104,7 +109,7 @@ export function CredentialList({
               </tr>
             </thead>
             <tbody>
-              {list.map((c) => (
+              {rowsShown.rows.map((c) => (
                 <tr key={c.id}>
                   {many && <td className={styles.project}>{c.project}</td>}
                   <th scope="row" className={styles.name}>
@@ -142,6 +147,7 @@ export function CredentialList({
               ))}
             </tbody>
           </table>
+          <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
 

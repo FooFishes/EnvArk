@@ -11,6 +11,7 @@ import {
   runRotationMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Rotation } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { dateTime, EMPTY, keyPath, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -81,10 +82,14 @@ export function RotationList({
   );
   const actions = list.some((r) => r.can.manage);
 
+  const rowsShown = useList(list, (r) => [r.key, r.project, r.environment, r.database, r.username]);
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label="自动轮换" data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="rotations" projects={names} />
+        {list.length > 0 && (
+          <ListSearch inline label="搜索自动轮换" value={rowsShown.q} onChange={rowsShown.setQuery} />
+        )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
       </div>
@@ -123,7 +128,7 @@ export function RotationList({
               </tr>
             </thead>
             <tbody>
-              {list.map((r) => (
+              {rowsShown.rows.map((r) => (
                 <tr key={r.id}>
                   {many && <td className={styles.project}>{r.project}</td>}
                   <th
@@ -178,6 +183,7 @@ export function RotationList({
               ))}
             </tbody>
           </table>
+          <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
 

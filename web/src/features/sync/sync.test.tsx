@@ -19,6 +19,15 @@ describe('同步与轮换', () => {
     expect(within(list).getByText('shared / prod / ai')).toBeTruthy();
   });
 
+  it('searches the targets by name', async () => {
+    const { user } = renderApp(PAGE);
+    const region = await page();
+    await within(region).findByText('payment-github');
+    await user.type(within(region).getByLabelText('搜索同步目标'), 'jenkins');
+    await waitFor(() => expect(within(region).queryByText('payment-github')).toBeNull());
+    expect(within(region).getByText('ci-jenkins')).toBeTruthy();
+  });
+
   it('shows why a run failed', async () => {
     const { user } = renderApp(PAGE);
     await user.click(await screen.findByRole('button', { name: '查看 ci-jenkins 的失败原因' }));
