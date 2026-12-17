@@ -23,10 +23,12 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// RunDue does everything that is due now and returns how many items it handled.
+// RunDue does everything that is due now and returns how many items it
+// handled. While the server is sealed nothing is claimed: the work waits,
+// without failing, until the server is unsealed.
 func (s *Service) RunDue(ctx context.Context) int {
 	n := 0
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && !s.Keys.Sealed() {
 		id, err := s.DB.ClaimDueRotation(ctx, gen.ClaimDueRotationParams{LeaseSeconds: lease.Seconds(), Gateways: s.localGateways()})
 		if db.IsNotFound(err) {
 			break
@@ -40,7 +42,7 @@ func (s *Service) RunDue(ctx context.Context) int {
 		}
 		n++
 	}
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && !s.Keys.Sealed() {
 		id, err := s.DB.ClaimDueCredential(ctx, gen.ClaimDueCredentialParams{LeaseSeconds: lease.Seconds(), Gateways: s.localGateways()})
 		if db.IsNotFound(err) {
 			break

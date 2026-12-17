@@ -24,6 +24,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/providers"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
+	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/secrets"
 )
 
@@ -269,6 +270,11 @@ func TestIntegrationSync(t *testing.T) {
 	_, before := gh.snapshot()
 	if _, err := d.DB.Pool.Exec(ctx, "update sync_targets set next_run_at = now()"); err != nil {
 		t.Fatal(err)
+	}
+	// A sealed server leaves the due target alone, without failing it.
+	sealed := &extsync.Service{DB: d.DB, Keys: seal.NewSealedKeyring(), Secrets: worker.Secrets, Providers: providers.Default(), Log: d.Log}
+	if n := sealed.RunDue(ctx); n != 0 {
+		t.Fatalf("a sealed server ran %d targets", n)
 	}
 	worker.RunDue(ctx)
 	if _, after := gh.snapshot(); after-before != 4 {

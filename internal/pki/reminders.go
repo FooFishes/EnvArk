@@ -117,6 +117,16 @@ func (s *Scheduler) Run(ctx context.Context) {
 	defer tick.Stop()
 	var last time.Time
 	for {
+		// While the server is sealed reminders wait, without failing, until
+		// it is unsealed.
+		if s.Keys.Sealed() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			continue
+		}
 		if time.Since(last) >= every {
 			last = time.Now()
 			if err := s.Scan(ctx, last); err != nil && ctx.Err() == nil {

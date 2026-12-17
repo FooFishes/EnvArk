@@ -155,10 +155,11 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 // RunDue runs every target that is due now, one after another, and returns
-// how many ran.
+// how many ran. While the server is sealed nothing is claimed: due targets
+// wait, without failing, until the server is unsealed.
 func (s *Service) RunDue(ctx context.Context) int {
 	n := 0
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && !s.Keys.Sealed() {
 		claim, err := s.DB.ClaimDueSyncTarget(ctx, lease.Seconds())
 		if db.IsNotFound(err) {
 			return n

@@ -309,7 +309,8 @@ func Serve(ctx context.Context, d Deps) error {
 	// A root key rotated on another server seals this one.
 	go instance.WatchRootKey(ctx, d.DB, d.Keys, d.Log, 5*time.Second)
 	// Background work reads what the root key protects: a sealed server
-	// starts it once unsealed.
+	// starts it once unsealed, and each job pauses while the server is
+	// sealed again after a rotation on another server.
 	go func() {
 		if !d.Keys.Wait(ctx) {
 			return

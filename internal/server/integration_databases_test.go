@@ -20,6 +20,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/providers/databases"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 type dbRotation struct {
@@ -188,6 +189,11 @@ func TestIntegrationDatabases(t *testing.T) {
 	}
 	if _, err := d.DB.Pool.Exec(ctx, "update db_rotations set next_at = now()"); err != nil {
 		t.Fatal(err)
+	}
+	// A sealed server leaves the due rotation alone, without failing it.
+	sealed := &databases.Service{DB: d.DB, Keys: seal.NewSealedKeyring(), Secrets: NotifyingSecrets(d), Log: d.Log}
+	if n := sealed.RunDue(ctx); n != 0 {
+		t.Fatalf("a sealed server handled %d", n)
 	}
 	if n := worker.RunDue(ctx); n != 1 {
 		t.Fatalf("worker handled %d", n)
