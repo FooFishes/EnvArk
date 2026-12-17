@@ -4,6 +4,7 @@ import { Hourglass } from 'lucide-react';
 import { useState } from 'react';
 import { deletePolicyMutation, listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Policy } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -42,6 +43,8 @@ export function JitList({ org }: { org: string }) {
       (b.expires_at ? Date.parse(b.expires_at) : Number.POSITIVE_INFINITY),
   );
 
+  const list = useList(rows, (p) => [p.subject.name, p.project.name, p.scope]);
+
   return (
     <MembersFrame org={org} current="jit" label="临时授权" action={!edit && <Tag variant="weak">只读</Tag>}>
       {rows.length === 0 ? (
@@ -49,70 +52,74 @@ export function JitList({ org }: { org: string }) {
           <EmptyState icon={<Hourglass size={22} strokeWidth={1.8} />} title="暂无临时授权" />
         </div>
       ) : (
-        <div className={styles.scroll}>
-          <table className={clsx(layout.table, styles.table, styles.tallRows)}>
-            <thead>
-              <tr>
-                <th scope="col" className={styles.w16}>
-                  授权对象
-                </th>
-                <th scope="col" className={styles.w14}>
-                  项目
-                </th>
-                <th scope="col" className={styles.w20}>
-                  授权范围
-                </th>
-                <th scope="col" className={styles.w22}>
-                  动作权限
-                </th>
-                <th scope="col" className={styles.w16}>
-                  收回
-                </th>
-                <th scope="col" className={styles.w10}>
-                  授予人
-                </th>
-                {edit && (
+        <>
+          <ListSearch label="搜索临时授权" value={list.q} onChange={list.setQuery} />
+          <div className={styles.scroll}>
+            <table className={clsx(layout.table, styles.table, styles.tallRows)}>
+              <thead>
+                <tr>
+                  <th scope="col" className={styles.w16}>
+                    授权对象
+                  </th>
+                  <th scope="col" className={styles.w14}>
+                    项目
+                  </th>
+                  <th scope="col" className={styles.w20}>
+                    授权范围
+                  </th>
+                  <th scope="col" className={styles.w22}>
+                    动作权限
+                  </th>
+                  <th scope="col" className={styles.w16}>
+                    收回
+                  </th>
                   <th scope="col" className={styles.w10}>
-                    <span className="sr-only">操作</span>
+                    授予人
                   </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row">
-                    <span className={styles.stack}>
-                      <SubjectLink org={org} policy={p} />
-                      <span className={styles.meta}>{subjectMeta(p)}</span>
-                    </span>
-                  </th>
-                  <td className={styles.project}>{p.project.name}</td>
-                  <td>
-                    <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
-                  </td>
-                  <td>
-                    <ActionTags scope={p.scope} actions={p.actions} />
-                  </td>
-                  <td title={termTitle(p)}>{termLabel(p)}</td>
-                  <td className={p.created_by ? undefined : styles.none}>{p.created_by || EMPTY}</td>
                   {edit && (
-                    <td className={styles.right}>
-                      <Button
-                        size="sm"
-                        variant="dangerText"
-                        aria-label={sentence('提前收回', p.subject.name, '的临时授权')}
-                        onClick={() => setRevoking(p)}
-                      >
-                        提前收回
-                      </Button>
-                    </td>
+                    <th scope="col" className={styles.w10}>
+                      <span className="sr-only">操作</span>
+                    </th>
                   )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {list.rows.map((p) => (
+                  <tr key={p.id}>
+                    <th scope="row">
+                      <span className={styles.stack}>
+                        <SubjectLink org={org} policy={p} />
+                        <span className={styles.meta}>{subjectMeta(p)}</span>
+                      </span>
+                    </th>
+                    <td className={styles.project}>{p.project.name}</td>
+                    <td>
+                      <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
+                    </td>
+                    <td>
+                      <ActionTags scope={p.scope} actions={p.actions} />
+                    </td>
+                    <td title={termTitle(p)}>{termLabel(p)}</td>
+                    <td className={p.created_by ? undefined : styles.none}>{p.created_by || EMPTY}</td>
+                    {edit && (
+                      <td className={styles.right}>
+                        <Button
+                          size="sm"
+                          variant="dangerText"
+                          aria-label={sentence('提前收回', p.subject.name, '的临时授权')}
+                          onClick={() => setRevoking(p)}
+                        >
+                          提前收回
+                        </Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
+        </>
       )}
 
       <ConfirmDialog

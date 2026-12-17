@@ -4,11 +4,12 @@ import clsx from 'clsx';
 import { type MouseEvent, useId, useState } from 'react';
 import { listMachineIdentitiesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { AppRole, AppRoleSecretOutputBody } from '@/api/gen/types.gen';
+import { ListPager, useListState } from '@/features/lists/list';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, Input, layout, Tag } from '@/ui';
 import { useMembersAccess } from '../access';
 import styles from '../Members.module.css';
-import { longDate, MembersFrame, matchesFilter } from '../ui';
+import { longDate, MembersFrame, matchesFilter, paginate } from '../ui';
 import { AppRoleDialog } from './AppRoleDialog';
 import { appRoleStatus, branchesText, providerLabels } from './labels';
 import { MachineLink } from './MachineLink';
@@ -51,6 +52,10 @@ export function MachineList({
 
   const approles = data.approles.filter((r) => matchesFilter(text, r.name, r.client_id, ...r.ip_allowlist));
   const rules = data.trust_rules.filter((r) => matchesFilter(text, r.name, r.repository, r.issuer));
+  const appRolePage = useListState('approle');
+  const rulePage = useListState('rule');
+  const appRolesShown = paginate(approles, appRolePage.page);
+  const rulesShown = paginate(rules, rulePage.page);
 
   const open = (e: MouseEvent, go: () => void) => {
     if ((e.target as HTMLElement).closest('a, button')) return;
@@ -123,7 +128,7 @@ export function MachineList({
               </tr>
             </thead>
             <tbody>
-              {approles.map((r) => (
+              {appRolesShown.rows.map((r) => (
                 <tr
                   key={r.id}
                   className={layout.rowLink}
@@ -162,6 +167,7 @@ export function MachineList({
               )}
             </tbody>
           </table>
+          <ListPager page={appRolesShown.current} pages={appRolesShown.pages} onPage={appRolePage.setPage} />
         </div>
       </section>
 
@@ -202,7 +208,7 @@ export function MachineList({
               </tr>
             </thead>
             <tbody>
-              {rules.map((r) => (
+              {rulesShown.rows.map((r) => (
                 <tr
                   key={r.id}
                   className={layout.rowLink}
@@ -234,6 +240,7 @@ export function MachineList({
               )}
             </tbody>
           </table>
+          <ListPager page={rulesShown.current} pages={rulesShown.pages} onPage={rulePage.setPage} />
         </div>
       </section>
 

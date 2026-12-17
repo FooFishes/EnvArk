@@ -79,7 +79,9 @@ describe('project page', () => {
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
     await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow);
-    await user.click(within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: /payment-api/ }));
+    await user.click(
+      within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: /payment-api/ }),
+    );
     await user.click(await screen.findByRole('menuitem', { name: '修改说明' }));
     const dialog = await screen.findByRole('dialog', { name: '修改说明' });
     const field = within(dialog).getByLabelText('说明');
@@ -88,6 +90,13 @@ describe('project page', () => {
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已修改说明', undefined, slow)).toBeTruthy();
     expect(db.projects.find((p) => p.name === 'payment-api')?.description).toBe('支付服务');
+  });
+
+  it('keeps the key filter after a reload', async () => {
+    renderAt(`/o/${ORG}/projects/payment-api/e/dev?q=LOG_`);
+    expect(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow)).toBeTruthy();
+    expect((screen.getByLabelText('筛选键名') as HTMLInputElement).value).toBe('LOG_');
+    expect(screen.queryByRole('button', { name: '修改 DATABASE_URL 的值' })).toBeNull();
   });
 
   it('edits a value, saves after confirming and shows a toast', async () => {

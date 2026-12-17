@@ -6,6 +6,8 @@ import {
   setEnvironmentProtectionMutation,
   setKmsKeyProtectionMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { ListPager, ListSearch, matchesFilter, useListState } from '@/features/lists/list';
+import { paginate } from '@/features/members/ui';
 import { errorMessage } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import { ConfirmDialog, EnvChip, layout, Switch, Tag, useToast } from '@/ui';
@@ -40,6 +42,17 @@ export function Protection({ org }: { org: string }) {
   });
   const env = useMutation(setEnvironmentProtectionMutation());
   const key = useMutation(setKmsKeyProtectionMutation());
+  const search = useListState();
+  const envPage = useListState('env');
+  const keyPage = useListState('kms');
+  const envs = paginate(
+    data.environments.filter((e) => matchesFilter(search.q, e.project, e.environment)),
+    envPage.page,
+  );
+  const signing = paginate(
+    data.kms_keys.filter((k) => matchesFilter(search.q, k.project, k.key)),
+    keyPage.page,
+  );
   // Turning protection off waits for a confirmation.
   const [off, setOff] = useState<{ name: string; kind: 'env' | 'key'; run: () => void }>();
 
@@ -66,6 +79,7 @@ export function Protection({ org }: { org: string }) {
           <Tag variant="weak">只读</Tag>
         </div>
       )}
+      <ListSearch label="搜索项目、环境或密钥" value={search.q} onChange={search.setQuery} />
       <Section title="环境">
         <div className={styles.scroll}>
           <table className={clsx(layout.table, layout.dense, styles.items)}>
@@ -79,7 +93,7 @@ export function Protection({ org }: { org: string }) {
               </tr>
             </thead>
             <tbody>
-              {data.environments.map((e) => {
+              {envs.rows.map((e) => {
                 const name = `${e.project}/${e.environment}`;
                 return (
                   <tr key={name}>
@@ -111,6 +125,7 @@ export function Protection({ org }: { org: string }) {
               })}
             </tbody>
           </table>
+          <ListPager page={envs.current} pages={envs.pages} onPage={envPage.setPage} />
         </div>
       </Section>
       <Section title="KMS 签名密钥">
@@ -130,7 +145,7 @@ export function Protection({ org }: { org: string }) {
                 </tr>
               </thead>
               <tbody>
-                {data.kms_keys.map((k) => {
+                {signing.rows.map((k) => {
                   const name = `${k.project}/${k.key}`;
                   return (
                     <tr key={name}>
@@ -158,6 +173,7 @@ export function Protection({ org }: { org: string }) {
                 })}
               </tbody>
             </table>
+            <ListPager page={signing.current} pages={signing.pages} onPage={keyPage.setPage} />
           </div>
         )}
       </Section>

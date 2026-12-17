@@ -21,6 +21,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Overview, Snapshot, Target } from '@/api/gen/types.gen';
 import { InstanceFrame } from '@/features/instance/InstanceFrame';
+import { ListSearch, matchesFilter, useListState } from '@/features/lists/list';
 import { permission } from '@/features/session/session';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
@@ -390,7 +391,11 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
     getNextPageParam: (last) => last.next_cursor,
     refetchInterval: polling ? POLL_MS : false,
   });
-  const rows = list.data?.pages.flatMap((p) => p.snapshots) ?? [];
+  const loaded = list.data?.pages.flatMap((p) => p.snapshots) ?? [];
+  const search = useListState();
+  const rows = loaded.filter((s) =>
+    matchesFilter(search.q, s.target_name, s.object, snapshotTime(s.started_at)),
+  );
 
   let body: ReactNode;
   if (list.isPending) body = <p className={styles.none}>正在加载</p>;
@@ -400,7 +405,7 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
         {errorMessage(list.error)}
       </p>
     );
-  else if (rows.length === 0) body = <p className={styles.none}>暂无快照</p>;
+  else if (loaded.length === 0) body = <p className={styles.none}>暂无快照</p>;
   else
     body = (
       <div className={styles.scroll}>
@@ -436,6 +441,7 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
           快照记录
         </h2>
       </div>
+      {loaded.length > 0 && <ListSearch label="搜索快照" value={search.q} onChange={search.setQuery} />}
       {body}
       {list.hasNextPage && (
         <div className={styles.more}>

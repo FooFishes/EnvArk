@@ -5,6 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import { type CSSProperties, type MouseEvent, useState } from 'react';
 import { listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca, TemplateRef } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { EMPTY } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
 import { shortDate } from './CertList';
@@ -45,6 +46,7 @@ export function CAList({ org }: { org: string }) {
   const [creating, setCreating] = useState(false);
   const cas = data?.cas ?? [];
   const tree = caTree(cas, data?.templates);
+  const list = useList(tree, (row) => [row.template ? row.template.name : row.ca.name]);
 
   const open = (ca: string) => navigate({ to: '/o/$org/ca/$ca', params: { org, ca } });
   const onRowClick = (e: MouseEvent, ca: string) => {
@@ -62,6 +64,7 @@ export function CAList({ org }: { org: string }) {
     <section className={clsx(layout.island, styles.frame)} aria-label="私有 CA" data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="ca" />
+        {cas.length > 0 && <ListSearch inline label="搜索 CA" value={list.q} onChange={list.setQuery} />}
         <span className={layout.spacer} />
         {create}
       </div>
@@ -96,7 +99,7 @@ export function CAList({ org }: { org: string }) {
               </tr>
             </thead>
             <tbody>
-              {tree.map((row) => {
+              {list.rows.map((row) => {
                 if (row.template) {
                   const t = row.template;
                   return (
@@ -158,6 +161,7 @@ export function CAList({ org }: { org: string }) {
               })}
             </tbody>
           </table>
+          <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
         </div>
       )}
 

@@ -11,6 +11,8 @@ import {
   listLoginProvidersQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { IdentityProvider, ProviderUser } from '@/api/gen/types.gen';
+import { ListPager, useListState } from '@/features/lists/list';
+import { paginate } from '@/features/members/ui';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
 import { errorMessage } from '@/lib/errors';
@@ -32,12 +34,15 @@ export function IdpPage({ org }: { org: string }) {
   const { data } = useSuspenseQuery(listIdentityProvidersOptions());
   const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
   const canEdit = permission(access, 'instance.idp') === 'edit';
-  const [text, setText] = useState('');
+  const list = useListState();
+  // The box keeps its own text so typing never waits for the address.
+  const [text, setText] = useState(list.q);
   const [editing, setEditing] = useState<IdentityProvider | 'new' | null>(null);
   const [removing, setRemoving] = useState<IdentityProvider | null>(null);
   const available = Boolean(data.callback_url);
 
   const shown = data.providers.filter((p) => matches(text, p));
+  const page = paginate(shown, list.page);
   const action = canEdit ? (
     <Button variant="primary" disabled={!available} onClick={() => setEditing('new')}>
       新增身份提供方
@@ -71,7 +76,10 @@ export function IdpPage({ org }: { org: string }) {
               placeholder="筛选身份提供方"
               autoComplete="off"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                list.setQuery(e.target.value);
+              }}
             />
             <span className={layout.muted}>{shown.length} 个身份提供方</span>
           </div>
@@ -100,7 +108,7 @@ export function IdpPage({ org }: { org: string }) {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((p) => (
+                {page.rows.map((p) => (
                   <tr key={p.id}>
                     <th scope="row">
                       <span className={styles.name}>{p.name}</span>
@@ -157,6 +165,7 @@ export function IdpPage({ org }: { org: string }) {
                 )}
               </tbody>
             </table>
+            <ListPager page={page.current} pages={page.pages} onPage={list.setPage} />
           </div>
         </>
       )}

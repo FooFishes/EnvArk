@@ -26,6 +26,13 @@ describe('身份提供方', () => {
     expect(screen.queryByRole('rowheader', { name: /Authentik/ })).toBeNull();
   });
 
+  it('keeps the search text after a reload', async () => {
+    renderApp(`${page}?q=realms`);
+    expect(await screen.findByRole('rowheader', { name: /Keycloak/ })).toBeTruthy();
+    expect(screen.queryByRole('rowheader', { name: /Authentik/ })).toBeNull();
+    expect((screen.getByLabelText('筛选身份提供方') as HTMLInputElement).value).toBe('realms');
+  });
+
   it('does not save a provider it cannot reach, and says why', async () => {
     const { user, dialog } = await openNew();
     expect(within(dialog).getByText('OIDC')).toBeTruthy();

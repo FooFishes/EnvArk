@@ -7,12 +7,15 @@ interface Search {
   folder?: string;
   /** Id of the key shown in the inspector. */
   key?: string;
+  /** Text in the search box above the keys. */
+  q?: string;
 }
 
 export const Route = createFileRoute('/o/$org/projects/$project/e/$env/')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     folder: typeof search.folder === 'string' && search.folder.startsWith('/') ? search.folder : undefined,
     key: typeof search.key === 'string' && search.key ? search.key : undefined,
+    q: typeof search.q === 'string' && search.q ? search.q : undefined,
   }),
   loader: async ({ context, params }) => {
     const { org, project, env } = params;

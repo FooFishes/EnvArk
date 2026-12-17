@@ -15,6 +15,7 @@ import {
 import type { Secret, Version } from '@/api/gen/types.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
 import crumbs from '@/features/history/shared.module.css';
+import { useListState } from '@/features/lists/list';
 import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
 import { errorMessage, messageFor } from '@/lib/errors';
@@ -130,7 +131,9 @@ function EnvPage({
   const [serverIssues, setServerIssues] = useState<Record<string, RowIssue>>({});
   const [dialog, setDialog] = useState<DialogState>(null);
   const [filter, setFilter] = useState<'all' | 'changed'>('all');
-  const [query, setQuery] = useState('');
+  // The search text lives in the address too, so a reload keeps it.
+  const searchState = useListState();
+  const [query, setQuery] = useState(searchState.q);
   const [saveError, setSaveError] = useState<ReactNode>();
   const [note, setNote] = useState('');
   // The request the last save to a protected environment became.
@@ -185,7 +188,7 @@ function EnvPage({
     void navigate({
       to: '/o/$org/projects/$project/e/$env',
       params: { org, project: projectName, env: envName },
-      search,
+      search: { ...search, q: query || undefined },
     });
 
   const colorOf = (p: string, e: string) =>
@@ -402,7 +405,10 @@ function EnvPage({
                   aria-label="筛选键名"
                   placeholder="筛选键名"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    searchState.setQuery(e.target.value);
+                  }}
                 />
                 {canWrite && (
                   <>

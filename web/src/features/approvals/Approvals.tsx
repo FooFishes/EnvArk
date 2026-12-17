@@ -5,6 +5,7 @@ import { Stamp } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { listApprovalRequestsInfiniteOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { ApprovalRequestView } from '@/api/gen/types.gen';
+import { ListSearch, matchesFilter, useListState } from '@/features/lists/list';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { useGlide } from '@/lib/glide';
 import { Button, EmptyState, layout, Tag } from '@/ui';
@@ -85,14 +86,18 @@ export function RequestList({ org, view }: { org: string; view: 'pending' | 'min
     // New requests arrive without reloading the page.
     refetchInterval: view === 'pending' ? POLL_MS : false,
   });
-  const rows = list.data?.pages.flatMap((p) => p.requests) ?? [];
+  const loaded = list.data?.pages.flatMap((p) => p.requests) ?? [];
+  const search = useListState();
+  const rows = loaded.filter((r) =>
+    matchesFilter(search.q, `#${r.number}`, r.project, r.environment, r.kms_key, r.note, r.submitter.name),
+  );
   const onRowClick = (e: MouseEvent, r: ApprovalRequestView) => {
     if ((e.target as HTMLElement).closest('a, button')) return;
     void navigate({ to: '/o/$org/approvals/$number', params: { org, number: String(r.number) } });
   };
 
   if (list.isPending) return null;
-  if (rows.length === 0)
+  if (loaded.length === 0)
     return (
       <EmptyState
         icon={<Stamp size={22} strokeWidth={1.6} />}
@@ -103,6 +108,7 @@ export function RequestList({ org, view }: { org: string; view: 'pending' | 'min
 
   return (
     <>
+      <ListSearch label="搜索请求" value={search.q} onChange={search.setQuery} />
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table)}>
           <thead>
