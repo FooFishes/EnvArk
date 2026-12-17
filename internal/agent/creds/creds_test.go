@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,5 +160,64 @@ func TestDeviceName(t *testing.T) {
 	n := DeviceName()
 	if n == "" || len([]rune(n)) > 64 || strings.ContainsAny(n, "\n\r\t") {
 		t.Fatalf("DeviceName = %q", n)
+	}
+}
+
+func TestPipelineOIDCToken(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if r.URL.Path != "/api/v1/auth/machine/oidc" || in["org"] != "acme" || in["rule"] != "jenkins" {
+			http.Error(w, "bad", http.StatusBadRequest)
+			return
+		}
+		got = append(got, in["token"])
+		// Expired at once, so every Token call logs in again.
+		fmt.Fprintf(w, `{"access_token":"evm_%s","expires_at":%q}`, in["token"], time.Now().Format(time.RFC3339))
+	}))
+	defer srv.Close()
+	c := api.New(srv.URL, nil)
+
+	// The token itself, taking precedence over GitHub Actions.
+	src, kind, ok, err := Machine(env(map[string]string{
+		EnvOIDCToken: "jwt-a", EnvOIDCRule: "jenkins",
+		envGitHubRequestURL: srv.URL, envGitHubRequestToken: "rt",
+	}), c, "acme")
+	if !ok || err != nil || kind != KindOIDC {
+		t.Fatalf("Machine = %v %v %v", kind, ok, err)
+	}
+	if tok, err := src.Token(context.Background()); err != nil || tok != "evm_jwt-a" {
+		t.Fatalf("Token = %q, %v", tok, err)
+	}
+
+	// A file, read again at each login.
+	file := filepath.Join(t.TempDir(), "id-token")
+	if err := os.WriteFile(file, []byte("jwt-b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src, _, _, err = Machine(env(map[string]string{EnvOIDCTokenFile: file, EnvOIDCRule: "jenkins", EnvOrg: "acme"}), c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Token(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("jwt-c"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := src.Token(context.Background()); err != nil || tok != "evm_jwt-c" {
+		t.Fatalf("Token after the file changed = %q, %v", tok, err)
+	}
+	if !slices.Equal(got, []string{"jwt-a", "jwt-b", "jwt-c"}) {
+		t.Fatalf("tokens sent %v", got)
+	}
+
+	// The organization is required; both variables at once are refused.
+	if _, _, _, err := Machine(env(map[string]string{EnvOIDCToken: "x"}), c, ""); err == nil {
+		t.Fatal("no organization accepted")
+	}
+	if _, _, _, err := Machine(env(map[string]string{EnvOIDCToken: "x", EnvOIDCTokenFile: file}), c, "acme"); err == nil {
+		t.Fatal("both variables accepted")
 	}
 }

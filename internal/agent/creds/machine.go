@@ -3,7 +3,10 @@ package creds
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +21,12 @@ const (
 	EnvClientSecret = "ENVARK_CLIENT_SECRET"
 	EnvOIDCAudience = "ENVARK_OIDC_AUDIENCE"
 	EnvOIDCRule     = "ENVARK_OIDC_RULE"
-	EnvOrg          = "ENVARK_ORG"
+	// The OIDC token of a pipeline other than GitHub Actions, for example
+	// Jenkins: the token itself, or a file holding it that is read again at
+	// each login, so the pipeline may replace it.
+	EnvOIDCToken     = "ENVARK_OIDC_TOKEN"
+	EnvOIDCTokenFile = "ENVARK_OIDC_TOKEN_FILE"
+	EnvOrg           = "ENVARK_ORG"
 
 	// Set by GitHub Actions when the job has `permissions: id-token: write`.
 	envGitHubRequestURL   = "ACTIONS_ID_TOKEN_REQUEST_URL"
@@ -29,7 +37,7 @@ const (
 )
 
 // Secret variables that must not reach the programs envark starts.
-var SecretVariables = []string{EnvToken, EnvClientSecret}
+var SecretVariables = []string{EnvToken, EnvClientSecret, EnvOIDCToken}
 
 // Kind names where credentials came from, for `envark status`.
 type Kind string
@@ -38,13 +46,15 @@ const (
 	KindToken   Kind = "ENVARK_TOKEN"
 	KindAppRole Kind = "AppRole"
 	KindGitHub  Kind = "GitHub Actions OIDC"
+	KindOIDC    Kind = "OIDC"
 	KindLogin   Kind = "命令行登录"
 )
 
 // Machine picks machine-mode credentials from the environment, in this
 // order: ENVARK_TOKEN, then ENVARK_CLIENT_ID with ENVARK_CLIENT_SECRET,
-// then the GitHub Actions OIDC request variables. ok is false when none is
-// set, and the caller falls back to the keychain login.
+// then ENVARK_OIDC_TOKEN or ENVARK_OIDC_TOKEN_FILE, then the GitHub Actions
+// OIDC request variables. ok is false when none is set, and the caller
+// falls back to the keychain login.
 func Machine(getenv func(string) string, client *api.Client, org string) (src api.TokenSource, kind Kind, ok bool, err error) {
 	if t := getenv(EnvToken); t != "" {
 		return api.StaticToken(t), KindToken, true, nil
@@ -58,11 +68,32 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 			return client.LoginAppRole(ctx, id, secret)
 		}}, KindAppRole, true, nil
 	}
+	if o := getenv(EnvOrg); o != "" {
+		org = o
+	}
+	rule := getenv(EnvOIDCRule)
+	jwt, jwtFile := getenv(EnvOIDCToken), getenv(EnvOIDCTokenFile)
+	if jwt != "" || jwtFile != "" {
+		if jwt != "" && jwtFile != "" {
+			return nil, "", false, errors.New("set " + EnvOIDCToken + " or " + EnvOIDCTokenFile + ", not both")
+		}
+		if org == "" {
+			return nil, "", false, errors.New("OIDC needs the organization: set " + EnvOrg + " or commit .envark.yaml")
+		}
+		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
+			t := jwt
+			if jwtFile != "" {
+				data, err := os.ReadFile(jwtFile)
+				if err != nil {
+					return nil, fmt.Errorf("reading %s: %w", EnvOIDCTokenFile, err)
+				}
+				t = strings.TrimSpace(string(data))
+			}
+			return client.LoginOIDC(ctx, org, t, rule)
+		}}, KindOIDC, true, nil
+	}
 	reqURL, reqToken := getenv(envGitHubRequestURL), getenv(envGitHubRequestToken)
 	if reqURL != "" && reqToken != "" {
-		if o := getenv(EnvOrg); o != "" {
-			org = o
-		}
 		if org == "" {
 			return nil, "", false, errors.New("GitHub Actions OIDC needs the organization: set " + EnvOrg + " or commit .envark.yaml")
 		}
@@ -70,7 +101,6 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 		if audience == "" {
 			audience = DefaultAudience
 		}
-		rule := getenv(EnvOIDCRule)
 		hc := client.HTTP
 		if hc == nil {
 			hc = http.DefaultClient

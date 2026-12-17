@@ -93,6 +93,8 @@ func (e *env) credentialLine(server string) string {
 	for _, v := range []struct{ name, label string }{
 		{creds.EnvToken, "ENVARK_TOKEN（机器身份）"},
 		{creds.EnvClientID, "AppRole（ENVARK_CLIENT_ID）"},
+		{creds.EnvOIDCToken, "OIDC 联邦认证（ENVARK_OIDC_TOKEN）"},
+		{creds.EnvOIDCTokenFile, "OIDC 联邦认证（ENVARK_OIDC_TOKEN_FILE）"},
 	} {
 		if e.getenv(v.name) != "" {
 			return v.label
