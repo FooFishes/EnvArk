@@ -29,6 +29,9 @@ import { NewVersionDialog } from './NewVersionDialog';
 
 const monthDay = (iso: string) => format(new Date(iso), 'M 月 d 日');
 
+/** What a certificate of the chain is to the one uploaded. */
+const chainRole = (x: CertInfo, i: number) => (i === 0 ? '本证书' : x.self_signed ? '根证书' : '中间证书');
+
 /** The page of one hosted certificate: what was parsed, its versions, chain, key and reminders. */
 export function CertDetail({ org, project, name }: { org: string; project: string; name: string }) {
   const qc = useQueryClient();
@@ -38,6 +41,8 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
   const [download, setDownload] = useState<{ version?: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Which certificate of the chain the parsed items show: the uploaded one first.
+  const [shownIndex, setShownIndex] = useState(0);
   const remove = useMutation({
     ...deleteCertificateMutation(),
     onSuccess: async () => {
@@ -51,6 +56,8 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
   const c = data.certificate;
   const d = data.details;
   const leaf = d.certificates[0];
+  const shown = d.certificates[shownIndex] ?? leaf;
+  const shownAt = shown === leaf ? 0 : shownIndex;
   // Without the private key right, a key-only upload has nothing to download.
   const canDownload = c.can.private_key || c.status !== 'none';
 
@@ -86,9 +93,11 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
           )}
         </div>
 
-        <Section title="解析项">
-          {leaf ? (
-            <CertItems cert={leaf} alias={d.alias} />
+        <Section
+          title={shown && shownAt > 0 ? `解析项（${chainRole(shown, shownAt)} ${shownAt + 1}）` : '解析项'}
+        >
+          {shown ? (
+            <CertItems cert={shown} alias={shownAt === 0 ? d.alias : undefined} />
           ) : (
             <dl className={styles.dl}>
               <dt>内容</dt>
@@ -101,10 +110,10 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
           )}
         </Section>
 
-        {leaf && leaf.extensions.length > 0 && (
+        {shown && shown.extensions.length > 0 && (
           <Section title="其他扩展">
             <dl className={styles.dl}>
-              {leaf.extensions.map((x) => (
+              {shown.extensions.map((x) => (
                 <Extension key={x.oid} ext={x} />
               ))}
             </dl>
@@ -170,14 +179,21 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
           <Section title="证书链">
             <ol className={styles.chain}>
               {d.certificates.slice(0, d.chain_length).map((x, i) => (
-                <li key={x.sha256} className={styles.chainCard}>
-                  <span className={styles.chainIndex}>{i + 1}</span>
-                  <span className={styles.chainText}>
-                    <span className={styles.mono}>{x.subject.text}</span>
-                    <span className={styles.caption}>
-                      {i === 0 ? '本证书' : x.self_signed ? '根证书' : '中间证书'}
+                <li key={x.sha256}>
+                  {/* Opens the parsed items of this certificate in the main column. */}
+                  <button
+                    type="button"
+                    className={clsx(styles.chainCard, styles.chainButton)}
+                    aria-pressed={i === shownAt}
+                    aria-label={`查看第 ${i + 1} 张的解析项：${x.subject.text}`}
+                    onClick={() => setShownIndex(i)}
+                  >
+                    <span className={styles.chainIndex}>{i + 1}</span>
+                    <span className={styles.chainText}>
+                      <span className={styles.mono}>{x.subject.text}</span>
+                      <span className={styles.caption}>{chainRole(x, i)}</span>
                     </span>
-                  </span>
+                  </button>
                 </li>
               ))}
               {!d.chain_complete && d.missing_issuer && (
@@ -193,6 +209,11 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
                 </li>
               )}
             </ol>
+            {d.chain_complete && (
+              <span className={styles.chainStatus}>
+                <Tag variant="weak">证书链完整</Tag>
+              </span>
+            )}
           </Section>
         )}
 

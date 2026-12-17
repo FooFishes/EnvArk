@@ -142,6 +142,28 @@ describe('certificate detail', () => {
     expect(screen.getAllByRole('row')).toHaveLength(4); // the header and three versions
   });
 
+  it('opens the parsed items of every certificate in a complete chain', async () => {
+    const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`);
+    const facts = await screen.findByRole('complementary', { name: '证书概况' });
+    expect(within(facts).getByText('证书链完整')).toBeTruthy();
+    expect(screen.queryByText('证书链不完整')).toBeNull();
+    expect(screen.getByRole('heading', { name: '解析项' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '其他扩展' })).toBeTruthy();
+
+    const second = within(facts).getByRole('button', { name: /^查看第 2 张的解析项/ });
+    expect(second.getAttribute('aria-pressed')).toBe('false');
+    await user.click(second);
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByRole('heading', { name: '解析项（中间证书 2）' })).toBeTruthy();
+    expect(screen.getByText('是 CA；路径长度限制 0')).toBeTruthy();
+    expect(screen.getByText('RSA 2048')).toBeTruthy();
+    // The intermediate carries no other extension.
+    expect(screen.queryByRole('heading', { name: '其他扩展' })).toBeNull();
+
+    await user.click(within(facts).getByRole('button', { name: /^查看第 1 张的解析项/ }));
+    expect(await screen.findByRole('heading', { name: '解析项' })).toBeTruthy();
+  });
+
   it('requires an export password for PKCS#12 and JKS', async () => {
     const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`);
     await user.click(await screen.findByRole('button', { name: '下载' }));
