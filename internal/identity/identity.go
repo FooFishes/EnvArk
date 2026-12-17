@@ -410,6 +410,24 @@ func (s *Service) secondFactorFailed(ctx context.Context, p *auth.Principal, use
 // lockedAt reports whether an account with n failed attempts is locked.
 func lockedAt(n int64) bool { return n >= maxLoginFailures }
 
+// Locked reports whether too many failed attempts lock the account, for
+// logins that do not go through a password (single sign-on).
+func (s *Service) Locked(ctx context.Context, username string) bool {
+	fails, _ := s.Redis.Get(ctx, failKey(username)).Int64()
+	return lockedAt(fails)
+}
+
+// ErrLocked is the answer to a login or reauth of a locked account.
+func ErrLocked() error {
+	return apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many failed attempts")
+}
+
+// ClearFailures starts the count of failed attempts over, after a completed
+// login or reauth.
+func (s *Service) ClearFailures(ctx context.Context, username string) {
+	s.Redis.Del(ctx, failKey(username))
+}
+
 // RequireRecentAuth returns reauth_required unless the caller proved their
 // identity within ReauthWindow.
 func RequireRecentAuth(ctx context.Context) error {

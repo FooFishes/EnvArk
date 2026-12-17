@@ -1594,6 +1594,45 @@ func TestIntegrationOrgAdminCheckWaitsForLock(t *testing.T) {
 	}
 }
 
+// A locked account cannot log in or confirm its identity through the
+// provider either.
+func TestIntegrationIdentitySSOLockout(t *testing.T) {
+	env := identityServer(t)
+	alice, o := env.setup(t)
+	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
+	id := alice.connect(idp, "Authentik")
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
+	carol := newClient(t, env.srv)
+	carol.ssoLogin(idp, id)
+
+	// A reauth started before the account was locked.
+	var started struct {
+		AuthorizationURL string `json:"authorization_url"`
+	}
+	carol.must("POST", "/auth/oidc/reauth", map[string]string{}, &started)
+	state, code := idp.approve(started.AuthorizationURL)
+
+	anon := newClient(t, env.srv)
+	for range 10 {
+		anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", map[string]string{"username": "carol", "password": "wrong password"})
+	}
+	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusTooManyRequests, "rate_limited")
+	carol.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/oidc/reauth", map[string]string{})
+	if _, status, problem := carol.ssoFinish(state, code); status != http.StatusTooManyRequests || problem != "rate_limited" {
+		t.Fatalf("reauth of a locked account: %d %s", status, problem)
+	}
+	carol.me() // the login she has stays
+
+	// Once the window is over, single sign-on works again and starts the count over.
+	env.deps.Redis.Del(t.Context(), "envark:login-fail:carol")
+	anon.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", map[string]string{"username": "carol", "password": "wrong password"})
+	newClient(t, env.srv).ssoLogin(idp, id)
+	if n, _ := env.deps.Redis.Exists(t.Context(), "envark:login-fail:carol").Result(); n != 0 {
+		t.Fatal("a completed single sign-on kept the failed attempts")
+	}
+}
+
 func TestIntegrationIdentityTOTP(t *testing.T) {
 	env := identityServer(t)
 	alice, o := env.setup(t)

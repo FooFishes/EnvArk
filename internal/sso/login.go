@@ -127,6 +127,9 @@ func (s *Service) startReauth(ctx context.Context, in *SSOReauthInput) (*SSOStar
 	if user.IdpID == nil {
 		return nil, apierr.Conflict(apierr.CodeConflict, "the user does not log in through an identity provider")
 	}
+	if s.Identity.Locked(ctx, user.Username) {
+		return nil, identity.ErrLocked()
+	}
 	cfg, err := s.providerConfig(ctx, *user.IdpID)
 	if err != nil {
 		return nil, apierr.Internal(err)
@@ -190,9 +193,18 @@ func (s *Service) callback(ctx context.Context, in *SSOCallbackInput) (*SSOCallb
 	case err != nil:
 		return nil, apierr.Internal(err)
 	}
+	// Failed attempts lock the account for every way of logging in.
+	if s.Identity.Locked(ctx, user.Username) {
+		s.recordFailure(ctx, cfg, id, "locked")
+		return nil, identity.ErrLocked()
+	}
 	cookie, res, err := s.Identity.BeginSession(ctx, user)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	// As with a password, the count starts over only once the login is complete.
+	if !res.MFARequired {
+		s.Identity.ClearFailures(ctx, user.Username)
 	}
 	out := &SSOCallbackOutput{SetCookie: []http.Cookie{cookie, clear}}
 	out.Body.LoginResult = res
@@ -224,6 +236,9 @@ func (s *Service) finishReauth(ctx context.Context, token string, pending pendin
 	if user.DisabledAt != nil {
 		return nil, apierr.New(http.StatusForbidden, CodeAccountOff, "the user is disabled")
 	}
+	if s.Identity.Locked(ctx, user.Username) {
+		return nil, identity.ErrLocked()
+	}
 	if id.AuthTime.IsZero() || time.Since(id.AuthTime) > reauthMaxAge {
 		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "the provider did not authenticate the user again")
 	}
@@ -231,6 +246,7 @@ func (s *Service) finishReauth(ctx context.Context, token string, pending pendin
 	if err := s.Identity.Sessions.Update(ctx, sess); err != nil {
 		return nil, apierr.Internal(err)
 	}
+	s.Identity.ClearFailures(ctx, user.Username)
 	out := &SSOCallbackOutput{SetCookie: []http.Cookie{clear}}
 	out.Body.Username = user.Username
 	out.Body.Redirect = pending.Redirect
