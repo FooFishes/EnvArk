@@ -64,3 +64,95 @@ func (c *Client) IssueCertificate(ctx context.Context, org, project, template st
 	}
 	return &out, nil
 }
+
+// CertUpload is a certificate file with what opens it.
+type CertUpload struct {
+	File        []byte `json:"file"`
+	FileName    string `json:"file_name,omitempty"`
+	Password    string `json:"password,omitempty"`
+	KeyFile     []byte `json:"key_file,omitempty"`
+	KeyPassword string `json:"key_password,omitempty"`
+}
+
+// HostedCert is the current version of a hosted certificate.
+type HostedCert struct {
+	Certificate struct {
+		Name     string `json:"name"`
+		Category string `json:"category"`
+	} `json:"certificate"`
+	Current struct {
+		Version       int        `json:"version"`
+		Subject       string     `json:"subject"`
+		NotAfter      *time.Time `json:"not_after"`
+		HasPrivateKey bool       `json:"has_private_key"`
+	} `json:"current"`
+}
+
+func certsPath(org, project string) string {
+	return "/orgs/" + esc(org) + "/projects/" + esc(project) + "/certs"
+}
+
+// InspectCertificate tells what an upload holds, including the category it suggests.
+func (c *Client) InspectCertificate(ctx context.Context, org, project string, up CertUpload) (category string, err error) {
+	var out struct {
+		SuggestedCategory string `json:"suggested_category"`
+	}
+	err = c.call(ctx, http.MethodPost, "/orgs/"+esc(org)+"/projects/"+esc(project)+"/inspect-certificate", up, &out, true)
+	return out.SuggestedCategory, err
+}
+
+// CreateCertificate uploads a new certificate to a project.
+func (c *Client) CreateCertificate(ctx context.Context, org, project, name, category string, up CertUpload) (*HostedCert, error) {
+	body := struct {
+		CertUpload
+		Name     string `json:"name"`
+		Category string `json:"category"`
+	}{up, name, category}
+	var out HostedCert
+	if err := c.call(ctx, http.MethodPost, certsPath(org, project), body, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UploadCertificateVersion uploads a new version that replaces the current one.
+func (c *Client) UploadCertificateVersion(ctx context.Context, org, project, name string, up CertUpload) (*HostedCert, error) {
+	var out HostedCert
+	if err := c.call(ctx, http.MethodPost, certsPath(org, project)+"/"+esc(name)+"/versions", up, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetCertificate reads the current version of a hosted certificate.
+func (c *Client) GetCertificate(ctx context.Context, org, project, name string) (*HostedCert, error) {
+	var out HostedCert
+	if err := c.call(ctx, http.MethodGet, certsPath(org, project)+"/"+esc(name), nil, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CertExport chooses the format of a download.
+type CertExport struct {
+	Format   string `json:"format"`
+	Password string `json:"password,omitempty"`
+	Version  int    `json:"version,omitempty"`
+}
+
+// ExportedCert is a downloaded certificate file. PrivateKey reports whether
+// the file holds the private key: only callers allowed to download it get it.
+type ExportedCert struct {
+	FileName   string `json:"file_name"`
+	Content    []byte `json:"content"`
+	PrivateKey bool   `json:"private_key"`
+}
+
+// ExportCertificate downloads a certificate in a chosen format.
+func (c *Client) ExportCertificate(ctx context.Context, org, project, name string, x CertExport) (*ExportedCert, error) {
+	var out ExportedCert
+	if err := c.call(ctx, http.MethodPost, certsPath(org, project)+"/"+esc(name)+"/export", x, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

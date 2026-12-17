@@ -28,19 +28,26 @@ var usageWords = map[string]string{"server": "服务端", "client": "客户端",
 func (e *env) certCmd(f *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cert",
-		Short: "按签发模板向私有 CA 申请证书，envarkd 在到期前自动续期",
-		Long: `按签发模板向 EnvArk 的私有 CA 申请内部证书。
+		Short: "上传与下载托管证书；按签发模板向私有 CA 申请证书，envarkd 在到期前自动续期",
+		Long: `upload 与 download 上传、下载项目中的托管证书，下载时可以转换格式。
+
+issue 按签发模板向 EnvArk 的私有 CA 申请内部证书。
 
 默认在本地生成私钥，只把证书签名请求（CSR）交给服务端，私钥不离开本机；
 加 --server-key 时由服务端生成私钥并返回一次，服务端不保存。
 
 申请成功后写入三个文件：<名称>.crt（证书与中间 CA）、<名称>.key（私钥）、
 <名称>-ca.crt（根 CA）。证书剩余有效期少于 30% 时，envarkd 自动续期并替换这三个文件。`,
-		Example: `  envark cert templates
+		Example: `  envark cert upload fullchain.pem --key privkey.pem --name api-example-com
+  envark cert download api-example-com --format pkcs12 --password-env P12_PASSWORD
+  envark cert templates
   envark cert issue mtls --dns orders.svc.internal --ip 10.0.3.4 --out ./tls
   envark cert renewals`,
 	}
-	cmd.AddCommand(e.certTemplatesCmd(f), e.certIssueCmd(f), e.certRenewalsCmd(), e.certForgetCmd())
+	cmd.AddCommand(
+		e.certUploadCmd(f), e.certDownloadCmd(f),
+		e.certTemplatesCmd(f), e.certIssueCmd(f), e.certRenewalsCmd(), e.certForgetCmd(),
+	)
 	return cmd
 }
 

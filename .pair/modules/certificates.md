@@ -17,6 +17,7 @@ sections:
     confirmed_hash: "997b527b3321"
   cli:
     confirmed_hash: "92b802fcba92"
+    pending: ["dd179fc2177e", "da92c81a3496"]
 ---
 # 证书管理
 
@@ -205,3 +206,12 @@ EnvArk 只保存一份源证书，成员下载或同步时按需选择目标格�
 - `envark cert` 按 `--project`、当前目录的 `.envark.yaml` 的顺序确定签发模板所在的项目。
 - `envark cert` 的认证方式与 `envark run` 相同，见 @local-access#run。
 - 申请超出签发模板限制时，`envark` 写明原因，例如「签发模板不允许其中的域名」，以退出码 1 结束。
+- `envark cert upload <证书文件>` 把证书上传到项目，开发者用 `--name` 给出证书名称，没有给出时取文件名。
+  - 同名证书不存在时，`envark cert upload` 新建证书；开发者没有给出 `--category` 时，类别按文件内容判断。
+  - 同名证书已存在时，`envark cert upload` 把文件上传为新版本。
+  - 证书文件不含私钥时，开发者用 `--key` 另外给出私钥文件。
+  - 文件需要密码时，开发者把密码放在环境变量中，用 `--password-env` 或 `--key-password-env` 给出变量名。
+- `envark cert download <证书名称>` 把证书写入当前目录或 `--out` 给出的文件或目录，格式由 `--format` 选择 `pem`、`pkcs12`、`jks` 或 `base64`，默认 `pem`。
+  - 导出为 `pkcs12` 或 `jks` 时，开发者用 `--password-env` 给出存放导出密码的环境变量名。
+  - 开发者有「下载私钥」权限时，文件包含私钥；没有时，文件只包含证书，`envark` 提示「文件只包含证书：没有这张证书的「下载私钥」权限，或证书没有私钥」。
+  - 写入的文件只有当前用户可读。
