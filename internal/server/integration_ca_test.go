@@ -104,6 +104,15 @@ func TestIntegrationPrivateCA(t *testing.T) {
 	if got.FileName != "services-chain.crt" || len(chain) != 2 {
 		t.Fatalf("chain %s %d", got.FileName, len(chain))
 	}
+	// Members find the CAs to download by name and kind, and nothing else.
+	var refs struct {
+		CAs []map[string]any `json:"cas"`
+	}
+	b.must("GET", o+"/ca-certificates", nil, &refs)
+	if len(refs.CAs) != 2 || refs.CAs[0]["name"] != "acme-root" || refs.CAs[0]["kind"] != "root" ||
+		refs.CAs[1]["name"] != "services" || refs.CAs[1]["kind"] != "intermediate" || len(refs.CAs[0]) != 2 {
+		t.Fatalf("ca certificates %+v", refs.CAs)
+	}
 	pool := x509.NewCertPool()
 	pool.AddCert(chain[1])
 	if _, err := chain[0].Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
@@ -128,6 +137,11 @@ func TestIntegrationPrivateCA(t *testing.T) {
 		t.Fatalf("revoked %+v", revoked)
 	}
 	a.expect(http.StatusConflict, "ca_revoked", "POST", cas+"/services/revoke", map[string]any{})
+	// A revoked CA is no longer offered for download.
+	b.must("GET", o+"/ca-certificates", nil, &refs)
+	if len(refs.CAs) != 1 || refs.CAs[0]["name"] != "acme-root" {
+		t.Fatalf("ca certificates after revoking %+v", refs.CAs)
+	}
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.parent", "parent_revoked", "POST", cas, map[string]any{"name": "below", "parent": "services", "common_name": "x"})
 	a.must("GET", cas+"/acme-root", nil, &root)
 	if len(root.Revoked) != 1 || root.Revoked[0].Name != "services" || root.Revoked[0].Kind != "ca" {
@@ -224,9 +238,9 @@ func TestIntegrationPrivateCAIssue(t *testing.T) {
 	issue := o + "/projects/payment-api/cert-templates/mtls/issue"
 	// With a CSR, the names come from it and the key never leaves the caller.
 	var got issued
-	a.must("POST", issue, map[string]any{"csr": csrPEM(t, "orders", []string{"orders.svc.internal"}, []net.IP{net.ParseIP("10.0.3.4")}), "days": 30}, &got)
+	a.must("POST", issue, map[string]any{"csr": csrPEM(t, "orders.svc.internal", []string{"orders.svc.internal"}, []net.IP{net.ParseIP("10.0.3.4")}), "days": 30}, &got)
 	leaf := certsOf(t, got.Certificate)[0]
-	if leaf.Subject.CommonName != "orders" || len(leaf.DNSNames) != 1 || len(leaf.IPAddresses) != 1 || got.PrivateKey != "" {
+	if leaf.Subject.CommonName != "orders.svc.internal" || len(leaf.DNSNames) != 1 || len(leaf.IPAddresses) != 1 || got.PrivateKey != "" {
 		t.Fatalf("leaf %+v", leaf)
 	}
 	roots, inters := x509.NewCertPool(), x509.NewCertPool()
@@ -241,6 +255,13 @@ func TestIntegrationPrivateCAIssue(t *testing.T) {
 	// Outside the template, the request is refused.
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.dns[0]", "domain_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"evil.example.com"}})
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.ips[0]", "ip_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "ips": []string{"192.168.1.1"}})
+	// The common name, given or from the CSR, is held to the template too.
+	allowed := []string{"api.internal"}
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.common_name", "domain_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": allowed, "common_name": "evil.example.com"})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.common_name", "ip_not_allowed", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": allowed, "common_name": "192.168.1.1"})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.common_name", "invalid_domain", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": allowed, "common_name": "Acme Service"})
+	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.csr", "domain_not_allowed", "POST", issue, map[string]any{"csr": csrPEM(t, "evil.example.com", allowed, nil)})
+	a.must("POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": allowed, "common_name": "API.internal"}, nil)
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.days", "validity_exceeds_template", "POST", issue, map[string]any{"key_algorithm": "ecdsa-p256", "dns": []string{"api.internal"}, "days": 91})
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.csr", "csr_or_key", "POST", issue, map[string]any{"dns": []string{"api.internal"}})
 	a.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.csr", "invalid_csr", "POST", issue, map[string]any{"csr": "nope", "dns": []string{"api.internal"}})

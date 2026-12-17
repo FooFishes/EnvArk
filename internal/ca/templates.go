@@ -417,7 +417,7 @@ type IssueInput struct {
 		CSR string `json:"csr,omitempty" maxLength:"16384"`
 		// KeyAlgorithm asks EnvArk to make the key and return it once.
 		KeyAlgorithm string   `json:"key_algorithm,omitempty" enum:"ecdsa-p256,ecdsa-p384,rsa-2048,rsa-3072,rsa-4096"`
-		CommonName   string   `json:"common_name,omitempty" maxLength:"64" doc:"Defaults to the first name, then the first address"`
+		CommonName   string   `json:"common_name,omitempty" maxLength:"64" doc:"A name or address the template allows, like the SAN names. Defaults to the CN of the CSR, then the first name, then the first address"`
 		DNS          []string `json:"dns,omitempty" maxItems:"100" doc:"Defaults to the names of the CSR"`
 		IPs          []string `json:"ips,omitempty" maxItems:"100" doc:"Defaults to the addresses of the CSR"`
 		Days         int      `json:"days,omitempty" doc:"Defaults to the longest the template allows"`
@@ -517,12 +517,28 @@ func (s *Service) issue(ctx context.Context, in *IssueInput) (*IssueOutput, erro
 		// The template's default ends with the CA at the latest.
 		notAfter = c.NotAfter
 	}
+	// A common name, given or taken from the CSR, is a name in the
+	// certificate too: the template must allow it like the SAN names.
+	cn, cnField := strings.TrimSpace(b.CommonName), "body.common_name"
+	if cn == "" && csr != nil {
+		cn, cnField = strings.TrimSpace(csr.Subject.CommonName), "body.csr"
+	}
+	if cn != "" {
+		if a, err := netip.ParseAddr(cn); err == nil {
+			if !AddressAllowed(t.IpRanges, a) {
+				fields = append(fields, apierr.Field(cnField, CodeAddressDenied, "the template does not allow this address"))
+			}
+		} else {
+			switch lower := strings.ToLower(cn); {
+			case !ValidDNSName(lower):
+				fields = append(fields, apierr.Field(cnField, CodeInvalidDomain, "a host name"))
+			case !DomainAllowed(t.Domains, lower):
+				fields = append(fields, apierr.Field(cnField, CodeDomainDenied, "the template does not allow this name"))
+			}
+		}
+	}
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
-	}
-	cn := strings.TrimSpace(b.CommonName)
-	if cn == "" && csr != nil {
-		cn = csr.Subject.CommonName
 	}
 	if cn == "" && len(names) > 0 {
 		cn = names[0]

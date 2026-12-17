@@ -773,6 +773,21 @@
         ],
         "type": "object"
       },
+      "CACertificateListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cas": {
+            "items": {
+              "$ref": "#/components/schemas/CACertificateRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cas"
+        ],
+        "type": "object"
+      },
       "CACertificateOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -787,6 +802,27 @@
         "required": [
           "pem",
           "file_name"
+        ],
+        "type": "object"
+      },
+      "CACertificateRef": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "An intermediate CA also offers its chain up to the root",
+            "enum": [
+              "root",
+              "intermediate"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -12931,6 +12967,59 @@
         "summary": "Download the audit events matching a filter as CSV",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/ca-certificates": {
+      "get": {
+        "description": "Every member and machine identity of the organization may list them: only names and kinds, to download each certificate. Revoked CAs are left out.",
+        "operationId": "listCACertificates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CACertificateListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "machine": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The CAs whose certificate a member may download",
+        "tags": [
+          "private-ca"
         ]
       }
     },
