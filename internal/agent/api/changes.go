@@ -31,16 +31,18 @@ type Change struct {
 	Resync string `json:"-"`
 }
 
-// ResyncConnected is the Resync of the Change StreamChanges sends first when
-// it opens a stream without a position: changes made before the stream
-// opened are not replayed, so every followed environment must be read again.
+// ResyncConnected is the Resync of the Change StreamChanges sends first each
+// time it opens a stream: whatever happened while no stream was open, such
+// as a lost permission, is only caught by reading every followed environment
+// again, so every connection starts with a full read.
 const ResyncConnected = "connected"
 
 // StreamChanges opens the change stream of an organization for the given
 // "project/env" pairs and calls fn for each event until the stream ends,
 // ctx is done or fn returns an error. lastID resumes after an event; the id
-// of the last event seen is returned for the next call. Without lastID, fn
-// first gets a Change with Resync set to ResyncConnected once the stream is open.
+// of the last event seen is returned for the next call. Once the stream is
+// open, fn first gets a Change with Resync set to ResyncConnected, with or
+// without lastID.
 func (c *Client) StreamChanges(ctx context.Context, org string, envs []string, lastID string, fn func(Change) error) (string, error) {
 	path := "/orgs/" + esc(org) + "/changes"
 	if len(envs) > 0 {
@@ -69,12 +71,10 @@ func (c *Client) StreamChanges(ctx context.Context, org string, envs []string, l
 		return lastID, decode(res, nil)
 	}
 	defer res.Body.Close()
-	if lastID == "" {
-		// The server follows changes from now on; what changed before is
-		// only caught by reading again, after the stream is open.
-		if err := fn(Change{Resync: ResyncConnected}); err != nil {
-			return lastID, err
-		}
+	// Events replayed after lastID name changed keys only: a permission
+	// withdrawn while the stream was closed is caught by reading again.
+	if err := fn(Change{Resync: ResyncConnected}); err != nil {
+		return lastID, err
 	}
 	return readEvents(ctx, res.Body, lastID, fn)
 }

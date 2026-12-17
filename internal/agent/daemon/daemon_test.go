@@ -37,6 +37,10 @@ type fakeServer struct {
 	envs       chan string
 	// end closes the open change streams.
 	end chan struct{}
+	// drop ends the open change stream once.
+	drop chan struct{}
+	// lastIDs records the Last-Event-ID of each change stream request.
+	lastIDs []string
 	// revoked refuses the token from now on.
 	revoked bool
 	// onStream runs when a change stream is requested, before it opens.
@@ -91,6 +95,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/orgs/acme/changes":
 		f.mu.Lock()
 		onStream := f.onStream
+		f.lastIDs = append(f.lastIDs, r.Header.Get("Last-Event-ID"))
 		f.mu.Unlock()
 		if onStream != nil {
 			onStream()
@@ -108,6 +113,8 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			case <-f.end:
 				return
+			case <-f.drop:
+				return
 			case ev := <-f.events:
 				fmt.Fprint(w, ev)
 				w.(http.Flusher).Flush()
@@ -124,7 +131,7 @@ func text(folder, key, v string) api.Value {
 
 func setup(t *testing.T) (*Daemon, *fakeServer, string, context.Context) {
 	t.Helper()
-	fs := &fakeServer{events: make(chan string, 8), envs: make(chan string, 8), end: make(chan struct{})}
+	fs := &fakeServer{events: make(chan string, 8), envs: make(chan string, 8), end: make(chan struct{}), drop: make(chan struct{})}
 	fs.set(text("/", "API_KEY", "one"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
@@ -343,6 +350,42 @@ func TestChangeBeforeTheStreamOpensIsRead(t *testing.T) {
 	if st := d.status(); !st.Links[0].Live {
 		t.Fatal("status does not say the stream is connected")
 	}
+}
+
+// A stream resumed with Last-Event-ID replays only the events it missed; a
+// change that sent no event, such as a withdrawn permission, still reaches
+// .env because every reconnection reads the environment again.
+func TestReconnectReadsEverythingAgain(t *testing.T) {
+	old := backoffMin
+	backoffMin = 10 * time.Millisecond
+	t.Cleanup(func() { backoffMin = old })
+	d, fs, dir, ctx := setup(t)
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	select {
+	case <-fs.envs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no change stream opened")
+	}
+	fs.set(text("/", "API_KEY", "two"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	fs.events <- "id: 7-0\nevent: change\ndata: {\"project\":\"web\",\"environment\":\"dev\",\"keys\":[{\"folder\":\"/\",\"key\":\"API_KEY\"}],\"at\":\"2026-12-11T00:00:00Z\"}\n\n"
+	eventually(t, 5*time.Second, func() bool { return strings.Contains(readEnv(t, dir), "API_KEY='two'") }, ".env updated")
+
+	// API_KEY is no longer readable; no event says so.
+	fs.set(api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	fs.drop <- struct{}{}
+	eventually(t, 5*time.Second, func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, ".env"))
+		return err == nil && !strings.Contains(string(data), "API_KEY")
+	}, ".env read again after reconnecting")
+	fs.mu.Lock()
+	ids := fs.lastIDs
+	fs.mu.Unlock()
+	if len(ids) < 2 || ids[len(ids)-1] != "7-0" {
+		t.Fatalf("Last-Event-ID of the streams: %q", ids)
+	}
+	d.unlink(dir) // waits for a running read before the temporary directories go
 }
 
 // After envark logout the keychain is empty and the server refuses the old

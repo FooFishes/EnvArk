@@ -190,9 +190,9 @@ func (d *Daemon) follow(ctx context.Context, k streamKey, s *stream) {
 		c, err := d.clientFor(k.server, k.org)
 		if err == nil {
 			started := time.Now()
-			// Connected without a position, the stream first says to read
-			// everything again (api.ResyncConnected), which catches the
-			// changes made while it was not open.
+			// Each connection first says to read everything again
+			// (api.ResyncConnected), which catches what changed while the
+			// stream was not open, permissions included.
 			s.lastID, err = c.api.StreamChanges(ctx, k.org, s.envs, s.lastID, func(ch api.Change) error {
 				d.setLive(k, true)
 				d.onChange(k, ch)

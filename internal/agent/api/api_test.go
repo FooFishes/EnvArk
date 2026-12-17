@@ -168,7 +168,9 @@ func TestStreamChanges(t *testing.T) {
 	if gotLast != "4-0" || gotEnv != "web/dev,web/prod" {
 		t.Fatalf("request Last-Event-ID %q env %q", gotLast, gotEnv)
 	}
-	if len(got) != 3 || got[0].ID != "5-0" || got[0].Keys[0].Key != "A" || !got[1].Deleted || got[2].Resync != "history_trimmed" {
+	// A resumed stream also starts with a full read: what happened while it
+	// was closed, such as a withdrawn permission, is not among the events.
+	if len(got) != 4 || got[0].Resync != ResyncConnected || got[1].ID != "5-0" || got[1].Keys[0].Key != "A" || !got[2].Deleted || got[3].Resync != "history_trimmed" {
 		t.Fatalf("events %+v", got)
 	}
 	if last != "" {
