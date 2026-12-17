@@ -46,6 +46,21 @@ describe('machine identities', () => {
     expect(screen.getByRole('link', { name: '机器身份' }).getAttribute('aria-current')).toBe('page');
   });
 
+  it('explains empty lists and offers to create the first one', async () => {
+    server.use(
+      http.get('/api/v1/orgs/:org/machines', () => HttpResponse.json({ approles: [], trust_rules: [] })),
+    );
+    const { user } = renderMembers(MACHINES);
+    const roles = await screen.findByRole('region', { name: 'AppRole' }, { timeout: 3000 });
+    expect(within(roles).getByText('暂无 AppRole')).toBeTruthy();
+    expect(within(roles).queryByRole('table')).toBeNull();
+    const rules = screen.getByRole('region', { name: 'OIDC 联邦认证' });
+    expect(within(rules).getByText('暂无信任规则')).toBeTruthy();
+    expect(within(rules).getAllByRole('button', { name: '添加信任规则' })).toHaveLength(1);
+    await user.click(within(roles).getByRole('button', { name: '新建 AppRole' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
   it('creates an AppRole and shows its Secret once', async () => {
     const posted: unknown[] = [];
     server.use(

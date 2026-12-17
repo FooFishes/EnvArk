@@ -1,12 +1,13 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
+import { BadgeCheck, Bot } from 'lucide-react';
 import { type MouseEvent, useId, useState } from 'react';
 import { listMachineIdentitiesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { AppRole, AppRoleSecretOutputBody } from '@/api/gen/types.gen';
 import { ListPager, useListState } from '@/features/lists/list';
 import { EMPTY, relativeTime } from '@/lib/format';
-import { Button, Input, layout, Tag } from '@/ui';
+import { Button, EmptyState, Input, layout, Tag } from '@/ui';
 import { useMembersAccess } from '../access';
 import styles from '../Members.module.css';
 import { longDate, MembersFrame, matchesFilter, paginate } from '../ui';
@@ -49,6 +50,16 @@ export function MachineList({
   const [created, setCreated] = useState<AppRoleSecretOutputBody | null>(null);
   const [adding, setAdding] = useState(false);
   const edit = access.machines === 'edit';
+  const createAppRole = (size?: 'lg') => (
+    <Button variant="primary" size={size} onClick={() => setCreating(true)}>
+      新建 AppRole
+    </Button>
+  );
+  const addRule = (size: 'sm' | 'lg', variant: 'primary' | 'secondary') => (
+    <Button size={size} variant={variant} onClick={() => setAdding(true)}>
+      添加信任规则
+    </Button>
+  );
 
   const approles = data.approles.filter((r) => matchesFilter(text, r.name, r.client_id, ...r.ip_allowlist));
   const rules = data.trust_rules.filter((r) => matchesFilter(text, r.name, r.repository, r.issuer));
@@ -67,15 +78,7 @@ export function MachineList({
       org={org}
       current="machines"
       label="机器身份"
-      action={
-        edit ? (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            新建 AppRole
-          </Button>
-        ) : (
-          <Tag variant="weak">只读</Tag>
-        )
-      }
+      action={edit ? createAppRole() : <Tag variant="weak">只读</Tag>}
     >
       <div className={styles.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
@@ -100,75 +103,90 @@ export function MachineList({
             AppRole
           </h3>
         </div>
-        <div className={styles.scroll}>
-          <table className={clsx(layout.table, styles.table)}>
-            <thead>
-              <tr>
-                <th scope="col" className={styles.w18}>
-                  名称
-                </th>
-                <th scope="col" className={styles.w14}>
-                  Client ID
-                </th>
-                <th scope="col" className={styles.w20}>
-                  IP 白名单
-                </th>
-                <th scope="col" className={styles.w13}>
-                  有效期至
-                </th>
-                <th scope="col" className={styles.w10}>
-                  续期次数
-                </th>
-                <th scope="col" className={styles.w11}>
-                  最近认证
-                </th>
-                <th scope="col" className={styles.w14}>
-                  状态
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {appRolesShown.rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={layout.rowLink}
-                  onClick={(e) =>
-                    open(e, () =>
-                      navigate({
-                        to: '/o/$org/members/machines/approles/$approle',
-                        params: { org, approle: r.id },
-                      }),
-                    )
-                  }
-                >
-                  <th scope="row">
-                    <MachineLink org={org} id={r.id} name={r.name} kind="approle" />
-                  </th>
-                  <td className={m.mono}>{r.client_id}</td>
-                  <td className={clsx(m.mono, m.clip)} title={r.ip_allowlist.join('\n')}>
-                    {r.ip_allowlist.join('、')}
-                  </td>
-                  <td>{longDate(r.expires_at)}</td>
-                  <td>
-                    {r.renewals} / {r.max_renewals}
-                  </td>
-                  <td className={r.last_auth_at ? undefined : styles.none}>{relativeTime(r.last_auth_at)}</td>
-                  <td>
-                    <AppRoleStatusTag approle={r} />
-                  </td>
-                </tr>
-              ))}
-              {approles.length === 0 && (
+        {data.approles.length === 0 ? (
+          <EmptyState
+            icon={<Bot size={22} strokeWidth={1.8} />}
+            title="暂无 AppRole"
+            text="Jenkins 等流水线与 envarkd 用 AppRole 的 Client ID 与 Secret 登录"
+            action={edit ? createAppRole('lg') : undefined}
+          />
+        ) : (
+          <div className={styles.scroll}>
+            <table className={clsx(layout.table, styles.table)}>
+              <thead>
                 <tr>
-                  <td colSpan={7} className={styles.none}>
-                    {data.approles.length === 0 ? EMPTY : '没有匹配的 AppRole'}
-                  </td>
+                  <th scope="col" className={styles.w18}>
+                    名称
+                  </th>
+                  <th scope="col" className={styles.w14}>
+                    Client ID
+                  </th>
+                  <th scope="col" className={styles.w20}>
+                    IP 白名单
+                  </th>
+                  <th scope="col" className={styles.w13}>
+                    有效期至
+                  </th>
+                  <th scope="col" className={styles.w10}>
+                    续期次数
+                  </th>
+                  <th scope="col" className={styles.w11}>
+                    最近认证
+                  </th>
+                  <th scope="col" className={styles.w14}>
+                    状态
+                  </th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-          <ListPager page={appRolesShown.current} pages={appRolesShown.pages} onPage={appRolePage.setPage} />
-        </div>
+              </thead>
+              <tbody>
+                {appRolesShown.rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={layout.rowLink}
+                    onClick={(e) =>
+                      open(e, () =>
+                        navigate({
+                          to: '/o/$org/members/machines/approles/$approle',
+                          params: { org, approle: r.id },
+                        }),
+                      )
+                    }
+                  >
+                    <th scope="row">
+                      <MachineLink org={org} id={r.id} name={r.name} kind="approle" />
+                    </th>
+                    <td className={m.mono}>{r.client_id}</td>
+                    <td className={clsx(m.mono, m.clip)} title={r.ip_allowlist.join('\n')}>
+                      {r.ip_allowlist.join('、')}
+                    </td>
+                    <td>{longDate(r.expires_at)}</td>
+                    <td>
+                      {r.renewals} / {r.max_renewals}
+                    </td>
+                    <td className={r.last_auth_at ? undefined : styles.none}>
+                      {relativeTime(r.last_auth_at)}
+                    </td>
+                    <td>
+                      <AppRoleStatusTag approle={r} />
+                    </td>
+                  </tr>
+                ))}
+                {approles.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className={styles.none}>
+                      没有匹配的 AppRole
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <ListPager
+              page={appRolesShown.current}
+              pages={appRolesShown.pages}
+              onPage={appRolePage.setPage}
+            />
+          </div>
+        )}
       </section>
 
       <section className={m.section} aria-labelledby={rulesId}>
@@ -177,71 +195,78 @@ export function MachineList({
             OIDC 联邦认证
           </h3>
           <span className={layout.spacer} />
-          {edit && (
-            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
-              添加信任规则
-            </Button>
-          )}
+          {edit && data.trust_rules.length > 0 && addRule('sm', 'secondary')}
         </div>
-        <div className={styles.scroll}>
-          <table className={clsx(layout.table, styles.table)}>
-            <thead>
-              <tr>
-                <th scope="col" className={styles.w18}>
-                  信任规则
-                </th>
-                <th scope="col" className={styles.w14}>
-                  签发方
-                </th>
-                <th scope="col" className={styles.w20}>
-                  仓库
-                </th>
-                <th scope="col" className={styles.w17}>
-                  分支
-                </th>
-                <th scope="col" className={styles.w13}>
-                  环境
-                </th>
-                <th scope="col" className={styles.w11}>
-                  最近认证
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rulesShown.rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={layout.rowLink}
-                  onClick={(e) =>
-                    open(e, () =>
-                      navigate({
-                        to: '/o/$org/members/machines/trust-rules/$rule',
-                        params: { org, rule: r.id },
-                      }),
-                    )
-                  }
-                >
-                  <th scope="row">
-                    <MachineLink org={org} id={r.id} name={r.name} kind="oidc" />
-                  </th>
-                  <td title={r.issuer}>{providerLabels[r.provider]}</td>
-                  <td className={clsx(m.mono, m.clip)}>{r.repository}</td>
-                  <td className={clsx(m.mono, m.clip)}>{branchesText(r.branches)}</td>
-                  <td className={r.environment ? m.mono : styles.none}>{r.environment || EMPTY}</td>
-                  <td className={r.last_auth_at ? undefined : styles.none}>{relativeTime(r.last_auth_at)}</td>
-                </tr>
-              ))}
-              {rules.length === 0 && (
+        {data.trust_rules.length === 0 ? (
+          <EmptyState
+            icon={<BadgeCheck size={22} strokeWidth={1.8} />}
+            title="暂无信任规则"
+            text="添加后，GitHub Actions 等流水线用 OIDC 令牌登录，不需要 Secret"
+            action={edit ? addRule('lg', 'primary') : undefined}
+          />
+        ) : (
+          <div className={styles.scroll}>
+            <table className={clsx(layout.table, styles.table)}>
+              <thead>
                 <tr>
-                  <td colSpan={6} className={styles.none}>
-                    {data.trust_rules.length === 0 ? EMPTY : '没有匹配的信任规则'}
-                  </td>
+                  <th scope="col" className={styles.w18}>
+                    信任规则
+                  </th>
+                  <th scope="col" className={styles.w14}>
+                    签发方
+                  </th>
+                  <th scope="col" className={styles.w20}>
+                    仓库
+                  </th>
+                  <th scope="col" className={styles.w17}>
+                    分支
+                  </th>
+                  <th scope="col" className={styles.w13}>
+                    环境
+                  </th>
+                  <th scope="col" className={styles.w11}>
+                    最近认证
+                  </th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-          <ListPager page={rulesShown.current} pages={rulesShown.pages} onPage={rulePage.setPage} />
-        </div>
+              </thead>
+              <tbody>
+                {rulesShown.rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={layout.rowLink}
+                    onClick={(e) =>
+                      open(e, () =>
+                        navigate({
+                          to: '/o/$org/members/machines/trust-rules/$rule',
+                          params: { org, rule: r.id },
+                        }),
+                      )
+                    }
+                  >
+                    <th scope="row">
+                      <MachineLink org={org} id={r.id} name={r.name} kind="oidc" />
+                    </th>
+                    <td title={r.issuer}>{providerLabels[r.provider]}</td>
+                    <td className={clsx(m.mono, m.clip)}>{r.repository}</td>
+                    <td className={clsx(m.mono, m.clip)}>{branchesText(r.branches)}</td>
+                    <td className={r.environment ? m.mono : styles.none}>{r.environment || EMPTY}</td>
+                    <td className={r.last_auth_at ? undefined : styles.none}>
+                      {relativeTime(r.last_auth_at)}
+                    </td>
+                  </tr>
+                ))}
+                {rules.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className={styles.none}>
+                      没有匹配的信任规则
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <ListPager page={rulesShown.current} pages={rulesShown.pages} onPage={rulePage.setPage} />
+          </div>
+        )}
       </section>
 
       {creating && <AppRoleDialog org={org} open onOpenChange={setCreating} onCreated={setCreated} />}
