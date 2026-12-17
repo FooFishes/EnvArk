@@ -65,11 +65,12 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 		}
 		// Errors name the certificate without its status: a missing
 		// certificate does not end access to the environment.
+		file := d.hostedFile(l, ce)
 		cur, err := c.GetCertificate(ctx, cfg.Org, cfg.Project, ce.Cert)
 		if err != nil {
+			d.wipeLostCert(l, file, err)
 			return nil, fmt.Errorf("certs.%s: %v", ce.Cert, err)
 		}
-		file := d.hostedFile(l, ce)
 		w, ok := prev[id]
 		if _, statErr := os.Stat(file); ok && statErr == nil && w.version == cur.Current.Version && w.password == password {
 			written[id] = w
@@ -82,6 +83,7 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 			Format: ce.FormatOrDefault(), Password: password, Version: cur.Current.Version,
 		})
 		if err != nil {
+			d.wipeLostCert(l, file, err)
 			return nil, fmt.Errorf("certs.%s: %v", ce.Cert, err)
 		}
 		if err := d.Store.Write(filepath.Join(l.id, hostedDir, filepath.Base(file)), out.Content); err != nil {
@@ -99,6 +101,23 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 	l.hosted = written
 	l.mu.Unlock()
 	return notices, nil
+}
+
+// wipeLostCert wipes a hosted certificate the credentials may no longer
+// download, or that is gone: the old file does not stay behind.
+func (d *Daemon) wipeLostCert(l *link, file string, err error) {
+	switch api.Status(err) {
+	case 403, 404:
+	default:
+		return
+	}
+	if _, statErr := os.Stat(file); statErr != nil {
+		return
+	}
+	if rel, relErr := filepath.Rel(d.Store.Root(), file); relErr == nil {
+		_ = d.Store.WipeDir(rel)
+		d.Log.Warn("hosted certificate wiped: access ended", "dir", l.dir, "file", file, "status", api.Status(err))
+	}
 }
 
 func keylessNotice(ce project.CertExport) string {

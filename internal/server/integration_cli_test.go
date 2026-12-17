@@ -1058,6 +1058,51 @@ func TestIntegrationCLIChangeStream(t *testing.T) {
 	}
 }
 
+// Taking back a path policy sends no change event; at the next heartbeat the
+// stream of the identity that held it says to read everything again, so
+// envarkd drops what it may no longer read, and ends.
+func TestIntegrationCLIChangeStreamAccessChanged(t *testing.T) {
+	f := newCLIFixture(t)
+	bot := f.approle("envarkd", "dev:/db/*")
+	var bots struct {
+		AppRoles []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"approles"`
+	}
+	f.alice.must("GET", f.o+"/machines", nil, &bots)
+	var botID string
+	for _, a := range bots.AppRoles {
+		if a.Name == "envarkd" {
+			botID = a.ID
+		}
+	}
+	var extra struct {
+		ID string `json:"id"`
+	}
+	f.alice.must("POST", f.o+"/policies", map[string]any{
+		"subject_type": "machine", "subject_id": botID, "project": "payment-api", "scope": "dev:/api/*", "actions": []string{"list", "read"},
+	}, &extra)
+
+	s := openChanges(t, f.srv, f.org, bot, "?env=payment-api/dev", "")
+	f.alice.must("DELETE", f.o+"/policies/"+extra.ID, nil, nil)
+	deadline := time.After(30 * time.Second)
+	for {
+		select {
+		case ev, ok := <-s.events:
+			if !ok {
+				t.Fatal("the change stream ended")
+			}
+			if ev.Name == "resync" && ev.Data == `{"reason":"access_changed"}` {
+				s.ended(5 * time.Second)
+				return
+			}
+		case <-deadline:
+			t.Fatal("no resync within 30 seconds of taking back a path policy")
+		}
+	}
+}
+
 func TestIntegrationCLIChangeStreamReplicas(t *testing.T) {
 	f := newCLIFixture(t)
 	login := f.k.loginCLI(f.srv, f.bob, "bob-laptop")

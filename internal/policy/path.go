@@ -1,7 +1,10 @@
 package policy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -195,6 +198,35 @@ func (p *Paths) SingleUse() []uuid.UUID {
 		}
 	}
 	return out
+}
+
+// Fingerprint is the same for two loads of the same grants and changes when
+// a rule is added, changed or taken back, or a single-use rule is used up,
+// so a long-running stream can tell that its caller's access changed.
+func (p *Paths) Fingerprint() string {
+	var lines []string
+	for _, rs := range p.rules {
+		for _, r := range rs {
+			lines = append(lines, fmt.Sprintf("r %s %s %s %v %t", r.ID, r.ProjectID, r.Scope, r.Actions, r.SingleUse))
+		}
+	}
+	for kind, byProject := range p.resources {
+		for project, rs := range byProject {
+			for _, r := range rs {
+				lines = append(lines, fmt.Sprintf("n %s %s %s %s %v %t", kind, project, r.id, r.name, r.actions, r.singleUse))
+			}
+		}
+	}
+	p.mu.Lock()
+	for id, objects := range p.used {
+		for o := range objects {
+			lines = append(lines, fmt.Sprintf("u %s %s", id, o))
+		}
+	}
+	p.mu.Unlock()
+	slices.Sort(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:])
 }
 
 // SetUsed records the objects single-use rules have been used on.

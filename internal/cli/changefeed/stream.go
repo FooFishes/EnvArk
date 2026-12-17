@@ -45,7 +45,8 @@ func Register(api *httpapi.API, f *Feed) {
 		Security: httpapi.SessionOrMachineAuth,
 		Description: "Server-Sent Events for envarkd. A change event names the project, environment and changed keys, never values; " +
 			"the client refetches the environment. Each event id can be sent back as Last-Event-ID to resume after a disconnect. " +
-			"A resync event means missed events are no longer kept and every followed environment must be refetched. " +
+			"A resync event means every followed environment must be refetched: missed events are no longer kept, " +
+			"or the caller's path policies changed, so keys it could read may no longer be readable; the stream then ends. " +
 			"A comment line is sent every 20 seconds, and the server ends the stream after about 10 minutes; reconnect with Last-Event-ID.",
 		Responses: map[string]*huma.Response{
 			"200": {
@@ -89,8 +90,8 @@ func (f *Feed) stream(ctx context.Context, in *StreamChangesInput) (*huma.Stream
 			s.rc = http.NewResponseController(rw)
 		}
 		// The caller's credentials and path policies are checked again on
-		// every heartbeat, so a revoked login or a withdrawn permission does
-		// not keep a stream going.
+		// every heartbeat: a revoked login ends the stream, and changed path
+		// policies send a resync event before ending it.
 		refresh := func(ctx context.Context) (*policy.Access, error) {
 			if f.Recheck != nil {
 				p, err := f.Recheck(hctx)
@@ -138,6 +139,14 @@ func (f *Feed) serve(ctx context.Context, s *sse, acc *policy.Access, filter env
 			if refresh != nil {
 				next, err := refresh(ctx)
 				if err != nil {
+					return
+				}
+				// A withdrawn or narrowed permission sends no change event:
+				// the client is told to read again, which drops what it may
+				// no longer read, and the stream ends; the next one follows
+				// the new path policies from the start.
+				if next.Paths.Fingerprint() != acc.Paths.Fingerprint() {
+					_ = s.event("", eventResync, ResyncEvent{Reason: "access_changed"})
 					return
 				}
 				acc = next

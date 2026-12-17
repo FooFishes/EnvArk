@@ -25,9 +25,10 @@ type ChangeEventKey struct {
 }
 
 // ResyncEvent asks the client to refetch every environment it follows,
-// because events it missed are no longer kept.
+// because events it missed are no longer kept, or because its path policies
+// changed and keys it could read may no longer be readable.
 type ResyncEvent struct {
-	Reason string `json:"reason" enum:"history_trimmed,invalid_event_id"`
+	Reason string `json:"reason" enum:"history_trimmed,invalid_event_id,access_changed"`
 }
 
 // envFilter limits a stream to some environments, written project/env.

@@ -49,7 +49,9 @@ type fakeServer struct {
 	// private key, and the exports served.
 	certVersion int
 	certKeyless bool
-	exports     []map[string]any
+	// certForbidden refuses the certificate from now on.
+	certForbidden bool
+	exports       []map[string]any
 }
 
 func (f *fakeServer) set(values ...api.Value) {
@@ -80,6 +82,12 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(body)
 	case "/api/v1/orgs/acme/projects/web/certs/api":
 		f.mu.Lock()
+		if f.certForbidden {
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"status":403,"code":"forbidden","title":"no"}`)
+			return
+		}
 		body, _ := json.Marshal(map[string]any{"certificate": map[string]any{"name": "api"}, "current": map[string]any{"version": f.certVersion}})
 		f.mu.Unlock()
 		w.Write(body)
@@ -501,6 +509,16 @@ func TestHostedCertificateFollowsNewVersions(t *testing.T) {
 		st := d.status()
 		return len(st.Links) == 1 && len(st.Links[0].Notices) == 1 && strings.Contains(st.Links[0].Notices[0], "只包含证书 api")
 	}, "the missing private key is reported")
+
+	// Once the certificate may no longer be downloaded, its file goes.
+	fs.mu.Lock()
+	fs.certForbidden = true
+	fs.mu.Unlock()
+	d.kickAll()
+	eventually(t, 5*time.Second, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "tls", "api.p12"))
+		return errors.Is(err, os.ErrNotExist)
+	}, "the certificate file is wiped")
 }
 
 func TestHostedCertificateNeedsItsPassword(t *testing.T) {

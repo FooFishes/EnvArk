@@ -206,3 +206,34 @@ func TestScopeObjects(t *testing.T) {
 		t.Error("named scopes")
 	}
 }
+
+func TestFingerprint(t *testing.T) {
+	proj := uuid.New()
+	mustScope := func(s string) Scope {
+		sc, err := ParseScope(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sc
+	}
+	a := Rule{ID: uuid.New(), ProjectID: proj, Scope: mustScope("dev:/*"), Actions: []Action{ActionRead}}
+	b := Rule{ID: uuid.New(), ProjectID: proj, Scope: mustScope("prod:/api/*"), Actions: []Action{ActionList}, SingleUse: true}
+	c := Rule{ID: uuid.New(), ProjectID: proj, Kind: KindCert, Name: "*", Actions: []Action{"download"}}
+	base := NewPaths([]Rule{a, b, c}).Fingerprint()
+	if got := NewPaths([]Rule{c, b, a}).Fingerprint(); got != base {
+		t.Fatal("the order rules load in changes the fingerprint")
+	}
+	if NewPaths([]Rule{a, c}).Fingerprint() == base {
+		t.Fatal("a rule taken back keeps the fingerprint")
+	}
+	narrowed := a
+	narrowed.Scope = mustScope("dev:/api/*")
+	if NewPaths([]Rule{narrowed, b, c}).Fingerprint() == base {
+		t.Fatal("a narrowed rule keeps the fingerprint")
+	}
+	used := NewPaths([]Rule{a, b, c})
+	used.SetUsed(b.ID, KeyObject("prod", "/api", "TOKEN"))
+	if used.Fingerprint() == base {
+		t.Fatal("a used single-use rule keeps the fingerprint")
+	}
+}
