@@ -306,7 +306,10 @@ func (s *Service) applyBatch(ctx context.Context, q *gen.Queries, sc *scope, pk 
 		rotated[id] = true
 	}
 	paths, proj, env := sc.acc.Paths, sc.project.ID, sc.env.Name
-	limit := fileSizeLimit(sc.acc.Org)
+	limit, err := fileSizeLimit(ctx, q, sc.acc.Org)
+	if err != nil {
+		return err
+	}
 	be := &batchError{}
 	touched := map[uuid.UUID]bool{}
 	var plan []planned

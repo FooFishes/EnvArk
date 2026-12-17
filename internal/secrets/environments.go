@@ -243,7 +243,9 @@ func (s *Service) getEnvironment(ctx context.Context, in *EnvParams) (*Environme
 	}
 	paths, proj, env := sc.acc.Paths, sc.project.ID, sc.env.Name
 	out := &EnvironmentView{}
-	out.Body.FileLimit = fileSizeLimit(sc.acc.Org)
+	if out.Body.FileLimit, err = fileSizeLimit(ctx, s.DB.Queries, sc.acc.Org); err != nil {
+		return nil, apierr.Internal(err)
+	}
 	out.Body.Can = EnvironmentCan{
 		Rollback: paths.CanEnvironment(proj, env, policy.ActionRollback),
 		Delete:   canManageEnvironments(sc.acc, proj),

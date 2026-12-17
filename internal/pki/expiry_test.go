@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
 var now = time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
@@ -54,11 +56,14 @@ func TestStatus(t *testing.T) {
 }
 
 func TestReminderPoints(t *testing.T) {
-	if got := ReminderPoints(json.RawMessage(`{}`)); !slices.Equal(got, []int{30, 14, 7, 1}) {
+	if got := ReminderPoints(json.RawMessage(`{}`), identity.InstanceLimits{}); !slices.Equal(got, []int{30, 14, 7, 1}) {
 		t.Fatalf("default %v", got)
 	}
-	if got := ReminderPoints(json.RawMessage(`{"expiry_reminders":[3,60,3,10]}`)); !slices.Equal(got, []int{60, 10, 3}) {
+	if got := ReminderPoints(json.RawMessage(`{"expiry_reminders":[3,60,3,10]}`), identity.InstanceLimits{ExpiryReminders: []int{5}}); !slices.Equal(got, []int{60, 10, 3}) {
 		t.Fatalf("custom %v", got)
+	}
+	if got := ReminderPoints(json.RawMessage(`{}`), identity.InstanceLimits{ExpiryReminders: []int{5, 20}}); !slices.Equal(got, []int{20, 5}) {
+		t.Fatalf("instance default %v", got)
 	}
 }
 

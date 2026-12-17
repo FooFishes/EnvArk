@@ -3674,6 +3674,29 @@
         ],
         "type": "object"
       },
+      "InstanceLimitsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expiry_reminders": {
+            "$ref": "#/components/schemas/IntListSetting",
+            "description": "Days before certificate expiry to remind, for organizations that set none"
+          },
+          "file_size_default": {
+            "$ref": "#/components/schemas/IntSetting",
+            "description": "File size limit, in bytes, of organizations that set none"
+          },
+          "file_size_max": {
+            "$ref": "#/components/schemas/IntSetting",
+            "description": "Largest file size limit, in bytes, an organization may set"
+          }
+        },
+        "required": [
+          "file_size_default",
+          "file_size_max",
+          "expiry_reminders"
+        ],
+        "type": "object"
+      },
       "IntListSetting": {
         "additionalProperties": false,
         "properties": {
@@ -3711,6 +3734,15 @@
           },
           "editable": {
             "type": "boolean"
+          },
+          "limited": {
+            "description": "The organization set more than the instance allows, and the instance maximum applies",
+            "type": "boolean"
+          },
+          "max": {
+            "description": "Largest value the instance allows",
+            "format": "int64",
+            "type": "integer"
           },
           "value": {
             "format": "int64",
@@ -8336,6 +8368,43 @@
         },
         "type": "object"
       },
+      "UpdateInstanceLimitsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expiry_reminders": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "file_size_default": {
+            "format": "int64",
+            "maximum": 104857600,
+            "minimum": 1024,
+            "type": "integer"
+          },
+          "file_size_max": {
+            "format": "int64",
+            "maximum": 104857600,
+            "minimum": 1024,
+            "type": "integer"
+          },
+          "reset": {
+            "items": {
+              "enum": [
+                "file_size_default",
+                "file_size_max",
+                "expiry_reminders"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UpdateOrgSettingsInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -10285,6 +10354,87 @@
           }
         ],
         "summary": "Change an OIDC identity provider after checking it can be reached",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/limits": {
+      "get": {
+        "operationId": "getInstanceLimits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceLimitsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Limits and defaults for every organization",
+        "tags": [
+          "instance"
+        ]
+      },
+      "patch": {
+        "description": "Organizations that set a larger file size limit than file_size_max are held to file_size_max.",
+        "operationId": "updateInstanceLimits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInstanceLimitsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceLimitsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the limits and defaults for every organization",
         "tags": [
           "instance"
         ]

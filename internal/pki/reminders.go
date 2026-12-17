@@ -143,12 +143,16 @@ func (s *Scheduler) Scan(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	limits, err := identity.LoadInstanceLimits(ctx, s.DB.Queries)
+	if err != nil {
+		return err
+	}
 	for _, r := range rows {
 		sent := make([]int, 0, len(r.Sent))
 		for _, d := range r.Sent {
 			sent = append(sent, int(d))
 		}
-		days, ok := DueReminder(ReminderPoints(r.OrgSettings), *r.NotAfter, now, sent)
+		days, ok := DueReminder(ReminderPoints(r.OrgSettings, limits), *r.NotAfter, now, sent)
 		if !ok {
 			continue
 		}

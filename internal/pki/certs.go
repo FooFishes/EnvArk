@@ -89,7 +89,10 @@ func (s *Service) list(ctx context.Context, in *ListCertsInput) (*CertListOutput
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	pts := ReminderPoints(acc.Org.Settings)
+	pts, err := reminderPoints(ctx, s.DB.Queries, acc.Org.Settings)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	at := time.Now()
 	out := &CertListOutput{}
 	out.Body.ReminderDays = pts
@@ -166,7 +169,10 @@ func (s *Service) detail(ctx context.Context, q *gen.Queries, acc *policy.Access
 	if err := json.Unmarshal(cur.Details, &d); err != nil {
 		return nil, apierr.Internal(err)
 	}
-	pts := ReminderPoints(org.Settings)
+	pts, err := reminderPoints(ctx, q, org.Settings)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	at := time.Now()
 	out := &CertDetailOutput{}
 	out.Body.Details = d
@@ -296,7 +302,11 @@ func (s *Service) inspect(ctx context.Context, in *InspectCertInput) (*InspectCe
 	if err != nil {
 		return nil, err
 	}
-	return &InspectCertOutput{Body: inspection(b, ReminderPoints(acc.Org.Settings))}, nil
+	pts, err := reminderPoints(ctx, s.DB.Queries, acc.Org.Settings)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return &InspectCertOutput{Body: inspection(b, pts)}, nil
 }
 
 // CreateCertInput uploads a new certificate.

@@ -109,6 +109,7 @@ func Register(api *httpapi.API, s *Service) {
 		Summary: "The organization and the caller's permissions in it", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
 	}, s.orgAccess)
 	registerOrgSettings(api, s)
+	registerInstanceLimits(api, s)
 	registerPasskeys(api, s)
 	registerEmail(api, s)
 }

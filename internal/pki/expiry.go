@@ -1,11 +1,13 @@
 package pki
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"slices"
 	"time"
 
+	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
 )
 
@@ -31,15 +33,21 @@ func DaysLeft(notAfter, now time.Time) int {
 }
 
 // ReminderPoints reads the organization's reminder points, largest first.
-func ReminderPoints(orgSettings json.RawMessage) []int {
-	pts := identity.ParseOrgSettings(orgSettings).ExpiryReminders
-	if len(pts) == 0 {
-		pts = identity.DefaultExpiryReminders
-	}
-	pts = slices.Clone(pts)
+// Organizations that set none follow the instance default.
+func ReminderPoints(orgSettings json.RawMessage, l identity.InstanceLimits) []int {
+	pts := slices.Clone(l.ExpiryRemindersFor(identity.ParseOrgSettings(orgSettings)))
 	slices.Sort(pts)
 	slices.Reverse(pts)
 	return slices.Compact(pts)
+}
+
+// reminderPoints reads the reminder points of an organization with the current instance limits.
+func reminderPoints(ctx context.Context, q *gen.Queries, orgSettings json.RawMessage) ([]int, error) {
+	l, err := identity.LoadInstanceLimits(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return ReminderPoints(orgSettings, l), nil
 }
 
 // Status tells how close a certificate is to expiry. A certificate is

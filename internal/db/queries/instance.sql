@@ -18,3 +18,9 @@ select * from instance where singleton for update;
 -- name: ShareInstanceKeyCheck :one
 -- Keeps the root key from being replaced until the transaction ends.
 select root_key_check from instance where singleton for share;
+
+-- name: GetInstanceSettings :one
+select settings from instance where singleton;
+
+-- name: SetInstanceLimits :exec
+update instance set settings = jsonb_set(settings, '{limits}', sqlc.arg(limits)::jsonb) where singleton;

@@ -267,12 +267,14 @@ func decryptValue(projectKey crypto.Key, secretID uuid.UUID, ciphertext, wrapped
 	return crypto.Open(dk, ciphertext, valueAAD(secretID))
 }
 
-// fileSizeLimit reads the organization setting.
-func fileSizeLimit(org gen.Org) int {
-	if st := identity.ParseOrgSettings(org.Settings); st.FileSizeLimit != nil {
-		return *st.FileSizeLimit
+// fileSizeLimit reads the organization setting, held to the instance limits.
+func fileSizeLimit(ctx context.Context, q *gen.Queries, org gen.Org) (int, error) {
+	l, err := identity.LoadInstanceLimits(ctx, q)
+	if err != nil {
+		return 0, err
 	}
-	return identity.DefaultFileSizeLimit
+	v, _ := l.FileSizeLimit(identity.ParseOrgSettings(org.Settings))
+	return v, nil
 }
 
 // Actor is who made a change.

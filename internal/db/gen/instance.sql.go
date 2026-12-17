@@ -79,6 +79,17 @@ func (q *Queries) GetInstanceForUpdate(ctx context.Context) (Instance, error) {
 	return i, err
 }
 
+const getInstanceSettings = `-- name: GetInstanceSettings :one
+select settings from instance where singleton
+`
+
+func (q *Queries) GetInstanceSettings(ctx context.Context) (json.RawMessage, error) {
+	row := q.db.QueryRow(ctx, getInstanceSettings)
+	var settings json.RawMessage
+	err := row.Scan(&settings)
+	return settings, err
+}
+
 const setInstanceCustody = `-- name: SetInstanceCustody :exec
 update instance set custody = $1, unseal_shares = $2, unseal_threshold = $3 where singleton
 `
@@ -91,6 +102,15 @@ type SetInstanceCustodyParams struct {
 
 func (q *Queries) SetInstanceCustody(ctx context.Context, arg SetInstanceCustodyParams) error {
 	_, err := q.db.Exec(ctx, setInstanceCustody, arg.Custody, arg.UnsealShares, arg.UnsealThreshold)
+	return err
+}
+
+const setInstanceLimits = `-- name: SetInstanceLimits :exec
+update instance set settings = jsonb_set(settings, '{limits}', $1::jsonb) where singleton
+`
+
+func (q *Queries) SetInstanceLimits(ctx context.Context, limits json.RawMessage) error {
+	_, err := q.db.Exec(ctx, setInstanceLimits, limits)
 	return err
 }
 

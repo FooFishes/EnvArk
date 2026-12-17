@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
@@ -55,6 +54,9 @@ type IntSetting struct {
 	Value    int  `json:"value"`
 	Default  int  `json:"default"`
 	Editable bool `json:"editable"`
+	// Max and Limited are set for organization settings the instance caps.
+	Max     int  `json:"max,omitempty" doc:"Largest value the instance allows"`
+	Limited bool `json:"limited,omitempty" doc:"The organization set more than the instance allows, and the instance maximum applies"`
 }
 
 // IntListSetting is a list setting with its default.
@@ -73,22 +75,22 @@ type OrgSettingsOutput struct {
 	}
 }
 
-func (s *Service) settingsOutput(acc *policy.Access) *OrgSettingsOutput {
+// settingsOutput shows the organization settings; defaults and the file size
+// maximum come from the instance limits.
+func (s *Service) settingsOutput(acc *policy.Access, l InstanceLimits) *OrgSettingsOutput {
 	st := ParseOrgSettings(acc.Org.Settings)
 	out := &OrgSettingsOutput{}
 	if acc.Settings.Can("secrets.file_size_limit", policy.View) {
-		v := DefaultFileSizeLimit
-		if st.FileSizeLimit != nil {
-			v = *st.FileSizeLimit
+		v, limited := l.FileSizeLimit(st)
+		out.Body.FileSizeLimit = &IntSetting{
+			Value: v, Default: l.FileSizeDefaultValue(), Editable: acc.Settings.Can("secrets.file_size_limit", policy.Edit),
+			Max: l.FileSizeMaxValue(), Limited: limited,
 		}
-		out.Body.FileSizeLimit = &IntSetting{Value: v, Default: DefaultFileSizeLimit, Editable: acc.Settings.Can("secrets.file_size_limit", policy.Edit)}
 	}
 	if acc.Settings.Can("certificates.expiry_reminders", policy.View) {
-		v := DefaultExpiryReminders
-		if len(st.ExpiryReminders) > 0 {
-			v = st.ExpiryReminders
+		out.Body.ExpiryReminders = &IntListSetting{
+			Value: l.ExpiryRemindersFor(st), Default: l.ExpiryRemindersValue(), Editable: acc.Settings.Can("certificates.expiry_reminders", policy.Edit),
 		}
-		out.Body.ExpiryReminders = &IntListSetting{Value: v, Default: DefaultExpiryReminders, Editable: acc.Settings.Can("certificates.expiry_reminders", policy.Edit)}
 		out.Body.ExpiryWebhooks = webhookSetting(st, acc.Settings.Can("certificates.expiry_reminders", policy.Edit))
 	}
 	return out
@@ -99,7 +101,11 @@ func (s *Service) getOrgSettings(ctx context.Context, in *OrgPath) (*OrgSettings
 	if err != nil {
 		return nil, err
 	}
-	return s.settingsOutput(acc), nil
+	l, err := LoadInstanceLimits(ctx, s.DB.Queries)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	return s.settingsOutput(acc, l), nil
 }
 
 // UpdateOrgSettingsInput changes settings. Names listed in reset return to their defaults.
@@ -119,10 +125,17 @@ func (s *Service) updateOrgSettings(ctx context.Context, in *UpdateOrgSettingsIn
 		return nil, err
 	}
 	st := ParseOrgSettings(acc.Org.Settings)
+	l, err := LoadInstanceLimits(ctx, s.DB.Queries)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	changed := []string{}
 	if in.Body.FileSizeLimit != nil || slices.Contains(in.Body.Reset, "file_size_limit") {
 		if err := acc.Require("secrets.file_size_limit", policy.Edit); err != nil {
 			return nil, err
+		}
+		if in.Body.FileSizeLimit != nil && *in.Body.FileSizeLimit > l.FileSizeMaxValue() {
+			return nil, apierr.Invalid(apierr.Field("body.file_size_limit", "above_instance_max", "larger than the instance allows"))
 		}
 		st.FileSizeLimit = in.Body.FileSizeLimit
 		if slices.Contains(in.Body.Reset, "file_size_limit") {
@@ -134,15 +147,11 @@ func (s *Service) updateOrgSettings(ctx context.Context, in *UpdateOrgSettingsIn
 		if err := acc.Require("certificates.expiry_reminders", policy.Edit); err != nil {
 			return nil, err
 		}
-		days := slices.Clone(in.Body.ExpiryReminders)
-		for i, d := range days {
-			if d < 1 || d > 365 {
-				return nil, apierr.Invalid(apierr.Field("body.expiry_reminders["+strconv.Itoa(i)+"]", "out_of_range", "1 to 365 days"))
-			}
+		days, err := normalizeReminders(in.Body.ExpiryReminders, "body.expiry_reminders")
+		if err != nil {
+			return nil, err
 		}
-		slices.Sort(days)
-		slices.Reverse(days)
-		st.ExpiryReminders = slices.Compact(days)
+		st.ExpiryReminders = days
 		if slices.Contains(in.Body.Reset, "expiry_reminders") {
 			st.ExpiryReminders = nil
 		}
@@ -176,5 +185,5 @@ func (s *Service) updateOrgSettings(ctx context.Context, in *UpdateOrgSettingsIn
 		return nil, apierr.Internal(err)
 	}
 	acc.Org.Settings = raw
-	return s.settingsOutput(acc), nil
+	return s.settingsOutput(acc, l), nil
 }
