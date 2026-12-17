@@ -118,6 +118,12 @@ func Import(ctx context.Context, db interface {
 		}
 		res.Rewrapped = true
 	}
+	// The new instance keeps its root key automatically, whatever custody
+	// the source instance had: it runs with the key its deployment sets,
+	// and shares of the old key mean nothing for it.
+	if _, err := tx.Exec(ctx, `update instance set custody = 'auto', unseal_shares = null, unseal_threshold = null where singleton`); err != nil {
+		return res, err
+	}
 	if err := resetSequences(ctx, tx); err != nil {
 		return res, err
 	}

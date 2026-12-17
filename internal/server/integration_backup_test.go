@@ -1246,6 +1246,11 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	c.must("POST", a.b+"/targets", map[string]any{"name": "local", "kind": "local", "path": dir}, nil)
 	c.must("PUT", a.b+"/retention", map[string]int{"retention": 7}, nil)
 
+	// The source instance keeps its root key by manual unseal with shares;
+	// the restored instance does not.
+	if _, err := src.DB.Pool.Exec(context.Background(), `update instance set custody = 'manual', unseal_shares = 5, unseal_threshold = 3`); err != nil {
+		t.Fatal(err)
+	}
 	plainRun := a.snapshot()
 	// A post-quantum backup key here; the snapshot test uses a classic one.
 	id, err := age.GenerateHybridIdentity()
@@ -1346,6 +1351,17 @@ func TestIntegrationBackupRestore(t *testing.T) {
 		t.Fatalf("restored organization %s, want %s", ra.org, a.org)
 	}
 	newClient(t, dst.Server).login("bob", backupPW)
+
+	// The restored instance keeps its root key automatically and starts
+	// again with the key its deployment sets.
+	var rk rootKeyView
+	alice.must("GET", "/instance/root-key", nil, &rk)
+	if rk.Custody != "auto" || rk.Shares != 0 || rk.Threshold != 0 {
+		t.Fatalf("custody after restore = %+v", rk)
+	}
+	if _, err := restart(t, dst.Deps.Config); err != nil {
+		t.Fatalf("restart after restore: %v", err)
+	}
 
 	// Secrets decrypt to the same values, with their history.
 	if got := alice.reveal(a.org, dbID); got != "postgres://v2" {
