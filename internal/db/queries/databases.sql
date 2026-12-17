@@ -122,11 +122,15 @@ where id = @id and (lease_until is null or lease_until < now())
 returning id;
 
 -- name: SetRotationPending :exec
-update db_rotations set pending_password = $2 where id = $1;
+update db_rotations set pending_password = $2, pending_set = false where id = $1;
+
+-- name: MarkRotationPendingSet :exec
+-- The database accepted the pending password.
+update db_rotations set pending_set = true where id = $1;
 
 -- name: FinishRotation :exec
 update db_rotations
-set pending_password = null, lease_until = null, last_rotated_at = now(), last_attempt_at = now(),
+set pending_password = null, pending_set = false, lease_until = null, last_rotated_at = now(), last_attempt_at = now(),
     last_status = 'success', last_error_code = null, last_error = null,
     next_at = now() + period_days * interval '1 day'
 where id = $1;

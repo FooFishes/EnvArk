@@ -196,6 +196,30 @@ func TestIntegrationDatabases(t *testing.T) {
 	if pw3 == pw2 || pgLogin(t, target, app, pw3) != nil {
 		t.Fatal("the worker did not rotate")
 	}
+
+	// The database takes the new password but saving it to the key fails;
+	// the retry saves it without changing the password in the database
+	// again, even when the database cannot be reached by then.
+	if _, err := d.DB.Pool.Exec(ctx, "update secrets set deleted_at = now() where key = 'DB_PASSWORD'; update db_rotations set next_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	worker.RunDue(ctx)
+	var pendingSet bool
+	if err := d.DB.Pool.QueryRow(ctx, "select pending_set from db_rotations where id = $1", r.ID).Scan(&pendingSet); err != nil || !pendingSet {
+		t.Fatalf("pending password set in the database: %v %v", pendingSet, err)
+	}
+	if _, err := d.DB.Pool.Exec(ctx, "update secrets set deleted_at = null where key = 'DB_PASSWORD'; update databases set host = '127.0.0.1', port = 1; update db_rotations set next_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	worker.RunDue(ctx)
+	pw4 := c.envValue(prod, "DB_PASSWORD")
+	if pw4 == pw3 || pgLogin(t, target, app, pw4) != nil {
+		t.Fatalf("after the retry the key holds %q, which the database does not take", pw4)
+	}
+	if _, err := d.DB.Pool.Exec(ctx, "update databases set host = $1, port = $2", target.Hostname(), port); err != nil {
+		t.Fatal(err)
+	}
+	pw3 = pw4
 	c.must("PATCH", o+"/databases/rotations/"+r.ID, map[string]any{"period_days": 7}, &r)
 	if r.PeriodDays != 7 || r.NextAt.After(time.Now().Add(8*24*time.Hour)) {
 		t.Fatalf("period change %+v", r)

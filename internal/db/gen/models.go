@@ -286,6 +286,7 @@ type DbRotation struct {
 	CreatedBy       *uuid.UUID
 	CreatedByName   string
 	CreatedAt       time.Time
+	PendingSet      bool
 }
 
 type Environment struct {

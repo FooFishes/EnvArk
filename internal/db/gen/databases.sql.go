@@ -271,7 +271,7 @@ func (q *Queries) FailRotation(ctx context.Context, arg FailRotationParams) erro
 
 const finishRotation = `-- name: FinishRotation :exec
 update db_rotations
-set pending_password = null, lease_until = null, last_rotated_at = now(), last_attempt_at = now(),
+set pending_password = null, pending_set = false, lease_until = null, last_rotated_at = now(), last_attempt_at = now(),
     last_status = 'success', last_error_code = null, last_error = null,
     next_at = now() + period_days * interval '1 day'
 where id = $1
@@ -457,7 +457,7 @@ func (q *Queries) GetDatabaseByID(ctx context.Context, id uuid.UUID) (GetDatabas
 }
 
 const getRotation = `-- name: GetRotation :one
-select r.id, r.database_id, r.secret_id, r.username, r.period_days, r.next_at, r.lease_until, r.pending_password, r.last_rotated_at, r.last_attempt_at, r.last_status, r.last_error_code, r.last_error, r.created_by, r.created_by_name, r.created_at, d.org_id, d.project_id, d.name as database_name, p.name as project_name
+select r.id, r.database_id, r.secret_id, r.username, r.period_days, r.next_at, r.lease_until, r.pending_password, r.last_rotated_at, r.last_attempt_at, r.last_status, r.last_error_code, r.last_error, r.created_by, r.created_by_name, r.created_at, r.pending_set, d.org_id, d.project_id, d.name as database_name, p.name as project_name
 from db_rotations r
 join databases d on d.id = r.database_id
 join projects p on p.id = d.project_id
@@ -481,6 +481,7 @@ type GetRotationRow struct {
 	CreatedBy       *uuid.UUID
 	CreatedByName   string
 	CreatedAt       time.Time
+	PendingSet      bool
 	OrgID           uuid.UUID
 	ProjectID       uuid.UUID
 	DatabaseName    string
@@ -507,6 +508,7 @@ func (q *Queries) GetRotation(ctx context.Context, id uuid.UUID) (GetRotationRow
 		&i.CreatedBy,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.PendingSet,
 		&i.OrgID,
 		&i.ProjectID,
 		&i.DatabaseName,
@@ -516,7 +518,7 @@ func (q *Queries) GetRotation(ctx context.Context, id uuid.UUID) (GetRotationRow
 }
 
 const getRotationBySecret = `-- name: GetRotationBySecret :one
-select id, database_id, secret_id, username, period_days, next_at, lease_until, pending_password, last_rotated_at, last_attempt_at, last_status, last_error_code, last_error, created_by, created_by_name, created_at from db_rotations where secret_id = $1
+select id, database_id, secret_id, username, period_days, next_at, lease_until, pending_password, last_rotated_at, last_attempt_at, last_status, last_error_code, last_error, created_by, created_by_name, created_at, pending_set from db_rotations where secret_id = $1
 `
 
 func (q *Queries) GetRotationBySecret(ctx context.Context, secretID uuid.UUID) (DbRotation, error) {
@@ -539,6 +541,7 @@ func (q *Queries) GetRotationBySecret(ctx context.Context, secretID uuid.UUID) (
 		&i.CreatedBy,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.PendingSet,
 	)
 	return i, err
 }
@@ -912,6 +915,16 @@ func (q *Queries) ListRotations(ctx context.Context, orgID uuid.UUID) ([]ListRot
 	return items, nil
 }
 
+const markRotationPendingSet = `-- name: MarkRotationPendingSet :exec
+update db_rotations set pending_set = true where id = $1
+`
+
+// The database accepted the pending password.
+func (q *Queries) MarkRotationPendingSet(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markRotationPendingSet, id)
+	return err
+}
+
 const releaseCredential = `-- name: ReleaseCredential :exec
 update db_credentials set lease_until = null where id = $1
 `
@@ -962,7 +975,7 @@ func (q *Queries) RotatedSecretIDs(ctx context.Context, ids []uuid.UUID) ([]uuid
 }
 
 const setRotationPending = `-- name: SetRotationPending :exec
-update db_rotations set pending_password = $2 where id = $1
+update db_rotations set pending_password = $2, pending_set = false where id = $1
 `
 
 type SetRotationPendingParams struct {

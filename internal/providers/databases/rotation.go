@@ -248,6 +248,9 @@ func (s *Service) createRotation(ctx context.Context, in *CreateRotationInput) (
 		s.recordRotate(ctx, acc.Org.ID, resource, key.Environment, key.Folder, key.Key, user, err)
 		return nil, dbProblem(err)
 	}
+	if err := s.DB.MarkRotationPendingSet(context.WithoutCancel(ctx), id); err != nil {
+		s.Log.ErrorContext(ctx, "record the password set in the database", "err", err)
+	}
 	if err := s.save(ctx, id, key.SecretID, pw); err != nil {
 		s.recordRotate(ctx, acc.Org.ID, resource, key.Environment, key.Folder, key.Key, user, err)
 		return nil, apierr.Internal(err)
@@ -409,7 +412,8 @@ func isDBFailure(err error) bool {
 
 // rotate changes the password of a leased rotation and saves it. A pending
 // password from an attempt that did not finish is set again and saved, so
-// the key always ends up with what the database has.
+// the key always ends up with what the database has; once the database
+// accepted it, a retry only saves it and does not reach the database.
 func (s *Service) rotate(ctx context.Context, id uuid.UUID) error {
 	r, err := s.DB.GetRotation(ctx, id)
 	if err != nil {
@@ -441,20 +445,15 @@ func (s *Service) rotate(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 	}
-	e, err := s.engine(ctx, dbByID(d))
-	if err != nil {
-		return err
-	}
-	tctx, cancel := context.WithTimeout(ctx, callTimeout)
-	err = e.SetPassword(tctx, r.Username, pw)
-	cancel()
-	if err != nil {
-		now := s.now()
-		_ = s.DB.FailRotation(context.WithoutCancel(ctx), gen.FailRotationParams{
-			ID: r.ID, Code: ptr(providers.ReasonOf(err)), Error: ptr(providers.DetailOf(err)), NextAt: now.Add(RotationRetry),
-		})
-		s.recordRotate(ctx, d.OrgID, resource, loc.EnvironmentName, loc.FolderPath, loc.Key, r.Username, err)
-		return err
+	if !(r.PendingPassword != nil && r.PendingSet) {
+		if err := s.setPassword(ctx, d, r.ID, r.Username, pw); err != nil {
+			now := s.now()
+			_ = s.DB.FailRotation(context.WithoutCancel(ctx), gen.FailRotationParams{
+				ID: r.ID, Code: ptr(providers.ReasonOf(err)), Error: ptr(providers.DetailOf(err)), NextAt: now.Add(RotationRetry),
+			})
+			s.recordRotate(ctx, d.OrgID, resource, loc.EnvironmentName, loc.FolderPath, loc.Key, r.Username, err)
+			return err
+		}
 	}
 	if err := s.save(ctx, r.ID, r.SecretID, pw); err != nil {
 		s.recordRotate(ctx, d.OrgID, resource, loc.EnvironmentName, loc.FolderPath, loc.Key, r.Username, err)
@@ -462,4 +461,19 @@ func (s *Service) rotate(ctx context.Context, id uuid.UUID) error {
 	}
 	s.recordRotate(ctx, d.OrgID, resource, loc.EnvironmentName, loc.FolderPath, loc.Key, r.Username, nil)
 	return nil
+}
+
+// setPassword sets pw in the database and records that the database has it.
+func (s *Service) setPassword(ctx context.Context, d gen.GetDatabaseByIDRow, id uuid.UUID, user, pw string) error {
+	e, err := s.engine(ctx, dbByID(d))
+	if err != nil {
+		return err
+	}
+	tctx, cancel := context.WithTimeout(ctx, callTimeout)
+	err = e.SetPassword(tctx, user, pw)
+	cancel()
+	if err != nil {
+		return err
+	}
+	return s.DB.MarkRotationPendingSet(context.WithoutCancel(ctx), id)
 }
