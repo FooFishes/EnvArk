@@ -173,9 +173,8 @@ export function Inspector({
               <span className={layout.muted}>当前</span>
             ) : (
               s.can.rollback &&
-              !staged &&
               v.op !== 'delete' && (
-                <Button variant="link" onClick={() => onRollback(v)}>
+                <Button variant="link" disabled={staged} onClick={() => onRollback(v)}>
                   回滚到此版本
                 </Button>
               )

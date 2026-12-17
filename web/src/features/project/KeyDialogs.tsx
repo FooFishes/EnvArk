@@ -260,9 +260,8 @@ export function KeyHistoryDialog({
                     <span className={layout.muted}>当前</span>
                   ) : (
                     secret?.can.rollback &&
-                    !staged &&
                     v.op !== 'delete' && (
-                      <Button size="sm" variant="secondary" onClick={() => onRollback(v)}>
+                      <Button size="sm" variant="secondary" disabled={staged} onClick={() => onRollback(v)}>
                         回滚到此版本
                       </Button>
                     )
