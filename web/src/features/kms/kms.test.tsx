@@ -21,6 +21,16 @@ describe('KMS', () => {
     expect(within(region).getByRole('button', { name: '项目：全部项目（6）' })).toBeTruthy();
   });
 
+  it('marks protected keys and opens a key from anywhere in its row', async () => {
+    const { user, router } = renderApp(PAGE);
+    const region = await list();
+    const row = (await within(region).findByText('android-release')).closest('tr') as HTMLElement;
+    expect(within(region).getByRole('columnheader', { name: '审批保护' })).toBeTruthy();
+    expect(within(row).getByText('受保护')).toBeTruthy();
+    await user.click(within(row).getByText('RSA 4096'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${PAGE}/payment-api/android-release`));
+  });
+
   it('narrows to one project or several', async () => {
     const { user } = renderApp(`${PAGE}?projects=payment-api`);
     const region = await list();

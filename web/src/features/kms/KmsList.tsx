@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import { listKmsKeysOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { EMPTY, relativeTime } from '@/lib/format';
@@ -28,6 +28,12 @@ export function KmsList({
   const { data, isPending } = useQuery(listKmsKeysOptions({ path: { org }, query: { project: names } }));
   const keys = data?.keys ?? [];
   const many = selection.all || names.length > 1;
+  const navigate = useNavigate();
+  // The whole row opens the key; links and buttons in it keep their own target.
+  const onRowClick = (e: MouseEvent, project: string, key: string) => {
+    if ((e.target as HTMLElement).closest('a, button')) return;
+    void navigate({ to: '/o/$org/kms/$project/$key', params: { org, project, key } });
+  };
   const [adding, setAdding] = useState(false);
 
   const add = creatable.length > 0 && (
@@ -59,12 +65,17 @@ export function KmsList({
                 <th scope="col">名称</th>
                 <th scope="col">用途</th>
                 <th scope="col">算法</th>
+                <th scope="col">审批保护</th>
                 <th scope="col">最近使用</th>
               </tr>
             </thead>
             <tbody>
               {keys.map((k) => (
-                <tr key={`${k.project}/${k.name}`}>
+                <tr
+                  key={`${k.project}/${k.name}`}
+                  className={layout.rowLink}
+                  onClick={(e) => onRowClick(e, k.project, k.name)}
+                >
                   {many && <td className={styles.project}>{k.project}</td>}
                   <th scope="row">
                     <Link
@@ -80,6 +91,9 @@ export function KmsList({
                     <Tag variant="outline">{purposeLabels[k.purpose]}</Tag>
                   </td>
                   <td className={styles.value}>{algorithmLabel(k.algorithm)}</td>
+                  <td className={k.protected ? undefined : styles.none}>
+                    {k.protected ? <Tag variant="ink">受保护</Tag> : EMPTY}
+                  </td>
                   <td className={k.last_used_at ? undefined : styles.none}>
                     {k.last_used_at ? relativeTime(k.last_used_at) : EMPTY}
                   </td>
