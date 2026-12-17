@@ -396,7 +396,11 @@ export const handlers = [
     }
     const { code } = (await request.json()) as { code: string };
     if (code !== '123456') {
-      countFailure(s.user.username);
+      // Like the server: the wrong code that reaches the limit ends the waiting login.
+      if (countFailure(s.user.username) >= MAX_LOGIN_FAILURES) {
+        localStorage.removeItem(SESSION_KEY);
+        return problem(429, 'account_locked');
+      }
       return problem(422, 'validation_failed', [{ location: 'body.code', code: 'invalid_mfa_code' }]);
     }
     clearFailures(s.user.username);

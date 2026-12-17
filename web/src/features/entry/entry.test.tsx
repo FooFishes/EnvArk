@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MetaOutputBody } from '@/api/gen/types.gen';
-import { db, resetDB } from '@/mocks/handlers';
+import { db, resetDB, setLoginFailures } from '@/mocks/handlers';
 import { ssoState } from '@/mocks/sso';
 import { routeTree } from '@/routeTree.gen';
 import { server } from '@/test/setup';
@@ -142,6 +142,19 @@ describe('two-step verification', () => {
     await user.click(await firstCodeSlot());
     await user.keyboard('123456');
     await waitFor(() => expect(pathname(router)).toBe(target));
+  });
+
+  it('ends the login at the wrong code that reaches the limit', async () => {
+    const { router, user } = renderAt('/login');
+    await user.type(await screen.findByLabelText('账号'), 'carol');
+    await user.type(screen.getByLabelText('密码'), 'envark-demo');
+    await user.click(screen.getByRole('button', { name: '登录' }));
+    await waitFor(() => expect(pathname(router)).toBe('/login/verify'));
+    setLoginFailures('carol', 9);
+    await user.click(await firstCodeSlot());
+    await user.keyboard('000000');
+    await waitFor(() => expect(pathname(router)).toBe('/login'));
+    expect(await screen.findByText('验证失败次数过多，已退出登录，15 分钟内不能登录')).toBeTruthy();
   });
 
   it('goes back to login when the password step was not done', async () => {

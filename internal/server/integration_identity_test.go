@@ -1630,10 +1630,14 @@ func TestIntegrationIdentityLockout(t *testing.T) {
 	}
 	second := newClient(t, env.srv)
 	second.passwordStep("tina", identityPW, "totp")
-	second.expect(http.StatusUnprocessableEntity, "validation_failed", "POST", "/auth/login/totp", map[string]string{"code": device.wrong()})
-	second.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login/totp", map[string]string{"code": device.code()})
-	// The waiting session is gone, and so is the password login.
-	second.expect(http.StatusUnauthorized, "unauthenticated", "POST", "/auth/login/totp", map[string]string{"code": device.wrong()})
+	// The tenth wrong code ends the waiting session at once.
+	second.expect(http.StatusTooManyRequests, "account_locked", "POST", "/auth/login/totp", map[string]string{"code": device.wrong()})
+	if second.cookieValue(auth.CookieName) != "" {
+		t.Fatal("the cookie of the waiting session is kept")
+	}
+	second.expect(http.StatusUnauthorized, "unauthenticated", "POST", "/auth/login/totp", map[string]string{"code": device.code()})
+	// The other waiting session is refused, and so is the password login.
+	first.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login/totp", map[string]string{"code": device.code()})
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("tina", identityPW))
 
 	// Passkey failures count with wrong codes.
@@ -1647,14 +1651,13 @@ func TestIntegrationIdentityLockout(t *testing.T) {
 		c.expect(http.StatusUnprocessableEntity, "validation_failed", "POST", "/auth/login/totp", map[string]string{"code": piaDevice.wrong()})
 	}
 	forged := key.forged(t)
-	for range 5 {
+	for range 4 {
 		c.expect(http.StatusUnprocessableEntity, "validation_failed", "POST", "/auth/login/passkey",
 			map[string]any{"credential": forged.get(t, c.requestOptions("/auth/login/passkey/start"))})
 	}
-	key.counter = 1
-	c.requestOptions("/auth/login/passkey/start")
-	opts := c.requestOptions("/auth/login/passkey/start")
-	c.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login/passkey", map[string]any{"credential": key.get(t, opts)})
+	c.expect(http.StatusTooManyRequests, "account_locked", "POST", "/auth/login/passkey",
+		map[string]any{"credential": forged.get(t, c.requestOptions("/auth/login/passkey/start"))})
+	c.expect(http.StatusUnauthorized, "unauthenticated", "POST", "/auth/login/passkey/start", nil)
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("pia", identityPW))
 }
 

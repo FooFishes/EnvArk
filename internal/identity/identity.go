@@ -270,8 +270,8 @@ func (s *Service) loginTOTP(ctx context.Context, in *TOTPInput) (*SessionCookieO
 		return nil, apierr.Internal(err)
 	}
 	if !ok {
-		s.recordFailure(ctx, user.Username, &user.ID)
-		return nil, apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code"))
+		return nil, s.secondFactorFailed(ctx, p, user.Username, &user.ID,
+			apierr.Invalid(apierr.Field("body.code", apierr.CodeInvalidMFACode, "wrong code")))
 	}
 	s.Redis.Del(ctx, fk)
 	// Issue a fresh token so the pre-MFA token cannot be reused.
@@ -366,6 +366,32 @@ func (s *Service) reauthFailed(ctx context.Context, p *auth.Principal, username 
 	})
 	if !locked {
 		return apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong password or code")
+	}
+	if err := s.Sessions.Delete(ctx, p.Session); err != nil {
+		s.Log.ErrorContext(ctx, "end the session of a locked account", "user", username, "err", err)
+	}
+	gone := httpapi.SessionCookie("", s.CookieSecure, -1)
+	return huma.ErrorWithHeaders(
+		apierr.New(http.StatusTooManyRequests, CodeAccountLocked, "too many failed attempts; this login has ended"),
+		http.Header{"Set-Cookie": {gone.String()}},
+	)
+}
+
+// secondFactorFailed counts a wrong code or Passkey at the second step of a
+// login and returns wrong, or account_locked once the count reaches the
+// limit: then the waiting session ends at once.
+func (s *Service) secondFactorFailed(ctx context.Context, p *auth.Principal, username string, user *uuid.UUID, wrong error) error {
+	locked := lockedAt(s.countFailure(ctx, username))
+	detail := map[string]any{"second_factor": true}
+	if locked {
+		detail["locked"] = true
+	}
+	audit.RecordForUserBestEffort(ctx, s.DB.Queries, s.Log, user, audit.Event{
+		Action: audit.ActionLoginFailed, ResourceType: "user", Resource: username, Result: audit.ResultFailure,
+		ActorName: username, Detail: detail,
+	})
+	if !locked {
+		return wrong
 	}
 	if err := s.Sessions.Delete(ctx, p.Session); err != nil {
 		s.Log.ErrorContext(ctx, "end the session of a locked account", "user", username, "err", err)

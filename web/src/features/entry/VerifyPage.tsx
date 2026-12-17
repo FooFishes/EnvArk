@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { loginTotpMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { loginPasskey, startPasskeyLogin } from '@/api/gen/sdk.gen';
+import { isLockedOut } from '@/features/session/lockout';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button, Field, FilterChip } from '@/ui';
@@ -49,11 +50,19 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
 
   /** The first step expired or never happened. */
   const expired = (err: unknown) => err instanceof ApiError && err.status === 401;
+  /** The wrong answer that reached the limit ended the login: the login page says why. */
+  const lockedOut = (err: unknown) => {
+    if (!isLockedOut(err)) return false;
+    clearPendingLogin();
+    void navigate({ to: '/login', search: { ...redirectSearch(redirect), locked: true } });
+    return true;
+  };
 
   const verify = useMutation({
     ...loginTotpMutation(),
     onSuccess: done,
     onError: (err) => {
+      if (lockedOut(err)) return;
       if (expired(err)) {
         void backToLogin();
         return;
@@ -71,6 +80,7 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
     },
     onSuccess: done,
     onError: (err) => {
+      if (lockedOut(err)) return;
       if (expired(err)) void backToLogin();
     },
   });

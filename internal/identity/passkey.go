@@ -334,8 +334,8 @@ func (s *Service) loginPasskey(ctx context.Context, in *PasskeyAssertionInput) (
 		return nil, err
 	}
 	if !ok {
-		s.recordFailure(ctx, u.user.Username, &u.user.ID)
-		return nil, apierr.Invalid(apierr.Field("body.credential", CodeInvalidPasskey, "passkey not accepted"))
+		return nil, s.secondFactorFailed(ctx, p, u.user.Username, &u.user.ID,
+			apierr.Invalid(apierr.Field("body.credential", CodeInvalidPasskey, "passkey not accepted")))
 	}
 	s.Redis.Del(ctx, fk)
 	// Issue a fresh token so the pre-MFA token cannot be reused.
