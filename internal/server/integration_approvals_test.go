@@ -273,6 +273,28 @@ func TestIntegrationApprovals(t *testing.T) {
 		t.Fatalf("machine sees %+v", req)
 	}
 	machine.expect(http.StatusNotFound, "not_found", "GET", o+"/approval-requests/"+strconv.Itoa(first), nil)
+	// The machine lists only its own requests, whatever view it asks for.
+	var mine struct {
+		Requests []struct {
+			Number int `json:"number"`
+		} `json:"requests"`
+	}
+	for _, view := range []string{"", "?view=mine", "?view=done"} {
+		machine.must("GET", o+"/approval-requests"+view, nil, &mine)
+		if len(mine.Requests) != 1 || mine.Requests[0].Number != n {
+			t.Fatalf("the machine lists %+v with %q", mine.Requests, view)
+		}
+	}
+	// It withdraws a request of its own, not someone else's.
+	machine.expect(http.StatusNotFound, "not_found", "POST", o+"/approval-requests/"+strconv.Itoa(first)+"/withdraw", nil)
+	status, _ = machine.do("POST", keys+"/release/sign", map[string]string{"digest": hex.EncodeToString(sum256[:]), "note": "v1.2.0 again"}, &ref)
+	if status != http.StatusAccepted {
+		t.Fatalf("second protected sign: %d", status)
+	}
+	machine.must("POST", o+"/approval-requests/"+strconv.Itoa(ref.Approval.Number)+"/withdraw", nil, nil)
+	if w := machine.approval(o, ref.Approval.Number); w.Status != "withdrawn" {
+		t.Fatalf("withdrawn request %+v", w)
+	}
 	a.must("POST", o+"/approval-requests/"+strconv.Itoa(n)+"/approve", nil, nil)
 	req = machine.approval(o, n)
 	sig, _ := base64.StdEncoding.DecodeString(req.Signature)

@@ -269,18 +269,20 @@ left join environments e on e.id = r.environment_id
 left join kms_keys k on k.id = r.kms_key_id
 where r.org_id = $1
   and ($2::text[] is null or r.status = any($2::text[]))
-  and ($3::uuid is null or r.submitter_id = $3::uuid)
-  and ($4::int is null or r.number < $4::int)
+  and ($3::uuid is null
+       or (r.submitter_id = $3::uuid and r.submitter_type = $4::text))
+  and ($5::int is null or r.number < $5::int)
 order by r.number desc
-limit $5
+limit $6
 `
 
 type ListApprovalRequestsParams struct {
-	OrgID        uuid.UUID
-	Statuses     []string
-	SubmitterID  *uuid.UUID
-	BeforeNumber *int32
-	RowLimit     int32
+	OrgID         uuid.UUID
+	Statuses      []string
+	SubmitterID   *uuid.UUID
+	SubmitterType *string
+	BeforeNumber  *int32
+	RowLimit      int32
 }
 
 type ListApprovalRequestsRow struct {
@@ -312,6 +314,7 @@ func (q *Queries) ListApprovalRequests(ctx context.Context, arg ListApprovalRequ
 		arg.OrgID,
 		arg.Statuses,
 		arg.SubmitterID,
+		arg.SubmitterType,
 		arg.BeforeNumber,
 		arg.RowLimit,
 	)

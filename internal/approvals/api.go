@@ -58,7 +58,12 @@ func Register(api *httpapi.API, s *Service) {
 		return op
 	}
 	r := "/orgs/{org}/approval-requests"
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "listApprovalRequests", Method: http.MethodGet, Path: r, Summary: "List approval requests: waiting, decided or submitted by the caller"}), s.list)
+	list := reg(huma.Operation{
+		OperationID: "listApprovalRequests", Method: http.MethodGet, Path: r, Summary: "List approval requests: waiting, decided or submitted by the caller",
+		Description: "Machine identities list only the requests they submitted, whatever the view.",
+	})
+	list.Security = httpapi.SessionOrMachineAuth
+	huma.Register(api.V1, list, s.list)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getApprovalSummary", Method: http.MethodGet, Path: r + "-summary", Summary: "How many requests wait for a decision, and what the caller may do"}), s.summary)
 	get := reg(huma.Operation{
 		OperationID: "getApprovalRequest", Method: http.MethodGet, Path: r + "/{number}", Summary: "Get an approval request",
@@ -69,7 +74,9 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "readApprovalValues", Method: http.MethodPost, Path: r + "/{number}/values", Summary: "Values before and after the change, for the keys the caller may read"}), s.values)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "approveRequest", Method: http.MethodPost, Path: r + "/{number}/approve", Summary: "Approve a request and apply it as its submitter"}), s.approve)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "rejectRequest", Method: http.MethodPost, Path: r + "/{number}/reject", Summary: "Reject a request with a reason"}), s.reject)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "withdrawRequest", Method: http.MethodPost, Path: r + "/{number}/withdraw", Summary: "Withdraw a request the caller submitted"}), s.withdraw)
+	withdraw := reg(huma.Operation{OperationID: "withdrawRequest", Method: http.MethodPost, Path: r + "/{number}/withdraw", Summary: "Withdraw a request the caller submitted"})
+	withdraw.Security = httpapi.SessionOrMachineAuth
+	huma.Register(api.V1, withdraw, s.withdraw)
 
 	p := "/orgs/{org}/approval-protection"
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getApprovalProtection", Method: http.MethodGet, Path: p, Summary: "Environments and KMS signing keys with their approval protection"}), s.protection)
@@ -180,10 +187,17 @@ func (s *Service) list(ctx context.Context, in *ApprovalListInput) (*ApprovalLis
 		return nil, err
 	}
 	params := gen.ListApprovalRequestsParams{OrgID: acc.Org.ID, RowLimit: pageSize + 1}
-	switch in.View {
+	view := in.View
+	if acc.Principal.IsMachine() {
+		view = "mine"
+	}
+	switch view {
 	case "mine":
-		id := acc.Principal.UserID
-		params.SubmitterID = &id
+		id, kind := acc.Principal.UserID, "user"
+		if m := acc.Principal.Machine; m != nil {
+			id, kind = m.ID, "machine"
+		}
+		params.SubmitterID, params.SubmitterType = &id, &kind
 	case "done":
 		if err := acc.Require(ItemRequests, policy.View); err != nil {
 			return nil, err
@@ -566,9 +580,13 @@ func (s *Service) decide(ctx context.Context, in NumberParam, status, reason str
 		if r.Status != StatusPending || !r.ExpiresAt.After(time.Now()) {
 			return apierr.Conflict(CodeDecided, "the request is no longer waiting for a decision")
 		}
-		by := acc.Principal.UserID
+		// A machine identity withdrawing its own request is named, not linked to a user.
+		var by *uuid.UUID
+		if !acc.Principal.IsMachine() {
+			by = &acc.Principal.UserID
+		}
 		if err := q.DecideApprovalRequest(ctx, gen.DecideApprovalRequestParams{
-			ID: r.ID, Status: status, DecidedBy: &by, DecidedByName: acc.Principal.Name(), Reason: reason,
+			ID: r.ID, Status: status, DecidedBy: by, DecidedByName: acc.Principal.Name(), Reason: reason,
 		}); err != nil {
 			return err
 		}

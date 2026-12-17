@@ -31,7 +31,8 @@ left join environments e on e.id = r.environment_id
 left join kms_keys k on k.id = r.kms_key_id
 where r.org_id = @org_id
   and (sqlc.narg(statuses)::text[] is null or r.status = any(sqlc.narg(statuses)::text[]))
-  and (sqlc.narg(submitter_id)::uuid is null or r.submitter_id = sqlc.narg(submitter_id)::uuid)
+  and (sqlc.narg(submitter_id)::uuid is null
+       or (r.submitter_id = sqlc.narg(submitter_id)::uuid and r.submitter_type = sqlc.narg(submitter_type)::text))
   and (sqlc.narg(before_number)::int is null or r.number < sqlc.narg(before_number)::int)
 order by r.number desc
 limit @row_limit;

@@ -11930,6 +11930,7 @@
     },
     "/api/v1/orgs/{org}/approval-requests": {
       "get": {
+        "description": "Machine identities list only the requests they submitted, whatever the view.",
         "operationId": "listApprovalRequests",
         "parameters": [
           {
@@ -11993,6 +11994,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           },
           {
             "cli": []
@@ -12351,6 +12355,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "machine": []
           },
           {
             "cli": []
