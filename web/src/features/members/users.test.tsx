@@ -117,3 +117,11 @@ describe('user detail', () => {
     expect(screen.getAllByText('运维组').length).toBeGreaterThan(0);
   });
 });
+
+describe('read-only member pages', () => {
+  it.each(['users', 'groups', 'policies'])('marks %s read-only for an auditor', async (page) => {
+    renderMembers(`/o/${ORG}/members/${page}`, 'carol');
+    expect(await screen.findByText('只读', undefined, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(添加用户|新建用户组)$/ })).toBeNull();
+  });
+});

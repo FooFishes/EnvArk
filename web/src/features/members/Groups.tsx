@@ -32,6 +32,7 @@ import {
   layout,
   Menu,
   MenuItem,
+  Tag,
   useToast,
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -104,7 +105,7 @@ export function Groups({
       org={org}
       current="groups"
       label="用户组"
-      action={data.groups.length > 0 && newButton('md')}
+      action={edit ? data.groups.length > 0 && newButton('md') : <Tag variant="weak">只读</Tag>}
     >
       {data.groups.length === 0 ? (
         <div className={styles.empty}>

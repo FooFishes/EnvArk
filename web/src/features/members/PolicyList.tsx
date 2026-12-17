@@ -6,7 +6,17 @@ import { useId, useState } from 'react';
 import { deletePolicyMutation, listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Policy } from '@/api/gen/types.gen';
 import { dateTime, untilLabel } from '@/lib/format';
-import { Button, buttonClass, ConfirmDialog, EmptyState, FilterChip, Input, layout, useToast } from '@/ui';
+import {
+  Button,
+  buttonClass,
+  ConfirmDialog,
+  EmptyState,
+  FilterChip,
+  Input,
+  layout,
+  Tag,
+  useToast,
+} from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
 import { actionLabels, sentence, subjectTypeLabels } from './labels';
@@ -68,7 +78,7 @@ export function PolicyList({
       org={org}
       current="policies"
       label="路径策略"
-      action={data.policies.length > 0 && newButton('md')}
+      action={edit ? data.policies.length > 0 && newButton('md') : <Tag variant="weak">只读</Tag>}
     >
       {data.policies.length === 0 ? (
         <div className={styles.empty}>

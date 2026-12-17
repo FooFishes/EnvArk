@@ -62,10 +62,12 @@ export function UserList({
       current="users"
       label="用户"
       action={
-        access.users === 'edit' && (
+        access.users === 'edit' ? (
           <Button variant="primary" onClick={() => setAdding(true)}>
             添加用户
           </Button>
+        ) : (
+          <Tag variant="weak">只读</Tag>
         )
       }
     >
