@@ -25,6 +25,13 @@ export const instanceTabs = [
   },
   { key: 'idp', label: '身份提供方', capability: 'sso', item: 'instance.idp', to: '/o/$org/instance/idp' },
   {
+    key: 'admins',
+    label: '实例管理员',
+    capability: 'instance_admins',
+    item: 'instance.admins',
+    to: '/o/$org/instance/admins',
+  },
+  {
     key: 'limits',
     label: '全局上限与默认值',
     capability: 'instance_limits',

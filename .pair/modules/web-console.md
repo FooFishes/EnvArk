@@ -35,6 +35,7 @@ sections:
     confirmed_hash: "60b207cdf4d0"
   instance-settings:
     confirmed_hash: "03fa4a115f19"
+    pending: ["6e66c80070d9"]
   motion:
     confirmed_hash: "0c55b68996d1"
 ---
@@ -623,6 +624,7 @@ Web 控制台不能完成用户的操作时，在页面上告诉用户发生了�
 | 根密钥 | 查看与切换根密钥的保管方式，轮换根密钥 | @encryption |
 | 备份与恢复 | 配置存储目标与备份公钥，查看快照记录，立即备份 | @backup#snapshots |
 | 身份提供方 | 接入、修改与移除 OIDC 身份提供方 | @identity#human-auth |
+| 实例管理员 | 列出、添加与移除实例管理员 | @access-control#roles/builtin |
 | 全局上限与默认值 | 修改适用于全部组织的上限与默认值 | — |
 
 - 根密钥采用自动保管方式时，「根密钥」页面只显示保管方式与根密钥的来源，不显示根密钥。

@@ -47,7 +47,7 @@ import {
   updateKey,
 } from './db';
 import { kmsFlags, kmsKeys } from './kms';
-import { account } from './membersDb';
+import { account, userByName } from './membersDb';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
@@ -150,6 +150,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.root_key',
       'instance.backup',
       'instance.idp',
+      'instance.admins',
       'instance.limits',
       'instance.mail',
       'instance.audit',
@@ -318,6 +319,7 @@ export const handlers = [
         'jit',
         'root_key',
         'gateways',
+        'instance_admins',
       ],
     }),
   ),
@@ -1035,6 +1037,62 @@ export const handlers = [
       ref_label: v.refLabel,
     };
     return HttpResponse.json(out);
+  }),
+  http.get(`${API}/instance/admins`, async () => {
+    await delay(80);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!u.instanceAdmin) return problem(403, 'forbidden');
+    const admins = db.users
+      .filter((x) => x.instanceAdmin)
+      .sort((a, b) => a.username.localeCompare(b.username))
+      .map((x) => ({
+        id: x.id,
+        username: x.username,
+        display_name: x.displayName,
+        email: x.email ?? undefined,
+        disabled: account(x).disabled,
+        you: x.id === u.id,
+      }));
+    return HttpResponse.json({ admins });
+  }),
+  http.post(`${API}/instance/admins`, async ({ request }) => {
+    await delay(120);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!u.instanceAdmin) return problem(403, 'forbidden');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const { username } = (await request.json()) as { username: string };
+    const target = userByName(username);
+    if (!target)
+      return problem(422, 'validation_failed', [
+        { location: 'body.username', code: 'not_found', message: '' },
+      ]);
+    if (account(target).disabled)
+      return problem(422, 'validation_failed', [
+        { location: 'body.username', code: 'user_disabled', message: '' },
+      ]);
+    if (!target.instanceAdmin) {
+      target.instanceAdmin = true;
+      audit(u.username, 'instance.admin_grant', 'user', target.username, {});
+    }
+    return new HttpResponse(null, { status: 201 });
+  }),
+  http.delete(`${API}/instance/admins/:user`, async ({ params }) => {
+    await delay(120);
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!u.instanceAdmin) return problem(403, 'forbidden');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const target = userByName(String(params.user));
+    if (!target?.instanceAdmin) return problem(404, 'not_found');
+    const active = db.users.filter((x) => x.instanceAdmin && !account(x).disabled).length;
+    if (!account(target).disabled && active <= 1) return problem(409, 'last_instance_admin');
+    target.instanceAdmin = false;
+    audit(u.username, 'instance.admin_revoke', 'user', target.username, {});
+    return new HttpResponse(null, { status: 204 });
   }),
   http.get(`${API}/orgs/:org/search`, async ({ request }) => {
     await delay(80);

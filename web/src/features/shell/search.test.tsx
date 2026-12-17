@@ -15,8 +15,12 @@ describe('search', () => {
     const list = await within(dialog).findByRole('listbox', { name: '搜索结果' });
     const options = await within(list).findAllByRole('option', { name: /STRIPE_WEBHOOK_SECRET/ }, slow);
     expect(within(list).getByText('密钥')).toBeTruthy();
-    await user.click(options[0]);
-    await waitFor(() => expect(router.state.location.pathname).toMatch(/\/projects\/payment-api\/e\/[a-z]+$/));
+    const first = options[0];
+    if (!first) throw new Error('no option');
+    await user.click(first);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/\/projects\/payment-api\/e\/[a-z]+$/),
+    );
     expect(router.state.location.search).toMatchObject({ folder: '/stripe' });
     expect(router.state.location.search.key).toBeTruthy();
   });

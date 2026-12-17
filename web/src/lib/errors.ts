@@ -25,6 +25,8 @@ const messages: Record<string, string> = {
   custody_unchanged: '保管方式没有变化',
   invalid_shares: '分片数量为 2 到 10，解封所需分片不超过分片数量',
   switch_expired: '切换已过期，请重新开始',
+  last_instance_admin: '至少保留一名能登录的实例管理员',
+  user_disabled: '用户已停用',
   not_initialized: '实例尚未初始化',
   already_initialized: '实例已初始化',
   invalid_credentials: '账号或密码不正确',

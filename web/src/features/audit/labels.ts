@@ -65,6 +65,8 @@ const actions: Record<string, string> = {
   'mail.update': '修改邮件发信设置',
   'instance.unseal': '解封服务端',
   'instance.custody': '切换根密钥的保管方式',
+  'instance.admin_grant': '添加实例管理员',
+  'instance.admin_revoke': '移除实例管理员',
   'idp.create': '新增身份提供方',
   'idp.update': '修改身份提供方',
   'idp.delete': '移除身份提供方',

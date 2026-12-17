@@ -43,6 +43,7 @@ export const itemLabels: Record<string, string> = {
   'instance.root_key': '根密钥解封',
   'instance.backup': '备份与恢复',
   'instance.idp': '身份提供方',
+  'instance.admins': '实例管理员',
   'instance.limits': '全局上限与默认值',
   'members.users': '用户',
   'members.groups': '用户组',
