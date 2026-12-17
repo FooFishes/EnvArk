@@ -14,6 +14,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Secret, Version } from '@/api/gen/types.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
+import crumbs from '@/features/history/shared.module.css';
 import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
 import { errorMessage, messageFor } from '@/lib/errors';
@@ -318,12 +319,20 @@ function EnvPage({
       <TopBar
         org={org}
         title={
-          <ProjectMenu
-            org={org}
-            name={project.name}
-            canDelete={project.can.delete}
-            onDelete={() => setDialog({ type: 'deleteProject' })}
-          />
+          <>
+            <Link to="/o/$org/projects" params={{ org }} className={crumbs.crumb}>
+              密钥
+            </Link>
+            <span className={crumbs.crumbSep} aria-hidden>
+              /
+            </span>
+            <ProjectMenu
+              org={org}
+              name={project.name}
+              canDelete={project.can.delete}
+              onDelete={() => setDialog({ type: 'deleteProject' })}
+            />
+          </>
         }
       />
       <Reveal show={submitted !== undefined}>

@@ -66,6 +66,15 @@ describe('project page', () => {
     expect(mockKey('payment-api', 'prod', 'LOG_LEVEL')?.value).toBe('info');
   });
 
+  it('shows 密钥 above the project in the path', async () => {
+    const router = renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
+    const userE = userEvent.setup();
+    await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow);
+    const heading = screen.getByRole('heading', { level: 1 });
+    await userE.click(within(heading).getByRole('link', { name: '密钥' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
+  });
+
   it('edits a value, saves after confirming and shows a toast', async () => {
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
