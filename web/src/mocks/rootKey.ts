@@ -222,7 +222,7 @@ export const rootKeyHandlers = [
     const reauth = requireRecentAuth();
     if (reauth) return reauth;
     const id = newId();
-    const key = `r${id.replace(/-/g, '')}`.padEnd(43, 'R').slice(0, 43) + '=';
+    const key = `${`r${id.replace(/-/g, '')}`.padEnd(43, 'R').slice(0, 43)}=`;
     const shares =
       st.custody === 'manual' && st.shares > 0
         ? Array.from({ length: st.shares }, (_, i) => shareText(i, id.slice(0, 4).toUpperCase()))

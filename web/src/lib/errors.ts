@@ -25,6 +25,8 @@ const messages: Record<string, string> = {
   custody_unchanged: '保管方式没有变化',
   invalid_shares: '分片数量为 2 到 10，解封所需分片不超过分片数量',
   switch_expired: '切换已过期，请重新开始',
+  above_instance_max: '超过实例允许的上限',
+  above_max: '大于组织可设的最大值',
   rotation_expired: '轮换已过期，请重新开始',
   rotation_key_mismatch: '不是这次轮换生成的根密钥',
   root_key_changed: '根密钥已被其他实例管理员轮换，请重新开始',

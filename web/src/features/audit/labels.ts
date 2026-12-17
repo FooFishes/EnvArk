@@ -66,6 +66,7 @@ const actions: Record<string, string> = {
   'instance.unseal': '解封服务端',
   'instance.custody': '切换根密钥的保管方式',
   'instance.root_key_rotate': '轮换根密钥',
+  'instance.limits_update': '修改全局上限与默认值',
   'instance.admin_grant': '添加实例管理员',
   'instance.admin_revoke': '移除实例管理员',
   'idp.create': '新增身份提供方',

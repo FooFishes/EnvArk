@@ -56,7 +56,7 @@ export interface CertsState {
 }
 
 export function reminderPoints(): number[] {
-  return db.org.expiryReminders ?? DEFAULT_REMINDERS;
+  return db.org.expiryReminders ?? db.limits.reminders ?? DEFAULT_REMINDERS;
 }
 
 /** Days until expiry, a started day counting as one; 0 once expired. */

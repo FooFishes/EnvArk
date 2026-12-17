@@ -91,6 +91,8 @@ export interface MAudit {
 export interface MockDB {
   initialized: boolean;
   org: { slug: string; name: string; fileSizeLimit: number | null; expiryReminders: number[] | null };
+  /** 全局上限与默认值; null follows the built-in value. */
+  limits: { fileDefault: number | null; fileMax: number | null; reminders: number[] | null };
   users: MUser[];
   projects: MProject[];
   envs: MEnv[];
@@ -115,6 +117,7 @@ export function createDB(initialized = true): MockDB {
   const db: MockDB = {
     initialized,
     org: { slug: 'k7m2xq9p', name: 'Acme', fileSizeLimit: null, expiryReminders: null },
+    limits: { fileDefault: null, fileMax: null, reminders: null },
     users: [
       {
         id: newId(),

@@ -10,6 +10,7 @@ import type {
   EventView,
   FieldError,
   HistoryEntry,
+  InstanceLimitsOutputBody,
   LoginInputBody,
   MeOutputBody,
   MetaOutputBody,
@@ -27,6 +28,7 @@ import type {
   Secret,
   SecretDetailBody,
   SetupInputBody,
+  UpdateInstanceLimitsInputBody,
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
 import { isEmail } from '@/lib/email';
@@ -320,6 +322,7 @@ export const handlers = [
         'root_key',
         'gateways',
         'instance_admins',
+        'instance_limits',
       ],
     }),
   ),
@@ -536,6 +539,10 @@ export const handlers = [
     if (badDay >= 0)
       return problem(422, 'validation_failed', [
         { location: `body.expiry_reminders[${badDay}]`, code: 'out_of_range' },
+      ]);
+    if (body.file_size_limit !== undefined && body.file_size_limit > fileMax())
+      return problem(422, 'validation_failed', [
+        { location: 'body.file_size_limit', code: 'above_instance_max' },
       ]);
     if (body.file_size_limit !== undefined) db.org.fileSizeLimit = body.file_size_limit;
     if (body.expiry_reminders)
@@ -804,7 +811,7 @@ export const handlers = [
         .sort((a, b) => a.folder.localeCompare(b.folder) || a.key.localeCompare(b.key))
         .map((k) => ({ ...describe(u, k), pending_request: pendingRequestOf(k.id) })),
       can: { rollback: access === 'write', delete: u.role === 'org_admin' || access === 'write' },
-      file_size_limit: db.org.fileSizeLimit ?? 1 << 20,
+      file_size_limit: orgFileLimit().value,
     };
     return HttpResponse.json(body);
   }),
@@ -1038,6 +1045,37 @@ export const handlers = [
     };
     return HttpResponse.json(out);
   }),
+  http.get(`${API}/instance/limits`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!u.instanceAdmin) return problem(403, 'forbidden');
+    return HttpResponse.json<InstanceLimitsOutputBody>(limitsBody());
+  }),
+  http.patch(`${API}/instance/limits`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (!u.instanceAdmin) return problem(403, 'forbidden');
+    const body = (await request.json()) as UpdateInstanceLimitsInputBody;
+    const badDay = (body.expiry_reminders ?? []).findIndex((d) => !Number.isInteger(d) || d < 1 || d > 365);
+    if (badDay >= 0)
+      return problem(422, 'validation_failed', [
+        { location: `body.expiry_reminders[${badDay}]`, code: 'out_of_range' },
+      ]);
+    const next = { ...db.limits };
+    if (body.file_size_default !== undefined) next.fileDefault = body.file_size_default;
+    if (body.file_size_max !== undefined) next.fileMax = body.file_size_max;
+    if (body.expiry_reminders) next.reminders = [...new Set(body.expiry_reminders)].sort((a, b) => b - a);
+    for (const r of body.reset ?? []) {
+      if (r === 'file_size_default') next.fileDefault = null;
+      if (r === 'file_size_max') next.fileMax = null;
+      if (r === 'expiry_reminders') next.reminders = null;
+    }
+    if (next.fileDefault !== null && next.fileDefault > (next.fileMax ?? BUILTIN_FILE_MAX))
+      return problem(422, 'validation_failed', [{ location: 'body.file_size_default', code: 'above_max' }]);
+    db.limits = next;
+    audit(u.username, 'instance.limits_update', 'instance', 'limits');
+    return HttpResponse.json<InstanceLimitsOutputBody>(limitsBody());
+  }),
   http.get(`${API}/instance/admins`, async () => {
     await delay(80);
     const u = requireUser();
@@ -1230,20 +1268,45 @@ export const handlers = [
   }),
 ];
 
+const BUILTIN_FILE_DEFAULT = 1 << 20;
+const BUILTIN_FILE_MAX = 100 << 20;
+const BUILTIN_REMINDERS = [30, 14, 7, 1];
+const fileMax = () => db.limits.fileMax ?? BUILTIN_FILE_MAX;
+const fileDefault = () => Math.min(db.limits.fileDefault ?? BUILTIN_FILE_DEFAULT, fileMax());
+const defaultReminders = () => db.limits.reminders ?? BUILTIN_REMINDERS;
+
+/** The file size limit of the organization, held to the instance maximum. */
+function orgFileLimit(): { value: number; limited: boolean } {
+  const own = db.org.fileSizeLimit;
+  if (own === null) return { value: fileDefault(), limited: false };
+  return own > fileMax() ? { value: fileMax(), limited: true } : { value: own, limited: false };
+}
+
+function limitsBody(): InstanceLimitsOutputBody {
+  return {
+    file_size_default: { value: fileDefault(), default: BUILTIN_FILE_DEFAULT, editable: true },
+    file_size_max: { value: fileMax(), default: BUILTIN_FILE_MAX, editable: true },
+    expiry_reminders: { value: defaultReminders(), default: BUILTIN_REMINDERS, editable: true },
+  };
+}
+
 function settingsBody(u: MUser): OrgSettingsOutputBody {
   const perms = permissions(u);
+  const file = orgFileLimit();
   return {
     file_size_limit: perms['secrets.file_size_limit']
       ? {
-          value: db.org.fileSizeLimit ?? 1 << 20,
-          default: 1 << 20,
+          value: file.value,
+          default: fileDefault(),
           editable: perms['secrets.file_size_limit'] === 'edit',
+          max: fileMax(),
+          limited: file.limited || undefined,
         }
       : undefined,
     expiry_reminders: perms['certificates.expiry_reminders']
       ? {
-          value: db.org.expiryReminders ?? [30, 14, 7, 1],
-          default: [30, 14, 7, 1],
+          value: db.org.expiryReminders ?? defaultReminders(),
+          default: defaultReminders(),
           editable: perms['certificates.expiry_reminders'] === 'edit',
         }
       : undefined,
@@ -1272,6 +1335,8 @@ const INSTANCE_ACTIONS = [
   'mail.update',
   'instance.unseal',
   'instance.custody',
+  'instance.root_key_rotate',
+  'instance.limits_update',
   'idp.create',
   'idp.update',
   'idp.delete',
@@ -1422,7 +1487,7 @@ export function applyChanges(u: MUser, projectName: string, e: MEnv, body: Apply
   const live = liveKeys(e.id);
   const touched = new Set<string>();
   const finalNames = new Map<string, number>();
-  const limit = db.org.fileSizeLimit ?? 1 << 20;
+  const limit = orgFileLimit().value;
 
   const resolveRef = (c: ApplyChangesInputBody['changes'][number]) => {
     let src: MKey | undefined;
