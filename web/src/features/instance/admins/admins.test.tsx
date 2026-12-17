@@ -33,4 +33,19 @@ describe('实例管理员', () => {
     expect(await screen.findByText('已移除实例管理员 bob')).toBeTruthy();
     await waitFor(() => expect(within(frame).queryByRole('rowheader', { name: /bob/ })).toBeNull());
   });
+
+  it('searches the administrators and keeps the text in the address', async () => {
+    const bob = db.users.find((u) => u.username === 'bob');
+    if (bob) bob.instanceAdmin = true;
+    const { user, router } = renderApp(page);
+    const frame = await screen.findByRole('region', { name: '实例管理员' });
+    expect(await within(frame).findByRole('rowheader', { name: /bob/ })).toBeTruthy();
+    await user.type(within(frame).getByLabelText('搜索实例管理员'), 'ali');
+    await waitFor(() => expect(within(frame).queryByRole('rowheader', { name: /bob/ })).toBeNull());
+    expect(within(frame).getByRole('rowheader', { name: /alice/ })).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ q: 'ali' });
+
+    await user.type(within(frame).getByLabelText('搜索实例管理员'), 'zzz');
+    expect(await within(frame).findByText('没有匹配的实例管理员')).toBeTruthy();
+  });
 });

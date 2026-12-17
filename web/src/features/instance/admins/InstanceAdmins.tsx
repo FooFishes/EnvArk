@@ -10,6 +10,7 @@ import {
   revokeInstanceAdminMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { InstanceAdmin } from '@/api/gen/types.gen';
+import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
 import { errorMessage } from '@/lib/errors';
@@ -26,6 +27,7 @@ export function InstanceAdmins({ org }: { org: string }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<InstanceAdmin | null>(null);
   const active = data.admins.filter((a) => a.can_log_in).length;
+  const list = useList(data.admins, (a) => [a.username, a.display_name, a.email]);
 
   const action = canEdit ? (
     <Button variant="primary" onClick={() => setAdding(true)}>
@@ -38,7 +40,8 @@ export function InstanceAdmins({ org }: { org: string }) {
   return (
     <InstanceFrame org={org} current="admins" action={action}>
       <div className={styles.toolbar}>
-        <span className={layout.muted}>{data.admins.length} 名实例管理员</span>
+        <ListSearch inline label="搜索实例管理员" value={list.q} onChange={list.setQuery} />
+        <span className={layout.muted}>{list.matched.length} 名实例管理员</span>
       </div>
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table)}>
@@ -59,7 +62,7 @@ export function InstanceAdmins({ org }: { org: string }) {
             </tr>
           </thead>
           <tbody>
-            {data.admins.map((a) => {
+            {list.rows.map((a) => {
               const last = a.can_log_in && active <= 1;
               return (
                 <tr key={a.id}>
@@ -88,8 +91,16 @@ export function InstanceAdmins({ org }: { org: string }) {
                 </tr>
               );
             })}
+            {list.matched.length === 0 && (
+              <tr>
+                <td colSpan={4} className={layout.muted}>
+                  没有匹配的实例管理员
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
+        <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
       </div>
       {canEdit && (
         <>
