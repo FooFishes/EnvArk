@@ -15,7 +15,7 @@ sections:
     confirmed_hash: "026186463071"
   components:
     confirmed_hash: "fe942aea5747"
-    pending: ["1b5b34e19d7b", "7b560e297fbf", "86c4ee0ce6b8"]
+    pending: ["1b5b34e19d7b", "ef0680b85eb8", "86c4ee0ce6b8"]
   server-config:
     confirmed_hash: "76df6a17ac42"
     pending: ["ab5581505432", "72b3fa5a1bea", "e0a557081d76", "33bc3c96b81d", "78961f491f0c"]
@@ -61,7 +61,7 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 - Web 控制台更新时，服务端不需要重启，也不需要重新解封根密钥。
 - 服务端、`envark` 与 `envarkd` 都使用 Go 编写，维护在同一个代码仓库中。
 - EnvArk 定义的环境变量都以 `ENVARK_` 开头。
-  - `envark` 与 `envarkd` 还读取操作系统与 CI 设置的 `SHELL`、`XDG_RUNTIME_DIR`、`DISPLAY`、`WAYLAND_DISPLAY`、`SSH_CONNECTION`、`ACTIONS_ID_TOKEN_REQUEST_URL` 与 `ACTIONS_ID_TOKEN_REQUEST_TOKEN`。
+  - `envark` 与 `envarkd` 还读取操作系统与 CI 设置的 `SHELL`、`ZDOTDIR`、`XDG_RUNTIME_DIR`、`DISPLAY`、`WAYLAND_DISPLAY`、`SSH_CONNECTION`、`ACTIONS_ID_TOKEN_REQUEST_URL` 与 `ACTIONS_ID_TOKEN_REQUEST_TOKEN`。
 - 延迟任务与动态凭据的到期回收由服务端定时查询 PostgreSQL 执行。
 - 项目级配置文件固定为项目根目录下的 `.envark.yaml`。
 - Web 控制台使用 React 与 TypeScript 编写，源码在仓库的 `web/` 目录，是独立的前端工程。
