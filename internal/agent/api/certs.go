@@ -156,3 +156,42 @@ func (c *Client) ExportCertificate(ctx context.Context, org, project, name strin
 	}
 	return &out, nil
 }
+
+// CAName is a CA whose certificate the caller may download.
+type CAName struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+// ListCACertificates lists the CAs of an organization whose certificate
+// every member and machine identity may download; revoked CAs are left out.
+func (c *Client) ListCACertificates(ctx context.Context, org string) ([]CAName, error) {
+	var out struct {
+		CAs []CAName `json:"cas"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/orgs/"+esc(org)+"/ca-certificates", nil, &out, true); err != nil {
+		return nil, err
+	}
+	return out.CAs, nil
+}
+
+// CACertificate is the certificate of a CA as PEM, with a file name to save
+// it under.
+type CACertificate struct {
+	PEM      string `json:"pem"`
+	FileName string `json:"file_name"`
+}
+
+// GetCACertificate reads the certificate of a CA; chain appends the
+// certificates of the CAs above it, up to the root.
+func (c *Client) GetCACertificate(ctx context.Context, org, ca string, chain bool) (*CACertificate, error) {
+	path := "/orgs/" + esc(org) + "/cas/" + esc(ca) + "/certificate"
+	if chain {
+		path += "?chain=true"
+	}
+	var out CACertificate
+	if err := c.call(ctx, http.MethodGet, path, nil, &out, true); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

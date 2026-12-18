@@ -152,4 +152,28 @@ func TestIntegrationCLICert(t *testing.T) {
 	if entries, _ = list.Load(); len(entries) != 0 {
 		t.Fatalf("still renewing %+v", entries)
 	}
+
+	// Any machine identity of the organization downloads CA certificates,
+	// alone or with the chain up to the root, to install them as trusted.
+	if out := must("ca"); !strings.Contains(out, "root") || !strings.Contains(out, "根 CA") || !strings.Contains(out, "services") || !strings.Contains(out, "中间 CA") {
+		t.Fatalf("ca list:\n%s", out)
+	}
+	trust := filepath.Join(dir, "trust")
+	if err := os.MkdirAll(trust, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out := must("ca", "services", "--chain", "-o", trust); !strings.Contains(out, filepath.Join(trust, "services-chain.crt")) {
+		t.Fatalf("ca --chain:\n%s", out)
+	}
+	if got := pemCerts(t, filepath.Join(trust, "services-chain.crt")); len(got) != 2 || got[0].Subject.CommonName != "Acme Services" || got[1].Subject.CommonName != "Acme Root" {
+		t.Fatalf("chain %+v", got)
+	}
+	rootFile := filepath.Join(trust, "root.pem")
+	must("ca", "root", "-o", rootFile)
+	if got := pemCerts(t, rootFile); len(got) != 1 || !got[0].IsCA || got[0].Subject.CommonName != "Acme Root" {
+		t.Fatalf("root %+v", got)
+	}
+	if code, _, errOut := run("ca", "nope"); code == 0 || !strings.Contains(errOut, "没有 CA nope") {
+		t.Fatalf("unknown CA: %d %s", code, errOut)
+	}
 }

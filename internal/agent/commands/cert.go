@@ -37,16 +37,20 @@ issue 按签发模板向 EnvArk 的私有 CA 申请内部证书。
 加 --server-key 时由服务端生成私钥并返回一次，服务端不保存。
 
 申请成功后写入三个文件：<名称>.crt（证书与中间 CA）、<名称>.key（私钥）、
-<名称>-ca.crt（根 CA）。证书剩余有效期少于 30% 时，envarkd 自动续期并替换这三个文件。`,
+<名称>-ca.crt（根 CA）。证书剩余有效期少于 30% 时，envarkd 自动续期并替换这三个文件。
+
+ca 下载私有 CA 的证书与证书链，用于安装为受信任的 CA。`,
 		Example: `  envark cert upload fullchain.pem --key privkey.pem --name api-example-com
   envark cert download api-example-com --format pkcs12 --password-env P12_PASSWORD
   envark cert templates
   envark cert issue mtls --dns orders.svc.internal --ip 10.0.3.4 --out ./tls
-  envark cert renewals`,
+  envark cert renewals
+  envark cert ca acme-root --chain`,
 	}
 	cmd.AddCommand(
 		e.certUploadCmd(f), e.certDownloadCmd(f),
 		e.certTemplatesCmd(f), e.certIssueCmd(f), e.certRenewalsCmd(), e.certForgetCmd(),
+		e.certCACmd(f),
 	)
 	return cmd
 }

@@ -18,7 +18,7 @@ sections:
     pending: ["bf2115fa67bd"]
   cli:
     confirmed_hash: "92b802fcba92"
-    pending: ["dd179fc2177e", "da92c81a3496"]
+    pending: ["dd179fc2177e", "da92c81a3496", "150e7e8e1eb9", "787e652e5df4", "3ea4f917890a"]
 ---
 # 证书管理
 
@@ -217,3 +217,9 @@ EnvArk 只保存一份源证书，成员下载或同步时按需选择目标格�
   - 导出为 `pkcs12` 或 `jks` 时，开发者用 `--password-env` 给出存放导出密码的环境变量名。
   - 开发者有「下载私钥」权限时，文件包含私钥；没有时，文件只包含证书，`envark` 提示「文件只包含证书：没有这张证书的「下载私钥」权限，或证书没有私钥」。
   - 写入的文件只有当前用户可读。
+- 开发者执行 `envark cert ca` 时，终端列出组织中可以下载证书的 CA 与类型（根 CA 或中间 CA）。
+- `envark cert ca <CA 名称>` 把 CA 证书写入当前目录或 `--out` 给出的文件或目录。
+  - 开发者给出 `--chain` 时，文件中 CA 证书之后附上上级 CA 的证书，直到根 CA。
+  - 组织内的成员与机器身份都可以执行 `envark cert ca`。
+  - 组织中没有这个 CA 时，`envark` 提示执行 `envark cert ca` 列出可以下载的 CA。
+- `envark cert ca` 依次按 `--org`、当前目录的 `.envark.yaml`、`ENVARK_ORG` 确定组织。
