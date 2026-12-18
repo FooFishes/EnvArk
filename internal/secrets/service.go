@@ -4,9 +4,13 @@ package secrets
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 	"uuid"
 
@@ -85,7 +89,11 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteEnvironment", Method: http.MethodDelete, Path: e, Summary: "Delete an environment", Tags: []string{"environments"}, DefaultStatus: http.StatusNoContent}), s.deleteEnvironment)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createFolder", Method: http.MethodPost, Path: e + "/folders", Summary: "Create a folder", Tags: []string{"environments"}, DefaultStatus: http.StatusCreated}), s.createFolder)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteFolder", Method: http.MethodDelete, Path: e + "/folders", Summary: "Delete a folder, its subfolders and keys", Tags: []string{"environments"}}), s.deleteFolder)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "applyChanges", Method: http.MethodPost, Path: e + "/changes", Summary: "Apply a batch of key changes atomically", MaxBodyBytes: 64 << 20}), s.applyChanges)
+	huma.Register(api.V1, reg(huma.Operation{
+		OperationID: "applyChanges", Method: http.MethodPost, Path: e + "/changes", Summary: "Apply a batch of key changes atomically",
+		Description:  "A file larger than the organization's file size limit is refused with file_too_large, naming the limit; so is a request too large to hold any file the limit allows.",
+		MaxBodyBytes: MaxChangesBody, Middlewares: huma.Middlewares{s.changesBodyLimit(api)},
+	}), s.applyChanges)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getEnvironmentHistory", Method: http.MethodGet, Path: e + "/history", Summary: "Changes made to an environment, newest first", Tags: []string{"history"}}), s.history)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "previewEnvironmentRollback", Method: http.MethodGet, Path: e + "/rollback", Summary: "Keys that rolling back to a point in time would change", Tags: []string{"history"}}), s.previewRollback)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "rollbackEnvironment", Method: http.MethodPost, Path: e + "/rollback", Summary: "Restore an environment to a point in time", Tags: []string{"history"}}), s.rollbackEnvironment)
@@ -265,6 +273,44 @@ func decryptValue(projectKey crypto.Key, secretID uuid.UUID, ciphertext, wrapped
 		return nil, err
 	}
 	return crypto.Open(dk, ciphertext, valueAAD(secretID))
+}
+
+// MaxChangesBody caps a batch of changes: it holds the largest file any
+// organization may allow, sent as base64 inside JSON, with room for the rest
+// of the batch.
+var MaxChangesBody = int64(base64.StdEncoding.EncodedLen(identity.MaxFileSizeLimit)) + 16<<20
+
+// changesBodyLimit refuses a batch larger than MaxChangesBody before it is
+// read, with the file size limit of the organization rather than a bare 413:
+// a body that large carries a file over any limit.
+func (s *Service) changesBodyLimit(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		n, err := strconv.ParseInt(ctx.Header("Content-Length"), 10, 64)
+		if err != nil || n <= MaxChangesBody {
+			next(ctx)
+			return
+		}
+		httpapi.WriteProblem(api, ctx, s.bodyTooLarge(ctx.Context(), ctx.Param("org")))
+	}
+}
+
+func (s *Service) bodyTooLarge(ctx context.Context, org string) *apierr.Problem {
+	acc, err := s.Access.ForOrg(ctx, org)
+	var prob *apierr.Problem
+	if errors.As(err, &prob) {
+		return prob
+	}
+	if err != nil {
+		return apierr.Internal(err)
+	}
+	limit, err := fileSizeLimit(ctx, s.DB.Queries, acc.Org)
+	if err != nil {
+		return apierr.Internal(err)
+	}
+	msg := fmt.Sprintf("at most %d bytes", limit)
+	p := apierr.New(http.StatusRequestEntityTooLarge, apierr.CodeFileTooLarge, "files are "+msg)
+	p.Errors = []apierr.FieldError{{Location: "body.changes", Code: apierr.CodeFileTooLarge, Message: msg, Value: limit}}
+	return p
 }
 
 // fileSizeLimit reads the organization setting, held to the instance limits.

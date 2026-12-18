@@ -4,9 +4,15 @@ package server
 // The test needs ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL.
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/FooFishes/EnvArk/internal/secrets"
 )
 
 type intSettingView struct {
@@ -97,4 +103,61 @@ func TestIntegrationInstanceLimits(t *testing.T) {
 	if ev := auditEvents(alice, "/instance/audit", "instance.limits_update"); len(ev) != 3 {
 		t.Fatalf("limits events = %d", len(ev))
 	}
+}
+
+// A file up to the largest limit an organization may set goes through, base64
+// and all; a request too large for any file is refused with the current limit.
+func TestIntegrationLargeFileValues(t *testing.T) {
+	_, _, alice, o := certsSetup(t)
+	dev := o + "/projects/web/environments/dev"
+	alice.must("PATCH", o+"/settings", map[string]any{"file_size_limit": 100 << 20}, nil)
+
+	// 49 MiB is over 64 MiB once in base64.
+	big := bytes.Repeat([]byte{0xA5}, 49<<20)
+	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "BIG", "value_type": "file", "file_name": "big.bin", "file": big},
+	}}, nil)
+
+	alice.must("PATCH", o+"/settings", map[string]any{"file_size_limit": 2 << 20}, nil)
+	certsExpectField(alice, 422, "body.changes[0].file", "file_too_large", "POST", dev+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "create", "folder": "/", "key": "OVER", "value_type": "file", "file_name": "over.bin", "file": bytes.Repeat([]byte{1}, 3<<20)},
+	}})
+
+	// Larger than any file allows: refused before it is read, naming the limit.
+	size := secrets.MaxChangesBody + 1
+	body := io.MultiReader(strings.NewReader(`{"changes":[{"op":"create","folder":"/","key":"HUGE","value_type":"file","file_name":"h","file":"`),
+		io.LimitReader(repeatReader('A'), size))
+	req, err := http.NewRequest("POST", alice.base+dev+"/changes", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = size + int64(len(`{"changes":[{"op":"create","folder":"/","key":"HUGE","value_type":"file","file_name":"h","file":"`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := alice.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var p struct {
+		Code   string `json:"code"`
+		Errors []struct {
+			Location string `json:"location"`
+			Value    any    `json:"value"`
+		} `json:"errors"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&p)
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || p.Code != "file_too_large" || len(p.Errors) != 1 ||
+		p.Errors[0].Value != float64(2<<20) {
+		t.Fatalf("oversized request: %d %+v", resp.StatusCode, p)
+	}
+}
+
+// repeatReader yields the byte b forever.
+type repeatReader byte
+
+func (r repeatReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(r)
+	}
+	return len(p), nil
 }

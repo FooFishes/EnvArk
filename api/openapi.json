@@ -17744,6 +17744,7 @@
     },
     "/api/v1/orgs/{org}/projects/{project}/environments/{env}/changes": {
       "post": {
+        "description": "A file larger than the organization's file size limit is refused with file_too_large, naming the limit; so is a request too large to hold any file the limit allows.",
         "operationId": "applyChanges",
         "parameters": [
           {
