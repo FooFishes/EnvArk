@@ -1168,8 +1168,21 @@ func blockingDAV(t *testing.T) (srv *httptest.Server, putStarted <-chan struct{}
 	return srv, started, release
 }
 
+// recoveryCodeOf is the root key recovery code printed on a recovery kit.
+func recoveryCodeOf(t *testing.T, kit string) string {
+	t.Helper()
+	for line := range strings.Lines(kit) {
+		if code, ok := strings.CutPrefix(strings.TrimSpace(line), "根密钥恢复码"); ok {
+			return strings.TrimSpace(code)
+		}
+	}
+	t.Fatal("no recovery code on the kit")
+	return ""
+}
+
 // restoreUpload posts a restore the way the console does: the snapshot and
-// the recovery kit as files, the backup private key as a text field.
+// the recovery kit as files, the backup private key as a text field. A kit
+// given as "code:<recovery code>" is sent as the typed recovery code.
 func (c *client) restoreUpload(snapshot []byte, kit, backupKey string) (int, string) {
 	c.t.Helper()
 	var body bytes.Buffer
@@ -1178,7 +1191,9 @@ func (c *client) restoreUpload(snapshot []byte, kit, backupKey string) (int, str
 		w, _ := mw.CreateFormFile("snapshot", "envark-snapshot.snap")
 		_, _ = w.Write(snapshot)
 	}
-	if kit != "" {
+	if code, ok := strings.CutPrefix(kit, "code:"); ok {
+		_ = mw.WriteField("recovery_code", code)
+	} else if kit != "" {
 		w, _ := mw.CreateFormFile("recovery_kit", "envark-recovery-kit.txt")
 		_, _ = w.Write([]byte(kit))
 	}
@@ -1418,6 +1433,9 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeBackupKeyMismatch, enc, a.kit, other.String())
 	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeKitMismatch, enc, ownKit.Content, id.String())
 	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeKitMismatch, plain, ownKit.Content, "")
+	// The recovery code typed in place of the kit: of another instance, or not a code.
+	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeKitMismatch, plain, "code:"+recoveryCodeOf(t, ownKit.Content), "")
+	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeKitCodeInvalid, plain, "code:not-a-code", "")
 	n.expectRestore(http.StatusUnprocessableEntity, backup.CodeSnapshotTooNew, newerSnapshot(t, plain, src.root), a.kit, "")
 	var st restoreStatus
 	n.must("GET", "/setup/restore", nil, &st)
@@ -1444,8 +1462,10 @@ func TestIntegrationBackupRestore(t *testing.T) {
 		t.Fatalf("a failed restore wrote %d rows", count)
 	}
 
-	// The encrypted snapshot with its backup private key and the recovery kit.
-	n.expectRestore(http.StatusAccepted, "", enc, a.kit, id.String())
+	// The encrypted snapshot with its backup private key and the recovery
+	// code, typed in lower case without separators.
+	typed := "code:" + strings.ToLower(strings.ReplaceAll(recoveryCodeOf(t, a.kit), "-", ""))
+	n.expectRestore(http.StatusAccepted, "", enc, typed, id.String())
 	st = n.waitRestore()
 	if st.State != backup.RestoreSucceeded || st.RowsTotal == 0 || st.RowsWritten != st.RowsTotal || st.Fingerprint != a.fingerprint ||
 		st.SourceVersion != Version || st.TargetVersion != Version || st.Upgrade {

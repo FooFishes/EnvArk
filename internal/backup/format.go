@@ -308,7 +308,9 @@ func (r *Reader) Header() Header { return r.header }
 // Unlock checks the recovery kit against the snapshot and returns the root
 // key of the instance the snapshot came from.
 func (r *Reader) Unlock(kit Kit) (crypto.Key, error) {
-	if normalizeFingerprint(kit.Fingerprint) != normalizeFingerprint(r.header.Fingerprint) {
+	// A recovery code entered without its kit carries no fingerprint; the
+	// escrow then tells whether it belongs to the snapshot.
+	if kit.Fingerprint != "" && normalizeFingerprint(kit.Fingerprint) != normalizeFingerprint(r.header.Fingerprint) {
 		return crypto.Key{}, ErrKitMismatch
 	}
 	root, err := crypto.Unwrap(kit.Recovery, r.header.RootKeyEscrow, instance.EscrowAAD)

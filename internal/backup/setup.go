@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -22,6 +23,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/apierr"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/instance"
 )
 
 // Upload limits of a restore.
@@ -47,6 +49,7 @@ const (
 	CodeKitMissing          = "kit_missing"
 	CodeKitInvalid          = "kit_invalid"
 	CodeKitMismatch         = "kit_mismatch"
+	CodeKitCodeInvalid      = "kit_code_invalid"
 	CodeRestoreRunning      = "restore_running"
 	CodeRestoreFailedServer = "restore_failed"
 )
@@ -136,7 +139,7 @@ func registerRestore(api *httpapi.API, s *Service) {
 		Method:      http.MethodPost,
 		Path:        "/setup/restore",
 		Summary:     "Restore a new instance from a snapshot",
-		Description: fmt.Sprintf("Upload a snapshot (at most %d GiB) and the recovery kit as multipart/form-data. "+
+		Description: fmt.Sprintf("Upload a snapshot (at most %d GiB) and the recovery kit, or the root key recovery code printed on it, as multipart/form-data. "+
 			"The files are checked before the call returns; the data is then written in the background, "+
 			"see getRestore.", MaxSnapshotSize>>30),
 		Tags:          []string{"instance"},
@@ -149,11 +152,13 @@ func registerRestore(api *httpapi.API, s *Service) {
 			Required: true,
 			Content: map[string]*huma.MediaType{"multipart/form-data": {Schema: &huma.Schema{
 				Type:     "object",
-				Required: []string{"snapshot", "recovery_kit"},
+				Required: []string{"snapshot"},
 				Properties: map[string]*huma.Schema{
 					"snapshot":     {Type: "string", Format: "binary", Description: "Snapshot file"},
-					"recovery_kit": {Type: "string", Format: "binary", Description: "Recovery kit file"},
-					"backup_key":   {Type: "string", Description: "age private key, when the snapshot is encrypted to a backup public key; used for this restore only"},
+					"recovery_kit": {Type: "string", Format: "binary", Description: "Recovery kit file; or give recovery_code"},
+					"recovery_code": {Type: "string", Description: "The root key recovery code printed on the recovery kit, in place of the file; " +
+						"case and the separators between groups do not matter"},
+					"backup_key": {Type: "string", Description: "age private key, when the snapshot is encrypted to a backup public key; used for this restore only"},
 				},
 			}}},
 		}
@@ -344,7 +349,7 @@ func (s *Service) receive(in *RestoreInput) (*upload, error) {
 	}
 	mr := multipart.NewReader(io.LimitReader(in.hctx.BodyReader(), MaxSnapshotSize+maxKitSize+maxKeySize+(1<<20)), params["boundary"])
 	up := &upload{}
-	var kitText, keyText string
+	var kitText, codeText, keyText string
 	var haveKit bool
 	fail := func(err error) (*upload, error) {
 		up.discard()
@@ -380,6 +385,12 @@ func (s *Service) receive(in *RestoreInput) (*upload, error) {
 				return fail(restoreError(http.StatusUnprocessableEntity, CodeKitInvalid, err))
 			}
 			kitText, haveKit = string(b), true
+		case "recovery_code":
+			b, err := readSmall(part, maxKitSize)
+			if err != nil {
+				return fail(restoreError(http.StatusUnprocessableEntity, CodeKitCodeInvalid, err))
+			}
+			codeText = strings.TrimSpace(string(b))
 		case "backup_key":
 			b, err := readSmall(part, maxKeySize)
 			if err != nil {
@@ -392,11 +403,21 @@ func (s *Service) receive(in *RestoreInput) (*upload, error) {
 	if up.file == nil {
 		return fail(restoreError(http.StatusUnprocessableEntity, CodeSnapshotMissing, nil))
 	}
-	if !haveKit {
+	switch {
+	case haveKit:
+		if up.kit, err = ParseKit(kitText); err != nil {
+			return fail(restoreError(http.StatusUnprocessableEntity, CodeKitInvalid, err))
+		}
+	case codeText != "":
+		// The code alone names no instance: a code of another instance shows
+		// as a kit that does not match the snapshot.
+		k, err := instance.ParseRecoveryCode(codeText)
+		if err != nil {
+			return fail(restoreError(http.StatusUnprocessableEntity, CodeKitCodeInvalid, err))
+		}
+		up.kit = Kit{Recovery: k}
+	default:
 		return fail(restoreError(http.StatusUnprocessableEntity, CodeKitMissing, nil))
-	}
-	if up.kit, err = ParseKit(kitText); err != nil {
-		return fail(restoreError(http.StatusUnprocessableEntity, CodeKitInvalid, err))
 	}
 	if keyText != "" {
 		if up.identities, err = ParsePrivateKey(keyText); err != nil {

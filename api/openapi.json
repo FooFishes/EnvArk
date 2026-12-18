@@ -20616,7 +20616,7 @@
         ]
       },
       "post": {
-        "description": "Upload a snapshot (at most 4 GiB) and the recovery kit as multipart/form-data. The files are checked before the call returns; the data is then written in the background, see getRestore.",
+        "description": "Upload a snapshot (at most 4 GiB) and the recovery kit, or the root key recovery code printed on it, as multipart/form-data. The files are checked before the call returns; the data is then written in the background, see getRestore.",
         "operationId": "startRestore",
         "requestBody": {
           "content": {
@@ -20627,9 +20627,13 @@
                     "description": "age private key, when the snapshot is encrypted to a backup public key; used for this restore only",
                     "type": "string"
                   },
+                  "recovery_code": {
+                    "description": "The root key recovery code printed on the recovery kit, in place of the file; case and the separators between groups do not matter",
+                    "type": "string"
+                  },
                   "recovery_kit": {
                     "contentMediaType": "application/octet-stream",
-                    "description": "Recovery kit file",
+                    "description": "Recovery kit file; or give recovery_code",
                     "format": "binary",
                     "type": "string"
                   },
@@ -20641,8 +20645,7 @@
                   }
                 },
                 "required": [
-                  "snapshot",
-                  "recovery_kit"
+                  "snapshot"
                 ],
                 "type": "object"
               }
