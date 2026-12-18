@@ -1521,12 +1521,16 @@ export function applyChanges(u: MUser, projectName: string, e: MEnv, body: Apply
     if (c.ref_secret_id) src = db.keys.find((k) => k.id === c.ref_secret_id && !k.deleted);
     else {
       const m = refPattern.exec(c.value ?? '');
+      // The server explains which part of the reference is missing.
+      if (!findProject(m?.[1] ?? ''))
+        return { code: 'ref_invalid', message: 'source project not found' } as const;
       const found = m && findEnv(m[1] ?? '', m[2] ?? '');
-      const matches = found ? liveKeys(found.e.id).filter((k) => k.key === m?.[3]) : [];
+      if (!found) return { code: 'ref_invalid', message: 'source environment not found' } as const;
+      const matches = liveKeys(found.e.id).filter((k) => k.key === m?.[3]);
       if (matches.length > 1) return { code: 'ref_ambiguous' } as const;
       src = matches[0];
     }
-    if (!src) return { code: 'ref_invalid' } as const;
+    if (!src) return { code: 'ref_invalid', message: 'source key not found' } as const;
     if (src.refId || src.refLabel) return { code: 'ref_is_reference' } as const;
     return { src } as const;
   };
@@ -1535,7 +1539,11 @@ export function applyChanges(u: MUser, projectName: string, e: MEnv, body: Apply
     if (c.ref_secret_id || (c.value_type === 'text' && refPattern.test(c.value ?? ''))) {
       const r = resolveRef(c);
       if ('code' in r) {
-        errors.push({ location: `body.changes[${i}].value`, code: r.code ?? 'ref_invalid' });
+        errors.push({
+          location: `body.changes[${i}].value`,
+          code: r.code ?? 'ref_invalid',
+          ...('message' in r ? { message: r.message } : {}),
+        });
         return null;
       }
       return {

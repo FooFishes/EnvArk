@@ -148,6 +148,19 @@ describe('project page', () => {
     await waitFor(() => expect(screen.queryByText('1 项未保存的改动')).toBeNull());
   });
 
+  it('names the missing part of a reference that cannot be saved', async () => {
+    const user = userEvent.setup();
+    renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
+    await user.click(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow));
+    const box = screen.getByRole('textbox', { name: 'LOG_LEVEL 的值' });
+    await user.clear(box);
+    await user.type(box, '${{nowhere.prod.LOG_LEVEL}');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '保存 dev 的 1 项改动？' });
+    await user.click(within(dialog).getByRole('button', { name: '确认' }));
+    expect(await screen.findByText('/LOG_LEVEL：来源项目不存在', undefined, slow)).toBeTruthy();
+  });
+
   it('adds a key, flags a name that already exists, and stages a deletion', async () => {
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev?folder=%2Fdb`);
