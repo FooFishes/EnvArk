@@ -11,6 +11,7 @@ sections:
     confirmed_hash: "772c13dd365a"
   jit:
     confirmed_hash: "59952a944503"
+    pending: ["140bc8255032"]
   change-request:
     confirmed_hash: "5d339953f66b"
   audit:
@@ -137,6 +138,7 @@ EnvArk 将「能使用」与「能查看」分离为不同动作权限：拥有�
 例外：
 
 - 环境开启审批保护时，提交审批请求不算使用。审批人批准、变更生效时才算使用，对象在批准前已被使用时请求标记为「已失效」。
+  - 请求因此标记为「已失效」时，请求详情写明原因「单次有效的临时授权在批准前已被使用」。
 
 ## 审批保护 {#change-request}
 

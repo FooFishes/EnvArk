@@ -40,7 +40,15 @@ const failures: Record<string, string> = {
   folder_not_found: '文件夹已被删除',
   forbidden: '提交人已没有权限',
   submitter_unavailable: '提交人已被停用或移除',
+  single_use_spent: '单次有效的临时授权在批准前已被使用',
   ref_invalid: '引用的来源已删除',
+  ref_is_reference: '引用的来源本身已是引用',
+  ref_ambiguous: '来源环境的多个文件夹中有同名的键',
+  ref_not_readable: '提交人已没有来源密钥的读取权限',
+  secret_rotated: '密钥已开启自动轮换',
+  file_too_large: '文件超过当前的大小上限',
+  not_found: '要回滚到的版本已不存在',
+  invalid_scheme: '签名方案与密钥不符',
 };
 
 export function failureLabel(code: string | undefined): string {

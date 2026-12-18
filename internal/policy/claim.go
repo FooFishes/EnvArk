@@ -95,7 +95,7 @@ func (a *Access) spend(ctx context.Context, q *gen.Queries, id uuid.UUID) error 
 	}
 	return audit.Record(ctx, q, audit.Event{
 		OrgID: &p.OrgID, Action: audit.ActionPolicyUsedUp, ResourceType: "project", Resource: p.ProjectName,
-		Detail: map[string]any{"subject_type": p.SubjectType, "subject": p.SubjectName, "scope": p.Scope, "actions": p.Actions},
+		Detail: map[string]any{"subject_type": p.SubjectType, "subject_id": p.SubjectID.String(), "subject": p.SubjectName, "scope": p.Scope, "actions": p.Actions},
 	})
 }
 

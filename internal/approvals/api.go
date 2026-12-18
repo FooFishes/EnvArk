@@ -447,6 +447,19 @@ func (s *Service) approve(ctx context.Context, in *NumberParam) (*ApprovalDetail
 		switch {
 		case errors.As(err, &prob):
 			status, failure = StatusFailed, failureCode(prob)
+			if failure == apierr.CodeForbidden {
+				// Not allowed any more because the single-use grant the
+				// request relied on was used before the approval.
+				spent, err := q.SingleUseUsedSince(ctx, gen.SingleUseUsedSinceParams{
+					OrgID: acc.Org.ID, Since: r.CreatedAt, SubjectType: r.SubmitterType, SubjectID: r.SubmitterID,
+				})
+				if err != nil {
+					return err
+				}
+				if spent {
+					failure = policy.CodeSingleUseSpent
+				}
+			}
 		case err != nil:
 			return err
 		default:

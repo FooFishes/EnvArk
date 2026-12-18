@@ -489,3 +489,45 @@ func (q *Queries) NextApprovalNumber(ctx context.Context, orgID uuid.UUID) (int3
 	err := row.Scan(&column_1)
 	return column_1, err
 }
+
+const singleUseUsedSince = `-- name: SingleUseUsedSince :one
+select (
+    exists (
+        select 1 from path_policy_uses u
+        join path_policies p on p.id = u.policy_id
+        where p.org_id = $1 and u.used_at > $2
+          and ((p.subject_type = $3::text and p.subject_id = $4::uuid)
+               or (p.subject_type = 'group' and p.subject_id in (
+                     select gm.group_id from user_group_members gm where gm.user_id = $4::uuid)))
+    ) or exists (
+        select 1 from audit_events e
+        where e.org_id = $1 and e.action = 'policy.used_up' and e.occurred_at > $2
+          and ((e.detail->>'subject_type' = $3::text and e.detail->>'subject_id' = ($4::uuid)::text)
+               or (e.detail->>'subject_type' = 'group' and e.detail->>'subject_id' in (
+                     select gm.group_id::text from user_group_members gm where gm.user_id = $4::uuid)))
+    )
+)::boolean
+`
+
+type SingleUseUsedSinceParams struct {
+	OrgID       uuid.UUID
+	Since       time.Time
+	SubjectType string
+	SubjectID   uuid.UUID
+}
+
+// Whether a single-use grant that applies to a submitter was used since
+// since: one still held with a recorded use, or one used up and removed. A
+// request that fails for want of permission then failed because the grant
+// it relied on was used before the approval.
+func (q *Queries) SingleUseUsedSince(ctx context.Context, arg SingleUseUsedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, singleUseUsedSince,
+		arg.OrgID,
+		arg.Since,
+		arg.SubjectType,
+		arg.SubjectID,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}

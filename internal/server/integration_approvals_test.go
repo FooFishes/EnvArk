@@ -312,3 +312,36 @@ func TestIntegrationApprovals(t *testing.T) {
 	}
 	a.expect(http.StatusConflict, "kms_key_protected", "DELETE", keys+"/release", nil)
 }
+
+// A request that relied on a single-use grant fails when the grant was used
+// before the approval, and says so.
+func TestIntegrationApprovalSingleUseSpent(t *testing.T) {
+	f := newCLIFixture(t)
+	a, b, o := f.alice, f.bob, f.o
+	prod := f.env("payment-api", "prod")
+	f.create("payment-api", "prod", "/", "API_KEY", "v1")
+	a.must("PUT", o+"/approval-protection/environments/payment-api/prod", map[string]bool{"protected": true}, nil)
+	a.must("POST", o+"/policies", map[string]any{
+		"subject_type": "user", "subject_id": f.bobID, "project": "payment-api", "scope": "prod:/API_KEY",
+		"actions": []string{"list", "read", "write"}, "single_use": true,
+	}, nil)
+
+	var view envView
+	b.must("GET", prod, nil, &view)
+	id, v := view.secret("API_KEY")
+	var ref approvalRef
+	if status, code := b.do("POST", prod+"/changes", map[string]any{"changes": []map[string]any{
+		{"op": "update", "secret_id": id, "expected_version": v, "value_type": "text", "value": "v2"},
+	}}, &ref); status != http.StatusAccepted || ref.Approval == nil {
+		t.Fatalf("submit: %d %s", status, code)
+	}
+	// Reading the key uses the grant up before the approval.
+	if got := b.reveal(f.o[len("/orgs/"):], id); got != "v1" {
+		t.Fatalf("bob reads %q", got)
+	}
+	var req approvalRequest
+	a.must("POST", o+"/approval-requests/"+strconv.Itoa(ref.Approval.Number)+"/approve", nil, &req)
+	if req.Status != "failed" || req.Decision == nil || req.Decision.Failure != "single_use_spent" {
+		t.Fatalf("approved request = %+v %+v", req.Status, req.Decision)
+	}
+}

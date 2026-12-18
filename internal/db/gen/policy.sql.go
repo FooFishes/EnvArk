@@ -163,7 +163,7 @@ func (q *Queries) DeleteScopePolicies(ctx context.Context, arg DeleteScopePolici
 }
 
 const getPathPolicyForUse = `-- name: GetPathPolicyForUse :one
-select p.id, p.org_id, p.project_id, pr.name as project_name, p.subject_type, p.scope, p.actions,
+select p.id, p.org_id, p.project_id, pr.name as project_name, p.subject_type, p.subject_id, p.scope, p.actions,
        coalesce(u.username, ug.name, m.name, '')::text as subject_name
 from path_policies p
 join projects pr on pr.id = p.project_id
@@ -179,6 +179,7 @@ type GetPathPolicyForUseRow struct {
 	ProjectID   uuid.UUID
 	ProjectName string
 	SubjectType string
+	SubjectID   uuid.UUID
 	Scope       string
 	Actions     []string
 	SubjectName string
@@ -193,6 +194,7 @@ func (q *Queries) GetPathPolicyForUse(ctx context.Context, id uuid.UUID) (GetPat
 		&i.ProjectID,
 		&i.ProjectName,
 		&i.SubjectType,
+		&i.SubjectID,
 		&i.Scope,
 		&i.Actions,
 		&i.SubjectName,

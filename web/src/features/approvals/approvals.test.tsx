@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 import { findEnv, liveKeys } from '@/mocks/handlers';
+import { failureLabel } from './labels';
 
 const PAGE = `/o/${ORG}/approvals`;
 
@@ -13,6 +14,14 @@ const numbers = (region: HTMLElement) =>
 const request = (n: number) => screen.findByRole('region', { name: `请求 #${n}` });
 
 describe('approvals', () => {
+  it('names why an approved request could not apply', () => {
+    expect(failureLabel('single_use_spent')).toBe('单次有效的临时授权在批准前已被使用');
+    expect(failureLabel('ref_not_readable')).toBe('提交人已没有来源密钥的读取权限');
+    expect(failureLabel('secret_rotated')).toBe('密钥已开启自动轮换');
+    expect(failureLabel('something_new')).toBe('无法执行');
+    expect(failureLabel(undefined)).toBe('无法执行');
+  });
+
   it('counts waiting requests in the menu and lists them', async () => {
     const { user } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('link', { name: /^审批\s*，2 条待审批$/ }, { timeout: 4000 }));

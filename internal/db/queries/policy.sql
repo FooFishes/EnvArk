@@ -65,7 +65,7 @@ union all select 'tpl:' || name from cert_templates where project_id = @project_
 union all select 'db:' || name from databases where project_id = @project_id;
 
 -- name: GetPathPolicyForUse :one
-select p.id, p.org_id, p.project_id, pr.name as project_name, p.subject_type, p.scope, p.actions,
+select p.id, p.org_id, p.project_id, pr.name as project_name, p.subject_type, p.subject_id, p.scope, p.actions,
        coalesce(u.username, ug.name, m.name, '')::text as subject_name
 from path_policies p
 join projects pr on pr.id = p.project_id

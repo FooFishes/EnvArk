@@ -75,3 +75,25 @@ from environments e
 join projects p on p.id = e.project_id
 where p.org_id = $1
 order by p.name, e.position, e.name;
+
+-- name: SingleUseUsedSince :one
+-- Whether a single-use grant that applies to a submitter was used since
+-- since: one still held with a recorded use, or one used up and removed. A
+-- request that fails for want of permission then failed because the grant
+-- it relied on was used before the approval.
+select (
+    exists (
+        select 1 from path_policy_uses u
+        join path_policies p on p.id = u.policy_id
+        where p.org_id = @org_id and u.used_at > @since
+          and ((p.subject_type = @subject_type::text and p.subject_id = @subject_id::uuid)
+               or (p.subject_type = 'group' and p.subject_id in (
+                     select gm.group_id from user_group_members gm where gm.user_id = @subject_id::uuid)))
+    ) or exists (
+        select 1 from audit_events e
+        where e.org_id = @org_id and e.action = 'policy.used_up' and e.occurred_at > @since
+          and ((e.detail->>'subject_type' = @subject_type::text and e.detail->>'subject_id' = (@subject_id::uuid)::text)
+               or (e.detail->>'subject_type' = 'group' and e.detail->>'subject_id' in (
+                     select gm.group_id::text from user_group_members gm where gm.user_id = @subject_id::uuid)))
+    )
+)::boolean;
