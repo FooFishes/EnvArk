@@ -107,11 +107,16 @@ EnvArk keeps all of that in one place you control:
 
 ## Screenshots
 
-| Certificates | KMS |
-| --- | --- |
-| <img src="docs/images/certs.png" alt="Hosted certificates with expiry marks"> | <img src="docs/images/kms.png" alt="KMS keys with approval protection"> |
-| **Sync & rotation** | **Approvals** |
-| <img src="docs/images/sync.png" alt="Sync targets for GitHub Actions, Jenkins and Cloudflare"> | <img src="docs/images/approvals.png" alt="Pending signing and secret change approvals"> |
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/certs.png" alt="Hosted certificates with expiry marks"><p align="center"><b>Certificates</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/kms.png" alt="KMS keys with approval protection"><p align="center"><b>KMS</b></p></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/sync.png" alt="Sync targets for GitHub Actions, Jenkins and Cloudflare"><p align="center"><b>Sync &amp; rotation</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/approvals.png" alt="Pending signing and secret change approvals"><p align="center"><b>Approvals</b></p></td>
+</tr>
+</table>
 
 <details>
 <summary>Audit log</summary>
@@ -276,7 +281,7 @@ The server reads its settings from environment variables:
 
 ```text
 cmd/            envark-server, envark, eva, envarkd
-internal/       server packages (secrets, pki, ca, kms, identity, backup, …) and agent/ for the CLI and daemon
+internal/       server packages (secrets, pki, ca, kms, …); agent/ is the CLI and daemon
 api/            OpenAPI contract generated from the server
 web/            React 19 + TypeScript console (TanStack Router & Query, Base UI, MSW, Vitest)
 sdk/go/         Go client library
@@ -285,13 +290,13 @@ deploy/         Dockerfiles and the nginx configuration of the console
 ```
 
 ```sh
-go test ./...                     # unit tests; integration tests need ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL
-go generate ./api                 # regenerate api/openapi.json after changing the API
+go test ./...        # integration tests also need ENVARK_TEST_DATABASE_URL, ENVARK_TEST_REDIS_URL
+go generate ./api    # regenerate api/openapi.json after an API change
 
 cd web
 pnpm install
-pnpm dev                          # console on mock data, no server needed (sign in as alice / envark-demo)
-pnpm dev:server                   # console against a running server
+pnpm dev             # console on mock data, no server needed (alice / envark-demo)
+pnpm dev:server      # console against a running server
 pnpm test && pnpm lint
 ```
 

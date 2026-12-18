@@ -105,11 +105,16 @@
 
 ## 截图
 
-| 证书 | KMS |
-| --- | --- |
-| <img src="docs/images/certs.png" alt="托管证书与到期标记"> | <img src="docs/images/kms.png" alt="开启了审批保护的 KMS 密钥"> |
-| **同步与轮换** | **审批** |
-| <img src="docs/images/sync.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"> | <img src="docs/images/approvals.png" alt="待审批的签名与密钥变更"> |
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/certs.png" alt="托管证书与到期标记"><p align="center"><b>证书</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/kms.png" alt="开启了审批保护的 KMS 密钥"><p align="center"><b>KMS</b></p></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/sync.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"><p align="center"><b>同步与轮换</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/approvals.png" alt="待审批的签名与密钥变更"><p align="center"><b>审批</b></p></td>
+</tr>
+</table>
 
 <details>
 <summary>审计日志</summary>
@@ -269,7 +274,7 @@ flowchart LR
 
 ```text
 cmd/            envark-server、envark、eva、envarkd
-internal/       服务端各模块（secrets、pki、ca、kms、identity、backup……），agent/ 为命令行与常驻进程
+internal/       服务端各模块（secrets、pki、ca、kms……），agent/ 为命令行与常驻进程
 api/            由服务端生成的 OpenAPI 接口契约
 web/            React 19 + TypeScript 控制台（TanStack Router 与 Query、Base UI、MSW、Vitest）
 sdk/go/         Go 客户端库
@@ -278,13 +283,13 @@ deploy/         Dockerfile 与控制台的 nginx 配置
 ```
 
 ```sh
-go test ./...                     # 单元测试；集成测试需要 ENVARK_TEST_DATABASE_URL 与 ENVARK_TEST_REDIS_URL
-go generate ./api                 # 修改接口后重新生成 api/openapi.json
+go test ./...        # 集成测试另需 ENVARK_TEST_DATABASE_URL 与 ENVARK_TEST_REDIS_URL
+go generate ./api    # 修改接口后重新生成 api/openapi.json
 
 cd web
 pnpm install
-pnpm dev                          # 用模拟数据运行控制台，不需要服务端（账号 alice，密码 envark-demo）
-pnpm dev:server                   # 连接运行中的服务端
+pnpm dev             # 用模拟数据运行控制台，不需要服务端（alice / envark-demo）
+pnpm dev:server      # 连接运行中的服务端
 pnpm test && pnpm lint
 ```
 
