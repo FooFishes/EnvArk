@@ -154,6 +154,7 @@ describe('project page', () => {
     await user.click(await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow));
     const box = screen.getByRole('textbox', { name: 'LOG_LEVEL 的值' });
     await user.clear(box);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a reference value, typed with { escaped
     await user.type(box, '${{nowhere.prod.LOG_LEVEL}');
     await user.click(screen.getByRole('button', { name: '保存' }));
     const dialog = await screen.findByRole('alertdialog', { name: '保存 dev 的 1 项改动？' });
