@@ -332,7 +332,8 @@ func TestIntegrationPrivateCAIssue(t *testing.T) {
 		CRLPath string `json:"crl_path"`
 	}
 	a.must("GET", cas+"/services", nil, &detail)
-	if detail.IssuedTotal != 3 || detail.Issued[0].IssuedType != "machine" || detail.Issued[1].KeySource != "server" || len(detail.Templates) != 1 {
+	// Three issued above, plus the one whose common name differed only in case.
+	if detail.IssuedTotal != 4 || detail.Issued[0].IssuedType != "machine" || detail.Issued[1].KeySource != "server" || len(detail.Templates) != 1 {
 		t.Fatalf("detail %+v", detail)
 	}
 	revoked := detail.Issued[1].Serial
