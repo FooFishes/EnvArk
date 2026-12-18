@@ -212,29 +212,7 @@ The SDK lives in [`sdk/go`](sdk/go). Other languages call the REST API described
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph Clients
-    W[Web console]
-    C[envark CLI]
-    D[envarkd daemon]
-    CI[CI pipelines]
-  end
-  subgraph Server
-    S[envark-server<br/>REST API]
-    P[(PostgreSQL)]
-    R[(Redis)]
-  end
-  G[envarkd --gateway<br/>in a private network]
-  W --> S
-  C --> S
-  D -- live sync --> S
-  CI -- AppRole / OIDC --> S
-  S --> P
-  S --> R
-  G -- outbound tunnel --> S
-  G --> DB[(Databases)]
-```
+<img src="docs/images/architecture.svg" alt="EnvArk architecture: clients talk to envark-server, which stores data in PostgreSQL and Redis; a gateway in a private network reaches databases through an outbound tunnel" width="100%">
 
 | Component | Role |
 | --- | --- |
