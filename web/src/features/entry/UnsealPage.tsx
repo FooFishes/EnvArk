@@ -21,7 +21,7 @@ import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
 type Mode = 'key' | 'share';
 
 /** Codes shown under the field rather than above the form. */
-const FIELD_CODES = ['invalid_root_key', 'invalid_share', 'share_duplicate', 'shares_off'];
+const FIELD_CODES = ['invalid_root_key', 'invalid_share', 'share_duplicate', 'share_other_set'];
 
 function fieldCode(err: unknown): string | undefined {
   if (!(err instanceof ApiError)) return undefined;
@@ -134,7 +134,9 @@ export function UnsealPage() {
 
   const threshold = status?.threshold ?? 0;
   const provided = status?.provided ?? 0;
-  const shares = mode === 'share' && threshold > 0;
+  // Shares handed out before a custody switch still unseal, so shares can be
+  // entered even while the root key is kept whole.
+  const shares = mode === 'share';
   const code = fieldCode(unseal.error);
   const fieldError = empty
     ? shares
@@ -182,7 +184,7 @@ export function UnsealPage() {
       </div>
       <form className={styles.form} onSubmit={onSubmit} noValidate>
         {formError && <ErrorBanner>{formError}</ErrorBanner>}
-        {shares && (
+        {shares && threshold > 0 && (
           <p className={styles.progress} aria-live="polite">
             已输入 {provided} / {threshold} 个分片
           </p>
@@ -215,18 +217,16 @@ export function UnsealPage() {
         >
           {shares ? '输入分片' : '解封'}
         </Button>
-        {threshold > 0 && (
-          <div className={styles.links}>
-            <Button variant="link" size="sm" onClick={() => switchMode(shares ? 'key' : 'share')}>
-              {shares ? '改为输入完整根密钥' : '改为输入根密钥分片'}
+        <div className={styles.links}>
+          <Button variant="link" size="sm" onClick={() => switchMode(shares ? 'key' : 'share')}>
+            {shares ? '改为输入完整根密钥' : '改为输入根密钥分片'}
+          </Button>
+          {shares && provided > 0 && (
+            <Button variant="link" size="sm" pending={reset.isPending} onClick={() => reset.mutate({})}>
+              清除已输入的分片
             </Button>
-            {shares && provided > 0 && (
-              <Button variant="link" size="sm" pending={reset.isPending} onClick={() => reset.mutate({})}>
-                清除已输入的分片
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </form>
     </EntryPage>
   );

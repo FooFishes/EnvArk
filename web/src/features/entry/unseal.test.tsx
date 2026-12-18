@@ -16,8 +16,13 @@ describe('解封', () => {
     const { user, router } = renderApp('/');
     await waitFor(() => expect(router.state.location.pathname).toBe('/unseal'));
     await signIn(user);
+    await screen.findByLabelText('根密钥');
+    // Shares handed out before switching to a whole root key still unseal.
+    await user.click(screen.getByRole('button', { name: '改为输入根密钥分片' }));
+    expect(await screen.findByLabelText('分片')).toBeTruthy();
+    expect(screen.queryByText(/已输入 \d+ \/ \d+ 个分片/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: '改为输入完整根密钥' }));
     const field = await screen.findByLabelText('根密钥');
-    expect(screen.queryByRole('button', { name: '改为输入根密钥分片' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '解封' }));
     expect(await screen.findByText('根密钥不能为空')).toBeTruthy();

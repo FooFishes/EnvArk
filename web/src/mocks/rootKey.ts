@@ -185,7 +185,6 @@ export const rootKeyHandlers = [
       record(st.unsealAdmin, 'instance.unseal', { method: 'key' });
       return HttpResponse.json<UnsealStatus>(status());
     }
-    if (st.threshold === 0) return invalid('body.share', 'shares_off');
     if (norm(share).length !== 53) {
       record(st.unsealAdmin, 'instance.unseal', { method: 'shares' }, 'failure');
       return invalid('body.share', 'invalid_share');
