@@ -9,7 +9,8 @@ describe('project list', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getByRole('link', { name: /payment-api/ })).toBeTruthy();
     expect(screen.getByText('6 个项目')).toBeTruthy();
-    expect(within(table).getByText(/^被 \d+ 个项目引用$/)).toBeTruthy();
+    // 「被引用」 with the number of projects that reference it.
+    expect(within(table).getByText(/^被引用（\d+）$/)).toBeTruthy();
 
     await user.type(screen.getByLabelText('筛选项目'), 'pay');
     await waitFor(() => expect(within(table).queryByRole('link', { name: /web-app/ })).toBeNull());

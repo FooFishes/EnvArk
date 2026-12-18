@@ -112,7 +112,7 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
                       <span className={styles.name} {...morphSource(morphPath(org, 'projects', p.name))}>
                         {p.name}
                       </span>
-                      {p.referrer_count > 0 && <Tag>被 {p.referrer_count} 个项目引用</Tag>}
+                      {p.referrer_count > 0 && <Tag>被引用（{p.referrer_count}）</Tag>}
                     </span>
                     {p.description && <span className={styles.desc}>{p.description}</span>}
                   </Link>
