@@ -5,7 +5,9 @@ server {
     root /usr/share/nginx/html;
 
     server_tokens off;
-    client_max_body_size 64m;
+    # Fits a batch of changes holding the largest file value (100 MiB, sent as
+    # base64); the server refuses anything larger with the file size limit.
+    client_max_body_size 150m;
 
     location /api/ {
         proxy_pass ${ENVARK_SERVER_URL};
