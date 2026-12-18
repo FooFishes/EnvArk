@@ -12,13 +12,14 @@ import {
 import type { RestoreStatus } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, dateTime, EMPTY } from '@/lib/format';
-import { Button, Field, layout, Textarea } from '@/ui';
+import { Button, Field, Input, layout, Textarea } from '@/ui';
 import { EntryPage, ErrorBanner, entryStyles, Stepper } from './EntryLayout';
 import {
   hasPrivateKey,
   kitFingerprint,
   MAX_SNAPSHOT,
   readSnapshot,
+  recoveryCode,
   type SnapshotInfo,
   sameFingerprint,
   stepOf,
@@ -27,6 +28,7 @@ import styles from './restore.module.css';
 
 const STEPS = ['上传快照包', '上传急救恢复卡', '恢复数据'];
 const POLL_MS = 500;
+const CODE_INVALID = '根密钥恢复码格式不正确';
 
 interface Kit {
   file: File;
@@ -43,6 +45,10 @@ export function SetupRestorePage() {
   const [backupKey, setBackupKey] = useState('');
   const [keyError, setKeyError] = useState<string>();
   const [kit, setKit] = useState<Kit | null>(null);
+  /** The recovery code typed in place of the kit file. */
+  const [typing, setTyping] = useState(false);
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState<string>();
   /** An error the server returned for the files, shown at the step that fixes it. */
   const [serverError, setServerError] = useState<{ step: number; code: string } | null>(null);
 
@@ -124,15 +130,27 @@ export function SetupRestorePage() {
   };
 
   const begin = () => {
-    if (!snapshot || !kit || kitError) return;
+    if (!snapshot) return;
+    const backup = snapshot.info.encrypted ? { backup_key: backupKey.trim() } : {};
+    if (typing) {
+      const typed = recoveryCode(code);
+      if (!typed) {
+        setCodeError(CODE_INVALID);
+        return;
+      }
+      setServerError(null);
+      start.mutate({ body: { snapshot: snapshot.file, recovery_code: typed, ...backup } });
+      return;
+    }
+    if (!kit || kitError) return;
     setServerError(null);
-    start.mutate({
-      body: {
-        snapshot: snapshot.file,
-        recovery_kit: kit.file,
-        ...(snapshot.info.encrypted ? { backup_key: backupKey.trim() } : {}),
-      },
-    });
+    start.mutate({ body: { snapshot: snapshot.file, recovery_kit: kit.file, ...backup } });
+  };
+
+  const switchKit = () => {
+    setTyping(!typing);
+    setServerError(null);
+    setCodeError(undefined);
   };
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -205,19 +223,50 @@ export function SetupRestorePage() {
           {step === 1 && (
             <>
               <h2 id={titleId} className={entryStyles.sectionTitle}>
-                选择急救恢复卡
+                {typing ? '输入根密钥恢复码' : '选择急救恢复卡'}
               </h2>
               {(stepError || otherError) && <ErrorBanner>{stepError ?? otherError}</ErrorBanner>}
-              <FilePicker
-                label="急救恢复卡"
-                accept=".txt,text/plain"
-                icon={<FileKey size={20} strokeWidth={1.8} />}
-                file={kit?.file}
-                hint="初始化源实例时下载的 envark-recovery-kit.txt"
-                meta={kit?.fingerprint && !kitError ? `急救恢复卡，实例指纹 ${kit.fingerprint}` : undefined}
-                error={kitError}
-                onChoose={(f) => void chooseKit(f)}
-              />
+              {typing ? (
+                <Field
+                  label="根密钥恢复码"
+                  hint="急救恢复卡上的根密钥恢复码，不区分大小写，可以省略分隔符"
+                  error={codeError}
+                >
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      size="lg"
+                      mono
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby={describedBy}
+                      invalid={invalid}
+                      value={code}
+                      onChange={(e) => {
+                        setCode(e.target.value);
+                        setCodeError(undefined);
+                        setServerError(null);
+                      }}
+                    />
+                  )}
+                </Field>
+              ) : (
+                <FilePicker
+                  label="急救恢复卡"
+                  accept=".txt,text/plain"
+                  icon={<FileKey size={20} strokeWidth={1.8} />}
+                  file={kit?.file}
+                  hint="初始化源实例时下载的 envark-recovery-kit.txt"
+                  meta={kit?.fingerprint && !kitError ? `急救恢复卡，实例指纹 ${kit.fingerprint}` : undefined}
+                  error={kitError}
+                  onChoose={(f) => void chooseKit(f)}
+                />
+              )}
+              <div className={styles.alternative}>
+                <Button variant="link" size="sm" onClick={switchKit} disabled={start.isPending}>
+                  {typing ? '改为上传急救恢复卡' : '改为输入根密钥恢复码'}
+                </Button>
+              </div>
               {snapshot && (
                 <dl className={entryStyles.props}>
                   <dt>快照包</dt>
@@ -252,7 +301,7 @@ export function SetupRestorePage() {
                 variant="primary"
                 size="lg"
                 pending={start.isPending}
-                disabled={!kit || Boolean(kitError)}
+                disabled={typing ? !code.trim() || Boolean(codeError) : !kit || Boolean(kitError)}
               >
                 开始恢复
               </Button>

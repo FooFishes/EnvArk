@@ -139,3 +139,8 @@
   color: var(--ink-3);
   font: var(--text-caption);
 }
+
+/* The link that switches between the recovery kit file and its typed code. */
+.alternative {
+  display: flex;
+}

@@ -69,6 +69,16 @@ export function sameFingerprint(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+/**
+ * The root key recovery code as the server takes it, or undefined when the
+ * text is not one: 52 characters of Base32, in any case, with or without the
+ * separators between groups.
+ */
+export function recoveryCode(text: string): string | undefined {
+  const clean = text.replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z2-7]{52}$/.test(clean) ? clean : undefined;
+}
+
 /** Whether a pasted text holds an age private key: a line starting with AGE-SECRET-KEY-. */
 export function hasPrivateKey(text: string): boolean {
   return text.split('\n').some((l) => l.trim().toUpperCase().startsWith('AGE-SECRET-KEY-'));

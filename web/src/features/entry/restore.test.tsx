@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 import { db, resetDB } from '@/mocks/handlers';
+import { server } from '@/test/setup';
 
 const FINGERPRINT = 'SHA256:9c41 7ad2 03fe 6b18';
 
@@ -33,6 +34,9 @@ const kitFile = (fingerprint = FINGERPRINT) =>
     { type: 'text/plain' },
   );
 
+/** A root key recovery code as a recovery kit prints it. */
+const CODE = 'MFRG-GZDF-MZTW-Q2LK-NNWG-23TP-OBYX-E43U-OV3H-O6LZ-PIYT-EMZU-GU3D';
+
 /** The fresh instance's restore page; nobody is logged in. */
 function open() {
   resetDB(false);
@@ -63,6 +67,34 @@ describe('从快照恢复', () => {
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
+  });
+
+  it('restores with the recovery code typed in place of the kit', async () => {
+    const { user } = open();
+    let sent: FormData | undefined;
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/setup/restore'))
+        sent = await request.clone().formData();
+    });
+    await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
+    await user.click(await screen.findByRole('button', { name: '下一步' }));
+
+    await user.click(await screen.findByRole('button', { name: '改为输入根密钥恢复码' }));
+    expect(screen.getByRole('heading', { name: '输入根密钥恢复码' })).toBeTruthy();
+    const input = screen.getByLabelText('根密钥恢复码');
+    await user.type(input, 'abcd-efgh');
+    await user.click(screen.getByRole('button', { name: '开始恢复' }));
+    expect(await screen.findByText('根密钥恢复码格式不正确')).toBeTruthy();
+    expect(db.initialized).toBe(false);
+
+    // Lower case, without separators.
+    await user.clear(input);
+    await user.type(input, CODE.toLowerCase().replaceAll('-', ''));
+    await user.click(screen.getByRole('button', { name: '开始恢复' }));
+    expect(await screen.findByRole('heading', { name: '恢复完成' }, { timeout: 5000 })).toBeTruthy();
+    expect(sent?.get('recovery_code')).toBe(CODE.replaceAll('-', ''));
+    expect(sent?.has('recovery_kit')).toBe(false);
+    server.events.removeAllListeners();
   });
 
   it('rejects a file that is not a snapshot, or one from a newer version', async () => {

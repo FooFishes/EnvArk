@@ -555,16 +555,31 @@ export const backupHandlers = [
     const form = await request.formData();
     const snapshot = form.get('snapshot');
     const kitFile = form.get('recovery_kit');
+    const code = form.get('recovery_code');
     const backupKey = form.get('backup_key');
     if (!(snapshot instanceof Blob)) return problem(422, 'snapshot_missing');
-    if (!(kitFile instanceof Blob)) return problem(422, 'kit_missing');
-    const kit = parseKit(await kitFile.text());
-    if (!kit) return problem(422, 'kit_invalid');
+    let kit: { fingerprint: string } | undefined;
+    if (kitFile instanceof Blob) {
+      const parsed = parseKit(await kitFile.text());
+      if (!parsed) return problem(422, 'kit_invalid');
+      kit = parsed;
+    } else if (typeof code === 'string' && code.trim()) {
+      // A typed code names no instance; any well-formed one matches here.
+      if (!/^[A-Z2-7]{52}$/.test(code.replace(/[\s-]/g, '').toUpperCase()))
+        return problem(422, 'kit_code_invalid');
+    } else {
+      return problem(422, 'kit_missing');
+    }
     if (typeof backupKey === 'string' && backupKey.trim() && !/^AGE-SECRET-KEY-/m.test(backupKey))
       return problem(422, 'backup_key_invalid');
 
     const head = await snapshot.slice(0, 64 * 1024).text();
-    let source = { version: 'v1.0.0', fingerprint: kit.fingerprint, rows: 1200, schema: 3 };
+    let source = {
+      version: 'v1.0.0',
+      fingerprint: kit?.fingerprint ?? 'SHA256:9c41 7ad2 03fe 6b18',
+      rows: 1200,
+      schema: 3,
+    };
     if (head.startsWith('age-encryption.org/v1\n')) {
       if (typeof backupKey !== 'string' || !backupKey.trim()) return problem(422, 'backup_key_required');
       if (backupKey.includes('WRONG')) return problem(422, 'backup_key_mismatch');
@@ -589,7 +604,8 @@ export const backupHandlers = [
       } catch {
         return problem(422, 'snapshot_invalid');
       }
-      if (normalize(source.fingerprint) !== normalize(kit.fingerprint)) return problem(422, 'kit_mismatch');
+      if (kit && normalize(source.fingerprint) !== normalize(kit.fingerprint))
+        return problem(422, 'kit_mismatch');
     }
     state.restore = {
       state: 'running',
