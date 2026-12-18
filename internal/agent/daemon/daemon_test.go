@@ -531,9 +531,47 @@ func TestHostedCertificateNeedsItsPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
-	if res.OK || !strings.Contains(res.Error, "password_key JKS_PW") {
+	if res.OK || res.Error != ".envark.yaml 中证书 api 的 password_key JKS_PW 不在 web/dev 环境中，或不是可以读取的文本值" {
 		t.Fatalf("link without the password: %+v", res)
 	}
+	if _, err := os.Lstat(filepath.Join(dir, ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a refused link left a .env behind")
+	}
+}
+
+// A linked project whose new binding envarkd refuses goes on with the
+// binding it had: envark link puts .envark.yaml back as it was.
+func TestRefusedRelinkKeepsTheBinding(t *testing.T) {
+	d, fs, dir, ctx := setup(t)
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
+		t.Skip("link failed here: " + res.Error)
+	}
+	old, err := project.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := project.Save(dir, &project.Config{
+		Server: fs.url, Org: "acme", Project: "web", Environment: "dev",
+		Certs: []project.CertExport{{Cert: "api", Path: "api.jks", Format: "jks", PasswordKey: "JKS_PW"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); res.OK {
+		t.Fatalf("relink without the password: %+v", res)
+	}
+	if err := project.Save(dir, old); err != nil {
+		t.Fatal(err)
+	}
+	fs.set(text("/", "API_KEY", "after"), api.Value{Folder: "/", Key: "TLS", ValueType: "file", File: []byte("PEM-1"), FileName: ptr("tls.pem")})
+	d.kickAll()
+	eventually(t, 5*time.Second, func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, ".env"))
+		return err == nil && strings.Contains(string(data), "API_KEY='after'")
+	}, "the earlier binding is read again")
+	if st := d.status(); len(st.Links) != 1 || len(st.Links[0].Notices) != 0 || st.Links[0].Error != "" {
+		t.Fatalf("status %+v", st.Links)
+	}
+	d.unlink(dir)
 }
 
 func TestLinkNamesTheKeysLeftOut(t *testing.T) {

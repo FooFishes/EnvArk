@@ -27,6 +27,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/daemon"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
+	"github.com/FooFishes/EnvArk/internal/agent/project"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
@@ -400,6 +401,40 @@ func TestIntegrationCLIToolsLink(t *testing.T) {
 		t.Fatalf("the developer's .env is excluded from Git:\n%s", exclude)
 	}
 	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+
+	// envarkd refuses the binding, here a hosted certificate the project does
+	// not have: the terminal names it, and every file stays as it was.
+	if err := project.Save(repo, &project.Config{
+		Server: srv.URL, Org: org, Project: "web", Environment: "dev",
+		Certs: []project.CertExport{{Cert: "nope", Path: "tls/nope.pem"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	yamlBefore, _ := os.ReadFile(filepath.Join(repo, ".envark.yaml"))
+	excludeBefore, _ := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	out.Reset()
+	errOut.Reset()
+	if code := e.execute(context.Background(), []string{"envark", "link", "--env-file", "local.env"}); code == 0 ||
+		!strings.Contains(errOut.String(), "找不到项目 web 中的托管证书 nope") || strings.Contains(errOut.String(), "envarkd：") {
+		t.Fatalf("link to a missing certificate: %d\n%s\n%s", code, out, errOut)
+	}
+	if strings.Contains(out.String(), "已写入") {
+		t.Fatalf("a refused link reports files written:\n%s", out)
+	}
+	if yamlAfter, _ := os.ReadFile(filepath.Join(repo, ".envark.yaml")); string(yamlAfter) != string(yamlBefore) {
+		t.Fatalf(".envark.yaml changed by a refused link:\n%s", yamlAfter)
+	}
+	if excludeAfter, _ := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude")); string(excludeAfter) != string(excludeBefore) {
+		t.Fatalf(".git/info/exclude changed by a refused link:\n%s", excludeAfter)
+	}
+	for _, p := range []string{"local.env", ".env", "tls"} {
+		if _, err := os.Lstat(filepath.Join(repo, p)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s left behind by a refused link", p)
+		}
+	}
+	if err := os.Remove(filepath.Join(repo, ".envark.yaml")); err != nil {
 		t.Fatal(err)
 	}
 

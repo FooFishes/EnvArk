@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/dotenv"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
 	"github.com/FooFishes/EnvArk/internal/agent/runenv"
+	"github.com/FooFishes/EnvArk/internal/agent/usererr"
 )
 
 // sync reads a linked environment and rewrites its files in the store.
@@ -48,10 +50,10 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 	defer cancel()
 	values, err := c.api.ReadValues(ctx, cfg.Org, cfg.Project, cfg.Environment, cfg.FolderOrRoot())
 	if err != nil {
-		return synced{}, err
+		return synced{}, readFailed(err, cfg)
 	}
 	if d.isLocked() {
-		return synced{}, errors.New("the session is locked; files are written again on unlock")
+		return synced{}, errors.New("系统已锁屏，解锁后重新写入密钥文件")
 	}
 	filesDir := d.Store.Path(l.id, "files")
 	vars := runenv.FromValues(values.Values, filesDir)
@@ -59,12 +61,12 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 	// File values first, so the .env never names a file not yet written.
 	for key, f := range vars.Files {
 		if err := d.Store.Write(filepath.Join(l.id, "files", key, f.Name), f.Content); err != nil {
-			return synced{}, err
+			return synced{}, writeFailed(err)
 		}
 		d.removeOthers(filepath.Join(filesDir, key), f.Name)
 	}
 	if err := d.writeSecretsDir(l, cfg, vars); err != nil {
-		return synced{}, err
+		return synced{}, writeFailed(err)
 	}
 	text := map[string]string{}
 	for _, v := range vars.Vars {
@@ -77,7 +79,7 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 		return synced{}, err
 	}
 	if err := d.Store.Write(filepath.Join(l.id, ".env"), dotenv.Render(vars.Vars)); err != nil {
-		return synced{}, err
+		return synced{}, writeFailed(err)
 	}
 	d.removeOthers(filesDir, keysOf(vars.Files)...)
 	for _, s := range vars.Skipped {
@@ -89,6 +91,22 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 	// envark link and envark status show these in the terminal.
 	notices = append(runenv.Warnings(values.UnreadableKeys(), vars.Skipped, "未写入 .env"), notices...)
 	return synced{vars: len(vars.Vars), notices: notices}, nil
+}
+
+// readFailed words a failed read of the linked environment, keeping its
+// cause: a refused read ends access, see accessEnded.
+func readFailed(err error, cfg *project.Config) error {
+	if e := usererr.Server(err, cfg); e != err {
+		return e
+	}
+	if errors.Is(err, creds.ErrNotLoggedIn) {
+		return usererr.Wrap(err, "没有登录或登录已失效：先执行 envark login")
+	}
+	return usererr.Wrapf(err, "读取 %s/%s 环境失败：%v", cfg.Project, cfg.Environment, err)
+}
+
+func writeFailed(err error) error {
+	return usererr.Wrapf(err, "写入密钥文件失败：%v", err)
 }
 
 // composeDir is the store directory the project's secrets_dir links to.

@@ -22,9 +22,9 @@ const keychainService = "envark"
 var (
 	// ErrNoKeychain means the system has no usable keychain. The login is
 	// refused rather than written to a plain file.
-	ErrNoKeychain = errors.New("no system keychain is available")
+	ErrNoKeychain = errors.New("系统没有可用的钥匙串")
 	// ErrNotLoggedIn means the keychain holds no login for the server.
-	ErrNotLoggedIn = errors.New("not logged in")
+	ErrNotLoggedIn = errors.New("没有登录")
 )
 
 // Saved is what the keychain keeps for a server.

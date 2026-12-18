@@ -63,7 +63,7 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	id, secret := getenv(EnvClientID), getenv(EnvClientSecret)
 	if id != "" || secret != "" {
 		if id == "" || secret == "" {
-			return nil, "", false, errors.New(EnvClientID + " and " + EnvClientSecret + " must be set together")
+			return nil, "", false, errors.New(EnvClientID + " 与 " + EnvClientSecret + " 要同时设置")
 		}
 		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
 			return client.LoginAppRole(ctx, id, secret)
@@ -78,17 +78,17 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	jwt, jwtFile := getenv(EnvOIDCToken), getenv(EnvOIDCTokenFile)
 	if jwt != "" || jwtFile != "" {
 		if jwt != "" && jwtFile != "" {
-			return nil, "", false, errors.New("set " + EnvOIDCToken + " or " + EnvOIDCTokenFile + ", not both")
+			return nil, "", false, errors.New(EnvOIDCToken + " 与 " + EnvOIDCTokenFile + " 只能设置一个")
 		}
 		if org == "" {
-			return nil, "", false, errors.New("OIDC needs the organization: set " + EnvOrg + " or commit .envark.yaml")
+			return nil, "", false, errors.New("使用 OIDC 令牌需要组织：用 --org 指定，或设置 " + EnvOrg + "，或提交 .envark.yaml")
 		}
 		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
 			t := jwt
 			if jwtFile != "" {
 				data, err := os.ReadFile(jwtFile)
 				if err != nil {
-					return nil, fmt.Errorf("reading %s: %w", EnvOIDCTokenFile, err)
+					return nil, fmt.Errorf("读取 %s 失败：%w", EnvOIDCTokenFile, err)
 				}
 				t = strings.TrimSpace(string(data))
 			}
@@ -98,7 +98,7 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	reqURL, reqToken := getenv(envGitHubRequestURL), getenv(envGitHubRequestToken)
 	if reqURL != "" && reqToken != "" {
 		if org == "" {
-			return nil, "", false, errors.New("GitHub Actions OIDC needs the organization: set " + EnvOrg + " or commit .envark.yaml")
+			return nil, "", false, errors.New("使用 GitHub Actions 的 OIDC 令牌需要组织：用 --org 指定，或设置 " + EnvOrg + "，或提交 .envark.yaml")
 		}
 		audience := getenv(EnvOIDCAudience)
 		if audience == "" {

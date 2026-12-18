@@ -27,6 +27,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/project"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 	"github.com/FooFishes/EnvArk/internal/agent/session"
+	"github.com/FooFishes/EnvArk/internal/agent/usererr"
 )
 
 // Timing of the change stream and of refreshes.
@@ -189,7 +190,7 @@ func (d *Daemon) handle(ctx context.Context, req ipc.Request) ipc.Response {
 	case ipc.OpLink, ipc.OpSync:
 		dir, err := filepath.Abs(req.Dir)
 		if err != nil || req.Dir == "" {
-			return ipc.Response{Code: ipc.CodeBadRequest, Error: "dir must be a project directory"}
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: "没有给出项目目录"}
 		}
 		l, err := d.link(ctx, dir)
 		if err != nil {
@@ -202,15 +203,15 @@ func (d *Daemon) handle(ctx context.Context, req ipc.Request) ipc.Response {
 	case ipc.OpUnlink:
 		dir, err := filepath.Abs(req.Dir)
 		if err != nil || req.Dir == "" {
-			return ipc.Response{Code: ipc.CodeBadRequest, Error: "dir must be a project directory"}
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: "没有给出项目目录"}
 		}
 		if !d.unlink(dir) {
-			return ipc.Response{Code: ipc.CodeNotLinked, Error: dir + " is not linked"}
+			return ipc.Response{Code: ipc.CodeNotLinked, Error: dir + " 的 .env 没有由 envarkd 托管"}
 		}
 		d.saveState()
 		return ipc.Response{OK: true}
 	}
-	return ipc.Response{Code: ipc.CodeBadRequest, Error: "unknown op " + req.Op}
+	return ipc.Response{Code: ipc.CodeBadRequest, Error: "envarkd 不认识这个请求：" + req.Op + "，envark 与 envarkd 的版本可能不一致"}
 }
 
 func failure(err error) ipc.Response {
@@ -292,11 +293,12 @@ func (d *Daemon) link(ctx context.Context, dir string) (*link, error) {
 	d.mu.Lock()
 	l := d.links[dir]
 	fresh := l == nil
+	var prev *project.Config
 	if fresh {
 		l = &link{dir: dir, id: linkID(dir), cfg: cfg, kick: make(chan struct{}, 1), done: make(chan struct{})}
 	} else {
 		l.mu.Lock()
-		l.cfg = cfg
+		prev, l.cfg = l.cfg, cfg
 		l.mu.Unlock()
 	}
 	d.mu.Unlock()
@@ -306,8 +308,18 @@ func (d *Daemon) link(ctx context.Context, dir string) (*link, error) {
 		err = d.placeLinks(l)
 	}
 	if err != nil {
+		// envark link puts .envark.yaml back as it was: a new project leaves
+		// no link behind, a linked one goes on with its earlier binding.
 		if fresh {
+			d.removeLinks(l)
+			l.syncMu.Lock()
 			_ = d.Store.WipeDir(l.id)
+			l.syncMu.Unlock()
+		} else {
+			l.mu.Lock()
+			l.cfg = prev
+			l.mu.Unlock()
+			kick(l)
 		}
 		return nil, err
 	}
@@ -326,23 +338,36 @@ func (d *Daemon) placeLinks(l *link) error {
 	cfg := l.config()
 	envLink := filepath.Join(l.dir, filepath.FromSlash(cfg.EnvFileOrDefault()))
 	if err := secretstore.Link(d.Store.Path(l.id, ".env"), envLink); err != nil {
-		return err
+		return linkFailed(err, envLink)
 	}
 	for _, ce := range cfg.Certs {
 		target, err := d.certTarget(l, ce)
 		if err != nil {
 			return err
 		}
-		if err := secretstore.Link(target, filepath.Join(l.dir, filepath.FromSlash(ce.Path))); err != nil {
-			return err
+		p := filepath.Join(l.dir, filepath.FromSlash(ce.Path))
+		if err := secretstore.Link(target, p); err != nil {
+			return linkFailed(err, p)
 		}
 	}
 	if cfg.SecretsDir != "" {
-		if err := secretstore.Link(d.Store.Path(l.id, composeDir), filepath.Join(l.dir, filepath.FromSlash(cfg.SecretsDir))); err != nil {
-			return err
+		p := filepath.Join(l.dir, filepath.FromSlash(cfg.SecretsDir))
+		if err := secretstore.Link(d.Store.Path(l.id, composeDir), p); err != nil {
+			return linkFailed(err, p)
 		}
 	}
 	return nil
+}
+
+// linkFailed words a link that could not be made in the project directory.
+func linkFailed(err error, path string) error {
+	if errors.Is(err, secretstore.ErrFileInTheWay) {
+		return usererr.Wrapf(err, "项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", path)
+	}
+	if errors.Is(err, secretstore.ErrDevModeOff) {
+		return err
+	}
+	return usererr.Wrapf(err, "无法在项目目录创建软链接 %s：%v", path, err)
 }
 
 // certFile is the stored file of a file value.
@@ -351,7 +376,7 @@ func (d *Daemon) certFile(l *link, key string) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		cfg := l.config()
-		return "", fmt.Errorf("certs: %s is not a readable file value in %s/%s", key, cfg.Project, cfg.Environment)
+		return "", fmt.Errorf(".envark.yaml 中 certs 的 %s 不在 %s/%s 环境中，或不是可以读取的文件类型的值", key, cfg.Project, cfg.Environment)
 	}
 	return filepath.Join(dir, entries[0].Name()), nil
 }
@@ -365,6 +390,18 @@ func (d *Daemon) unlink(dir string) bool {
 		return false
 	}
 	close(l.done)
+	d.removeLinks(l)
+	l.syncMu.Lock() // let a running read finish before wiping
+	if err := d.Store.WipeDir(l.id); err != nil {
+		d.Log.Warn("wiping an unlinked project", "dir", dir, "err", err)
+	}
+	l.syncMu.Unlock()
+	d.planStreams()
+	return true
+}
+
+// removeLinks removes the links placeLinks made in the project directory.
+func (d *Daemon) removeLinks(l *link) {
 	cfg := l.config()
 	_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(cfg.EnvFileOrDefault())), d.Store.Path(l.id, ".env"))
 	for _, ce := range cfg.Certs {
@@ -375,13 +412,6 @@ func (d *Daemon) unlink(dir string) bool {
 	if cfg.SecretsDir != "" {
 		_ = secretstore.Unlink(filepath.Join(l.dir, filepath.FromSlash(cfg.SecretsDir)), d.Store.Path(l.id, composeDir))
 	}
-	l.syncMu.Lock() // let a running read finish before wiping
-	if err := d.Store.WipeDir(l.id); err != nil {
-		d.Log.Warn("wiping an unlinked project", "dir", dir, "err", err)
-	}
-	l.syncMu.Unlock()
-	d.planStreams()
-	return true
 }
 
 // onSession wipes the files when the user leaves and rewrites them on return.

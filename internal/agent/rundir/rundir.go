@@ -28,7 +28,8 @@ func Dir() (string, error) {
 }
 
 // ErrNoMemoryDir means no memory-backed directory was found on Linux.
-var ErrNoMemoryDir = errors.New("no memory file system (tmpfs) found for secret files: XDG_RUNTIME_DIR, /run/user/<uid> and /dev/shm are missing or on disk")
+// envark and envarkd show its text as it is.
+var ErrNoMemoryDir = errors.New("找不到存放密钥文件的内存盘（tmpfs）：XDG_RUNTIME_DIR、/run/user/<uid> 与 /dev/shm 都不存在或不在内存中")
 
 // mkdirPrivate creates dir with mode 0700 if missing.
 func mkdirPrivate(dir string) error {

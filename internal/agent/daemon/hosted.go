@@ -10,6 +10,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/usererr"
 )
 
 // hostedPoll is how often envarkd checks the hosted certificates of linked
@@ -59,7 +60,7 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 		if ce.PasswordKey != "" {
 			v, ok := text[ce.PasswordKey]
 			if !ok {
-				return nil, fmt.Errorf("certs.%s: password_key %s is not a readable text value in %s/%s", ce.Cert, ce.PasswordKey, cfg.Project, cfg.Environment)
+				return nil, fmt.Errorf(".envark.yaml 中证书 %s 的 password_key %s 不在 %s/%s 环境中，或不是可以读取的文本值", ce.Cert, ce.PasswordKey, cfg.Project, cfg.Environment)
 			}
 			password = v
 		}
@@ -69,7 +70,7 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 		cur, err := c.GetCertificate(ctx, cfg.Org, cfg.Project, ce.Cert)
 		if err != nil {
 			d.wipeLostCert(l, file, err)
-			return nil, fmt.Errorf("certs.%s: %v", ce.Cert, err)
+			return nil, certFailed(err, ce, cfg)
 		}
 		w, ok := prev[id]
 		if _, statErr := os.Stat(file); ok && statErr == nil && w.version == cur.Current.Version && w.password == password {
@@ -84,10 +85,10 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 		})
 		if err != nil {
 			d.wipeLostCert(l, file, err)
-			return nil, fmt.Errorf("certs.%s: %v", ce.Cert, err)
+			return nil, certFailed(err, ce, cfg)
 		}
 		if err := d.Store.Write(filepath.Join(l.id, hostedDir, filepath.Base(file)), out.Content); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("写入托管证书 %s 失败：%v", ce.Cert, err)
 		}
 		w = hostedWritten{version: cur.Current.Version, password: password, keyless: !out.PrivateKey}
 		written[id] = w
@@ -101,6 +102,27 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 	l.hosted = written
 	l.mu.Unlock()
 	return notices, nil
+}
+
+// certFailed words a failure to download a hosted certificate. It drops the
+// status of the cause: a certificate that cannot be read does not end access
+// to the environment.
+func certFailed(err error, ce project.CertExport, cfg *project.Config) error {
+	switch api.Code(err) {
+	case "not_found":
+		return fmt.Errorf("找不到项目 %s 中的托管证书 %s，或没有查看权限：检查 .envark.yaml 的 certs", cfg.Project, ce.Cert)
+	case "forbidden":
+		return fmt.Errorf("没有下载托管证书 %s 的权限", ce.Cert)
+	case "format_unavailable":
+		return fmt.Errorf("托管证书 %s 不能导出为 %s：只有私钥的证书只能导出为 pem 或 base64", ce.Cert, ce.FormatOrDefault())
+	case "export_password_required":
+		return fmt.Errorf("托管证书 %s 导出为 %s 需要导出密码：在 .envark.yaml 中用 password_key 写明存放密码的键", ce.Cert, ce.FormatOrDefault())
+	case "export_password_too_short":
+		return fmt.Errorf("托管证书 %s 的导出密码至少 6 位：%s 的值太短", ce.Cert, ce.PasswordKey)
+	case "export_password_invalid":
+		return fmt.Errorf("托管证书 %s 的导出密码不能包含非 ASCII 字符：检查 %s 的值", ce.Cert, ce.PasswordKey)
+	}
+	return fmt.Errorf("下载托管证书 %s 失败：%s", ce.Cert, usererr.Server(err, nil).Error())
 }
 
 // wipeLostCert wipes a hosted certificate the credentials may no longer

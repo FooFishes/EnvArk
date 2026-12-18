@@ -136,7 +136,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	}
 	if auth {
 		if c.Auth == nil {
-			return nil, errors.New("not logged in")
+			return nil, errors.New("没有登录")
 		}
 		tok, err := c.Auth.Token(ctx)
 		if err != nil {

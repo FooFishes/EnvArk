@@ -19,6 +19,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/gitexclude"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/rundir"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 )
 
@@ -75,36 +76,27 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	if p := fileInTheWay(dir, next); p != "" {
 		return fmt.Errorf("项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", p)
 	}
-	if !sameConfig(cfg, next) {
-		if err := project.Save(dir, next); err != nil {
-			return err
-		}
-		fmt.Fprintf(e.stdout, "已写入 %s\n", filepath.Join(dir, project.FileName))
-	}
-	cfg = next
-
-	excluded := []string{filepath.Join(dir, filepath.FromSlash(cfg.EnvFileOrDefault()))}
-	for _, ce := range cfg.Certs {
-		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(ce.Path)))
-	}
-	if cfg.SecretsDir != "" {
-		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(cfg.SecretsDir)))
-	}
-	switch added, err := gitexclude.Add(excluded...); {
-	case errors.Is(err, gitexclude.ErrNoRepository):
-		fmt.Fprintln(e.stdout, "不在 Git 仓库中，没有写入排除规则")
-	case err != nil:
-		return fmt.Errorf("写入 .git/info/exclude 失败：%w", err)
-	case len(added) > 0:
-		fmt.Fprintf(e.stdout, "已写入 .git/info/exclude：%s\n", strings.Join(added, "、"))
-	}
-
-	res, err := e.callDaemon(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	// Whatever fails from here on, envarkd's refusal included (a password_key
+	// that is not in the environment, no permission, a missing certificate,
+	// envarkd that cannot start), leaves .envark.yaml and .git/info/exclude
+	// as they were: nothing is written unless the link succeeds.
+	var written []string
+	undo, err := e.writeBinding(dir, cfg, next, &written)
 	if err != nil {
 		return err
 	}
-	if !res.OK {
-		return daemonError(res)
+	res, err := e.callDaemon(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir})
+	if err == nil && !res.OK {
+		err = daemonError(res)
+	}
+	if err != nil {
+		if uerr := undo(); uerr != nil {
+			return fmt.Errorf("%w\n还原 .envark.yaml 与 .git/info/exclude 失败：%v", err, uerr)
+		}
+		return err
+	}
+	for _, w := range written {
+		fmt.Fprintln(e.stdout, w)
 	}
 	s := res.Links[0]
 	fmt.Fprintf(e.stdout, "已绑定 %s/%s 的 %s 环境（文件夹 %s），%d 个键\n%s → %s\n",
@@ -114,6 +106,112 @@ func (e *env) link(ctx context.Context, f *rootFlags, lf *linkFlags) error {
 	}
 	for _, n := range s.Notices {
 		fmt.Fprintf(e.stdout, "注意：%s\n", n)
+	}
+	return nil
+}
+
+// writeBinding writes .envark.yaml and the Git exclusions of next, noting
+// what it wrote. undo puts both files back as they were.
+func (e *env) writeBinding(dir string, cur, next *project.Config, written *[]string) (undo func() error, err error) {
+	yamlFile := filepath.Join(dir, project.FileName)
+	var snaps []*fileSnapshot
+	undo = func() error {
+		var errs []error
+		for i := len(snaps) - 1; i >= 0; i-- {
+			errs = append(errs, snaps[i].restore())
+		}
+		return errors.Join(errs...)
+	}
+	fail := func(err error) (func() error, error) {
+		if uerr := undo(); uerr != nil {
+			return nil, fmt.Errorf("%w\n还原 .envark.yaml 与 .git/info/exclude 失败：%v", err, uerr)
+		}
+		return nil, err
+	}
+	if !sameConfig(cur, next) {
+		snap, err := takeSnapshot(yamlFile)
+		if err != nil {
+			return nil, err
+		}
+		snaps = append(snaps, snap)
+		if err := project.Save(dir, next); err != nil {
+			return fail(err)
+		}
+		*written = append(*written, fmt.Sprintf("已写入 %s", yamlFile))
+	}
+
+	excluded := []string{filepath.Join(dir, filepath.FromSlash(next.EnvFileOrDefault()))}
+	for _, ce := range next.Certs {
+		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(ce.Path)))
+	}
+	if next.SecretsDir != "" {
+		excluded = append(excluded, filepath.Join(dir, filepath.FromSlash(next.SecretsDir)))
+	}
+	_, excludeFile, err := gitexclude.Repository(dir)
+	if errors.Is(err, gitexclude.ErrNoRepository) {
+		*written = append(*written, "不在 Git 仓库中，没有写入排除规则")
+		return undo, nil
+	}
+	if err != nil {
+		return fail(fmt.Errorf("写入 .git/info/exclude 失败：%w", err))
+	}
+	snap, err := takeSnapshot(excludeFile)
+	if err != nil {
+		return fail(fmt.Errorf("写入 .git/info/exclude 失败：%w", err))
+	}
+	snaps = append(snaps, snap)
+	added, err := gitexclude.Add(excluded...)
+	if err != nil {
+		return fail(fmt.Errorf("写入 .git/info/exclude 失败：%w", err))
+	}
+	if len(added) > 0 {
+		*written = append(*written, fmt.Sprintf("已写入 .git/info/exclude：%s", strings.Join(added, "、")))
+	}
+	return undo, nil
+}
+
+// fileSnapshot is a file as it was before envark link wrote it.
+type fileSnapshot struct {
+	path    string
+	existed bool
+	data    []byte
+	mode    fs.FileMode
+	// madeDirs are the parent directories that did not exist yet.
+	madeDirs []string
+}
+
+func takeSnapshot(path string) (*fileSnapshot, error) {
+	s := &fileSnapshot{path: path}
+	fi, err := os.Stat(path)
+	switch {
+	case err == nil:
+		if s.data, err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
+		s.existed, s.mode = true, fi.Mode().Perm()
+		return s, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	}
+	for d := filepath.Dir(path); ; d = filepath.Dir(d) {
+		if _, err := os.Stat(d); err == nil || filepath.Dir(d) == d {
+			break
+		}
+		s.madeDirs = append(s.madeDirs, d)
+	}
+	return s, nil
+}
+
+// restore puts the file back, or removes it and the directories made for it.
+func (s *fileSnapshot) restore() error {
+	if s.existed {
+		return os.WriteFile(s.path, s.data, s.mode)
+	}
+	if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, d := range s.madeDirs {
+		_ = os.Remove(d) // only when empty
 	}
 	return nil
 }
@@ -252,9 +350,10 @@ func (e *env) unlinkCmd(*rootFlags) *cobra.Command {
 func (e *env) callDaemon(ctx context.Context, req ipc.Request) (*ipc.Response, error) {
 	res, err := ipc.Call(ctx, req)
 	if !errors.Is(err, ipc.ErrNotRunning) {
-		return res, err
+		return res, callError(err)
 	}
-	if err := startDaemon(); err != nil {
+	proc, err := startDaemon()
+	if err != nil {
 		return nil, fmt.Errorf("envarkd 没有运行，也无法自动启动：%w", err)
 	}
 	deadline := time.Now().Add(10 * time.Second)
@@ -262,16 +361,37 @@ func (e *env) callDaemon(ctx context.Context, req ipc.Request) (*ipc.Response, e
 		res, err = ipc.Call(ctx, req)
 		if !errors.Is(err, ipc.ErrNotRunning) || time.Now().After(deadline) {
 			if errors.Is(err, ipc.ErrNotRunning) {
-				return nil, errors.New("envarkd 启动后没有响应，查看其日志：envarkd.log")
+				return nil, fmt.Errorf("envarkd 启动后没有响应，查看日志 %s", proc.log)
 			}
-			return res, err
+			return res, callError(err)
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case <-proc.exited:
+			// It may have quit because another envarkd started meanwhile.
+			if res, err = ipc.Call(ctx, req); err == nil {
+				return res, nil
+			}
+			reason := proc.reason()
+			if reason == "" {
+				reason = "查看日志 " + proc.log
+			}
+			return nil, fmt.Errorf("envarkd 启动失败：%s", reason)
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+}
+
+// callError words a failure to reach envarkd.
+func callError(err error) error {
+	if errors.Is(err, rundir.ErrNoMemoryDir) {
+		return fmt.Errorf("envarkd 无法启动：%v。改用 envark run 与 envark activate", err)
+	}
+	if err != nil {
+		return fmt.Errorf("无法连接 envarkd：%w", err)
+	}
+	return nil
 }
 
 // daemonError turns envarkd's refusal into a message.
@@ -282,9 +402,7 @@ func daemonError(res *ipc.Response) error {
 	case ipc.CodeNotLoggedIn:
 		return errors.New("envarkd 无法读取密钥：没有登录或登录已失效，先执行 envark login")
 	}
-	msg := res.Error
-	if strings.Contains(msg, secretstore.ErrFileInTheWay.Error()) {
-		return fmt.Errorf("项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", msg)
-	}
-	return fmt.Errorf("envarkd：%s", msg)
+	// envarkd words its other refusals for the terminal, naming the key,
+	// certificate or path involved.
+	return errors.New(res.Error)
 }

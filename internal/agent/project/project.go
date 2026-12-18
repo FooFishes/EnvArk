@@ -82,25 +82,25 @@ func (ce CertExport) FormatOrDefault() string {
 func (ce CertExport) validate() error {
 	switch {
 	case (ce.Key == "") == (ce.Cert == ""):
-		return fmt.Errorf("certs: each entry names either key or cert")
+		return errors.New("certs 的每一项都要写明 key 或 cert 中的一个")
 	case ce.Key != "" && !ValidKey(ce.Key):
-		return fmt.Errorf("certs: %q is not a valid key", ce.Key)
+		return fmt.Errorf("certs 中的键名 %s 不正确", ce.Key)
 	case ce.Key != "" && (ce.Format != "" || ce.PasswordKey != ""):
-		return fmt.Errorf("certs.%s: format and password_key apply to cert entries only", ce.Key)
+		return fmt.Errorf("certs 中的 %s：format 与 password_key 只能用在 cert 项上", ce.Key)
 	case ce.Cert != "" && !ValidName(ce.Cert):
-		return fmt.Errorf("certs: %q is not a valid certificate name", ce.Cert)
+		return fmt.Errorf("certs 中的证书名称 %s 不正确", ce.Cert)
 	case ce.Cert != "" && !slices.Contains(CertFormats, ce.FormatOrDefault()):
-		return fmt.Errorf("certs.%s: format %q is not one of pem, pkcs12, jks, base64", ce.Cert, ce.Format)
+		return fmt.Errorf("certs 中的 %s：format 只能是 pem、pkcs12、jks 或 base64，不能是 %s", ce.Cert, ce.Format)
 	case ce.PasswordKey != "" && !ValidKey(ce.PasswordKey):
-		return fmt.Errorf("certs.%s: %q is not a valid key", ce.Cert, ce.PasswordKey)
+		return fmt.Errorf("certs 中的 %s：password_key 的键名 %s 不正确", ce.Cert, ce.PasswordKey)
 	case (ce.Format == "pkcs12" || ce.Format == "jks") && ce.PasswordKey == "":
-		return fmt.Errorf("certs.%s: %s needs password_key, the key holding the export password", ce.Cert, ce.Format)
+		return fmt.Errorf("certs 中的 %s：格式为 %s 时要用 password_key 写明存放导出密码的键", ce.Cert, ce.Format)
 	}
 	return nil
 }
 
 // ErrNotFound means no .envark.yaml exists in the directory or above it.
-var ErrNotFound = errors.New("no " + FileName + " in this directory or above")
+var ErrNotFound = errors.New("找不到 " + FileName)
 
 // FolderOrRoot is the bound folder, "/" when unset.
 func (c *Config) FolderOrRoot() string {
@@ -125,13 +125,13 @@ func (c *Config) Validate() error {
 	}
 	switch {
 	case !ValidName(c.Org):
-		return fmt.Errorf("org %q is not a valid organization slug", c.Org)
+		return fmt.Errorf("组织标识 %q 不正确", c.Org)
 	case !ValidName(c.Project):
-		return fmt.Errorf("project %q is not a valid project name", c.Project)
+		return fmt.Errorf("项目名称 %q 不正确", c.Project)
 	case !ValidName(c.Environment):
-		return fmt.Errorf("environment %q is not a valid environment name", c.Environment)
+		return fmt.Errorf("环境名称 %q 不正确", c.Environment)
 	case c.Folder != "" && !ValidFolderPath(c.Folder):
-		return fmt.Errorf("folder %q is not a valid folder path", c.Folder)
+		return fmt.Errorf("文件夹路径 %q 不正确", c.Folder)
 	}
 	if err := validRelPath("env_file", c.EnvFileOrDefault()); err != nil {
 		return err
@@ -144,22 +144,22 @@ func (c *Config) Validate() error {
 		}
 		dir = path.Clean(c.SecretsDir)
 		if under(path.Clean(c.EnvFileOrDefault()), dir) {
-			return fmt.Errorf("env_file: %q is inside secrets_dir", c.EnvFileOrDefault())
+			return fmt.Errorf("env_file 的 %s 不能放在 secrets_dir 中", c.EnvFileOrDefault())
 		}
 	}
 	for _, ce := range c.Certs {
 		if err := ce.validate(); err != nil {
 			return err
 		}
-		if err := validRelPath("certs."+ce.Name(), ce.Path); err != nil {
+		if err := validRelPath("certs 中 "+ce.Name()+" 的导出路径", ce.Path); err != nil {
 			return err
 		}
 		p := path.Clean(ce.Path)
 		if dir != "" && under(p, dir) {
-			return fmt.Errorf("certs.%s: path %q is inside secrets_dir", ce.Name(), ce.Path)
+			return fmt.Errorf("certs 中的 %s：导出路径 %s 不能放在 secrets_dir 中", ce.Name(), ce.Path)
 		}
 		if seen[p] {
-			return fmt.Errorf("certs.%s: path %q is used twice", ce.Name(), ce.Path)
+			return fmt.Errorf("certs 中的 %s：导出路径 %s 重复", ce.Name(), ce.Path)
 		}
 		seen[p] = true
 	}
@@ -176,7 +176,7 @@ func ValidServer(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("server %q is not an http(s) address", s)
+		return fmt.Errorf("服务端地址 %s 不是 http(s) 地址", s)
 	}
 	return nil
 }
@@ -189,11 +189,11 @@ func NormalizeServer(s string) string {
 // validRelPath accepts a slash-separated path inside the project directory.
 func validRelPath(field, p string) error {
 	if p == "" || strings.ContainsRune(p, '\\') || path.IsAbs(p) || filepath.IsAbs(p) || filepath.VolumeName(p) != "" {
-		return fmt.Errorf("%s: %q must be a relative path with / separators", field, p)
+		return fmt.Errorf("%s 的 %s 要写成以 / 分隔的相对路径", field, p)
 	}
 	clean := path.Clean(p)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || clean == ".git" || strings.HasPrefix(clean, ".git/") {
-		return fmt.Errorf("%s: %q must stay inside the project directory", field, p)
+		return fmt.Errorf("%s 的 %s 必须在项目目录内", field, p)
 	}
 	return nil
 }
@@ -211,11 +211,11 @@ func Load(dir string) (*Config, error) {
 	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("%s: %w", FileName, err)
+		return nil, fmt.Errorf("%s 的格式不正确：%w", filepath.Join(dir, FileName), err)
 	}
 	c.Server = NormalizeServer(c.Server)
 	if err := c.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", FileName, err)
+		return nil, fmt.Errorf("%s：%w", filepath.Join(dir, FileName), err)
 	}
 	return &c, nil
 }

@@ -11,7 +11,7 @@ sections:
     pending: ["d130d91387d8", "7111e356c71f", "3cc14ab807ac", "4f95296db286", "45564cc25936"]
   link:
     confirmed_hash: "41ffbbd9a221"
-    pending: ["479e2d7872c9", "027328116ee4", "e51f01569067"]
+    pending: ["479e2d7872c9", "761326328087", "7c1b478757d6", "027328116ee4", "e51f01569067", "c9fe21aaf150", "367ee2d633db", "6795cfdf9eb0", "196069255ed8"]
   run:
     confirmed_hash: "c7ac41131bcf"
     pending: ["c1118a6e6480", "1583e0ca7836", "24871574a9f8", "144b07e0a996", "5803fb2e4829"]
@@ -63,6 +63,10 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 - 项目目录不在 Git 仓库中时，`envark link` 照常绑定，终端提示没有写入排除规则。
 - 项目目录中已有普通的 `.env` 文件时，`envark link` 执行失败，`envarkd` 不覆盖该文件。
   - `envark link` 失败时不写入任何文件，`.envark.yaml` 与 `.git/info/exclude` 都保持原样。
+- `envarkd` 拒绝绑定时，`envark link` 把 `.envark.yaml` 与 `.git/info/exclude` 还原为执行前的内容，项目目录中不留下 `.env` 软链接。
+  - `envarkd` 拒绝绑定的情况包括：`password_key` 写明的键不在绑定的环境中、没有读取环境的权限、找不到托管证书、证书不能按 `format` 导出、`envarkd` 无法启动。
+  - 终端写明失败的原因，以及涉及的键、证书或路径。
+- 已绑定的项目目录再次执行 `envark link` 失败时，`envarkd` 继续按原来的 `.envark.yaml` 维护 `.env`。
 - `.env` 与证书的导出路径都必须在项目目录内。
 - `.envark.yaml` 的 `certs` 可以列出项目中的托管证书，每一项写明证书名称（`cert`）、导出路径（`path`）与格式（`format`）。
   - 格式为 `pem`、`pkcs12`、`jks` 或 `base64`，没有写明时为 `pem`。
@@ -85,6 +89,7 @@ EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入
 - `envarkd` 把密钥写入内存盘（例如 `/run/user/$UID`），并在项目目录创建指向该文件的 `.env` 软链接。
 - 机器关机或断电时，密钥文件随内存盘一起消失。
 - Linux 与 WSL2 上找不到可用的内存盘时，`envarkd` 启动失败。
+  - `envark link` 自动启动的 `envarkd` 启动失败时，终端显示「envarkd 启动失败」与失败的原因。
 - macOS 上，`envarkd` 创建一个 {32} MiB 的内存盘存放密钥文件，`envarkd` 退出时推出该内存盘。
 - `envarkd` 退出时，覆写并删除内存盘中的密钥文件。
 
@@ -118,6 +123,10 @@ Windows 没有通用的用户内存盘，`envarkd` 把密钥存放在仅当前�
 - 命令行登录被吊销、权限被收回或环境被删除时，`envarkd` 删除该项目的密钥文件。
 - 变更推送连接每 {20} 秒重新验证一次凭据，凭据失效或权限被收回时，服务端断开连接，不再推送相应变更。
 - `envarkd` 与服务端重新建立连接后，重新读取全部已绑定的环境。
+- 成员收回或改动绑定所用身份的路径策略时，服务端在下一次重新验证凭据时通知 `envarkd` 重新读取全部已绑定的环境，并断开连接。
+  - `envarkd` 不再能读取的键从 `.env` 与 Docker Compose 文件密钥的目录中删除。
+- 绑定所用的身份不能再下载某张托管证书，或该证书被删除时，`envarkd` 删除该证书的导出路径指向的文件。
+- 同步失败时，`envark status` 显示最近一次失败的原因，写明涉及的键、证书或路径。
 
 ### Docker Compose 文件密钥 {#compose}
 

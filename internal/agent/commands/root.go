@@ -16,6 +16,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/agent/usererr"
 )
 
 // exitCode ends envark with a code without printing anything, e.g. the
@@ -167,39 +168,4 @@ func (e *env) signedClient(server, org string) (*api.Client, creds.Kind, error) 
 }
 
 // explain turns server errors into messages that name the cause.
-func explain(err error, cfg *project.Config) error {
-	if err == nil {
-		return nil
-	}
-	switch api.Code(err) {
-	case "unauthenticated":
-		return errors.New("登录已失效或已被吊销：重新执行 envark login")
-	case "cli_not_allowed", "machine_not_allowed":
-		return errors.New("当前凭据不能执行此操作")
-	case "reauth_required":
-		return errors.New("这个操作需要重新验证身份，只能在 Web 控制台执行")
-	case "forbidden":
-		return errors.New("没有读取这个环境的权限")
-	case "not_found":
-		if cfg != nil {
-			return fmt.Errorf("找不到组织 %s 中的项目 %s 或环境 %s，或没有查看权限", cfg.Org, cfg.Project, cfg.Environment)
-		}
-		return errors.New("找不到所指的项目或环境，或没有查看权限")
-	case "folder_not_found":
-		return errors.New("绑定的文件夹不存在")
-	case "sealed":
-		return errors.New("服务端尚未解封，暂时无法读取密钥")
-	case "invalid_credentials":
-		return errors.New("机器身份的 Client ID 或 Secret 不正确")
-	case "ip_not_allowed":
-		return errors.New("本机地址不在机器身份的 IP 白名单内")
-	case "approle_expired":
-		return errors.New("AppRole 已过期")
-	case "oidc_token_invalid", "oidc_claims_mismatch", "oidc_rule_ambiguous":
-		return fmt.Errorf("OIDC 联邦认证失败：%v", err)
-	}
-	if api.Status(err) == 401 {
-		return errors.New("登录已失效：重新执行 envark login")
-	}
-	return err
-}
+func explain(err error, cfg *project.Config) error { return usererr.Server(err, cfg) }
