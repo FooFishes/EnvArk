@@ -127,7 +127,7 @@ describe('自动轮换', () => {
     // Only single-line text keys of its own are offered.
     await user.selectOptions(within(dialog).getByLabelText('密钥'), '/db/DATABASE_URL');
     await user.click(within(dialog).getByRole('button', { name: '开启' }));
-    expect(await within(dialog).findByText('账号或数据库不存在')).toBeTruthy();
+    expect(await within(dialog).findByText('账号不存在')).toBeTruthy();
 
     const account = within(dialog).getByLabelText('账号');
     await user.clear(account);

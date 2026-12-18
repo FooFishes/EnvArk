@@ -44,9 +44,9 @@ const messages: Record<string, string> = {
   key_exists: '键名已存在',
   stale: '内容已被其他用户修改',
   file_too_large: '文件超过大小上限',
-  ref_invalid: '来源已删除',
+  ref_invalid: '来源密钥不存在',
   ref_is_reference: '来源的值本身是引用',
-  ref_ambiguous: '来源环境中有多个同名的键',
+  ref_ambiguous: '来源环境的多个文件夹中有同名的键，在「引用」对话框中选择具体的来源密钥',
   ref_not_readable: '没有来源密钥的读取权限',
   folder_not_found: '文件夹不存在',
   nothing_to_apply: '没有需要保存的改动',
@@ -75,7 +75,7 @@ const messages: Record<string, string> = {
   interrupted: '服务端在快照完成前停止',
   snapshot_missing: '缺少快照包',
   snapshot_invalid: '不是 EnvArk 快照包',
-  snapshot_too_new: '快照包来自更新版本的 EnvArk',
+  snapshot_too_new: '快照包来自更新版本的 EnvArk，需要先升级服务端',
   snapshot_corrupt: '快照包已损坏',
   snapshot_incompatible: '快照包与当前数据库结构不一致',
   backup_key_required: '快照包已用备份公钥加密，需要对应私钥',
@@ -119,9 +119,9 @@ const messages: Record<string, string> = {
   invalid_script: '仅限小写字母、数字与连字符（-）',
   scope_not_found: '项目、环境或文件夹不存在',
   scope_not_readable: '没有绑定范围内全部密钥的读取权限',
-  platform_unreachable: '无法连接平台',
+  platform_unreachable: '无法连接',
   platform_denied: '凭据无效或权限不足',
-  platform_not_found: '仓库、文件夹或 Worker 不存在',
+  platform_not_found: '目标不存在',
   platform_rejected: '平台拒绝了这个值',
   platform_failed: '平台出错',
   keys_skipped: '部分键未推送',
@@ -180,6 +180,22 @@ const messages: Record<string, string> = {
   kind_unsupported: '服务端不支持这类请求',
 };
 
+/**
+ * Why a reference cannot be saved, from the server's explanation: the source
+ * project, environment or key is missing, or the key would reference itself.
+ */
+const refReasons: [RegExp, string][] = [
+  [/source project not found/, '来源项目不存在'],
+  [/source environment not found/, '来源环境不存在'],
+  [/source key was deleted/, '来源已删除'],
+  [/cannot reference itself/, '不能引用自身'],
+  [/not a reference/, '值不是引用'],
+];
+
+function refMessage(detail: string | undefined): string | undefined {
+  return refReasons.find(([re]) => re.test(detail ?? ''))?.[1];
+}
+
 /** The message for an error code. */
 export function messageFor(code: string): string {
   return messages[code] ?? messages.internal ?? '';
@@ -195,13 +211,21 @@ export function errorMessage(err: unknown): string {
     const names = err.message.split(': ')[1];
     return names ? `${messageFor(err.code)}：${names.split(', ').join('、')}` : messageFor(err.code);
   }
+  if (err instanceof ApiError && err.code === 'ref_invalid')
+    return refMessage(err.message) ?? messageFor(err.code);
   if (err instanceof ApiError) return messageFor(err.code);
   return messageFor('internal');
+}
+
+/** The message for one field error of a failed request, using the server's explanation where it tells causes apart. */
+export function fieldErrorMessage(f: { code: string; message?: string }): string {
+  if (f.code === 'ref_invalid') return refMessage(f.message) ?? messageFor(f.code);
+  return messageFor(f.code);
 }
 
 /** The message for one field of a failed request, if that field failed. */
 export function fieldMessage(err: unknown, location: string): string | undefined {
   if (!(err instanceof ApiError)) return undefined;
   const f = err.field(location);
-  return f ? messageFor(f.code) : undefined;
+  return f ? fieldErrorMessage(f) : undefined;
 }

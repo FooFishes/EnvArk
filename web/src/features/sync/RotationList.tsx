@@ -264,7 +264,9 @@ function FailureDialog({
       {r && (
         <dl className={styles.fixed}>
           <dt>原因</dt>
-          <dd>{r.error ? (gatewayProblem(r.error.detail) ?? dbMessage(r.error.code)) : EMPTY}</dd>
+          <dd>
+            {r.error ? (gatewayProblem(r.error.detail) ?? dbMessage(r.error.code, r.error.detail)) : EMPTY}
+          </dd>
           {r.error?.detail && (
             <>
               <dt>数据库返回</dt>

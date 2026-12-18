@@ -73,7 +73,7 @@ describe('从快照恢复', () => {
     expect(screen.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
 
     await user.upload(input, snapshotFile(FINGERPRINT, 2));
-    expect(await screen.findByText('快照包来自更新版本的 EnvArk')).toBeTruthy();
+    expect(await screen.findByText('快照包来自更新版本的 EnvArk，需要先升级服务端')).toBeTruthy();
     expect(screen.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
   });
 

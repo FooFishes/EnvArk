@@ -21,14 +21,16 @@ export const tlsModes: TLS[] = ['disable', 'require', 'verify-full'];
 const reasons: Record<string, string> = {
   platform_unreachable: '无法连接数据库',
   platform_denied: '管理账号的密码错误或权限不足',
-  platform_not_found: '账号或数据库不存在',
+  platform_not_found: '账号不存在',
   platform_rejected: '数据库拒绝了这项设置',
   platform_failed: '数据库出错',
   save_failed: '新密码已写入数据库，保存到密钥失败',
 };
 
-/** The message for an error code of the database endpoints. */
-export function dbMessage(code: string): string {
+/** The message for an error code of the database endpoints; detail tells a missing database from a missing account. */
+export function dbMessage(code: string, detail = ''): string {
+  if (code === 'platform_not_found' && /database "?[^"]*"? does not exist/i.test(detail))
+    return '数据库不存在';
   return reasons[code] ?? messageFor(code);
 }
 
@@ -38,7 +40,7 @@ export function dbError(err: unknown): string {
     const gateway = gatewayProblem(err.message);
     if (gateway) return gateway;
   }
-  if (err instanceof ApiError && reasons[err.code]) return reasons[err.code] ?? '';
+  if (err instanceof ApiError && reasons[err.code]) return dbMessage(err.code, err.message);
   return errorMessage(err);
 }
 

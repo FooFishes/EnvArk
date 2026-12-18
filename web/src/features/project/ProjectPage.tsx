@@ -18,7 +18,7 @@ import crumbs from '@/features/history/shared.module.css';
 import { useListState } from '@/features/lists/list';
 import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
-import { errorMessage, messageFor } from '@/lib/errors';
+import { errorMessage, fieldErrorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import {
   Button,
@@ -288,7 +288,7 @@ function EnvPage({
               const loc = parseLocation(f.location);
               const id = loc ? rowIds[loc.index] : undefined;
               if (!loc || !id) continue;
-              const message = messageFor(f.code);
+              const message = fieldErrorMessage(f);
               mapped[id] = { field: fieldOf(loc.field), message };
               const item = saveItems.find((i) => i.id === id);
               lines.push(`${item?.path ?? ''}：${message}`);
