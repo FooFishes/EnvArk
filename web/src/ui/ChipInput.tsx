@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { Plus } from 'lucide-react';
-import { type InputHTMLAttributes, useState } from 'react';
+import { type CSSProperties, type InputHTMLAttributes, useState } from 'react';
 import { followWidth } from '@/lib/motion';
 import styles from './ChipInput.module.css';
 
@@ -12,6 +12,21 @@ export interface ChipInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   invalid?: boolean;
   /** The key of the field in a list of chips that glide (lib/flip.ts). */
   'data-flip'?: string;
+}
+
+const sizesToContent =
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
+
+/**
+ * The field is at least as wide as what it says while empty (a Han character
+ * is 1em wide), so the words are never cut, whether or not the browser counts
+ * the placeholder; typing only widens it. Without field-sizing the width
+ * follows what is typed here instead.
+ */
+function fieldWidth(value: string, shown: string): CSSProperties {
+  const least = `${Math.max(2, shown.length)}em`;
+  if (sizesToContent) return { minWidth: least };
+  return { minWidth: least, width: `calc(${value.length}ch + 2px)` };
 }
 
 /**
@@ -51,8 +66,7 @@ export function ChipInput({
         className={styles.input}
         value={value}
         placeholder={idle ? idleLabel : placeholder}
-        // Chosen, the field keeps its placeholder's width: typing only widens it.
-        style={idle ? undefined : { minWidth: `${Math.max(3, placeholder?.length ?? 0)}em` }}
+        style={fieldWidth(value, idle ? idleLabel : (placeholder ?? ''))}
         aria-invalid={invalid || undefined}
         onFocus={(e) => {
           setFocused(true);
