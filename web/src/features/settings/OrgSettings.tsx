@@ -12,7 +12,7 @@ import type { OrgSettingsOutputBody, UpdateOrgSettingsInputBody } from '@/api/ge
 import { visibleOrgSettings } from '@/features/shell/access';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { bytes } from '@/lib/format';
-import { Button, ConfirmDialog, Input, layout, useToast } from '@/ui';
+import { ChangeBar, ConfirmDialog, Input, layout, useToast } from '@/ui';
 import {
   draftHooks,
   ExpiryWebhooks,
@@ -129,28 +129,11 @@ export function OrgSettings({ org }: { org: string }) {
 
   return (
     <section className={`${layout.island} ${styles.island}`} aria-label="组织设置" data-surface>
-      {editable && (
-        <div className={layout.toolbar}>
-          {formError && (
-            <p role="alert" className={layout.errorText}>
-              {formError}
-            </p>
-          )}
-          <span className={layout.spacer} />
-          <Button disabled={!changes || save.isPending} onClick={() => setDraft(draftOf(data))}>
-            放弃
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!changes || Boolean(fileDirty && fileProblem(draft.file, file?.max))}
-            pending={save.isPending}
-            onClick={submit}
-          >
-            保存
-          </Button>
-        </div>
+      {formError && (
+        <p role="alert" className={layout.errorText}>
+          {formError}
+        </p>
       )}
-
       <div className={styles.groups}>
         {file && (
           <Group title="密钥">
@@ -220,6 +203,16 @@ export function OrgSettings({ org }: { org: string }) {
           </Group>
         )}
       </div>
+      {editable && (
+        <ChangeBar
+          className={styles.changes}
+          count={changes}
+          blocked={Boolean(fileDirty && fileProblem(draft.file, file?.max))}
+          pending={save.isPending}
+          onDiscard={() => setDraft(draftOf(data))}
+          onSave={submit}
+        />
+      )}
 
       <ConfirmDialog
         open={blocker.status === 'blocked'}

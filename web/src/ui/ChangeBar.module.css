@@ -1,0 +1,22 @@
+/* Holds the bar at the bottom of the form; the bar rises into it (Reveal). */
+.dock {
+  position: sticky;
+  bottom: var(--space-8);
+  z-index: 1;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: var(--text-ui);
+}
+
+.count {
+  flex: 1;
+  font-weight: 600;
+}

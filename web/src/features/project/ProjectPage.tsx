@@ -22,6 +22,7 @@ import { errorMessage, fieldErrorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import {
   Button,
+  ChangeBar,
   Count,
   defaultEnvColor,
   EmptyState,
@@ -33,7 +34,6 @@ import {
   Reveal,
   useToast,
 } from '@/ui';
-import { ChangeBar } from './ChangeBar';
 import { DeleteEnvDialog, NewEnvDialog } from './EnvDialogs';
 import { EnvTabs } from './EnvTabs';
 import { DeleteFolderDialog, isInsideFolder, NewFolderDialog } from './FolderDialogs';

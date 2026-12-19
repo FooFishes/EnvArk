@@ -15,24 +15,26 @@ describe('organization settings', () => {
     expect(screen.getByRole('heading', { name: '密钥' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '证书' })).toBeTruthy();
 
-    const save = screen.getByRole('button', { name: '保存' });
+    // Discarding and saving show up with the first change, and leave once it is saved.
     const [reset] = screen.getAllByRole('button', { name: '恢复默认' }) as [HTMLElement];
-    expect(save.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(reset.hasAttribute('disabled')).toBe(true);
 
     await user.clear(input);
     await user.type(input, '4');
+    expect(screen.getByText('项未保存的改动', { exact: false })).toBeTruthy();
+    const save = screen.getByRole('button', { name: '保存' });
     expect(save.hasAttribute('disabled')).toBe(false);
     await user.click(save);
     expect(await screen.findByText('已保存 1 项改动')).toBeTruthy();
     const { db } = await import('@/mocks/handlers');
     expect(db.org.fileSizeLimit).toBe(4 * MiB);
-    await waitFor(() => expect(save.hasAttribute('disabled')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '保存' })).toBeNull());
 
     await user.click(reset);
     expect(input.value).toBe('1');
     expect(reset.hasAttribute('disabled')).toBe(true);
-    await user.click(save);
+    await user.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(db.org.fileSizeLimit).toBeNull());
     expect(input.value).toBe('1');
   });
@@ -124,6 +126,6 @@ describe('organization settings', () => {
         '已设置，留空保持不变',
       ),
     );
-    expect(screen.getByRole('button', { name: '保存' }).hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('button', { name: '保存' })).toBeNull());
   });
 });

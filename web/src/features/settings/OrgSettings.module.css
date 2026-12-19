@@ -13,6 +13,11 @@
   max-width: 880px;
 }
 
+/* As wide as the settings above it. */
+.changes {
+  max-width: 880px;
+}
+
 .group {
   display: flex;
   flex-direction: column;
