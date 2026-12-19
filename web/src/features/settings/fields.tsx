@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { errorMessage } from '@/lib/errors';
+import { useFlipChips } from '@/lib/flip';
 import { bytes } from '@/lib/format';
 import { Button, EnvAddChip, Input, Tag } from '@/ui';
 import styles from './OrgSettings.module.css';
@@ -131,6 +132,7 @@ export function DayList({
   onChange: (days: number[]) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const list = useFlipChips<HTMLSpanElement>();
   const [problem, setProblem] = useState<string>();
   const sorted = sortDays(days);
 
@@ -159,10 +161,10 @@ export function DayList({
   };
 
   return (
-    <span className={styles.days}>
+    <span ref={list} className={styles.days}>
       {sorted.map((d) =>
         editable ? (
-          <span key={d} className={styles.dayChip}>
+          <span key={d} className={styles.dayChip} data-flip={d}>
             {d} 天
             <button
               type="button"
@@ -179,13 +181,16 @@ export function DayList({
       )}
       {editable &&
         (draft === null ? (
-          sorted.length < MAX_REMINDERS && <EnvAddChip id={id} onClick={() => setDraft('')} />
+          sorted.length < MAX_REMINDERS && (
+            <EnvAddChip id={id} data-flip="+add" onClick={() => setDraft('')} />
+          )
         ) : (
           <Input
             id={id}
             size="chip"
             mono
             autoFocus
+            data-flip="+draft"
             inputMode="numeric"
             aria-label="提前天数"
             placeholder="天数"

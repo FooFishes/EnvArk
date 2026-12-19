@@ -10,6 +10,7 @@ import { ApiError } from '@/api/client';
 import { createProjectMutation, listProjectsQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import type { NewEnvironment } from '@/api/gen/types.gen';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
+import { useFlipChips } from '@/lib/flip';
 import {
   Button,
   CancelButton,
@@ -72,6 +73,7 @@ export function NewProjectDialog({
   });
   const [envs, setEnvs] = useState<NewEnvironment[]>(initialEnvironments);
   const [draft, setDraft] = useState<string | null>(null);
+  const envList = useFlipChips<HTMLDivElement>();
   const [envError, setEnvError] = useState<string>();
 
   const create = useMutation({
@@ -201,9 +203,9 @@ export function NewProjectDialog({
         </Field>
         <fieldset className={clsx(fieldStyles.field, styles.fieldset)}>
           <legend className={clsx(fieldStyles.label, styles.legend)}>初始环境</legend>
-          <div className={styles.envs}>
+          <div ref={envList} className={styles.envs}>
             {envs.map((e) => (
-              <span key={e.name} className={clsx(styles.env, envClass(e.color))}>
+              <span key={e.name} className={clsx(styles.env, envClass(e.color))} data-flip={e.name}>
                 {e.name}
                 <button
                   type="button"
@@ -216,12 +218,13 @@ export function NewProjectDialog({
               </span>
             ))}
             {draft === null ? (
-              envs.length < MAX_ENVIRONMENTS && <EnvAddChip onClick={() => setDraft('')} />
+              envs.length < MAX_ENVIRONMENTS && <EnvAddChip data-flip="+add" onClick={() => setDraft('')} />
             ) : (
               <Input
                 size="chip"
                 mono
                 autoFocus
+                data-flip="+draft"
                 autoComplete="off"
                 aria-label="环境名称"
                 placeholder="环境名称"

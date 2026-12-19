@@ -58,3 +58,51 @@ export function useFlipRows<T extends HTMLElement>() {
   });
   return ref;
 }
+
+/**
+ * Chips that wrap glide instead of jumping: when a chip is added or removed,
+ * or the field typing a new one opens or closes, the others slide to their
+ * new places, also onto the next line, and what arrives grows out from its
+ * left edge. Chips carry `data-flip` with a stable key; nothing moves when
+ * the list is first drawn, such as each time its dialog opens.
+ *
+ * Returns the ref for the element whose direct children are the chips.
+ */
+export function useFlipChips<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const places = useRef<Map<string, { left: number; top: number }> | null>(null);
+  const drawn = useRef<T | null>(null);
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const chips = [...list.querySelectorAll<HTMLElement>(':scope > [data-flip]')];
+    const before = drawn.current === list ? places.current : null;
+    drawn.current = list;
+    const next = new Map<string, { left: number; top: number }>();
+    const timing = springTiming('--spring-snappy');
+    for (const chip of chips) {
+      const key = chip.dataset.flip ?? '';
+      const now = { left: chip.offsetLeft, top: chip.offsetTop };
+      next.set(key, now);
+      if (!before) continue;
+      const was = before.get(key);
+      if (!was) {
+        chip.animate(
+          [
+            { opacity: 0, scale: '0.85', transformOrigin: 'left center' },
+            { opacity: 1, scale: '1', transformOrigin: 'left center' },
+          ],
+          timing,
+        );
+        continue;
+      }
+      const dx = was.left - now.left;
+      const dy = was.top - now.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        chip.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], timing);
+      }
+    }
+    places.current = next;
+  });
+  return ref;
+}
