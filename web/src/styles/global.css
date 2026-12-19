@@ -244,13 +244,15 @@ html:active-view-transition-type(pop)::view-transition-new(*.slide) {
 }
 
 /*
+ * Only in the new picture (data-vt-new, lib/motion.ts): the old one is taken
+ * on screen, and without its background the panel would vanish for a frame.
  * Named by the page types themselves, not as "not a tab": Firefox keeps a
  * :not(:active-view-transition-type()) match after the transition ends, which
  * left every panel without its background for good.
  */
-html:active-view-transition-type(push) [data-surface],
-html:active-view-transition-type(pop) [data-surface],
-html:active-view-transition-type(section) [data-surface] {
+html[data-vt-new]:active-view-transition-type(push) [data-surface],
+html[data-vt-new]:active-view-transition-type(pop) [data-surface],
+html[data-vt-new]:active-view-transition-type(section) [data-surface] {
   border-color: transparent;
   background: transparent;
   box-shadow: none;

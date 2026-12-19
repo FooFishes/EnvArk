@@ -112,6 +112,39 @@ export function followHeight(el: HTMLElement | null) {
   return () => observer.disconnect();
 }
 
+/**
+ * Marks <html> with data-vt-new from the moment a view transition starts its
+ * update until it ends. The old picture is taken, and shown for a frame,
+ * before that: a style meant for the new picture alone (a panel whose
+ * background the transition draws) must wait for the mark, or the panel goes
+ * without its background for that frame. Call once, before any transition.
+ */
+export function markViewTransitionUpdates() {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
+  const start = document.startViewTransition.bind(document);
+  const root = document.documentElement;
+  let current: ViewTransition | null = null;
+  const marked =
+    (update: ViewTransitionUpdateCallback | null | undefined): ViewTransitionUpdateCallback =>
+    () => {
+      root.dataset.vtNew = '';
+      return update?.();
+    };
+  document.startViewTransition = ((arg?: ViewTransitionUpdateCallback | StartViewTransitionOptions) => {
+    // A transition started meanwhile skips the one before; its old picture is of the page as it is.
+    delete root.dataset.vtNew;
+    const transition =
+      typeof arg === 'object' && arg !== null
+        ? start({ ...arg, update: marked(arg.update) })
+        : start(marked(arg));
+    current = transition;
+    void transition.finished.finally(() => {
+      if (current === transition) delete root.dataset.vtNew;
+    });
+    return transition;
+  }) as typeof document.startViewTransition;
+}
+
 /** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {
   originFromPress(el);

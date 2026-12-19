@@ -5,6 +5,7 @@ import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api/query';
+import { markViewTransitionUpdates } from './lib/motion';
 import { pageTransitionTypes } from './lib/pageTransition';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
@@ -13,6 +14,7 @@ import { ToastProvider } from './ui';
 // (lib/pageTransition.ts, global.css). Filters and other search-only changes
 // stay instant; so does everything under reduced motion. Browsers that cannot
 // tell the kinds apart get no page transition at all.
+markViewTransitionUpdates();
 const pageTransition =
   globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') === true
     ? { types: pageTransitionTypes }
