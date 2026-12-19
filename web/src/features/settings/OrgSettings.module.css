@@ -122,11 +122,6 @@
   color: var(--ink);
 }
 
-.days .dayInput {
-  width: 72px;
-  height: 24px;
-}
-
 /* 接收提醒的 Webhook: a full-width block below the reminder points. */
 
 .hooks {

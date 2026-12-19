@@ -183,13 +183,12 @@ export function DayList({
         ) : (
           <Input
             id={id}
-            size="inline"
+            size="chip"
             mono
             autoFocus
             inputMode="numeric"
             aria-label="提前天数"
             placeholder="天数"
-            className={styles.dayInput}
             invalid={Boolean(problem)}
             value={draft}
             onChange={(e) => {

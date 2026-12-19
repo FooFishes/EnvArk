@@ -53,8 +53,3 @@
 .remove:hover {
   opacity: 1;
 }
-
-.envs .draft {
-  width: 128px;
-  height: 24px;
-}

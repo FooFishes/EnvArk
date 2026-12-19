@@ -219,11 +219,10 @@ export function NewProjectDialog({
               envs.length < MAX_ENVIRONMENTS && <EnvAddChip onClick={() => setDraft('')} />
             ) : (
               <Input
-                size="inline"
+                size="chip"
                 mono
                 autoFocus
                 autoComplete="off"
-                className={styles.draft}
                 aria-label="环境名称"
                 placeholder="环境名称"
                 invalid={Boolean(envError)}
