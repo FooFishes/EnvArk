@@ -1,5 +1,6 @@
 export { Button, buttonClass, IconButton } from './Button';
 export { ChangeBar } from './ChangeBar';
+export { ChipInput } from './ChipInput';
 export { Checkbox, FilterChip, Switch } from './Controls';
 export { Count } from './Count';
 export { CancelButton, ConfirmDialog, Dialog } from './Dialog';

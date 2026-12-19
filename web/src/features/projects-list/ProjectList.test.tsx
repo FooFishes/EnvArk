@@ -45,7 +45,7 @@ describe('project list', () => {
     await user.type(name, 'billing-worker');
     await user.type(within(dialog).getByLabelText('说明'), '账单生成与催缴');
     await user.click(within(dialog).getByRole('button', { name: '移除 staging' }));
-    await user.click(within(dialog).getByRole('button', { name: '添加' }));
+    // The add chip is itself the field: typing goes straight in.
     await user.type(within(dialog).getByLabelText('环境名称'), 'test{Enter}');
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
 

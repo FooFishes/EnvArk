@@ -178,6 +178,37 @@ const transitionTypes = () =>
   typeof ViewTransition !== 'undefined' &&
   'types' in ViewTransition.prototype;
 
+/**
+ * A ref (with cleanup) for an inline box whose width changes by a step, such
+ * as a field that widens when chosen: the box eases to its new width instead
+ * of jumping. Changes of a few pixels, such as a typed character, follow at
+ * once. The box is clipped while it moves.
+ */
+export function followWidth(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  let width = -1;
+  let moving: Animation | null = null;
+  const observer = new ResizeObserver(() => {
+    if (moving) return;
+    const next = el.offsetWidth;
+    const was = width;
+    width = next;
+    if (was < 0 || Math.abs(next - was) < 12) return;
+    const overflow = el.style.overflow;
+    el.style.overflow = 'clip';
+    moving = el.animate([{ width: `${was}px` }, { width: `${next}px` }], springTiming('--spring-snappy'));
+    const settle = () => {
+      moving = null;
+      el.style.overflow = overflow;
+      width = el.offsetWidth;
+    };
+    moving.onfinish = settle;
+    moving.oncancel = settle;
+  });
+  observer.observe(el);
+  return () => observer.disconnect();
+}
+
 /** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {
   originFromPress(el);

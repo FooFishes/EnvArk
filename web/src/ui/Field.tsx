@@ -49,8 +49,7 @@ export function Field({ label, hint, error, hideLabel, className, children }: Fi
 }
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
-  /** inline: in a table row; chip: typing a new chip at the end of a list of chips. */
-  size?: 'md' | 'lg' | 'inline' | 'chip';
+  size?: 'md' | 'lg' | 'inline';
   /** For machine-read values: keys, names, paths. */
   mono?: boolean;
   invalid?: boolean;

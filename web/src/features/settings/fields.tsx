@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client';
 import { errorMessage } from '@/lib/errors';
 import { useFlipChips } from '@/lib/flip';
 import { bytes } from '@/lib/format';
-import { Button, EnvAddChip, Input, Tag } from '@/ui';
+import { Button, ChipInput, Tag } from '@/ui';
 import styles from './OrgSettings.module.css';
 
 export const MiB = 1024 * 1024;
@@ -131,13 +131,13 @@ export function DayList({
   editable: boolean;
   onChange: (days: number[]) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
   const list = useFlipChips<HTMLSpanElement>();
   const [problem, setProblem] = useState<string>();
   const sorted = sortDays(days);
 
   const commit = (): boolean => {
-    const text = (draft ?? '').trim();
+    const text = draft.trim();
     if (!text) return true;
     const n = Number(text);
     if (!/^\d+$/.test(text) || n < 1 || n > MAX_REMINDER_DAYS) {
@@ -152,11 +152,12 @@ export function DayList({
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (commit()) setDraft(null);
+      if (commit()) setDraft('');
     }
     if (e.key === 'Escape') {
-      setDraft(null);
+      setDraft('');
       setProblem(undefined);
+      e.currentTarget.blur();
     }
   };
 
@@ -179,31 +180,25 @@ export function DayList({
           <Tag key={d}>{d} 天</Tag>
         ),
       )}
-      {editable &&
-        (draft === null ? (
-          sorted.length < MAX_REMINDERS && (
-            <EnvAddChip id={id} data-flip="+add" onClick={() => setDraft('')} />
-          )
-        ) : (
-          <Input
-            id={id}
-            size="chip"
-            mono
-            autoFocus
-            data-flip="+draft"
-            inputMode="numeric"
-            aria-label="提前天数"
-            placeholder="天数"
-            invalid={Boolean(problem)}
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setProblem(undefined);
-            }}
-            onKeyDown={onKey}
-            onBlur={() => commit() && setDraft(null)}
-          />
-        ))}
+      {editable && sorted.length < MAX_REMINDERS && (
+        <ChipInput
+          id={id}
+          mono
+          data-flip="+add"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label="提前天数"
+          placeholder="天数"
+          invalid={Boolean(problem)}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setProblem(undefined);
+          }}
+          onKeyDown={onKey}
+          onBlur={() => commit() && setDraft('')}
+        />
+      )}
       {problem && <span className={styles.error}>{problem}</span>}
     </span>
   );

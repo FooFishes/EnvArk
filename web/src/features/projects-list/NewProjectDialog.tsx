@@ -14,9 +14,9 @@ import { useFlipChips } from '@/lib/flip';
 import {
   Button,
   CancelButton,
+  ChipInput,
   Dialog,
   defaultEnvColor,
-  EnvAddChip,
   envClass,
   Field,
   fieldStyles,
@@ -72,7 +72,7 @@ export function NewProjectDialog({
     defaultValues: { name: '', description: '' },
   });
   const [envs, setEnvs] = useState<NewEnvironment[]>(initialEnvironments);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
   const envList = useFlipChips<HTMLDivElement>();
   const [envError, setEnvError] = useState<string>();
 
@@ -90,7 +90,7 @@ export function NewProjectDialog({
     onOpenChange(false);
     form.reset();
     setEnvs(initialEnvironments());
-    setDraft(null);
+    setDraft('');
     setEnvError(undefined);
     create.reset();
   }
@@ -105,7 +105,7 @@ export function NewProjectDialog({
 
   /** Adds the typed environment; returns the new list, or null when the name is not accepted. */
   function commitDraft(): NewEnvironment[] | null {
-    const name = (draft ?? '').trim();
+    const name = draft.trim();
     if (!name) return envs;
     const problem = envProblem(name, envs);
     if (problem) {
@@ -125,17 +125,19 @@ export function NewProjectDialog({
       if (commitDraft()) setDraft('');
     }
     if (e.key === 'Escape') {
+      // Escape leaves the field, not the dialog.
       e.preventDefault();
       e.stopPropagation();
-      setDraft(null);
+      setDraft('');
       setEnvError(undefined);
+      e.currentTarget.blur();
     }
   };
 
   const submit = form.handleSubmit((values) => {
     const environments = commitDraft();
     if (!environments) return;
-    setDraft(null);
+    setDraft('');
     create.mutate({
       path: { org },
       body: { name: values.name.trim(), description: values.description?.trim() || undefined, environments },
@@ -217,15 +219,12 @@ export function NewProjectDialog({
                 </button>
               </span>
             ))}
-            {draft === null ? (
-              envs.length < MAX_ENVIRONMENTS && <EnvAddChip data-flip="+add" onClick={() => setDraft('')} />
-            ) : (
-              <Input
-                size="chip"
+            {envs.length < MAX_ENVIRONMENTS && (
+              <ChipInput
                 mono
-                autoFocus
-                data-flip="+draft"
+                data-flip="+add"
                 autoComplete="off"
+                spellCheck={false}
                 aria-label="环境名称"
                 placeholder="环境名称"
                 invalid={Boolean(envError)}
@@ -236,7 +235,7 @@ export function NewProjectDialog({
                 }}
                 onKeyDown={onDraftKey}
                 onBlur={() => {
-                  if (commitDraft()) setDraft(null);
+                  if (commitDraft()) setDraft('');
                 }}
               />
             )}
