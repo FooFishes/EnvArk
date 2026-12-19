@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
-import { type KeyboardEvent, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
@@ -118,22 +118,6 @@ export function NewProjectDialog({
     return next;
   }
 
-  const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      // Enter adds the environment; it does not submit the dialog.
-      e.preventDefault();
-      if (commitDraft()) setDraft('');
-    }
-    if (e.key === 'Escape') {
-      // Escape leaves the field, not the dialog.
-      e.preventDefault();
-      e.stopPropagation();
-      setDraft('');
-      setEnvError(undefined);
-      e.currentTarget.blur();
-    }
-  };
-
   const submit = form.handleSubmit((values) => {
     const environments = commitDraft();
     if (!environments) return;
@@ -233,9 +217,12 @@ export function NewProjectDialog({
                   setDraft(e.target.value);
                   setEnvError(undefined);
                 }}
-                onKeyDown={onDraftKey}
-                onBlur={() => {
+                onCommit={() => {
                   if (commitDraft()) setDraft('');
+                }}
+                onCancel={() => {
+                  setDraft('');
+                  setEnvError(undefined);
                 }}
               />
             )}

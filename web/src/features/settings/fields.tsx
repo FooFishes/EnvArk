@@ -3,7 +3,7 @@
  * page 全局上限与默认值.
  */
 import { X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { errorMessage } from '@/lib/errors';
 import { useFlipChips } from '@/lib/flip';
@@ -149,18 +149,6 @@ export function DayList({
     return true;
   };
 
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (commit()) setDraft('');
-    }
-    if (e.key === 'Escape') {
-      setDraft('');
-      setProblem(undefined);
-      e.currentTarget.blur();
-    }
-  };
-
   return (
     <span ref={list} className={styles.days}>
       {sorted.map((d) =>
@@ -195,8 +183,11 @@ export function DayList({
             setDraft(e.target.value);
             setProblem(undefined);
           }}
-          onKeyDown={onKey}
-          onBlur={() => commit() && setDraft('')}
+          onCommit={() => commit() && setDraft('')}
+          onCancel={() => {
+            setDraft('');
+            setProblem(undefined);
+          }}
         />
       )}
       {problem && <span className={styles.error}>{problem}</span>}

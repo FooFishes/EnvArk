@@ -47,6 +47,9 @@ describe('project list', () => {
     await user.click(within(dialog).getByRole('button', { name: '移除 staging' }));
     // The add chip is itself the field: typing goes straight in.
     await user.type(within(dialog).getByLabelText('环境名称'), 'test{Enter}');
+    // Escape drops what is typed, and leaves the dialog open.
+    await user.type(within(dialog).getByLabelText('环境名称'), 'qa{Escape}');
+    expect(within(dialog).queryByRole('button', { name: '移除 qa' })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
 
     await waitFor(() =>

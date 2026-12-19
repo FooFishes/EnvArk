@@ -181,29 +181,42 @@ const transitionTypes = () =>
 /**
  * A ref (with cleanup) for an inline box whose width changes by a step, such
  * as a field that widens when chosen: the box eases to its new width instead
- * of jumping. Changes of a few pixels, such as a typed character, follow at
- * once. The box is clipped while it moves.
+ * of jumping, without overshooting it. Changes of a few pixels, such as a
+ * typed character, follow at once, unless the box's data-state changed with
+ * them (waiting to chosen): that always glides. The box is clipped while it moves; a
+ * change it could not see meanwhile (its width was held) is followed on from
+ * where it stopped.
  */
 export function followWidth(el: HTMLElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return;
   let width = -1;
   let moving: Animation | null = null;
+  let state = el.dataset.state;
+  const overflow = el.style.overflow;
+  const glide = (from: number, to: number) => {
+    el.style.overflow = 'clip';
+    moving = el.animate([{ width: `${from}px` }, { width: `${to}px` }], springTiming('--spring-smooth'));
+    moving.onfinish = () => {
+      moving = null;
+      width = el.offsetWidth;
+      if (Math.abs(width - to) >= 12) glide(to, width);
+      else el.style.overflow = overflow;
+    };
+    moving.oncancel = () => {
+      moving = null;
+      el.style.overflow = overflow;
+      width = el.offsetWidth;
+    };
+  };
   const observer = new ResizeObserver(() => {
     if (moving) return;
     const next = el.offsetWidth;
     const was = width;
     width = next;
-    if (was < 0 || Math.abs(next - was) < 12) return;
-    const overflow = el.style.overflow;
-    el.style.overflow = 'clip';
-    moving = el.animate([{ width: `${was}px` }, { width: `${next}px` }], springTiming('--spring-snappy'));
-    const settle = () => {
-      moving = null;
-      el.style.overflow = overflow;
-      width = el.offsetWidth;
-    };
-    moving.onfinish = settle;
-    moving.oncancel = settle;
+    const changed = el.dataset.state !== state;
+    state = el.dataset.state;
+    if (was < 0 || Math.abs(next - was) < (changed ? 1 : 12) || reducedMotion()) return;
+    glide(was, next);
   });
   observer.observe(el);
   return () => observer.disconnect();
