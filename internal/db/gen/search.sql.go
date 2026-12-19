@@ -201,9 +201,10 @@ func (q *Queries) SearchKMSKeys(ctx context.Context, arg SearchKMSKeysParams) ([
 
 const searchProjects = `-- name: SearchProjects :many
 
-select p.id, p.name, p.description
+select p.id, p.name, p.display_name, p.description
 from projects p
-where p.org_id = $1 and strpos(p.name, lower($2::text)) > 0
+where p.org_id = $1
+  and (strpos(p.name, lower($2::text)) > 0 or strpos(lower(p.display_name), lower($2::text)) > 0)
 order by length(p.name), p.name
 limit 500
 `
@@ -216,6 +217,7 @@ type SearchProjectsParams struct {
 type SearchProjectsRow struct {
 	ID          uuid.UUID
 	Name        string
+	DisplayName string
 	Description string
 }
 
@@ -230,7 +232,12 @@ func (q *Queries) SearchProjects(ctx context.Context, arg SearchProjectsParams) 
 	items := []SearchProjectsRow{}
 	for rows.Next() {
 		var i SearchProjectsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Description); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DisplayName,
+			&i.Description,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

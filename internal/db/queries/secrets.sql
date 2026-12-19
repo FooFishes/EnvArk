@@ -1,8 +1,8 @@
 -- Projects -------------------------------------------------------------------
 
 -- name: CreateProject :exec
-insert into projects (id, org_id, name, description, master_key, created_by)
-values ($1, $2, $3, $4, $5, $6);
+insert into projects (id, org_id, name, display_name, description, master_key, created_by)
+values ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: GetProjectByName :one
 select * from projects where org_id = $1 and name = $2;
@@ -15,6 +15,9 @@ select * from projects where org_id = $1 order by name;
 
 -- name: UpdateProjectDescription :exec
 update projects set description = $2 where id = $1;
+
+-- name: UpdateProjectDisplayName :exec
+update projects set display_name = $2 where id = $1;
 
 -- name: DeleteProject :exec
 delete from projects where id = $1;

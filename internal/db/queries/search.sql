@@ -2,9 +2,10 @@
 -- caller drops what the user may not see and keeps the first few.
 
 -- name: SearchProjects :many
-select p.id, p.name, p.description
+select p.id, p.name, p.display_name, p.description
 from projects p
-where p.org_id = @org_id and strpos(p.name, lower(@q::text)) > 0
+where p.org_id = @org_id
+  and (strpos(p.name, lower(@q::text)) > 0 or strpos(lower(p.display_name), lower(@q::text)) > 0)
 order by length(p.name), p.name
 limit 500;
 

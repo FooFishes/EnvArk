@@ -33,7 +33,8 @@ type EnvironmentSummary struct {
 // ProjectSummary is one row of the project list.
 type ProjectSummary struct {
 	ID            string               `json:"id" format:"uuid"`
-	Name          string               `json:"name"`
+	Name          string               `json:"name" doc:"The identifier, used in paths, references and the command line"`
+	DisplayName   string               `json:"display_name" doc:"What people call the project; empty when it has none"`
 	Description   string               `json:"description"`
 	Environments  []EnvironmentSummary `json:"environments"`
 	KeyCount      int                  `json:"key_count" doc:"Keys across every environment"`
@@ -99,7 +100,7 @@ func (s *Service) listProjects(ctx context.Context, in *OrgParam) (*ProjectList,
 		if !canSeeProject(acc, p.ID) {
 			continue
 		}
-		sum := ProjectSummary{ID: p.ID.String(), Name: p.Name, Description: p.Description, Environments: []EnvironmentSummary{}, ReferrerCount: refBy[p.ID],
+		sum := ProjectSummary{ID: p.ID.String(), Name: p.Name, DisplayName: p.DisplayName, Description: p.Description, Environments: []EnvironmentSummary{}, ReferrerCount: refBy[p.ID],
 			KMS: seesKMS(acc, p.ID), CreateKMSKey: canCreateKMSKey(acc, p.ID),
 			Certificates: seesCerts(acc, p.ID), UploadCertificate: canUploadCert(acc, p.ID),
 			Databases: seesDatabases(acc, p.ID), AddDatabase: canAddDatabase(acc, p.ID)}
@@ -132,7 +133,8 @@ type NewEnvironment struct {
 type CreateProjectInput struct {
 	OrgParam
 	Body struct {
-		Name         string           `json:"name" minLength:"1" maxLength:"63"`
+		Name         string           `json:"name" minLength:"1" maxLength:"63" doc:"The identifier: lowercase letters, digits and hyphens"`
+		DisplayName  string           `json:"display_name,omitempty" maxLength:"64" doc:"What people call the project, in any characters"`
 		Description  string           `json:"description,omitempty" maxLength:"500"`
 		Environments []NewEnvironment `json:"environments" maxItems:"20"`
 	}
@@ -146,7 +148,8 @@ type ProjectOutput struct {
 // Project is a project with its environments and what the caller may do.
 type Project struct {
 	ID           string               `json:"id" format:"uuid"`
-	Name         string               `json:"name"`
+	Name         string               `json:"name" doc:"The identifier, used in paths, references and the command line"`
+	DisplayName  string               `json:"display_name" doc:"What people call the project; empty when it has none"`
 	Description  string               `json:"description"`
 	CreatedAt    time.Time            `json:"created_at"`
 	Environments []EnvironmentSummary `json:"environments"`
@@ -155,7 +158,7 @@ type Project struct {
 }
 
 // projectVersion covers what updateProject changes.
-func projectVersion(p gen.Project) string { return version.Of(p.Description) }
+func projectVersion(p gen.Project) string { return version.Of(p.DisplayName, p.Description) }
 
 // ProjectCan lists what the caller may do with the project.
 type ProjectCan struct {
@@ -204,7 +207,7 @@ func (s *Service) createProject(ctx context.Context, in *CreateProjectInput) (*P
 			return err
 		}
 		if err := q.CreateProject(ctx, gen.CreateProjectParams{
-			ID: projectID, OrgID: acc.Org.ID, Name: name, Description: strings.TrimSpace(in.Body.Description), MasterKey: wrapped, CreatedBy: &creator,
+			ID: projectID, OrgID: acc.Org.ID, Name: name, DisplayName: strings.TrimSpace(in.Body.DisplayName), Description: strings.TrimSpace(in.Body.Description), MasterKey: wrapped, CreatedBy: &creator,
 		}); err != nil {
 			return err
 		}
@@ -275,7 +278,7 @@ func (s *Service) projectOutput(ctx context.Context, org, name string) (*Project
 		return nil, apierr.Internal(err)
 	}
 	out := &ProjectOutput{Body: Project{
-		ID: sc.project.ID.String(), Name: sc.project.Name, Description: sc.project.Description, CreatedAt: sc.project.CreatedAt,
+		ID: sc.project.ID.String(), Name: sc.project.Name, DisplayName: sc.project.DisplayName, Description: sc.project.Description, CreatedAt: sc.project.CreatedAt,
 		Environments: []EnvironmentSummary{}, Field: version.Field{Version: projectVersion(sc.project)},
 		Can: ProjectCan{
 			Update:             canManageProjects(sc.acc),
@@ -304,6 +307,7 @@ func (s *Service) getProject(ctx context.Context, in *ProjectParams) (*ProjectOu
 type UpdateProjectInput struct {
 	ProjectParams
 	Body struct {
+		DisplayName *string `json:"display_name,omitempty" maxLength:"64" doc:"Empty removes it: the project is then shown by its name"`
 		Description *string `json:"description,omitempty" maxLength:"500"`
 		version.Given
 	}
@@ -320,10 +324,17 @@ func (s *Service) updateProject(ctx context.Context, in *UpdateProjectInput) (*P
 	if err := version.Check(in.Body.Version, projectVersion(sc.project)); err != nil {
 		return nil, err
 	}
-	if in.Body.Description != nil {
+	if in.Body.DisplayName != nil || in.Body.Description != nil {
 		err := s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-			if err := q.UpdateProjectDescription(ctx, gen.UpdateProjectDescriptionParams{ID: sc.project.ID, Description: strings.TrimSpace(*in.Body.Description)}); err != nil {
-				return err
+			if in.Body.DisplayName != nil {
+				if err := q.UpdateProjectDisplayName(ctx, gen.UpdateProjectDisplayNameParams{ID: sc.project.ID, DisplayName: strings.TrimSpace(*in.Body.DisplayName)}); err != nil {
+					return err
+				}
+			}
+			if in.Body.Description != nil {
+				if err := q.UpdateProjectDescription(ctx, gen.UpdateProjectDescriptionParams{ID: sc.project.ID, Description: strings.TrimSpace(*in.Body.Description)}); err != nil {
+					return err
+				}
 			}
 			return audit.Record(ctx, q, audit.Event{OrgID: &sc.acc.Org.ID, Action: audit.ActionProjectUpdate, ResourceType: "project", Resource: sc.project.Name})
 		})

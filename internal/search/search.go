@@ -52,6 +52,7 @@ type SearchResult struct {
 	Kind        string `json:"kind" enum:"project,environment,folder,secret,certificate,kms_key"`
 	Name        string `json:"name" doc:"The matched name: a project, environment, the last part of a folder path, a key, a certificate or a KMS key"`
 	Project     string `json:"project"`
+	DisplayName string `json:"display_name,omitempty" doc:"For a project, what people call it, if it has a name of its own"`
 	Environment string `json:"environment,omitempty"`
 	Folder      string `json:"folder,omitempty" doc:"Folder path; for a folder, its own path"`
 	ID          string `json:"id,omitempty" doc:"Key or certificate id"`
@@ -91,7 +92,7 @@ func (s *Service) search(ctx context.Context, in *SearchInput) (*SearchOutput, e
 	}
 	n := 0
 	for _, p := range projects {
-		if secrets.CanSeeProject(acc, p.ID) && !add(&n, SearchResult{Kind: "project", Name: p.Name}) {
+		if secrets.CanSeeProject(acc, p.ID) && !add(&n, SearchResult{Kind: "project", Name: p.Name, DisplayName: p.DisplayName}) {
 			break
 		}
 	}

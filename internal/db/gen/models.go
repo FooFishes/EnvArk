@@ -505,6 +505,7 @@ type Project struct {
 	MasterKey   []byte
 	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
+	DisplayName string
 }
 
 type Role struct {

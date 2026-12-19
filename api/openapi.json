@@ -2481,6 +2481,11 @@
             "maxLength": 500,
             "type": "string"
           },
+          "display_name": {
+            "description": "What people call the project, in any characters",
+            "maxLength": 64,
+            "type": "string"
+          },
           "environments": {
             "items": {
               "$ref": "#/components/schemas/NewEnvironment"
@@ -2489,6 +2494,7 @@
             "type": "array"
           },
           "name": {
+            "description": "The identifier: lowercase letters, digits and hyphens",
             "maxLength": 63,
             "minLength": 1,
             "type": "string"
@@ -5486,6 +5492,10 @@
           "description": {
             "type": "string"
           },
+          "display_name": {
+            "description": "What people call the project; empty when it has none",
+            "type": "string"
+          },
           "environments": {
             "items": {
               "$ref": "#/components/schemas/EnvironmentSummary"
@@ -5497,6 +5507,7 @@
             "type": "string"
           },
           "name": {
+            "description": "The identifier, used in paths, references and the command line",
             "type": "string"
           },
           "version": {
@@ -5507,6 +5518,7 @@
         "required": [
           "id",
           "name",
+          "display_name",
           "description",
           "created_at",
           "environments",
@@ -5573,6 +5585,10 @@
           "description": {
             "type": "string"
           },
+          "display_name": {
+            "description": "What people call the project; empty when it has none",
+            "type": "string"
+          },
           "environments": {
             "items": {
               "$ref": "#/components/schemas/EnvironmentSummary"
@@ -5596,6 +5612,7 @@
             "$ref": "#/components/schemas/Stamp"
           },
           "name": {
+            "description": "The identifier, used in paths, references and the command line",
             "type": "string"
           },
           "referrer_count": {
@@ -5610,6 +5627,7 @@
         "required": [
           "id",
           "name",
+          "display_name",
           "description",
           "environments",
           "key_count",
@@ -6953,6 +6971,10 @@
       "SearchResult": {
         "additionalProperties": false,
         "properties": {
+          "display_name": {
+            "description": "For a project, what people call it, if it has a name of its own",
+            "type": "string"
+          },
           "environment": {
             "type": "string"
           },
@@ -8660,6 +8682,11 @@
         "properties": {
           "description": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "display_name": {
+            "description": "Empty removes it: the project is then shown by its name",
+            "maxLength": 64,
             "type": "string"
           },
           "version": {

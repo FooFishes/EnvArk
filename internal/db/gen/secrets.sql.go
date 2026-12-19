@@ -85,14 +85,15 @@ func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentPa
 
 const createProject = `-- name: CreateProject :exec
 
-insert into projects (id, org_id, name, description, master_key, created_by)
-values ($1, $2, $3, $4, $5, $6)
+insert into projects (id, org_id, name, display_name, description, master_key, created_by)
+values ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreateProjectParams struct {
 	ID          uuid.UUID
 	OrgID       uuid.UUID
 	Name        string
+	DisplayName string
 	Description string
 	MasterKey   []byte
 	CreatedBy   *uuid.UUID
@@ -104,6 +105,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) er
 		arg.ID,
 		arg.OrgID,
 		arg.Name,
+		arg.DisplayName,
 		arg.Description,
 		arg.MasterKey,
 		arg.CreatedBy,
@@ -331,7 +333,7 @@ func (q *Queries) GetLiveSecretAt(ctx context.Context, arg GetLiveSecretAtParams
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
-select id, org_id, name, description, master_key, created_by, created_at from projects where id = $1
+select id, org_id, name, description, master_key, created_by, created_at, display_name from projects where id = $1
 `
 
 func (q *Queries) GetProjectByID(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -345,12 +347,13 @@ func (q *Queries) GetProjectByID(ctx context.Context, id uuid.UUID) (Project, er
 		&i.MasterKey,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.DisplayName,
 	)
 	return i, err
 }
 
 const getProjectByName = `-- name: GetProjectByName :one
-select id, org_id, name, description, master_key, created_by, created_at from projects where org_id = $1 and name = $2
+select id, org_id, name, description, master_key, created_by, created_at, display_name from projects where org_id = $1 and name = $2
 `
 
 type GetProjectByNameParams struct {
@@ -369,6 +372,7 @@ func (q *Queries) GetProjectByName(ctx context.Context, arg GetProjectByNamePara
 		&i.MasterKey,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.DisplayName,
 	)
 	return i, err
 }
@@ -1166,7 +1170,7 @@ func (q *Queries) ListProjectReferrerCounts(ctx context.Context, orgID uuid.UUID
 }
 
 const listProjects = `-- name: ListProjects :many
-select id, org_id, name, description, master_key, created_by, created_at from projects where org_id = $1 order by name
+select id, org_id, name, description, master_key, created_by, created_at, display_name from projects where org_id = $1 order by name
 `
 
 func (q *Queries) ListProjects(ctx context.Context, orgID uuid.UUID) ([]Project, error) {
@@ -1186,6 +1190,7 @@ func (q *Queries) ListProjects(ctx context.Context, orgID uuid.UUID) ([]Project,
 			&i.MasterKey,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.DisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -1507,6 +1512,20 @@ type UpdateProjectDescriptionParams struct {
 
 func (q *Queries) UpdateProjectDescription(ctx context.Context, arg UpdateProjectDescriptionParams) error {
 	_, err := q.db.Exec(ctx, updateProjectDescription, arg.ID, arg.Description)
+	return err
+}
+
+const updateProjectDisplayName = `-- name: UpdateProjectDisplayName :exec
+update projects set display_name = $2 where id = $1
+`
+
+type UpdateProjectDisplayNameParams struct {
+	ID          uuid.UUID
+	DisplayName string
+}
+
+func (q *Queries) UpdateProjectDisplayName(ctx context.Context, arg UpdateProjectDisplayNameParams) error {
+	_, err := q.db.Exec(ctx, updateProjectDisplayName, arg.ID, arg.DisplayName)
 	return err
 }
 
