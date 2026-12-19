@@ -81,7 +81,9 @@ export function springTiming(token: string): { duration: number; easing: string 
 /**
  * A ref (with cleanup) for a box whose content changes height while it is on
  * screen, such as a dialog: the box eases to its new height instead of
- * jumping. The box is clipped only while it moves.
+ * jumping. The box is clipped only while it moves, and carries
+ * data-following meanwhile, so a part of it can give way to keep a footer on
+ * its bottom edge.
  */
 export function followHeight(el: HTMLElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return;
@@ -95,10 +97,12 @@ export function followHeight(el: HTMLElement | null) {
     if (was < 0 || Math.abs(next - was) < 2) return;
     const overflow = el.style.overflow;
     el.style.overflow = 'clip';
+    el.dataset.following = '';
     moving = el.animate([{ height: `${was}px` }, { height: `${next}px` }], springTiming('--spring-smooth'));
     const settle = () => {
       moving = null;
       el.style.overflow = overflow;
+      delete el.dataset.following;
       height = el.offsetHeight;
     };
     moving.onfinish = settle;

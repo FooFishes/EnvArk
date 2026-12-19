@@ -327,6 +327,7 @@
 
 .flow {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-20);
 }
@@ -339,13 +340,30 @@
   border-top: 1px solid var(--line);
 }
 
+/* While the card grows to a taller step, the step gives way, not the footer. */
+.card[data-following] .flow,
+.card[data-following] .section {
+  min-height: 0;
+}
+
+.card[data-following] .section {
+  overflow: clip;
+}
+
+/* Another step: its content settles in place; the divider above it stays. */
+:where(.section > *) {
+  animation: var(--enter-swap);
+}
+
 .sectionTitle {
   font: var(--text-section);
 }
 
+/* While the card shrinks to a shorter step, the footer stays on its bottom edge too. */
 .footer {
   display: flex;
   align-items: center;
+  margin-top: auto;
   gap: var(--space-10);
   padding-top: var(--space-14);
   border-top: 1px solid var(--line);

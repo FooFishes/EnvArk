@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Check, CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { VersionNotice } from '@/features/shell/VersionNotice';
+import { followHeight } from '@/lib/motion';
 import { layout } from '@/ui';
 import styles from './entry.module.css';
 
@@ -12,7 +13,8 @@ export function EntryPage({ wide, children }: { wide?: boolean; children: ReactN
   return (
     <div className={styles.page}>
       <VersionNotice />
-      <main className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
+      {/* The card is centered: a step or an error that changes its height would move all of it at once. */}
+      <main ref={followHeight} className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
         <div className={styles.brand}>
           <span className={styles.mark} aria-hidden>
             E
