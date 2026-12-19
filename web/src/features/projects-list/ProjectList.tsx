@@ -1,8 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
+import clsx from 'clsx';
 import { Folder } from 'lucide-react';
 import { type MouseEvent, useId, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { projectMatches, projectTitle } from '@/features/project/title';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, EnvChip, Input, layout, Tag } from '@/ui';
@@ -31,8 +33,7 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
   const [text, setText] = useState(q);
   const { data } = useSuspenseQuery(listProjectsOptions({ path: { org } }));
 
-  const needle = text.trim().toLowerCase();
-  const matches = needle ? data.projects.filter((p) => p.name.toLowerCase().includes(needle)) : data.projects;
+  const matches = data.projects.filter((p) => projectMatches(p, text));
   const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const rows = matches.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -109,9 +110,13 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
                     className={styles.proj}
                   >
                     <span className={styles.nameLine}>
-                      <span className={styles.name} {...morphSource(morphPath(org, 'projects', p.name))}>
-                        {p.name}
+                      <span
+                        className={clsx(styles.name, p.display_name && styles.titled)}
+                        {...morphSource(morphPath(org, 'projects', p.name))}
+                      >
+                        {projectTitle(p)}
                       </span>
+                      {p.display_name && <span className={styles.slug}>{p.name}</span>}
                       {p.referrer_count > 0 && <Tag>被引用（{p.referrer_count}）</Tag>}
                     </span>
                     {p.description && <span className={styles.desc}>{p.description}</span>}

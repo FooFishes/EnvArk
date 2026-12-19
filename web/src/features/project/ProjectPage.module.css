@@ -94,6 +94,24 @@
   color: var(--ink);
 }
 
+/* The identifier after a project's display name: what paths and the command line use. */
+.titleSlug {
+  color: var(--ink-3);
+  font: var(--text-value-sm);
+}
+
+.menuProject {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.menuSlug {
+  color: var(--ink-3);
+  font: var(--text-count);
+}
+
 .menuEmpty {
   padding: var(--space-8) var(--space-10);
   color: var(--ink-3);

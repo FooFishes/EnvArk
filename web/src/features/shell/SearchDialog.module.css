@@ -26,6 +26,12 @@
   font: var(--text-key);
 }
 
+/* A project's display name reads as words. */
+.title {
+  font: var(--text-key);
+  font-family: var(--font-sans);
+}
+
 .desc {
   overflow: hidden;
   color: var(--ink-3);

@@ -7,7 +7,10 @@ describe('project list', () => {
   it('lists projects and filters them by name', async () => {
     const { user, router } = renderApp(`/o/${ORG}/projects`);
     const table = await screen.findByRole('table');
-    expect(within(table).getByRole('link', { name: /payment-api/ })).toBeTruthy();
+    // A project shows its name, its identifier beside it; one without a name shows the identifier.
+    const pay = within(table).getByRole('link', { name: /支付网关/ });
+    expect(within(pay).getByText('payment-api')).toBeTruthy();
+    expect(within(table).getByRole('link', { name: /^internal-tools/ })).toBeTruthy();
     expect(screen.getByText('6 个项目')).toBeTruthy();
     // 「被引用」 with the number of projects that reference it.
     expect(within(table).getByText(/^被引用（\d+）$/)).toBeTruthy();
@@ -17,6 +20,12 @@ describe('project list', () => {
     expect(within(table).getByRole('link', { name: /payment-api/ })).toBeTruthy();
     expect(screen.getByText('1 个项目')).toBeTruthy();
     expect(router.state.location.search).toMatchObject({ q: 'pay' });
+
+    // The filter matches names in any characters too.
+    await user.clear(screen.getByLabelText('筛选项目'));
+    await user.type(screen.getByLabelText('筛选项目'), '官网');
+    await waitFor(() => expect(within(table).queryByRole('link', { name: /payment-api/ })).toBeNull());
+    expect(within(table).getByRole('link', { name: /web-app/ })).toBeTruthy();
 
     await user.type(screen.getByLabelText('筛选项目'), 'zzz');
     expect(await within(table).findByText('没有匹配的项目')).toBeTruthy();
@@ -28,21 +37,31 @@ describe('project list', () => {
     await user.click(await screen.findByRole('button', { name: '新建项目' }));
     const dialog = await screen.findByRole('dialog', { name: '新建项目' });
 
-    // Names follow the server's rule; a name that breaks it is not sent.
-    const name = within(dialog).getByLabelText('项目名称');
+    // A name in plain ASCII suggests the identifier.
+    const title = within(dialog).getByLabelText('项目名称');
+    const name = within(dialog).getByLabelText('项目标识符') as HTMLInputElement;
+    await user.type(title, 'Billing Worker');
+    expect(name.value).toBe('billing-worker');
+
+    // Identifiers follow the server's rule; one that breaks it is not sent.
+    await user.clear(name);
     await user.type(name, 'Billing');
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
     await waitFor(() => expect(name.getAttribute('aria-invalid')).toBe('true'));
     expect(within(dialog).getByText('仅限小写字母、数字与连字符（-）')).toBeTruthy();
 
-    // A taken name comes back from the server under the field.
+    // A taken identifier comes back from the server under the field.
     await user.clear(name);
     await user.type(name, 'payment-api');
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
-    expect(await within(dialog).findByText('名称已被占用')).toBeTruthy();
+    expect(await within(dialog).findByText('标识符已被占用')).toBeTruthy();
 
+    // Once typed in, the identifier no longer follows the name.
     await user.clear(name);
     await user.type(name, 'billing-worker');
+    await user.clear(title);
+    await user.type(title, '账单 & 催缴');
+    expect(name.value).toBe('billing-worker');
     await user.type(within(dialog).getByLabelText('说明'), '账单生成与催缴');
     await user.click(within(dialog).getByRole('button', { name: '移除 staging' }));
     // The add chip is itself the field: typing goes straight in.
@@ -57,7 +76,7 @@ describe('project list', () => {
     );
     const { db } = await import('@/mocks/handlers');
     const created = db.projects.find((p) => p.name === 'billing-worker');
-    expect(created?.description).toBe('账单生成与催缴');
+    expect([created?.displayName, created?.description]).toEqual(['账单 & 催缴', '账单生成与催缴']);
     expect(db.envs.filter((e) => e.projectId === created?.id).map((e) => [e.name, e.color])).toEqual([
       ['dev', 'celadon'],
       ['prod', 'indigo'],

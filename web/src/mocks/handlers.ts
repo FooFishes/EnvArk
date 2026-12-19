@@ -276,6 +276,7 @@ function projectBody(u: MUser, name: string): Project | null {
   return {
     id: p.id,
     name: p.name,
+    display_name: p.displayName,
     description: p.description,
     created_at: p.createdAt,
     environments: db.envs.filter((e) => e.projectId === p.id).map(envSummary),
@@ -284,7 +285,7 @@ function projectBody(u: MUser, name: string): Project | null {
       delete: admin,
       manage_environments: admin || keyAccess(u, name) === 'write',
     },
-    version: versionOf(p.description),
+    version: versionOf(p.displayName, p.description),
   };
 }
 
@@ -626,6 +627,7 @@ export const handlers = [
           return {
             id: p.id,
             name: p.name,
+            display_name: p.displayName,
             description: p.description,
             environments: envs.map(envSummary),
             key_count: envs.reduce((n, e) => n + liveKeys(e.id).length, 0),
@@ -651,6 +653,7 @@ export const handlers = [
     const p = {
       id: newId(),
       name: body.name,
+      displayName: body.display_name?.trim() ?? '',
       description: body.description ?? '',
       createdAt: new Date().toISOString(),
     };
@@ -679,9 +682,10 @@ export const handlers = [
     if (u instanceof Response) return u;
     const p = findProject(String(params.project));
     if (!p) return problem(404, 'not_found');
-    const body = (await request.json()) as { description?: string; version?: string };
-    const refused = staleAnswer(body.version, versionOf(p.description));
+    const body = (await request.json()) as { display_name?: string; description?: string; version?: string };
+    const refused = staleAnswer(body.version, versionOf(p.displayName, p.description));
     if (refused) return refused;
+    if (body.display_name !== undefined) p.displayName = body.display_name.trim();
     if (body.description !== undefined) p.description = body.description;
     return HttpResponse.json(projectBody(u, p.name));
   }),
@@ -1161,8 +1165,13 @@ export const handlers = [
     const listed = (project: string) => keyAccess(u, project) !== 'none';
     take(
       db.projects
-        .filter((p) => has(p.name) && canSeeProject(u, p.name))
-        .map((p) => ({ kind: 'project', name: p.name, project: '' })),
+        .filter((p) => (has(p.name) || has(p.displayName)) && canSeeProject(u, p.name))
+        .map((p) => ({
+          kind: 'project',
+          name: p.name,
+          project: '',
+          display_name: p.displayName || undefined,
+        })),
     );
     take(
       db.envs

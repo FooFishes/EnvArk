@@ -17,11 +17,11 @@ const kindLabels: Record<Kind, string> = {
   kms_key: 'KMS 密钥',
 };
 
-/** Where a match lives, shown after its name: project, environment, folder. */
+/** Where a match lives, shown after its name: project, environment, folder; for a named project, its identifier. */
 function placeOf(r: Result): string {
   switch (r.kind) {
     case 'project':
-      return '';
+      return r.display_name ? r.name : '';
     case 'environment':
       return r.project;
     case 'folder': {
@@ -133,7 +133,11 @@ export function SearchDialog({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => go(r)}
               >
-                <span className={r.kind === 'secret' ? styles.key : styles.name}>{r.name}</span>
+                {r.kind === 'project' && r.display_name ? (
+                  <span className={styles.title}>{r.display_name}</span>
+                ) : (
+                  <span className={r.kind === 'secret' ? styles.key : styles.name}>{r.name}</span>
+                )}
                 <span className={styles.desc}>{placeOf(r)}</span>
               </button>
             </div>

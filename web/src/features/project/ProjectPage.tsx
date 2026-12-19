@@ -49,7 +49,7 @@ import {
 } from './KeyDialogs';
 import { KeyTable, type Row } from './KeyTable';
 import { useOffline } from './offline';
-import { DeleteProjectDialog, DescribeProjectDialog, LeaveDialog } from './PageDialogs';
+import { DeleteProjectDialog, EditProjectDialog, LeaveDialog } from './PageDialogs';
 import { ProjectMenu } from './ProjectMenu';
 import styles from './ProjectPage.module.css';
 import { useReauth } from './Reauth';
@@ -333,6 +333,7 @@ function EnvPage({
             <ProjectMenu
               org={org}
               name={project.name}
+              displayName={project.display_name}
               canDelete={project.can.delete}
               onDelete={() => setDialog({ type: 'deleteProject' })}
               onEdit={project.can.update ? () => setDialog({ type: 'describeProject' }) : undefined}
@@ -636,7 +637,7 @@ function EnvPage({
           if (folder && isInsideFolder(folder, path)) go({});
         }}
       />
-      <DescribeProjectDialog
+      <EditProjectDialog
         open={d?.type === 'describeProject'}
         onOpenChange={(o) => !o && setDialog(null)}
         org={org}

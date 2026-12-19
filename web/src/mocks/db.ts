@@ -61,6 +61,8 @@ export interface MEnv {
 export interface MProject {
   id: string;
   name: string;
+  /** What people call it; empty shows the name. */
+  displayName: string;
   description: string;
   createdAt: string;
 }
@@ -169,8 +171,13 @@ export function createDB(initialized = true): MockDB {
   };
   if (!initialized) return db;
 
-  const project = (name: string, description: string, envs: [string, string, boolean?][], days: number) => {
-    const p: MProject = { id: newId(), name, description, createdAt: ago(days) };
+  const project = (
+    [name, displayName]: [string, string],
+    description: string,
+    envs: [string, string, boolean?][],
+    days: number,
+  ) => {
+    const p: MProject = { id: newId(), name, displayName, description, createdAt: ago(days) };
     db.projects.push(p);
     for (const [envName, color, prot] of envs) {
       db.envs.push({
@@ -238,7 +245,7 @@ export function createDB(initialized = true): MockDB {
   };
 
   const shared = project(
-    'shared',
+    ['shared', '共享凭据'],
     '多个项目共用的第三方凭据',
     [
       ['dev', 'celadon'],
@@ -264,7 +271,7 @@ export function createDB(initialized = true): MockDB {
   put(env(shared, 'prod'), '/mail', 'SMTP_PASSWORD', 'mb7-Qx2v-Lp9w', { by: 'alice', days: 18 });
 
   const pay = project(
-    'payment-api',
+    ['payment-api', '支付网关'],
     '支付网关与对账服务',
     [
       ['dev', 'celadon'],
@@ -312,7 +319,7 @@ export function createDB(initialized = true): MockDB {
   });
 
   const web = project(
-    'web-app',
+    ['web-app', '官网'],
     '官网与用户中心前端',
     [
       ['dev', 'celadon'],
@@ -331,7 +338,7 @@ export function createDB(initialized = true): MockDB {
   }
 
   const data = project(
-    'data-pipeline',
+    ['data-pipeline', '数据管道'],
     '数据同步与离线任务',
     [
       ['dev', 'celadon'],
@@ -356,7 +363,7 @@ export function createDB(initialized = true): MockDB {
   }
 
   const mobile = project(
-    'mobile-app',
+    ['mobile-app', '移动客户端'],
     'iOS 与 Android 客户端',
     [
       ['dev', 'celadon'],
@@ -367,7 +374,7 @@ export function createDB(initialized = true): MockDB {
   put(env(mobile, 'prod'), '/push', 'APNS_KEY_ID', 'K3Y1D9X2', { days: 70 });
   put(env(mobile, 'prod'), '/push', 'FCM_SERVER_KEY', 'AAAA-fcm-91x', { days: 70 });
 
-  project('internal-tools', '内部运营后台', [['dev', 'celadon']], 3);
+  project(['internal-tools', ''], '内部运营后台', [['dev', 'celadon']], 3);
 
   // A few later edits so that history has more than creations.
   const dbURL = db.keys.find((k) => k.key === 'DATABASE_URL' && env(pay, 'prod').id === k.envId);

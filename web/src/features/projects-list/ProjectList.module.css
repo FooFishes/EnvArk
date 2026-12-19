@@ -68,6 +68,18 @@
   text-overflow: ellipsis;
 }
 
+/* A display name reads as words; the identifier after it stays in mono. */
+.titled {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.slug {
+  flex: none;
+  color: var(--ink-3);
+  font: var(--text-count);
+}
+
 .desc {
   overflow: hidden;
   color: var(--ink-3);

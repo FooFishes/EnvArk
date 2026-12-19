@@ -111,10 +111,11 @@ export function LeaveDialog({ open, count, env, onStay, onLeave }: LeaveDialogPr
   );
 }
 
+const TITLE_MAX = 64;
 const DESCRIPTION_MAX = 500;
 
-/** 修改说明: the one line under the project name. */
-export function DescribeProjectDialog({
+/** 修改名称与说明: what the project is called, and the one line under it. Its identifier stays. */
+export function EditProjectDialog({
   open,
   onOpenChange,
   org,
@@ -128,39 +129,52 @@ export function DescribeProjectDialog({
   const qc = useQueryClient();
   const toast = useToast();
   // What the form loaded: data loaded again while it is open does not move it.
-  const loaded = useAtOpen(open, { description: project.description, version: project.version });
+  const loaded = useAtOpen(open, {
+    title: project.display_name,
+    description: project.description,
+    version: project.version,
+  });
   const version = loaded.version;
+  const [title, setTitle] = useState(loaded.title);
   const [value, setValue] = useState(loaded.description);
   const update = useMutation(updateProjectMutation());
   const { reset } = update;
   useEffect(() => {
     if (!open) return;
+    setTitle(loaded.title);
     setValue(loaded.description);
     reset();
   }, [open, loaded, reset]);
+  const titleError =
+    title.trim().length > TITLE_MAX
+      ? `项目名称最多 ${TITLE_MAX} 个字符`
+      : fieldMessage(update.error, 'body.display_name');
   const tooLong = value.trim().length > DESCRIPTION_MAX;
   const fieldError = tooLong
     ? `说明最多 ${DESCRIPTION_MAX} 个字符`
     : fieldMessage(update.error, 'body.description');
-  const formError = update.isError && !fieldError ? errorMessage(update.error) : undefined;
+  const formError = update.isError && !fieldError && !titleError ? errorMessage(update.error) : undefined;
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="修改说明"
+      title="修改名称与说明"
       meta={<span className={layout.mono}>{project.name}</span>}
       width={480}
       onSubmit={() => {
-        if (tooLong) return;
+        if (tooLong || title.trim().length > TITLE_MAX) return;
         update.mutate(
-          { path: { org, project: project.name }, body: { description: value.trim(), version } },
+          {
+            path: { org, project: project.name },
+            body: { display_name: title.trim(), description: value.trim(), version },
+          },
           {
             onSuccess: () => {
               void qc.invalidateQueries({
                 queryKey: getProjectQueryKey({ path: { org, project: project.name } }),
               });
               void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
-              toast('已修改说明');
+              toast('已保存');
               onOpenChange(false);
             },
           },
@@ -180,12 +194,27 @@ export function DescribeProjectDialog({
           {formError}
         </p>
       )}
-      <Field label="说明" error={fieldError}>
+      <Field label="项目名称" error={titleError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
             size="lg"
             autoFocus
+            autoComplete="off"
+            aria-describedby={describedBy}
+            invalid={invalid}
+            // Empty, the project is shown by its identifier.
+            placeholder={project.name}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="说明" error={fieldError}>
+        {({ id, describedBy, invalid }) => (
+          <Input
+            id={id}
+            size="lg"
             autoComplete="off"
             aria-describedby={describedBy}
             invalid={invalid}

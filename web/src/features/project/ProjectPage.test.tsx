@@ -75,21 +75,30 @@ describe('project page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
   });
 
-  it('changes the project description from the project menu', async () => {
+  it('changes the project name and description from the project menu', async () => {
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
     await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow);
     await user.click(
       within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: /payment-api/ }),
     );
-    await user.click(await screen.findByRole('menuitem', { name: '修改说明' }));
-    const dialog = await screen.findByRole('dialog', { name: '修改说明' });
+    await user.click(await screen.findByRole('menuitem', { name: '修改名称与说明' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改名称与说明' });
+    const title = within(dialog).getByLabelText('项目名称');
+    expect((title as HTMLInputElement).value).toBe('支付网关');
+    await user.clear(title);
+    await user.type(title, '支付 & 对账');
     const field = within(dialog).getByLabelText('说明');
     await user.clear(field);
     await user.type(field, '支付服务');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
-    expect(await screen.findByText('已修改说明', undefined, slow)).toBeTruthy();
-    expect(db.projects.find((p) => p.name === 'payment-api')?.description).toBe('支付服务');
+    expect(await screen.findByText('已保存', undefined, slow)).toBeTruthy();
+    const saved = db.projects.find((p) => p.name === 'payment-api');
+    expect([saved?.displayName, saved?.description]).toEqual(['支付 & 对账', '支付服务']);
+    // The top bar shows the new name, the identifier beside it.
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(await within(heading).findByText('支付 & 对账', undefined, slow)).toBeTruthy();
+    expect(within(heading).getByText('payment-api')).toBeTruthy();
   });
 
   it('refuses to overwrite a description someone else changed while the form was open', async () => {
@@ -99,8 +108,8 @@ describe('project page', () => {
     await user.click(
       within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: /payment-api/ }),
     );
-    await user.click(await screen.findByRole('menuitem', { name: '修改说明' }));
-    const dialog = await screen.findByRole('dialog', { name: '修改说明' });
+    await user.click(await screen.findByRole('menuitem', { name: '修改名称与说明' }));
+    const dialog = await screen.findByRole('dialog', { name: '修改名称与说明' });
     const project = db.projects.find((p) => p.name === 'payment-api');
     if (!project) throw new Error('no project');
     project.description = '另一位成员写的说明';
