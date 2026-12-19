@@ -119,7 +119,12 @@
   font-weight: 600;
 }
 
-.group {
+/* Apart, so the highlight of one entry and the hover of the next never touch. */
+.item + .item {
+  margin-top: var(--space-2);
+}
+
+.item.group {
   margin-top: var(--space-10);
 }
 
