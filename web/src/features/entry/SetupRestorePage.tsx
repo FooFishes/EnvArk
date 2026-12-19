@@ -12,8 +12,9 @@ import {
 import type { RestoreStatus } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, dateTime, EMPTY } from '@/lib/format';
+import { swapInPlace } from '@/lib/motion';
 import { Button, Field, Input, layout, Textarea } from '@/ui';
-import { EntryPage, ErrorBanner, entryStyles, Stepper } from './EntryLayout';
+import { EntryPage, ErrorBanner, entryStyles, Stepper, useStep } from './EntryLayout';
 import {
   hasPrivateKey,
   kitFingerprint,
@@ -40,7 +41,7 @@ export function SetupRestorePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const titleId = useId();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useStep();
   const [snapshot, setSnapshot] = useState<{ file: File; info: SnapshotInfo } | null>(null);
   const [backupKey, setBackupKey] = useState('');
   const [keyError, setKeyError] = useState<string>();
@@ -61,7 +62,7 @@ export function SetupRestorePage() {
   // A restore already running, e.g. after reloading the page, shows its progress.
   useEffect(() => {
     if (status.data?.state === 'running') setStep(2);
-  }, [status.data?.state]);
+  }, [status.data?.state, setStep]);
 
   /** The instance was initialized meanwhile; this page cannot open again. */
   const leave = () => {
@@ -147,11 +148,15 @@ export function SetupRestorePage() {
     start.mutate({ body: { snapshot: snapshot.file, recovery_kit: kit.file, ...backup } });
   };
 
-  const switchKit = () => {
-    setTyping(!typing);
-    setServerError(null);
-    setCodeError(undefined);
-  };
+  const switchKit = () =>
+    swapInPlace(
+      () => {
+        setTyping(!typing);
+        setServerError(null);
+        setCodeError(undefined);
+      },
+      typing ? 'backward' : 'forward',
+    );
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

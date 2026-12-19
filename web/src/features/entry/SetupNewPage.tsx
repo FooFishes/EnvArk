@@ -16,7 +16,7 @@ import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import { Button, Field, Input, layout, Tag, useToast } from '@/ui';
 import { downloadText } from './download';
-import { EntryPage, ErrorBanner, Stepper, entryStyles as styles } from './EntryLayout';
+import { EntryPage, ErrorBanner, Stepper, entryStyles as styles, useStep } from './EntryLayout';
 
 const STEPS = ['管理员账号', '第一个组织', '急救恢复卡'];
 const LAST = STEPS.length - 1;
@@ -56,7 +56,7 @@ export function SetupNewPage() {
   const toast = useToast();
   const titleId = useId();
   const hintId = useId();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useStep();
   const [downloaded, setDownloaded] = useState(false);
   const form = useForm({
     resolver: zodResolver(schema),

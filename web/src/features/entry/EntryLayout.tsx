@@ -1,8 +1,8 @@
 import clsx from 'clsx';
 import { Check, CircleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { VersionNotice } from '@/features/shell/VersionNotice';
-import { followHeight } from '@/lib/motion';
+import { followHeight, swapInPlace } from '@/lib/motion';
 import { layout } from '@/ui';
 import styles from './entry.module.css';
 
@@ -35,6 +35,22 @@ export function ErrorBanner({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+/**
+ * The step of a flow on an entry card. Going to another step moves the step
+ * the way the user goes while the card glides to its new size
+ * (entry.module.css), instead of the card jumping or showing empty.
+ */
+export function useStep(initial = 0) {
+  const [step, setStep] = useState(initial);
+  const current = useRef(step);
+  current.current = step;
+  const go = useCallback((next: number) => {
+    if (next === current.current) return;
+    swapInPlace(() => setStep(next), next > current.current ? 'forward' : 'backward');
+  }, []);
+  return [step, go] as const;
 }
 
 /** Numbered steps of a flow; finished steps show a check. `current` counts from 0. */

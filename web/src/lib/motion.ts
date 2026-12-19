@@ -3,6 +3,8 @@
  * cannot know, such as where the pointer was when a dialog was opened.
  */
 
+import { flushSync } from 'react-dom';
+
 /** True while the user asks for less motion; checked at the moment of use. */
 export function reducedMotion() {
   return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -94,7 +96,8 @@ export function followHeight(el: HTMLElement | null) {
     const next = el.offsetHeight;
     const was = height;
     height = next;
-    if (was < 0 || Math.abs(next - was) < 2) return;
+    // A view transition already moves the box (swapInPlace).
+    if (was < 0 || Math.abs(next - was) < 2 || inViewTransition()) return;
     const overflow = el.style.overflow;
     el.style.overflow = 'clip';
     el.dataset.following = '';
@@ -110,6 +113,14 @@ export function followHeight(el: HTMLElement | null) {
   });
   observer.observe(el);
   return () => observer.disconnect();
+}
+
+function inViewTransition() {
+  try {
+    return document.documentElement.matches(':active-view-transition');
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -144,6 +155,28 @@ export function markViewTransitionUpdates() {
     return transition;
   }) as typeof document.startViewTransition;
 }
+
+/**
+ * Replaces what a panel shows in place, such as the step of a flow, as a view
+ * transition of type `swap` with the direction the user goes (forward or
+ * backward): the panel glides to its new size while its content moves, as tab
+ * content does (global.css). The page says which parts take part
+ * (features/entry/entry.module.css).
+ * Without view transition types, or under reduced motion, it just updates.
+ */
+export function swapInPlace(update: () => void, direction: 'forward' | 'backward') {
+  if (reducedMotion() || !transitionTypes()) {
+    update();
+    return;
+  }
+  document.startViewTransition({ update: () => flushSync(update), types: ['swap', direction] });
+}
+
+const transitionTypes = () =>
+  typeof document !== 'undefined' &&
+  typeof document.startViewTransition === 'function' &&
+  typeof ViewTransition !== 'undefined' &&
+  'types' in ViewTransition.prototype;
 
 /** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {

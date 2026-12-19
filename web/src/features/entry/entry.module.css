@@ -350,11 +350,6 @@
   overflow: clip;
 }
 
-/* Another step: its content settles in place; the divider above it stays. */
-:where(.section > *) {
-  animation: var(--enter-swap);
-}
-
 .sectionTitle {
   font: var(--text-section);
 }
@@ -372,6 +367,50 @@
 .footerHint {
   color: var(--ink-3);
   font: var(--text-caption);
+}
+
+/*
+ * Another step (useStep, a view transition of type swap). The card glides to
+ * its new size and the step moves the way the user goes, as tab content does
+ * (global.css); the footer moves with the card's bottom edge. The rest of
+ * the card (title, stepper) and the footer are drawn live, as they are
+ * without the transition: the stepper and the buttons run their own. The card's background
+ * is drawn by the transition once the old picture is taken (data-vt-new,
+ * lib/motion.ts), so the card never shows without it.
+ */
+:global(html:active-view-transition-type(swap)) .section {
+  view-transition-name: entry-step;
+  view-transition-class: tab-content;
+}
+
+:global(html:active-view-transition-type(swap)) .footer {
+  view-transition-name: entry-footer;
+}
+
+:global(html[data-vt-new]:active-view-transition-type(swap)) .card {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The field a new step focuses takes its focused look at once. */
+:global(html[data-vt-new]:active-view-transition-type(swap)) .section :is(input, textarea) {
+  transition: none;
+}
+
+:global(html:active-view-transition-type(swap))::view-transition-old(surface),
+:global(html:active-view-transition-type(swap))::view-transition-old(entry-footer) {
+  display: none;
+}
+
+:global(html:active-view-transition-type(swap))::view-transition-new(surface),
+:global(html:active-view-transition-type(swap))::view-transition-new(entry-footer) {
+  animation: none;
+}
+
+/* The taller of the two steps stays inside the card; the step may slide past its sides. */
+:global(html:active-view-transition-type(swap))::view-transition-image-pair(entry-step) {
+  overflow-x: visible;
+  overflow-y: clip;
 }
 
 /* Recovery kit */
