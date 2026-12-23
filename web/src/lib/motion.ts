@@ -51,43 +51,26 @@ export function recentPressTarget(within = 800) {
   return press.target;
 }
 
+/** How far a dialog travels when it opens, at most, in pixels. */
+const DIALOG_TRAVEL = 40;
+
 /**
- * Opens a dialog out of the control that was pressed: the dialog's panel (the
- * popup's ::before) starts as that control, at its place, with its size, color
- * and corners, and becomes the dialog; closing takes it back. This measures
- * the control for the CSS (ui/Dialog.module.css). A solid button steps aside
- * meanwhile, since it is what became the dialog. Opened from a shortcut or by
- * the page itself, the panel grows from its own center.
+ * Lets a dialog come from the side of the control that was pressed: a tenth of
+ * the way between them, and never far, so that it is read as one thing
+ * arriving and not as something flying across the page. This measures the
+ * direction for the CSS (ui/Dialog.module.css). Opened from a shortcut or by
+ * the page itself, the dialog grows in place.
  */
-function growFromPress(el: HTMLElement): (() => void) | undefined {
+function comeFromPress(el: HTMLElement) {
   const p = recentPress();
-  const control = recentPressTarget()?.closest<HTMLElement>('button, a, [role="menuitem"], [role="option"]');
-  if (!p || !control?.isConnected || el.contains(control)) return;
+  if (!p) return;
   // The popup's untransformed box, centered in the window.
-  const left = (window.innerWidth - el.offsetWidth) / 2;
   const top = 'pinTop' in el.dataset ? el.offsetTop : (window.innerHeight - el.offsetHeight) / 2;
-  const r = control.getBoundingClientRect();
-  const look = getComputedStyle(control);
-  const solid = !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(look.backgroundColor);
-  const px = (n: number) => `${Math.round(n)}px`;
-  el.style.setProperty(
-    '--from-inset',
-    [
-      px(r.top - top),
-      px(left + el.offsetWidth - r.right),
-      px(top + el.offsetHeight - r.bottom),
-      px(r.left - left),
-    ].join(' '),
-  );
-  // A pill's radius is given as endless; growing, it would round the panel into an oval.
-  const radius = Math.min(Number.parseFloat(look.borderRadius) || 0, r.height / 2);
-  el.style.setProperty('--from-radius', px(radius));
-  if (solid) el.style.setProperty('--from-color', look.backgroundColor);
-  if (!solid || reducedMotion()) return;
-  control.dataset.became = '';
-  return () => {
-    delete control.dataset.became;
-  };
+  const x = p.x - window.innerWidth / 2;
+  const y = p.y - (top + el.offsetHeight / 2);
+  const share = Math.min(0.1, DIALOG_TRAVEL / (Math.hypot(x, y) || 1));
+  el.style.setProperty('--from-x', `${Math.round(x * share)}px`);
+  el.style.setProperty('--from-y', `${Math.round(y * share)}px`);
 }
 
 /**
@@ -245,13 +228,9 @@ export function followWidth(el: HTMLElement | null) {
   return () => observer.disconnect();
 }
 
-/** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
+/** The ref for a centered dialog popup: comes from its control's side, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {
   if (!el) return;
-  const back = growFromPress(el);
-  const unfollow = followHeight(el, { clip: false });
-  return () => {
-    back?.();
-    unfollow?.();
-  };
+  comeFromPress(el);
+  return followHeight(el, { clip: false });
 }

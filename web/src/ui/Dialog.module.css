@@ -15,131 +15,60 @@
   transition-timing-function: var(--ease-in);
 }
 
+/*
+ * The dialog moves as one piece, complete from its first frame: it comes a
+ * short way from the side of the control that opened it (--from-x, --from-y,
+ * set by comeFromPress in lib/motion.ts) and leaves the same way, quicker.
+ */
 .popup {
-  isolation: isolate;
+  --rest-y: -50%;
   position: fixed;
   top: 50%;
   left: 50%;
-  translate: -50% -50%;
+  translate: -50% var(--rest-y);
   display: flex;
   flex-direction: column;
   width: min(var(--dialog-width, 520px), calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--overlay);
   color: var(--ink);
   outline: none;
   transition:
-    scale var(--spring-smooth),
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--spring-bouncy),
+    translate var(--spring-bouncy),
     filter var(--duration-base) var(--ease-out);
 }
 
-/*
- * The panel. It starts as the control that opened the dialog, with that
- * control's place, size, color and corners (growFromPress in lib/motion.ts),
- * and becomes the dialog; the content appears inside it on the way.
- */
-.popup::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: var(--radius-2xl);
-  background: var(--surface);
-  box-shadow: var(--overlay);
+.popup[data-starting-style],
+.popup[data-ending-style] {
+  opacity: 0;
+  scale: 0.94;
+  translate: calc(-50% + var(--from-x, 0px)) calc(var(--rest-y) + var(--from-y, 0px));
+}
+
+.popup[data-ending-style] {
   transition:
-    inset var(--spring-smooth),
-    border-radius var(--spring-smooth),
-    background-color var(--duration-fast) var(--ease-out),
-    opacity var(--duration-fast) var(--ease-out);
+    opacity var(--exit),
+    scale var(--exit),
+    translate var(--exit);
 }
 
-.popup[data-starting-style]::before,
-.popup[data-ending-style]::before {
-  inset: var(--from-inset, 4% 3%);
-  border-radius: var(--from-radius, var(--radius-2xl));
-  background: var(--from-color, var(--surface));
-}
-
-/*
- * No transition into the starting place: it is set while the dialog is being
- * measured, and must simply be where the panel sets out from.
- */
-.popup[data-starting-style]::before {
-  opacity: 0.4;
-  transition: none;
-}
-
-/* What is in the panel shows only where the panel already is. */
+/* Clips to the corners, also while the dialog follows its content's height. */
 .content {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
   clip-path: inset(0 round var(--radius-2xl));
-  transition: clip-path var(--spring-smooth);
-}
-
-.popup[data-starting-style] > .content {
-  clip-path: inset(var(--from-inset, 4% 3%) round var(--from-radius, var(--radius-2xl)));
-  transition: none;
-}
-
-/* The parts of the dialog follow each other in, top to bottom. */
-.popup :is(.head, .foot, .confirmBody > *, .confirmFoot, .body > *) {
-  animation: var(--enter-rise);
-  animation-delay: 60ms;
-}
-
-.popup .body > :nth-child(2) {
-  animation-delay: 85ms;
-}
-
-.popup .body > :nth-child(3) {
-  animation-delay: 110ms;
-}
-
-.popup .body > :nth-child(n + 4) {
-  animation-delay: 130ms;
-}
-
-.popup .foot,
-.popup .confirmFoot {
-  animation-delay: 140ms;
-}
-
-/* Leaving: the content goes first, then the panel returns to the control. */
-.popup[data-ending-style] {
-  opacity: 0;
-  transition: opacity 70ms var(--ease-in) 170ms;
-}
-
-.popup[data-ending-style]::before {
-  transition:
-    inset 230ms var(--ease-in-out),
-    border-radius 230ms var(--ease-in-out),
-    background-color 120ms var(--ease-in) 110ms;
-}
-
-.popup[data-ending-style] > .content {
-  clip-path: inset(var(--from-inset, 4% 3%) round var(--from-radius, var(--radius-2xl)));
-  opacity: 0;
-  transition:
-    opacity 90ms var(--ease-in),
-    clip-path 230ms var(--ease-in-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .popup[data-ending-style],
-  .popup[data-ending-style] > .content,
-  .popup[data-ending-style]::before {
-    transition: none;
-  }
 }
 
 .pinTop {
+  --rest-y: 0%;
   top: 14vh;
   max-height: calc(86vh - 24px);
-  translate: -50% 0;
 }
 
 /* A dialog stacked on top of this one pushes it back a step. */

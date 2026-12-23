@@ -442,12 +442,6 @@ html:active-view-transition-type(backward)::view-transition-new(*.tab-content) {
   }
 }
 
-/* The button a dialog came out of is the dialog, until it closes (lib/motion.ts). */
-[data-became][data-became][data-became] {
-  opacity: 0;
-  transition: none;
-}
-
 /* The arrow on a menu or select button turns over while its list is open. */
 .popup-chevron {
   transition: rotate var(--duration-base) var(--ease-out);
