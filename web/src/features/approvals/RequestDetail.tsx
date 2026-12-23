@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
+import { Check, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
@@ -28,7 +29,7 @@ import {
 } from '@/ui';
 import styles from './Approvals.module.css';
 import { invalidateApprovals, POLL_MS } from './access';
-import { failureLabel, kindLabels, opLabels, statusLabels, statusVariants, targetLabel } from './labels';
+import { failureLabel, kindLabels, opLabels, statusLabels, targetLabel } from './labels';
 
 type Open = 'approve' | 'reject' | 'withdraw' | null;
 
@@ -84,7 +85,6 @@ export function RequestDetail({ org, number }: { org: string; number: number }) 
         <div className={styles.head}>
           <h1 className={styles.title}>#{number}</h1>
           <Tag variant="outline">{kindLabels[r.kind]}</Tag>
-          <Tag variant={statusVariants[r.status]}>{statusLabels[r.status]}</Tag>
           <span className={layout.spacer} />
           {r.can.withdraw && (
             <Button variant="secondary" onClick={() => setOpen('withdraw')}>
@@ -103,6 +103,7 @@ export function RequestDetail({ org, number }: { org: string; number: number }) 
           )}
         </div>
 
+        <Track request={r} />
         <Outcome request={r} />
 
         <dl className={styles.dl}>
@@ -113,14 +114,6 @@ export function RequestDetail({ org, number }: { org: string; number: number }) 
             {r.submitter.name}
             {r.submitter.type === 'machine' && <span className={styles.muted}>（机器身份）</span>}
           </dd>
-          <dt>提交时间</dt>
-          <dd>{dateTime(r.submitted_at)}</dd>
-          {r.status === 'pending' && (
-            <>
-              <dt>到期时间</dt>
-              <dd>{dateTime(r.expires_at)}</dd>
-            </>
-          )}
           <dt>变更说明</dt>
           <dd>{r.note || EMPTY}</dd>
           {r.kind === 'kms_sign' && (
@@ -230,11 +223,44 @@ export function RequestDetail({ org, number }: { org: string; number: number }) 
   );
 }
 
+/**
+ * The way of the request, from being sent to being decided. A decision made
+ * here runs the line through to the end, where the check or cross is drawn.
+ */
+function Track({ request: r }: { request: ApprovalRequestDetail }) {
+  const waiting = r.status === 'pending';
+  const good = r.status === 'approved';
+  return (
+    <ol className={styles.track} data-status={r.status} aria-label="进度">
+      <li className={styles.stop}>
+        <span className={styles.node} aria-hidden>
+          <Check size={12} strokeWidth={3} />
+        </span>
+        <span className={styles.stopText}>
+          <strong>提交</strong>
+          <span className={styles.meta}>{dateTime(r.submitted_at)}</span>
+        </span>
+      </li>
+      <li className={styles.line} aria-hidden />
+      <li className={styles.stop}>
+        <span key={r.status} className={clsx(styles.node, styles.last)} aria-hidden>
+          {!waiting && (good ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />)}
+        </span>
+        <span className={styles.stopText}>
+          <strong>{statusLabels[r.status]}</strong>
+          <span className={styles.meta}>
+            {waiting ? `${dateTime(r.expires_at)} 到期` : r.decision ? dateTime(r.decision.at) : EMPTY}
+          </span>
+        </span>
+      </li>
+    </ol>
+  );
+}
+
 /** How the request ended, above its facts. */
 function Outcome({ request: r }: { request: ApprovalRequestDetail }) {
   const d = r.decision;
   if (!d) return null;
-  const at = <span className={styles.meta}>{dateTime(d.at)}</span>;
   switch (r.status) {
     case 'approved':
       return (
@@ -242,7 +268,6 @@ function Outcome({ request: r }: { request: ApprovalRequestDetail }) {
           <span>
             由 {d.by} 批准 {d.self_approved && <Tag variant="weak">自行批准</Tag>}
           </span>
-          {at}
         </div>
       );
     case 'rejected':
@@ -251,7 +276,6 @@ function Outcome({ request: r }: { request: ApprovalRequestDetail }) {
           <span>
             由 {d.by} 拒绝：{d.reason}
           </span>
-          {at}
         </div>
       );
     case 'failed':
@@ -261,21 +285,18 @@ function Outcome({ request: r }: { request: ApprovalRequestDetail }) {
             由 {d.by} 批准，但无法执行：{failureLabel(d.failure)}
             {d.self_approved && <Tag variant="weak">自行批准</Tag>}
           </span>
-          {at}
         </div>
       );
     case 'withdrawn':
       return (
         <div className={styles.outcome}>
           <span>提交人已撤回</span>
-          {at}
         </div>
       );
     case 'expired':
       return (
         <div className={styles.outcome}>
           <span>到期时无人处理，请求已过期</span>
-          {at}
         </div>
       );
     default:

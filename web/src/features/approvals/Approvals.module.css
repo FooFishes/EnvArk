@@ -163,6 +163,7 @@
 
 .main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-16);
   padding: var(--space-14) var(--space-16) var(--space-20);
@@ -180,7 +181,103 @@
   font: var(--text-page);
 }
 
+/* From being sent to being decided. */
+.track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  max-width: 560px;
+  margin: 0;
+  padding: var(--space-6) 0;
+  list-style: none;
+}
+
+.stop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.stopText {
+  display: flex;
+  flex-direction: column;
+  font: var(--text-ui);
+}
+
+.stopText strong {
+  font-weight: 600;
+}
+
+.node {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.last svg * {
+  stroke-dasharray: 24;
+  animation: var(--enter-draw);
+}
+
+.track:not([data-status="pending"]) .last {
+  animation: var(--enter-pop);
+}
+
+.track:is([data-status="rejected"], [data-status="failed"]) .last {
+  background: var(--danger);
+}
+
+.track:is([data-status="withdrawn"], [data-status="expired"]) .last {
+  background: var(--control);
+}
+
+/* Still open: a ring that breathes. */
+.track[data-status="pending"] .last {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--control);
+}
+
+.track[data-status="pending"] .last::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track[data-status="pending"] .last::after {
+    animation: breathe 1.8s var(--ease-in-out) infinite alternate;
+  }
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+    scale: 0.7;
+  }
+}
+
+.line {
+  flex: 1;
+  min-width: 32px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat left / 100% 100% var(--line);
+  transition: background-size var(--duration-slow) var(--ease-in-out);
+}
+
+.track[data-status="pending"] .line {
+  background-size: 50% 100%;
+}
+
 .outcome {
+  animation: var(--enter-drop);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
