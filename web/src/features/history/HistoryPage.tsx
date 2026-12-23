@@ -10,7 +10,7 @@ import {
 import type { HistoryEntry, HistoryItem } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
 import { dateTimeSeconds, EMPTY, keyPath } from '@/lib/format';
-import { Button, EmptyState, EnvChip, Input, layout } from '@/ui';
+import { Button, EmptyState, EnvChip, layout, SearchInput } from '@/ui';
 import { FolderSelect } from './FolderSelect';
 import { matches, opLabels, pointInTime } from './format';
 import h from './HistoryPage.module.css';
@@ -128,7 +128,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
         <label className="sr-only" htmlFor="history-q">
           筛选键名
         </label>
-        <Input
+        <SearchInput
           id="history-q"
           className={s.filter}
           placeholder="筛选键名"

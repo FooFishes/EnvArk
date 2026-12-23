@@ -6,7 +6,7 @@ import { listMembersOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant } from '@/api/gen/types.gen';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, FilterChip, Input, layout, Tag } from '@/ui';
+import { Button, FilterChip, layout, SearchInput, Tag } from '@/ui';
 import { AddUserDialog } from './AddUserDialog';
 import { useMembersAccess } from './access';
 import { mfaText, roleName } from './labels';
@@ -75,7 +75,7 @@ export function UserList({
         <label className="sr-only" htmlFor={filterId}>
           筛选用户
         </label>
-        <Input
+        <SearchInput
           id={filterId}
           className={styles.filter}
           placeholder="筛选用户"

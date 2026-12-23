@@ -12,8 +12,8 @@ import {
   ConfirmDialog,
   EmptyState,
   FilterChip,
-  Input,
   layout,
+  SearchInput,
   Tag,
   useToast,
 } from '@/ui';
@@ -94,7 +94,7 @@ export function PolicyList({
             <label className="sr-only" htmlFor={filterId}>
               筛选授权对象或项目
             </label>
-            <Input
+            <SearchInput
               id={filterId}
               className={styles.filter}
               placeholder="筛选授权对象或项目"

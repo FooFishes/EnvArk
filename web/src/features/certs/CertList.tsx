@@ -9,7 +9,7 @@ import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, Input, layout, NativeSelect } from '@/ui';
+import { Button, EmptyState, FilterChip, layout, NativeSelect, SearchInput } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -122,7 +122,7 @@ export function CertList({
             <label className="sr-only" htmlFor={filterId}>
               筛选证书
             </label>
-            <Input
+            <SearchInput
               id={filterId}
               className={styles.filter}
               placeholder="筛选证书"

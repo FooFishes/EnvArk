@@ -29,9 +29,9 @@ import {
   envClass,
   FilterChip,
   IconButton,
-  Input,
   layout,
   Reveal,
+  SearchInput,
   useToast,
 } from '@/ui';
 import { DeleteEnvDialog, NewEnvDialog } from './EnvDialogs';
@@ -401,7 +401,7 @@ function EnvPage({
                   <Count value={changedHere} />）
                 </FilterChip>
                 <span className={layout.spacer} />
-                <Input
+                <SearchInput
                   className={styles.filterInput}
                   aria-label="筛选键名"
                   placeholder="筛选键名"

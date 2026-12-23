@@ -16,7 +16,7 @@ import { paginate } from '@/features/members/ui';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
-import { Button, ConfirmDialog, EmptyState, Input, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, EmptyState, layout, SearchInput, Tag, useToast } from '@/ui';
 import { InstanceFrame } from '../InstanceFrame';
 import { removeError } from './errors';
 import styles from './Idp.module.css';
@@ -70,7 +70,7 @@ export function IdpPage({ org }: { org: string }) {
             <label className="sr-only" htmlFor={filterId}>
               筛选身份提供方
             </label>
-            <Input
+            <SearchInput
               id={filterId}
               className={styles.filter}
               placeholder="筛选身份提供方"

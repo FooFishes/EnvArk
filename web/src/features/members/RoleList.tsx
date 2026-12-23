@@ -6,7 +6,7 @@ import { listRolesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { SubjectGrant } from '@/api/gen/types.gen';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { buttonClass, FilterChip, Input, layout, Tag } from '@/ui';
+import { buttonClass, FilterChip, layout, SearchInput, Tag } from '@/ui';
 import { useMembersAccess, useMeta } from './access';
 import { builtinRoleNames, builtinRoleScope } from './labels';
 import styles from './Members.module.css';
@@ -99,7 +99,7 @@ export function RoleList({
         <label className="sr-only" htmlFor={filterId}>
           筛选身份
         </label>
-        <Input
+        <SearchInput
           id={filterId}
           className={styles.filter}
           placeholder="筛选身份"

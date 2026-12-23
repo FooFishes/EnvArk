@@ -28,10 +28,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
-  Input,
   layout,
   Menu,
   MenuItem,
+  SearchInput,
   Tag,
   useToast,
 } from '@/ui';
@@ -122,7 +122,7 @@ export function Groups({
               <label className="sr-only" htmlFor={filterId}>
                 筛选用户组
               </label>
-              <Input
+              <SearchInput
                 id={filterId}
                 className={g.listFilter}
                 placeholder="筛选用户组"

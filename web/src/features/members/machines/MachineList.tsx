@@ -7,7 +7,7 @@ import { listMachineIdentitiesOptions } from '@/api/gen/@tanstack/react-query.ge
 import type { AppRole, AppRoleSecretOutputBody } from '@/api/gen/types.gen';
 import { ListPager, useListState } from '@/features/lists/list';
 import { EMPTY, relativeTime } from '@/lib/format';
-import { Button, EmptyState, Input, layout, Tag } from '@/ui';
+import { Button, EmptyState, layout, SearchInput, Tag } from '@/ui';
 import { useMembersAccess } from '../access';
 import styles from '../Members.module.css';
 import { longDate, MembersFrame, matchesFilter, paginate } from '../ui';
@@ -84,7 +84,7 @@ export function MachineList({
         <label className="sr-only" htmlFor={filterId}>
           筛选机器身份
         </label>
-        <Input
+        <SearchInput
           id={filterId}
           className={styles.filter}
           placeholder="筛选名称、Client ID 或仓库"

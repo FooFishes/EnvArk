@@ -5,7 +5,7 @@ import { Check, KeyRound, Layers, SearchX } from 'lucide-react';
 import { compareEnvironmentsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { errorMessage } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
-import { Button, EmptyState, EnvChip, FilterChip, Input, layout } from '@/ui';
+import { Button, EmptyState, EnvChip, FilterChip, layout, SearchInput } from '@/ui';
 import c from './ComparePage.module.css';
 import { FolderSelect } from './FolderSelect';
 import { matches } from './format';
@@ -117,7 +117,7 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
         <label className="sr-only" htmlFor="compare-q">
           筛选键名
         </label>
-        <Input
+        <SearchInput
           id="compare-q"
           className={s.filter}
           placeholder="筛选键名"

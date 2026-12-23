@@ -6,7 +6,7 @@ import { type KeyboardEvent, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import shell from '@/features/shell/AppShell.module.css';
 import { morphPath, morphTitle } from '@/lib/morph';
-import { Input, Menu, MenuItem, MenuSeparator, menuStyles } from '@/ui';
+import { Menu, MenuItem, MenuSeparator, menuStyles, SearchInput } from '@/ui';
 import styles from './ProjectPage.module.css';
 import { recentProjects } from './recent';
 import { projectMatches, projectTitle } from './title';
@@ -60,7 +60,7 @@ export function ProjectMenu({ org, name, displayName, canDelete, onDelete, onEdi
       }
     >
       <div className={menuStyles.search}>
-        <Input
+        <SearchInput
           aria-label="搜索项目"
           placeholder="搜索项目"
           value={query}

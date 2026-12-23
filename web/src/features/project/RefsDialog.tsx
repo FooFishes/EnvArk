@@ -16,6 +16,7 @@ import {
   EnvRadio,
   Input,
   layout,
+  SearchInput,
   Tag,
 } from '@/ui';
 import styles from './dialogs.module.css';
@@ -254,7 +255,7 @@ function RefsDialogBody({
                 />
               ))}
             </div>
-            <Input
+            <SearchInput
               className={styles.refFilter}
               aria-label="筛选键名"
               placeholder="筛选键名"

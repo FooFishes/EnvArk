@@ -7,7 +7,7 @@ import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { projectMatches, projectTitle } from '@/features/project/title';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, EnvChip, Input, layout, Tag } from '@/ui';
+import { Button, EmptyState, EnvChip, layout, SearchInput, Tag } from '@/ui';
 import { sortEnvironments } from './envOrder';
 import { NewProjectDialog } from './NewProjectDialog';
 import styles from './ProjectList.module.css';
@@ -58,7 +58,7 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
         <label className="sr-only" htmlFor={filterId}>
           筛选项目
         </label>
-        <Input
+        <SearchInput
           id={filterId}
           className={styles.filter}
           placeholder="筛选项目"

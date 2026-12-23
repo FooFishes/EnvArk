@@ -15,7 +15,7 @@ export {
   envClass,
   envColors,
 } from './EnvChip';
-export { Field, fieldStyles, Input, Textarea } from './Field';
+export { Field, fieldStyles, Input, SearchInput, Textarea } from './Field';
 export { default as layout } from './layout.module.css';
 export { Menu, MenuCheckboxItem, MenuHeader, MenuItem, MenuSeparator, menuStyles } from './Menu';
 export { NativeSelect } from './NativeSelect';

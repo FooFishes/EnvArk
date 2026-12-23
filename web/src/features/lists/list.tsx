@@ -1,7 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
-import { Input } from '@/ui';
+import { SearchInput } from '@/ui';
 import styles from './list.module.css';
 
 export { matchesFilter };
@@ -71,7 +71,7 @@ export function ListSearch({
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
-      <Input
+      <SearchInput
         id={id}
         className={styles.input}
         placeholder={label}
