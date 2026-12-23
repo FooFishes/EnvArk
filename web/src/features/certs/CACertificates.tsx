@@ -5,7 +5,7 @@ import { listCaCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { getCaCertificate } from '@/api/gen/sdk.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { errorMessage } from '@/lib/errors';
-import { Button, EmptyState, layout, useToast } from '@/ui';
+import { Button, EmptyState, ListSkeleton, layout, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
 import { caKindLabels } from './labels';
@@ -50,7 +50,9 @@ export function CACertificates({ org }: { org: string }) {
         {cas.length > 0 && <ListSearch inline label="搜索 CA" value={list.q} onChange={list.setQuery} />}
       </div>
 
-      {isPending ? null : cas.length === 0 ? (
+      {isPending ? (
+        <ListSkeleton />
+      ) : cas.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
           title="暂无 CA"

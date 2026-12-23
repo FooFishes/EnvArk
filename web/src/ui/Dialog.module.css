@@ -224,6 +224,12 @@
   }
 }
 
+.bare {
+  gap: 0;
+  padding: 0;
+  mask: none;
+}
+
 .ruled {
   border-top: 1px solid var(--line);
   padding-top: var(--space-16);

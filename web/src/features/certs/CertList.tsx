@@ -9,7 +9,7 @@ import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, layout, NativeSelect, SearchInput } from '@/ui';
+import { Button, EmptyState, FilterChip, ListSkeleton, layout, NativeSelect, SearchInput } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -110,7 +110,9 @@ export function CertList({
         {upload}
       </div>
 
-      {isPending ? null : data.certificates.length === 0 ? (
+      {isPending ? (
+        <ListSkeleton />
+      ) : data.certificates.length === 0 ? (
         <EmptyState
           icon={<FileBadge size={22} strokeWidth={1.6} />}
           title="暂无证书"

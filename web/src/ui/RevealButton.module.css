@@ -1,0 +1,41 @@
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.icon > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy);
+}
+
+.icon > svg:last-child,
+.icon[data-shown] > svg:first-child {
+  opacity: 0;
+  scale: 0.5;
+}
+
+.icon[data-shown] > svg:last-child {
+  opacity: 1;
+  scale: 1;
+}
+
+.track {
+  opacity: 0.2;
+}
+
+.left {
+  stroke-dasharray: 1;
+  rotate: -90deg;
+  transform-origin: center;
+  animation: run-down linear both;
+}
+
+@keyframes run-down {
+  to {
+    stroke-dashoffset: 1;
+  }
+}

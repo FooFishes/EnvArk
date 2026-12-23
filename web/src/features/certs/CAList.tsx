@@ -7,7 +7,7 @@ import { getMetaOptions, getOrgAccessOptions, listCasOptions } from '@/api/gen/@
 import type { Ca, TemplateRef } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { EMPTY } from '@/lib/format';
-import { Button, EmptyState, layout, Tag } from '@/ui';
+import { Button, EmptyState, ListSkeleton, layout, Tag } from '@/ui';
 import { canViewCA } from './access';
 import { CACertificates } from './CACertificates';
 import { shortDate } from './CertList';
@@ -79,7 +79,9 @@ function CATree({ org }: { org: string }) {
         {create}
       </div>
 
-      {isPending ? null : cas.length === 0 ? (
+      {isPending ? (
+        <ListSkeleton />
+      ) : cas.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
           title="暂无 CA"

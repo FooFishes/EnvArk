@@ -31,18 +31,6 @@
   font: var(--text-section);
 }
 
-.mark {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: var(--on-ink);
-  font: var(--text-label);
-  line-height: 1;
-}
-
 .heading {
   display: flex;
   flex-direction: column;

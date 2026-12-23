@@ -51,15 +51,69 @@
   font: var(--text-section);
 }
 
-.mark {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: var(--on-ink);
-  font: 700 13px / 1 var(--font-sans);
+/* Pointed at, each icon does what the thing does. */
+.item > svg {
+  flex: none;
+  overflow: visible;
+  color: var(--ink-3);
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    rotate var(--spring-smooth),
+    translate var(--spring-bouncy),
+    scale var(--spring-bouncy);
+}
+
+.item:hover > svg,
+.item[aria-current="page"] > svg {
+  color: var(--ink);
+}
+
+.item[aria-current="page"] > svg {
+  stroke-width: 2.1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item:hover > [data-move="lift"] {
+    translate: 0 -1px;
+    scale: 1.06;
+  }
+
+  .item:hover > [data-move="turn"] {
+    rotate: -45deg;
+  }
+
+  .item:hover > [data-move="spin"] {
+    rotate: 180deg;
+  }
+
+  .item:hover > [data-move="press"] {
+    animation: press 420ms var(--ease-in-out);
+  }
+
+  .item:hover > [data-move="unroll"] {
+    animation: unroll 360ms var(--ease-out);
+  }
+}
+
+@keyframes press {
+  35% {
+    translate: 0 -3px;
+  }
+
+  60% {
+    translate: 0 1px;
+    scale: 1.06 0.92;
+  }
+}
+
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 70% 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
 }
 
 .item {
@@ -156,6 +210,8 @@
 }
 
 .sep {
+  /* As far from the organization as from what follows. */
+  margin-left: calc(-1 * var(--space-8));
   color: var(--ink-4);
   font: var(--text-ui);
 }
@@ -163,7 +219,8 @@
 .title {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-4);
+  min-width: 0;
   font: var(--text-page);
   letter-spacing: -0.02em;
 }
@@ -179,6 +236,14 @@
 
 .titleButton:hover {
   background: var(--island-edge);
+}
+
+.title > a:first-child {
+  margin-left: calc(-1 * var(--space-6));
+}
+
+.title > * + .titleButton {
+  margin-left: calc(-1 * var(--space-4));
 }
 
 .titleMono {
@@ -203,8 +268,21 @@
   font-weight: 400;
 }
 
+.search > svg {
+  transition: scale var(--spring-bouncy);
+}
+
 .search:hover {
-  color: var(--ink-3);
+  color: var(--ink-2);
+}
+
+.search:hover > svg {
+  scale: 1.12;
+}
+
+.search:active,
+.avatar:active {
+  scale: 0.97;
 }
 
 .kbd {
@@ -226,6 +304,19 @@
   background: var(--accent);
   color: var(--on-accent);
   font: 600 13px / 1 var(--font-sans);
+  transition:
+    scale var(--spring-snappy),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.avatar:is(:hover, [data-popup-open]) {
+  box-shadow:
+    0 0 0 2px var(--ground, var(--surface)),
+    0 0 0 4px var(--accent-line);
+}
+
+.avatar:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 
 .content {

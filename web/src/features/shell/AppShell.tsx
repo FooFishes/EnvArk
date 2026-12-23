@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Building2,
@@ -24,7 +24,7 @@ import { useApprovalSummary } from '@/features/approvals/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { hasCapability } from '@/features/session/session';
 import { useGlide } from '@/lib/glide';
-import { Count, layout } from '@/ui';
+import { Count, LoadingLine, layout, Mark } from '@/ui';
 import styles from './AppShell.module.css';
 import { visibleMenus } from './menus';
 
@@ -32,6 +32,8 @@ interface NavEntry {
   to: string;
   label: string;
   icon: LucideIcon;
+  /** What the icon does when pointed at: a key turns, a stamp comes down. */
+  move?: 'turn' | 'spin' | 'press' | 'unroll';
   /** Starts a new group in the menu. */
   group?: boolean;
   visible: boolean;
@@ -65,7 +67,7 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
       className={`${styles.item} ${gap ? styles.group : ''}`}
       aria-current={current ? 'page' : undefined}
     >
-      <Icon size={17} strokeWidth={1.7} aria-hidden />
+      <Icon size={17} strokeWidth={1.8} data-move={entry.move ?? 'lift'} aria-hidden />
       {entry.label}
       {Boolean(entry.count) && (
         <>
@@ -77,6 +79,13 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
       )}
     </Link>
   );
+}
+
+/** Another page, or the first data of this one, is on its way. */
+function Progress() {
+  const routing = useRouterState({ select: (s) => s.status === 'pending' });
+  const first = useIsFetching({ predicate: (q) => q.state.status === 'pending' });
+  return <LoadingLine active={routing || first > 0} />;
 }
 
 /** The page frame: the menu island on the left, the page on the right. */
@@ -136,7 +145,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
 
   const base = `/o/${org}`;
   const entries: NavEntry[] = [
-    { to: `${base}/projects`, label: '密钥', icon: KeyRound, visible: shown.has('projects') },
+    { to: `${base}/projects`, label: '密钥', icon: KeyRound, move: 'turn', visible: shown.has('projects') },
     {
       to: `${base}/certs`,
       label: '证书',
@@ -149,6 +158,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/sync`,
       label: '同步与轮换',
       icon: RefreshCw,
+      move: 'spin',
       group: true,
       visible: shown.has('sync'),
     },
@@ -156,6 +166,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/approvals`,
       label: '审批',
       icon: Stamp,
+      move: 'press',
       visible: shown.has('approvals'),
       count: approvals?.pending,
     },
@@ -163,6 +174,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       to: `${base}/audit`,
       label: '审计日志',
       icon: ScrollText,
+      move: 'unroll',
       visible: shown.has('audit'),
     },
     {
@@ -200,6 +212,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     <ShellContext value={true}>
       <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
         <div className={styles.shell}>
+          <Progress />
           {/* Always there below 1024px, so it can fade out as the menu slides away. */}
           <button
             type="button"
@@ -218,9 +231,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             aria-label="菜单"
           >
             <Link to="/" className={styles.brand}>
-              <span className={styles.mark} aria-hidden>
-                E
-              </span>
+              <Mark />
               EnvArk
             </Link>
             {visible.map((e, i) => (

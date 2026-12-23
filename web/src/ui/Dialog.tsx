@@ -40,6 +40,8 @@ interface DialogProps {
    * shrinks while the user types: the field stays put and only the bottom moves.
    */
   pinTop?: boolean;
+  /** No head and no margins, for a palette that draws its own; the title is only read out. */
+  bare?: boolean;
   /**
    * The form has content not yet saved: closing asks before dropping it.
    * Without it, a form dialog compares its fields with how they were when it
@@ -80,6 +82,7 @@ export function Dialog({
   ruled,
   onSubmit,
   pinTop,
+  bare,
   dirty,
   children,
 }: DialogProps) {
@@ -117,7 +120,7 @@ export function Dialog({
   };
   const inner = (
     <>
-      <div className={clsx(styles.body, ruled && styles.ruled)}>{children}</div>
+      <div className={clsx(styles.body, ruled && styles.ruled, bare && styles.bare)}>{children}</div>
       {(summary || actions) && (
         <div className={styles.foot}>
           <div className={styles.summary}>{summary}</div>
@@ -141,18 +144,22 @@ export function Dialog({
             style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
           >
             <div className={styles.content}>
-              <div className={styles.head}>
-                <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
-                {meta && <div className={styles.meta}>{meta}</div>}
-                <BaseDialog.Close
-                  className={styles.close}
-                  render={
-                    <IconButton label="关闭" size="sm">
-                      <X size={15} strokeWidth={2.2} aria-hidden />
-                    </IconButton>
-                  }
-                />
-              </div>
+              {bare ? (
+                <BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
+              ) : (
+                <div className={styles.head}>
+                  <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
+                  {meta && <div className={styles.meta}>{meta}</div>}
+                  <BaseDialog.Close
+                    className={styles.close}
+                    render={
+                      <IconButton label="关闭" size="sm">
+                        <X size={15} strokeWidth={2.2} aria-hidden />
+                      </IconButton>
+                    }
+                  />
+                </div>
+              )}
               {onSubmit ? (
                 <form
                   onSubmit={(e) => {

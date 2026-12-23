@@ -3,7 +3,7 @@ import { Check, CircleAlert } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { VersionNotice } from '@/features/shell/VersionNotice';
 import { followHeight, swapInPlace } from '@/lib/motion';
-import { layout } from '@/ui';
+import { layout, Mark } from '@/ui';
 import styles from './entry.module.css';
 
 export { styles as entryStyles };
@@ -16,9 +16,7 @@ export function EntryPage({ wide, children }: { wide?: boolean; children: ReactN
       {/* The card is centered: a step or an error that changes its height would move all of it at once. */}
       <main ref={followHeight} className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
         <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden>
-            E
-          </span>
+          <Mark size={26} />
           <strong>EnvArk</strong>
         </div>
         {children}
