@@ -240,3 +240,14 @@
   flex: none;
   margin-right: calc(-1 * var(--space-6));
 }
+
+/* Little room: the type gives way (the inspector shows it), unless a row is being edited. */
+@container (width <= 640px) {
+  .table:not(:has(.editCell)) :is(.cType, th:nth-child(3), td:nth-child(3)) {
+    display: none;
+  }
+
+  .table:not(:has(.editCell)) .cTime {
+    width: 28%;
+  }
+}

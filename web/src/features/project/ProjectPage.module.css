@@ -64,6 +64,18 @@
   min-width: 118px;
 }
 
+/* Little room, as beside the inspector in a small window: the filter gets a row of its own. */
+@container (width <= 640px) {
+  .toolbar > .folderTitle {
+    display: none;
+  }
+
+  .toolbar > .filterInput {
+    flex: 1 1 100%;
+    order: 1;
+  }
+}
+
 @container (width > 640px) {
   .toolbar {
     flex-wrap: nowrap;

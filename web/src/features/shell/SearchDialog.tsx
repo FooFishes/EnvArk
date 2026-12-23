@@ -102,8 +102,9 @@ export function SearchDialog({
   const { data: list } = useQuery({ ...listProjectsOptions({ path: { org } }), enabled: open });
   const typed = q.trim();
   const id = useId();
-  // Before anything is typed: the projects opened last.
-  const recent: Result[] = typed
+  // Until the first answer comes, what is listed stays: the projects opened last.
+  const answered = typed !== '' && text !== '' && data !== undefined;
+  const recent: Result[] = answered
     ? []
     : recentProjects.get(org).flatMap((name) => {
         const p = list?.projects.find((x) => x.name === name);
@@ -111,7 +112,7 @@ export function SearchDialog({
           ? [{ kind: 'project' as const, project: name, name, display_name: p.display_name } as Result]
           : [];
       });
-  const matches = typed === '' ? recent : text === '' ? [] : (data?.results ?? []);
+  const matches = answered ? (data.results ?? []) : recent;
   const move = (by: number) => {
     const next = Math.max(0, Math.min(active + by, matches.length - 1));
     setActive(next);
@@ -182,7 +183,7 @@ export function SearchDialog({
           }}
         />
       </div>
-      {(matches.length > 0 || typed !== '') && (
+      {(matches.length > 0 || answered) && (
         <div id={`${id}-list`} className={styles.list} role="listbox" aria-label="搜索结果">
           {matches.map((r, i) => {
             const Icon = kindIcons[r.kind];
@@ -191,7 +192,7 @@ export function SearchDialog({
             return (
               <div key={`${r.kind}:${r.project}:${r.environment}:${r.folder}:${r.name}`} role="presentation">
                 {(i === 0 || matches[i - 1]?.kind !== r.kind) && (
-                  <span className={styles.group}>{typed ? kindLabels[r.kind] : '最近打开'}</span>
+                  <span className={styles.group}>{answered ? kindLabels[r.kind] : '最近打开'}</span>
                 )}
                 <button
                   type="button"
@@ -207,7 +208,7 @@ export function SearchDialog({
                 >
                   <Icon size={16} strokeWidth={1.9} className={styles.icon} aria-hidden />
                   <span className={titled ? styles.title : r.kind === 'secret' ? styles.key : styles.name}>
-                    <Matched text={name} q={typed} />
+                    <Matched text={name} q={answered ? typed : ''} />
                   </span>
                   <span className={styles.desc}>{placeOf(r)}</span>
                   <CornerDownLeft size={14} strokeWidth={2.2} className={styles.enter} aria-hidden />
@@ -215,9 +216,7 @@ export function SearchDialog({
               </div>
             );
           })}
-          {typed !== '' && matches.length === 0 && text !== '' && data && (
-            <p className={styles.none}>没有匹配的结果</p>
-          )}
+          {answered && matches.length === 0 && <p className={styles.none}>没有匹配的结果</p>}
         </div>
       )}
       <div className={styles.hints} aria-hidden>

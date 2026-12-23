@@ -79,7 +79,9 @@ function growFromPress(el: HTMLElement): (() => void) | undefined {
       px(r.left - left),
     ].join(' '),
   );
-  el.style.setProperty('--from-radius', look.borderRadius || '0px');
+  // A pill's radius is given as endless; growing, it would round the panel into an oval.
+  const radius = Math.min(Number.parseFloat(look.borderRadius) || 0, r.height / 2);
+  el.style.setProperty('--from-radius', px(radius));
   if (solid) el.style.setProperty('--from-color', look.backgroundColor);
   if (!solid || reducedMotion()) return;
   control.dataset.became = '';
