@@ -37,7 +37,7 @@ function Toasts() {
                 strokeLinejoin="round"
               />
             </svg>
-            <Toast.Title />
+            <Toast.Title render={<span />} />
           </Toast.Root>
         ))}
       </Toast.Viewport>

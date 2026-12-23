@@ -1,0 +1,73 @@
+.zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-10);
+  min-height: 132px;
+  padding: var(--space-16);
+  border: 1.5px dashed var(--line-add);
+  border-radius: var(--radius-xl);
+  background: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy);
+}
+
+.zone[data-drag] {
+  border-color: var(--control);
+  background: var(--row-hover);
+}
+
+.zone[data-drag="over"] {
+  border-color: var(--ink);
+  background: var(--fill);
+  scale: 1.01;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--raised);
+  transition:
+    translate var(--spring-bouncy),
+    color var(--duration-fast) var(--ease-out);
+}
+
+/* The arrow rises to meet the file. */
+.zone[data-drag="over"] .icon {
+  translate: 0 -5px;
+  color: var(--ink);
+}
+
+.text {
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.file {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  animation: var(--enter-pop);
+}
+
+.name {
+  overflow: hidden;
+  color: var(--ink);
+  font: var(--text-value-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

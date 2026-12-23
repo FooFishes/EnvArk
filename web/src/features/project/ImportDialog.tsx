@@ -1,9 +1,8 @@
 import { Tabs } from '@base-ui/react/tabs';
 import clsx from 'clsx';
-import { FileText, Upload } from 'lucide-react';
-import { type ChangeEvent, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useMemo, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
-import { Button, CancelButton, Dialog, layout, Textarea } from '@/ui';
+import { Button, CancelButton, Dialog, DropZone, layout, Textarea } from '@/ui';
 import { OpTag } from './bits';
 import styles from './dialogs.module.css';
 import { dotenvErrorText, parseDotenv } from './dotenv';
@@ -33,7 +32,6 @@ export function ImportDialog({
   const [tab, setTab] = useState<'paste' | 'file'>('paste');
   const [text, setText] = useState('');
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
 
   const source = tab === 'paste' ? text : (file?.text ?? '');
   const parsed = useMemo(() => parseDotenv(source), [source]);
@@ -52,11 +50,11 @@ export function ImportDialog({
     onOpenChange(o);
   };
 
-  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (f) setFile({ name: f.name, text: await f.text() });
-  };
+  const pick = async (f: File) => setFile({ name: f.name, text: await f.text() });
+  const creates = plan.filter((p) => p.op === 'create').length;
+  const counts = [creates && `新增 ${creates} 项`, n - creates && `修改 ${n - creates} 项`]
+    .filter(Boolean)
+    .join('，');
 
   return (
     <Dialog
@@ -65,6 +63,7 @@ export function ImportDialog({
       title="导入 .env 文件"
       meta={<span>{`${env} ${folder}`}</span>}
       width={620}
+      summary={n > 0 && counts}
       actions={
         <>
           <CancelButton onClick={() => close(false)} />
@@ -107,22 +106,11 @@ export function ImportDialog({
           />
         </Tabs.Panel>
         <Tabs.Panel value="file" className={styles.tabPanel}>
-          <div className={styles.upload}>
-            {file && (
-              <span className={styles.uploadName}>
-                <FileText size={15} strokeWidth={2} aria-hidden />
-                {file.name}
-              </span>
-            )}
-            <Button
-              variant="secondary"
-              icon={<Upload size={14} strokeWidth={2.2} aria-hidden />}
-              onClick={() => input.current?.click()}
-            >
-              {file ? '重新选择' : '选择文件'}
-            </Button>
-            <input ref={input} type="file" hidden accept=".env,text/plain,*" onChange={(e) => void pick(e)} />
-          </div>
+          <DropZone
+            file={file && { name: file.name }}
+            accept=".env,text/plain,*"
+            onFile={(f) => void pick(f)}
+          />
         </Tabs.Panel>
       </Tabs.Root>
 
@@ -150,8 +138,8 @@ export function ImportDialog({
               </tr>
             </thead>
             <tbody>
-              {plan.map((p) => (
-                <tr key={p.key}>
+              {plan.map((p, i) => (
+                <tr key={p.key} className={styles.arrive} style={{ '--i': Math.min(i, 12) } as CSSProperties}>
                   <th scope="row" className={styles.pathCell}>
                     {p.key}
                   </th>

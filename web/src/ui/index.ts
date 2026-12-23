@@ -5,6 +5,7 @@ export { Checkbox, FilterChip, Switch } from './Controls';
 export { CopyButton, copyText } from './CopyButton';
 export { Count } from './Count';
 export { CancelButton, ConfirmDialog, Dialog } from './Dialog';
+export { DropZone } from './DropZone';
 export { EmptyState } from './EmptyState';
 export {
   defaultEnvColor,

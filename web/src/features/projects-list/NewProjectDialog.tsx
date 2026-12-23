@@ -18,10 +18,13 @@ import {
   Dialog,
   defaultEnvColor,
   envClass,
+  envColors,
   Field,
   fieldStyles,
   Input,
   layout,
+  Menu,
+  MenuItem,
   useToast,
 } from '@/ui';
 import styles from './NewProjectDialog.module.css';
@@ -151,6 +154,8 @@ export function NewProjectDialog({
     });
   });
 
+  // The identifier shown follows the name for as long as nobody types their own.
+  const filled = !typedIdentifier && form.watch('name') !== '';
   const err = create.error;
   const titleError = form.formState.errors.title?.message ?? fieldMessage(err, 'body.display_name');
   const nameTaken =
@@ -212,21 +217,24 @@ export function NewProjectDialog({
         </Field>
         <Field label="项目标识符" hint={NAME_RULE} error={nameError}>
           {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              size="lg"
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('name', {
-                onChange: (e) => {
-                  create.reset();
-                  setTypedIdentifier(e.target.value !== '');
-                },
-              })}
-            />
+            <span className={styles.identifier}>
+              <Input
+                id={id}
+                size="lg"
+                mono
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('name', {
+                  onChange: (e) => {
+                    create.reset();
+                    setTypedIdentifier(e.target.value !== '');
+                  },
+                })}
+              />
+              {filled && <span className={styles.filled}>自动填写</span>}
+            </span>
           )}
         </Field>
         <Field label="说明" error={descError}>
@@ -246,7 +254,26 @@ export function NewProjectDialog({
           <div ref={envList} className={styles.envs}>
             {envs.map((e) => (
               <span key={e.name} className={clsx(styles.env, envClass(e.color))} data-flip={e.name}>
-                {e.name}
+                <Menu
+                  trigger={
+                    <button type="button" className={styles.color} aria-label={`${e.name} 的颜色`}>
+                      {e.name}
+                    </button>
+                  }
+                >
+                  {envColors.map((c) => (
+                    <MenuItem
+                      key={c.color}
+                      current={c.color === e.color}
+                      icon={<span className={clsx(styles.swatch, envClass(c.color))} aria-hidden />}
+                      onClick={() =>
+                        setEnvs(envs.map((x) => (x.name === e.name ? { ...x, color: c.color } : x)))
+                      }
+                    >
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </Menu>
                 <button
                   type="button"
                   className={styles.remove}

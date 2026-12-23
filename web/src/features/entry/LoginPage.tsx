@@ -41,6 +41,7 @@ export function LoginPage({
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
@@ -58,6 +59,8 @@ export function LoginPage({
       resetSessionCache(qc);
       await navigate({ href: redirect ?? '/' });
     },
+    // Ready to type over: the password is what is wrong most often.
+    onError: () => setFocus('password', { shouldSelect: true }),
   });
 
   const onSubmit = handleSubmit((v) => login.mutate({ body: v }));

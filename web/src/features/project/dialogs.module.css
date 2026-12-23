@@ -153,21 +153,10 @@
   line-height: 1.6;
 }
 
-.upload {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: 132px;
-  padding: 0 var(--space-16);
-  border-radius: var(--radius-lg);
-  background: var(--fill);
-}
-
-.uploadName {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  font: var(--text-value-sm);
+/* The keys that were found come in one after another. */
+.arrive {
+  animation: var(--enter-rise);
+  animation-delay: calc(var(--i, 0) * 22ms);
 }
 
 .errors {
@@ -274,7 +263,13 @@
 }
 
 .cCheck {
-  width: 6%;
+  width: 38px;
+}
+
+/* The box has its own width: nothing to cut short. */
+.refTable td:first-child {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .cSource {
