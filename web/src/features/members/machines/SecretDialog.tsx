@@ -3,13 +3,10 @@ import { useEffect, useState } from 'react';
 import type { AppRole } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { EMPTY } from '@/lib/format';
-import { Button, buttonClass, CopyButton, copyText, Dialog, layout } from '@/ui';
+import { Button, buttonClass, CopyButton, copyText, Dialog, layout, REVEAL_FOR, RevealButton } from '@/ui';
 import { useMembersAccess } from '../access';
 import { longDate } from '../ui';
 import styles from './Machines.module.css';
-
-/** A shown Secret goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 
 function useCopy() {
   const [error, setError] = useState<string>();
@@ -46,7 +43,7 @@ export function SecretDialog({
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -98,13 +95,12 @@ export function SecretDialog({
             <Dots className={styles.credentialValue} />
           )}
           <span className={styles.credentialActions}>
-            <Button
+            <RevealButton
               size="sm"
+              shown={shown}
               aria-label={shown ? '隐藏 Secret' : '显示 Secret'}
               onClick={() => setShown(!shown)}
-            >
-              {shown ? '隐藏' : '显示'}
-            </Button>
+            />
             <CopyButton size="sm" aria-label="复制 Secret" onCopy={() => copy(secret)} />
           </span>
         </div>

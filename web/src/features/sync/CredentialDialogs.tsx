@@ -9,15 +9,23 @@ import {
 import type { Database, NewCredential } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { dateTime } from '@/lib/format';
-import { Button, CancelButton, CopyButton, copyText, Dialog, Field, layout, NativeSelect } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  CopyButton,
+  copyText,
+  Dialog,
+  Field,
+  layout,
+  NativeSelect,
+  REVEAL_FOR,
+  RevealButton,
+} from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
 /** A connection as one select value: project/name. */
 const id = (d: Database) => `${d.project}/${d.name}`;
-
-/** A shown password goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 
 /** Requests a temporary account of a connection; the result shows in NewCredentialDialog. */
 export function useRequestCredential(org: string, onCreated: (c: NewCredential) => void) {
@@ -131,7 +139,7 @@ export function NewCredentialDialog({
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -178,13 +186,12 @@ export function NewCredentialDialog({
                 <Dots className={styles.credentialValue} />
               )}
               <span className={styles.credentialActions}>
-                <Button
+                <RevealButton
                   size="sm"
+                  shown={shown}
                   aria-label={shown ? '隐藏密码' : '显示密码'}
                   onClick={() => setShown(!shown)}
-                >
-                  {shown ? '隐藏' : '显示'}
-                </Button>
+                />
                 <CopyButton size="sm" aria-label="复制密码" onCopy={() => copy(c.password)} />
               </span>
             </div>

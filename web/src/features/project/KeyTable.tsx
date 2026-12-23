@@ -260,7 +260,12 @@ function KeyRow({
             <Stamp time={relativeTime(s.updated.at)} by={s.updated.by} />
           )}
           {s?.can.read && !d && !mark && (
-            <IconButton label={`分享 ${s.key}`} size="sm" className={styles.undo} onClick={() => onShare(s)}>
+            <IconButton
+              label={`分享 ${s.key}`}
+              size="sm"
+              className={clsx(styles.undo, styles.onRow)}
+              onClick={() => onShare(s)}
+            >
               <Share2 size={14} strokeWidth={2.2} aria-hidden />
             </IconButton>
           )}

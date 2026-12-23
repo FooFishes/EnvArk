@@ -23,12 +23,12 @@ import {
   FilterChip,
   Input,
   layout,
+  REVEAL_FOR,
+  RevealButton,
   useToast,
 } from '@/ui';
 import styles from './RootKey.module.css';
 
-/** A shown value goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 const MANUAL = '手动解封';
 const AUTO = '自动';
 
@@ -220,7 +220,7 @@ export function Item({ label, value }: { label: string; value: string }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -240,9 +240,12 @@ export function Item({ label, value }: { label: string; value: string }) {
       <span className={styles.itemLabel}>{label}</span>
       <span className={styles.itemValue}>{shown ? value : <Dots />}</span>
       <span className={styles.itemActions}>
-        <Button size="sm" aria-label={`${shown ? '隐藏' : '显示'}${label}`} onClick={() => setShown(!shown)}>
-          {shown ? '隐藏' : '显示'}
-        </Button>
+        <RevealButton
+          size="sm"
+          shown={shown}
+          aria-label={`${shown ? '隐藏' : '显示'}${label}`}
+          onClick={() => setShown(!shown)}
+        />
         <CopyButton size="sm" aria-label={`复制${label}`} onCopy={copy} />
       </span>
     </div>

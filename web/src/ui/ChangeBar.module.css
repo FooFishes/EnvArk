@@ -12,6 +12,7 @@
   padding: var(--space-6) var(--space-6) var(--space-6) var(--space-16);
   border-radius: var(--radius-lg);
   background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
   color: var(--accent);
   font: var(--text-ui);
 }
@@ -19,4 +20,9 @@
 .count {
   flex: 1;
   font-weight: 600;
+}
+
+.keys {
+  font: var(--text-count);
+  opacity: 0.65;
 }

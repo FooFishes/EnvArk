@@ -35,14 +35,31 @@
 }
 
 .tab[aria-current="page"] {
+  position: relative;
   height: calc(var(--size-control-lg) + var(--space-2));
   padding: 0 var(--space-14);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   font-weight: 700;
 }
 
+/* The current tab spreads into the panel it opens. */
+.tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 100%;
+  width: var(--space-4);
+  height: var(--space-4);
+  background: radial-gradient(circle at 100% 0, transparent 3.7px, var(--env-bg) 4.2px);
+}
+
+/* The others come up a little toward the pointer. */
 .tab:not([aria-current="page"]):hover {
-  filter: brightness(0.97);
+  height: calc(var(--size-control-sm) + var(--space-6));
+}
+
+.tab:active {
+  filter: brightness(0.96);
 }
 
 .count {

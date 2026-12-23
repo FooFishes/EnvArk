@@ -15,13 +15,20 @@ import type { ApprovalItemValues, ApprovalRequestDetail, ApprovalValue } from '@
 import { Dots } from '@/features/project/bits';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, dateTime, EMPTY, keyPath } from '@/lib/format';
-import { Button, ConfirmDialog, Field, layout, Tag, Textarea, useToast } from '@/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  layout,
+  REVEAL_FOR,
+  RevealButton,
+  Tag,
+  Textarea,
+  useToast,
+} from '@/ui';
 import styles from './Approvals.module.css';
 import { invalidateApprovals, POLL_MS } from './access';
 import { failureLabel, kindLabels, opLabels, statusLabels, statusVariants, targetLabel } from './labels';
-
-/** Shown values go back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 
 type Open = 'approve' | 'reject' | 'withdraw' | null;
 
@@ -312,7 +319,7 @@ function Items({ org, request: r }: { org: string; request: ApprovalRequestDetai
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(null), SHOW_FOR);
+    const timer = setTimeout(() => setShown(null), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(null);
     };
@@ -337,16 +344,15 @@ function Items({ org, request: r }: { org: string; request: ApprovalRequestDetai
     <Section
       title="改动"
       action={
-        r.can.values &&
-        (shown ? (
-          <Button size="sm" onClick={() => setShown(null)}>
-            隐藏值
-          </Button>
-        ) : (
-          <Button size="sm" pending={read.isPending} onClick={show}>
-            显示值
-          </Button>
-        ))
+        r.can.values && (
+          <RevealButton
+            size="sm"
+            what="值"
+            shown={shown !== null}
+            pending={read.isPending}
+            onClick={() => (shown ? setShown(null) : show())}
+          />
+        )
       }
     >
       <div className={styles.scroll}>

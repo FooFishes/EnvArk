@@ -99,17 +99,44 @@
   font: var(--text-ui);
 }
 
+/* Takes the count's place while the folder is pointed at, so all counts line up. */
 .del {
-  flex: none;
-  margin-right: var(--space-2);
-  visibility: hidden;
+  position: absolute;
+  right: var(--space-2);
   opacity: 0;
+  scale: 0.8;
 }
 
-.item:hover .del,
-.item:focus-within .del {
-  visibility: visible;
+.item:is(:hover, :focus-within) .del {
   opacity: 1;
+  scale: 1;
+}
+
+.count {
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    translate var(--spring-snappy);
+}
+
+.item:is(:hover, :focus-within):has(.del) .count {
+  opacity: 0;
+  translate: -4px 0;
+}
+
+@media (hover: none) {
+  .item:has(.del) .link {
+    padding-right: 36px;
+  }
+
+  .item:has(.del) .count {
+    opacity: 1;
+    translate: none;
+  }
+
+  .del {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 .new {

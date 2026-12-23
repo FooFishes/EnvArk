@@ -29,6 +29,7 @@ import {
   envClass,
   FilterChip,
   IconButton,
+  ListSkeleton,
   layout,
   Reveal,
   SearchInput,
@@ -175,7 +176,15 @@ function EnvPage({
     withResolver: true,
   });
 
-  if (!project || !view) return <TopBar org={org} title={projectName} />;
+  if (!project || !view)
+    return (
+      <>
+        <TopBar org={org} title={projectName} />
+        <div className={clsx(layout.island, styles.loading)}>
+          <ListSkeleton rows={8} />
+        </div>
+      </>
+    );
 
   const env = view.environment;
   const folder =

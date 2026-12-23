@@ -21,11 +21,11 @@ import {
   Field,
   Input,
   layout,
+  REVEAL_FOR,
+  RevealButton,
 } from '@/ui';
 import styles from './Sync.module.css';
 
-/** A shown command goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 const namePattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** The command that registers and starts the gateway. */
@@ -167,7 +167,7 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -214,9 +214,12 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
               {shown ? t.token : <Dots />}
             </span>
             <span className={styles.credentialActions}>
-              <Button size="sm" aria-label={shown ? '隐藏令牌' : '显示令牌'} onClick={() => setShown(!shown)}>
-                {shown ? '隐藏' : '显示'}
-              </Button>
+              <RevealButton
+                size="sm"
+                shown={shown}
+                aria-label={shown ? '隐藏令牌' : '显示令牌'}
+                onClick={() => setShown(!shown)}
+              />
               <CopyButton size="sm" aria-label="复制命令" onCopy={copy} />
             </span>
           </div>
