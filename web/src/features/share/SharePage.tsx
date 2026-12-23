@@ -6,7 +6,7 @@ import { EntryPage, entryStyles } from '@/features/entry/EntryLayout';
 import { saveFile } from '@/features/project/SecretValue';
 import { errorMessage } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
-import { Button, layout, useToast } from '@/ui';
+import { Button, CopyButton, copyText, layout } from '@/ui';
 import styles from './share.module.css';
 
 /**
@@ -14,7 +14,6 @@ import styles from './share.module.css';
  * the request goes out once per page, even when React mounts the page twice.
  */
 export function SharePage({ token }: { token: string }) {
-  const toast = useToast();
   const [copyError, setCopyError] = useState<string>();
   const { data, error, isPending } = useQuery({
     queryKey: ['share', token],
@@ -49,13 +48,9 @@ export function SharePage({ token }: { token: string }) {
   }
 
   const copy = async () => {
-    setCopyError(undefined);
-    try {
-      await navigator.clipboard.writeText(data.value ?? '');
-      toast('已复制');
-    } catch {
-      setCopyError('无法写入剪贴板');
-    }
+    const ok = await copyText(data.value ?? '');
+    setCopyError(ok ? undefined : '无法写入剪贴板');
+    return ok;
   };
   const isFile = data.value_type === 'file';
   return (
@@ -81,9 +76,7 @@ export function SharePage({ token }: { token: string }) {
               下载
             </Button>
           ) : (
-            <Button size="sm" onClick={() => void copy()}>
-              复制
-            </Button>
+            <CopyButton size="sm" onCopy={copy} />
           )}
         </span>
       </div>

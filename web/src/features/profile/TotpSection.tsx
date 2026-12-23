@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { type FormEvent, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
@@ -17,9 +16,10 @@ import {
   Button,
   CancelButton,
   ConfirmDialog,
+  CopyButton,
+  copyText,
   Dialog,
   Field,
-  IconButton,
   Input,
   layout,
   useToast,
@@ -166,7 +166,6 @@ function TotpSetupDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const toast = useToast();
   const [code, setCode] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const confirm = useMutation({
@@ -196,10 +195,6 @@ function TotpSetupDialog({
     e?.preventDefault();
     setSubmitted(true);
     if (valid) confirm.mutate({ body: { code } });
-  };
-
-  const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => toast('已复制'));
   };
 
   return (
@@ -236,18 +231,14 @@ function TotpSetupDialog({
               <dt>密钥</dt>
               <dd>
                 <code className={styles.secret}>{groupSecret(setup.secret)}</code>
-                <IconButton size="sm" label="复制密钥" onClick={() => copy(setup.secret)}>
-                  <Copy size={14} strokeWidth={2.2} aria-hidden />
-                </IconButton>
+                <CopyButton size="sm" aria-label="复制密钥" onCopy={() => copyText(setup.secret)} />
               </dd>
             </div>
             <div className={styles.secretRow}>
               <dt>链接</dt>
               <dd>
                 <code className={styles.uri}>{setup.uri}</code>
-                <IconButton size="sm" label="复制链接" onClick={() => copy(setup.uri)}>
-                  <Copy size={14} strokeWidth={2.2} aria-hidden />
-                </IconButton>
+                <CopyButton size="sm" aria-label="复制链接" onCopy={() => copyText(setup.uri)} />
               </dd>
             </div>
           </dl>

@@ -152,6 +152,20 @@ table {
   }
 }
 
+@keyframes envark-nudge {
+  20% {
+    translate: -4px 0;
+  }
+
+  45% {
+    translate: 3px 0;
+  }
+
+  70% {
+    translate: -2px 0;
+  }
+}
+
 @keyframes envark-draw {
   from {
     stroke-dashoffset: 24;
@@ -426,6 +440,12 @@ html:active-view-transition-type(backward)::view-transition-new(*.tab-content) {
   from {
     translate: var(--from-x, 0) var(--from-y, 0);
   }
+}
+
+/* The button a dialog came out of is the dialog, until it closes (lib/motion.ts). */
+[data-became][data-became][data-became] {
+  opacity: 0;
+  transition: none;
 }
 
 /* The arrow on a menu or select button turns over while its list is open. */

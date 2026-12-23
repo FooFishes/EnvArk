@@ -61,7 +61,10 @@
   --island: 0 0 0 1px var(--island-edge);
   /* A thumb resting on a track; a list or menu above the page. */
   --raised: 0 0 0 0.5px rgb(30 31 34 / 0.08), 0 1px 2px rgb(30 31 34 / 0.1);
+  /* The top edge of a solid button catches the light. */
+  --lit: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(30 31 34 / 0.16);
   --floating: 0 0 0 1px var(--island-edge), 0 2px 6px rgb(30 31 34 / 0.04), 0 12px 32px rgb(30 31 34 / 0.1);
+  --overlay: 0 0 0 1px var(--island-edge), 0 4px 12px rgb(30 31 34 / 0.05), 0 24px 64px rgb(30 31 34 / 0.16);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
 
   /* Spacing */
@@ -213,6 +216,8 @@
    * Mount animations. The keyframes live in global.css; a module reads them
    * through these variables so CSS Modules leaves the names alone.
    */
+  /* A field that was just found wrong. */
+  --enter-nudge: envark-nudge 320ms var(--ease-out);
   --enter-fade: envark-fade var(--duration-base) var(--ease-out) both;
   --enter-rise: envark-rise var(--spring-smooth) both;
   --enter-drop: envark-drop var(--spring-smooth) both;
@@ -241,5 +246,6 @@
     --spring-bouncy: 1ms linear;
     --spring-snappy: 1ms linear;
     --duration-page: 1ms;
+    --enter-nudge: none;
   }
 }

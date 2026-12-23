@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import styles from './Button.module.css';
+import { Tooltip } from './Tooltip';
 
 export type ButtonVariant =
   | 'ghost'
@@ -56,8 +57,14 @@ export function Button({
       aria-busy={pending || undefined}
       {...rest}
     >
-      {pending ? <LoaderCircle size={14} strokeWidth={2.4} className={styles.spin} aria-hidden /> : icon}
-      {children}
+      {/* The spinner takes the icon's place, or lies over the label: the button never changes width. */}
+      {icon && <span className={styles.lead}>{icon}</span>}
+      <span className={styles.label}>{children}</span>
+      {pending && (
+        <span className={clsx(styles.spinner, icon ? styles.overIcon : styles.overLabel)} aria-hidden>
+          <LoaderCircle size={15} strokeWidth={2.4} className={styles.spin} />
+        </span>
+      )}
     </button>
   );
 }
@@ -68,17 +75,18 @@ export interface IconButtonProps extends Omit<ButtonProps, 'icon' | 'children'> 
   children: ReactNode;
 }
 
-/** A button with only an icon. */
+/** A button with only an icon; its name shows as a tooltip. */
 export function IconButton({ label, size = 'md', className, children, ...rest }: IconButtonProps) {
   return (
-    <Button
-      aria-label={label}
-      title={label}
-      size={size}
-      className={clsx(styles.icon, size !== 'md' && styles[size], className)}
-      {...rest}
-    >
-      {children}
-    </Button>
+    <Tooltip text={label}>
+      <Button
+        aria-label={label}
+        size={size}
+        className={clsx(styles.icon, size !== 'md' && styles[size], className)}
+        {...rest}
+      >
+        {children}
+      </Button>
+    </Tooltip>
   );
 }

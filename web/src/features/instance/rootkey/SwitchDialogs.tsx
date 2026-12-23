@@ -16,6 +16,8 @@ import {
   CancelButton,
   Checkbox,
   ConfirmDialog,
+  CopyButton,
+  copyText,
   Dialog,
   Field,
   FilterChip,
@@ -229,12 +231,9 @@ export function Item({ label, value }: { label: string; value: string }) {
     };
   }, [shown]);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast('已复制');
-    } catch {
-      toast('无法写入剪贴板');
-    }
+    const ok = await copyText(value);
+    if (!ok) toast('无法写入剪贴板');
+    return ok;
   };
   return (
     <div className={styles.item}>
@@ -244,9 +243,7 @@ export function Item({ label, value }: { label: string; value: string }) {
         <Button size="sm" aria-label={`${shown ? '隐藏' : '显示'}${label}`} onClick={() => setShown(!shown)}>
           {shown ? '隐藏' : '显示'}
         </Button>
-        <Button size="sm" aria-label={`复制${label}`} onClick={() => void copy()}>
-          复制
-        </Button>
+        <CopyButton size="sm" aria-label={`复制${label}`} onCopy={copy} />
       </span>
     </div>
   );

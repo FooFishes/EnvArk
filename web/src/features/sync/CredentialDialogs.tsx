@@ -9,7 +9,7 @@ import {
 import type { Database, NewCredential } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { dateTime } from '@/lib/format';
-import { Button, CancelButton, Dialog, Field, layout, NativeSelect, useToast } from '@/ui';
+import { Button, CancelButton, CopyButton, copyText, Dialog, Field, layout, NativeSelect } from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -106,16 +106,11 @@ export function RequestDialog({
 }
 
 function useCopy() {
-  const toast = useToast();
   const [error, setError] = useState<string>();
   const copy = async (text: string) => {
-    setError(undefined);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('已复制');
-    } catch {
-      setError('无法写入剪贴板');
-    }
+    const ok = await copyText(text);
+    setError(ok ? undefined : '无法写入剪贴板');
+    return ok;
   };
   return { copy, error };
 }
@@ -172,9 +167,7 @@ export function NewCredentialDialog({
               <span className={styles.credentialLabel}>账号</span>
               <span className={styles.credentialValue}>{c.username}</span>
               <span className={styles.credentialActions}>
-                <Button size="sm" aria-label="复制账号" onClick={() => void copy(c.username)}>
-                  复制
-                </Button>
+                <CopyButton size="sm" aria-label="复制账号" onCopy={() => copy(c.username)} />
               </span>
             </div>
             <div className={styles.credential}>
@@ -192,9 +185,7 @@ export function NewCredentialDialog({
                 >
                   {shown ? '隐藏' : '显示'}
                 </Button>
-                <Button size="sm" aria-label="复制密码" onClick={() => void copy(c.password)}>
-                  复制
-                </Button>
+                <CopyButton size="sm" aria-label="复制密码" onCopy={() => copy(c.password)} />
               </span>
             </div>
             <p className={styles.once}>关闭后无法再次查看密码</p>

@@ -13,7 +13,18 @@ import {
 import type { IdentityProvider } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, layout, Tag, useToast } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  CopyButton,
+  copyText,
+  Dialog,
+  Field,
+  Input,
+  layout,
+  Tag,
+  useToast,
+} from '@/ui';
 import { checkFailure, idpError, idpFieldError } from './errors';
 import styles from './Idp.module.css';
 
@@ -110,11 +121,6 @@ export function IdpDialog({
   const errors = form.formState.errors;
   const fieldError = (f: keyof FormValues) => errors[f]?.message ?? idpFieldError(err, f);
   const reset = () => save.reset();
-
-  const copy = () => {
-    if (!callbackUrl) return;
-    void navigator.clipboard?.writeText(callbackUrl).then(() => toast('已复制'));
-  };
 
   return (
     <Dialog
@@ -219,9 +225,12 @@ export function IdpDialog({
                 aria-describedby={describedBy}
                 value={callbackUrl ?? '—'}
               />
-              <Button variant="secondary" size="lg" disabled={!callbackUrl} onClick={copy}>
-                复制
-              </Button>
+              <CopyButton
+                variant="secondary"
+                size="lg"
+                disabled={!callbackUrl}
+                onCopy={() => copyText(callbackUrl ?? '')}
+              />
             </div>
           )}
         </Field>

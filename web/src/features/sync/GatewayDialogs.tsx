@@ -11,7 +11,17 @@ import type { TokenOutputBody } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
-import { Button, CancelButton, ConfirmDialog, Dialog, Field, Input, layout, useToast } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  ConfirmDialog,
+  CopyButton,
+  copyText,
+  Dialog,
+  Field,
+  Input,
+  layout,
+} from '@/ui';
 import styles from './Sync.module.css';
 
 /** A shown command goes back to dots after this long, and when the tab is hidden. */
@@ -152,7 +162,6 @@ export function ReregisterDialog({
 
 /** The one-time command; the token is not stored, so this is the only time it can be seen. */
 export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; onClose: () => void }) {
-  const toast = useToast();
   const [shown, setShown] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -177,14 +186,10 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
   }, [t]);
 
   const copy = async () => {
-    if (!t) return;
-    setError(undefined);
-    try {
-      await navigator.clipboard.writeText(commandOf(t, t.token));
-      toast('已复制');
-    } catch {
-      setError('无法写入剪贴板');
-    }
+    if (!t) return false;
+    const ok = await copyText(commandOf(t, t.token));
+    setError(ok ? undefined : '无法写入剪贴板');
+    return ok;
   };
 
   return (
@@ -212,9 +217,7 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
               <Button size="sm" aria-label={shown ? '隐藏令牌' : '显示令牌'} onClick={() => setShown(!shown)}>
                 {shown ? '隐藏' : '显示'}
               </Button>
-              <Button size="sm" aria-label="复制命令" onClick={() => void copy()}>
-                复制
-              </Button>
+              <CopyButton size="sm" aria-label="复制命令" onCopy={copy} />
             </span>
           </div>
           <p className={styles.once}>

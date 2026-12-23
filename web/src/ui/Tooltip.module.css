@@ -1,0 +1,54 @@
+.positioner {
+  z-index: 110;
+  pointer-events: none;
+}
+
+.popup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 280px;
+  padding: 5px var(--space-8);
+  border-radius: var(--radius-chip);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: var(--text-caption);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy),
+    translate var(--spring-snappy);
+}
+
+.popup[data-starting-style],
+.popup[data-ending-style] {
+  opacity: 0;
+  scale: 0.9;
+}
+
+.popup[data-starting-style][data-side="bottom"] {
+  translate: 0 -3px;
+}
+
+.popup[data-starting-style][data-side="top"] {
+  translate: 0 3px;
+}
+
+.popup[data-ending-style] {
+  transition:
+    opacity var(--duration-instant) var(--ease-in),
+    scale var(--duration-instant) var(--ease-in);
+}
+
+/* The next one in a row takes over without an entrance of its own. */
+.popup[data-instant] {
+  transition: none;
+}
+
+.keys {
+  color: inherit;
+  font: var(--text-count);
+  opacity: 0.6;
+}

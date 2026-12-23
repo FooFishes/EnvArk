@@ -1,0 +1,49 @@
+/* Both icons share one place; the check draws itself as the sheets step back. */
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.icon > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy);
+}
+
+.icon > svg:last-child {
+  opacity: 0;
+}
+
+.icon[data-done] > svg:first-child {
+  opacity: 0;
+  scale: 0.5;
+}
+
+.icon[data-done] > svg:last-child {
+  opacity: 1;
+}
+
+.icon[data-done] > svg:last-child * {
+  stroke-dasharray: 24;
+  animation: var(--enter-draw);
+}
+
+/* As wide as the longer of its two texts, so the button stands still. */
+.label {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.label::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.turn {
+  animation: var(--enter-swap);
+}

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { Copy, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import {
   deleteKmsKeyMutation,
@@ -13,7 +13,7 @@ import {
 import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
-import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, CopyButton, copyText, layout, Tag, useToast } from '@/ui';
 import styles from './Kms.module.css';
 import { algorithmLabel, operationLabels, purposeLabels, shortDigest } from './labels';
 
@@ -28,11 +28,11 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
   const { guard, dialog } = useReauth();
   const remove = useMutation(deleteKmsKeyMutation());
 
-  const copy = () =>
-    void navigator.clipboard?.writeText(k.public_key ?? '').then(
-      () => toast('已复制公钥'),
-      () => toast('复制失败，浏览器没有授予剪贴板权限'),
-    );
+  const copy = async () => {
+    const ok = await copyText(k.public_key ?? '');
+    if (!ok) toast('复制失败，浏览器没有授予剪贴板权限');
+    return ok;
+  };
   const download = () => {
     const url = URL.createObjectURL(new Blob([k.public_key ?? ''], { type: 'application/x-pem-file' }));
     const a = document.createElement('a');
@@ -86,9 +86,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
             title="公钥"
             actions={
               <>
-                <Button size="sm" icon={<Copy size={14} strokeWidth={2.2} />} onClick={copy}>
-                  复制
-                </Button>
+                <CopyButton size="sm" onCopy={copy} />
                 <Button size="sm" icon={<Download size={14} strokeWidth={2.2} />} onClick={download}>
                   下载
                 </Button>

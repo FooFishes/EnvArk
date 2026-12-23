@@ -112,7 +112,7 @@ describe('machine identities', () => {
     expect(await screen.findByText('已复制')).toBeTruthy();
     expect(await navigator.clipboard.readText()).toBe(secret);
 
-    await user.click(within(created).getByText('关闭', { selector: 'button' }));
+    await user.click(within(created).getByText('关闭', { selector: 'button > span' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'AppRole 已创建' })).toBeNull());
     expect(await screen.findByRole('link', { name: 'ci-mobile-build' })).toBeTruthy();
     expect(screen.queryByText(secret)).toBeNull();
@@ -146,7 +146,7 @@ describe('machine identities', () => {
     await user.click(within(confirm).getByRole('button', { name: '重新生成' }));
     const shown = await screen.findByRole('dialog', { name: 'Secret 已重新生成' });
     expect(within(shown).getByText('ar_Hd6yR1vQ')).toBeTruthy();
-    await user.click(within(shown).getByText('关闭', { selector: 'button' }));
+    await user.click(within(shown).getByText('关闭', { selector: 'button > span' }));
     // The renewal count starts over, so the AppRole works again.
     expect(await screen.findByText('已用 0 次，最多 12 次')).toBeTruthy();
     expect(screen.getByText('正常')).toBeTruthy();

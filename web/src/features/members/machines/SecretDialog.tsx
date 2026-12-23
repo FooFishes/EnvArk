@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AppRole } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { EMPTY } from '@/lib/format';
-import { Button, buttonClass, Dialog, layout, useToast } from '@/ui';
+import { Button, buttonClass, CopyButton, copyText, Dialog, layout } from '@/ui';
 import { useMembersAccess } from '../access';
 import { longDate } from '../ui';
 import styles from './Machines.module.css';
@@ -12,16 +12,11 @@ import styles from './Machines.module.css';
 const SHOW_FOR = 30_000;
 
 function useCopy() {
-  const toast = useToast();
   const [error, setError] = useState<string>();
   const copy = async (text: string) => {
-    setError(undefined);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('已复制');
-    } catch {
-      setError('无法写入剪贴板');
-    }
+    const ok = await copyText(text);
+    setError(ok ? undefined : '无法写入剪贴板');
+    return ok;
   };
   return { copy, error };
 }
@@ -92,9 +87,7 @@ export function SecretDialog({
           <span className={styles.credentialLabel}>Client ID</span>
           <span className={styles.credentialValue}>{approle.client_id}</span>
           <span className={styles.credentialActions}>
-            <Button size="sm" aria-label="复制 Client ID" onClick={() => void copy(approle.client_id)}>
-              复制
-            </Button>
+            <CopyButton size="sm" aria-label="复制 Client ID" onCopy={() => copy(approle.client_id)} />
           </span>
         </div>
         <div className={styles.credential}>
@@ -112,9 +105,7 @@ export function SecretDialog({
             >
               {shown ? '隐藏' : '显示'}
             </Button>
-            <Button size="sm" aria-label="复制 Secret" onClick={() => void copy(secret)}>
-              复制
-            </Button>
+            <CopyButton size="sm" aria-label="复制 Secret" onCopy={() => copy(secret)} />
           </span>
         </div>
         <p className={styles.once}>关闭后无法再次查看 Secret</p>

@@ -4,7 +4,7 @@ import { shareSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { Secret } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
-import { Button, Dialog, layout, useToast } from '@/ui';
+import { Button, CopyButton, copyText, Dialog, layout } from '@/ui';
 import styles from './dialogs.module.css';
 
 /** The address a share link opens, on this console. */
@@ -22,7 +22,6 @@ export function ShareDialog({
   secret: Secret | null;
   onClose: () => void;
 }) {
-  const toast = useToast();
   const [copyError, setCopyError] = useState<string>();
   const share = useMutation(shareSecretMutation());
   const { mutate, reset } = share;
@@ -36,13 +35,9 @@ export function ShareDialog({
 
   const link = share.data ? shareUrl(share.data.token) : '';
   const copy = async () => {
-    setCopyError(undefined);
-    try {
-      await navigator.clipboard.writeText(link);
-      toast('已复制');
-    } catch {
-      setCopyError('无法写入剪贴板');
-    }
+    const ok = await copyText(link);
+    setCopyError(ok ? undefined : '无法写入剪贴板');
+    return ok;
   };
 
   return (
@@ -67,9 +62,7 @@ export function ShareDialog({
           <>
             <div className={styles.shareLink}>
               <span className={styles.shareUrl}>{share.data ? link : '正在生成链接'}</span>
-              <Button size="sm" disabled={!share.data} onClick={() => void copy()}>
-                复制
-              </Button>
+              <CopyButton size="sm" disabled={!share.data} onCopy={copy} />
             </div>
             {share.data && (
               <p
