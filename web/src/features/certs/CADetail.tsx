@@ -14,7 +14,7 @@ import {
 import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
-import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, layout, NativeSelect, Tag, useToast } from '@/ui';
 import { useCADownload } from './CACertificates';
 import { IssuedSection, TemplatesSection } from './CAIssuance';
 import { Section } from './CASection';
@@ -300,9 +300,8 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               <label className={styles.label} htmlFor={reasonId}>
                 吊销原因
               </label>
-              <select
+              <NativeSelect
                 id={reasonId}
-                className={styles.select}
                 value={reason}
                 onChange={(e) => setReason(e.target.value as RevokeReason)}
               >
@@ -311,7 +310,7 @@ export function CADetail({ org, name }: { org: string; name: string }) {
                     {r.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </ConfirmDialog>
           <ConfirmDialog

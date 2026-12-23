@@ -117,14 +117,3 @@
   font: var(--text-label);
   font-weight: 600;
 }
-
-.select {
-  width: 200px;
-  height: var(--size-control-lg);
-  padding: 0 var(--space-10);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--control);
-  color: var(--ink);
-  font: var(--text-ui);
-}

@@ -9,7 +9,7 @@ import {
   listProjectsQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import styles from './Kms.module.css';
 import { type Algorithm, algorithms, purposeLabels } from './labels';
 
@@ -117,9 +117,8 @@ export function KeyDialog({
         <label className={styles.label} htmlFor={projectId}>
           项目
         </label>
-        <select
+        <NativeSelect
           id={projectId}
-          className={styles.select}
           value={project}
           onChange={(e) => {
             setProject(e.target.value);
@@ -131,7 +130,7 @@ export function KeyDialog({
               {p}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       <Field label="名称" hint="小写字母、数字与连字符（-），例如 android-release" error={nameError}>
         {({ id, describedBy, invalid }) => (

@@ -15,7 +15,7 @@ import type { MailSettings as Mail, MailSettingsBody } from '@/api/gen/types.gen
 import { permission } from '@/features/session/session';
 import { errorMessage } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
-import { Button, ConfirmDialog, Field, Input, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, Field, Input, layout, NativeSelect, Tag, useToast } from '@/ui';
 import styles from './Instance.module.css';
 import { InstanceFrame } from './InstanceFrame';
 
@@ -201,9 +201,8 @@ export function MailSettings({ org }: { org: string }) {
           <label className={styles.label} htmlFor={securityId}>
             加密方式
           </label>
-          <select
+          <NativeSelect
             id={securityId}
-            className={styles.select}
             disabled={disabled}
             value={draft.security}
             onChange={(e) => {
@@ -218,7 +217,7 @@ export function MailSettings({ org }: { org: string }) {
                 {s.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className={styles.pair}>
           <Field label="用户名" hint="服务器不要求登录时留空">

@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client';
 import { createCaMutation, getCaQueryKey, listCasQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { type CAAlgorithm, caAlgorithms } from './labels';
@@ -138,9 +138,8 @@ export function NewCADialog({
         <label className={styles.label} htmlFor={parentId}>
           上级 CA
         </label>
-        <select
+        <NativeSelect
           id={parentId}
-          className={styles.select}
           value={parent}
           aria-invalid={parentError ? true : undefined}
           onChange={(e) => {
@@ -154,7 +153,7 @@ export function NewCADialog({
               {c.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {parentError && <p className={styles.error}>{parentError}</p>}
       </div>
       <Field label="名称" hint="小写字母、数字与连字符（-），例如 acme-root" error={nameError}>

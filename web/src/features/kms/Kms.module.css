@@ -188,17 +188,6 @@
   font-weight: 600;
 }
 
-.select {
-  width: 100%;
-  height: var(--size-control-lg);
-  padding: 0 var(--space-10);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--control);
-  color: var(--ink);
-  font: var(--text-value-sm);
-}
-
 .kinds {
   display: flex;
   flex-direction: column;
@@ -217,41 +206,9 @@
 }
 
 .kindOptions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
+  composes: options from "../../ui/Choice.module.css";
 }
 
 .kind {
-  display: inline-flex;
-  align-items: center;
-  height: var(--size-control-md);
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-pill);
-  background: var(--fill);
-  color: var(--ink-2);
-  font: var(--text-ui);
-  cursor: pointer;
-}
-
-.kind:hover {
-  background: var(--fill-active);
-}
-
-.kind:has(input:checked) {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-
-.kind:has(input:focus-visible) {
-  box-shadow: 0 0 0 2px var(--focus-ring);
-}
-
-.kind input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  opacity: 0;
+  composes: option from "../../ui/Choice.module.css";
 }

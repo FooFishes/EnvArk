@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { createCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { invalidateCerts } from './access';
 import styles from './Certs.module.css';
 import { certFieldError } from './errors';
@@ -85,9 +85,8 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
           <label className={styles.label} htmlFor={projectId}>
             项目
           </label>
-          <select
+          <NativeSelect
             id={projectId}
-            className={styles.select}
             value={project}
             onChange={(e) => {
               create.reset();
@@ -99,7 +98,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
                 {p}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <UploadFields upload={upload} submitError={create.error} />
         {upload.file && (
@@ -125,9 +124,8 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
               <label className={styles.label} htmlFor={selectId}>
                 证书类别
               </label>
-              <select
+              <NativeSelect
                 id={selectId}
-                className={styles.select}
                 value={shownCategory}
                 onChange={(e) => setCategory(e.target.value as CertCategory)}
               >
@@ -136,7 +134,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
                     {categoryLabels[c]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
         )}

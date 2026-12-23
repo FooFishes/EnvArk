@@ -9,7 +9,7 @@ import {
 import type { Database, NewCredential } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
 import { dateTime } from '@/lib/format';
-import { Button, CancelButton, Dialog, Field, layout, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, layout, NativeSelect, useToast } from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -84,9 +84,8 @@ export function RequestDialog({
       )}
       <Field label="数据库连接" hint="临时账号 1 小时后自动删除">
         {({ id: fieldId, describedBy }) => (
-          <select
+          <NativeSelect
             id={fieldId}
-            className={styles.select}
             aria-describedby={describedBy}
             value={chosen}
             onChange={(e) => setChosen(e.target.value)}
@@ -99,7 +98,7 @@ export function RequestDialog({
                 {d.project} / {d.name}（{kindLabels[d.kind]}）
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </Field>
     </Dialog>

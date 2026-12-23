@@ -1,0 +1,167 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.lg {
+  display: flex;
+  width: 100%;
+}
+
+.select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: var(--size-control-md);
+  padding: 0 var(--space-28) 0 var(--space-12);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--text-ui);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.lg .select {
+  height: var(--size-control-lg);
+  border-radius: var(--radius-lg);
+  font: var(--text-body);
+}
+
+.select:hover:not(:disabled) {
+  background: var(--fill-active);
+}
+
+.select:focus-visible,
+.select:open:not(:disabled) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.select[aria-invalid="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.select:disabled {
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--space-10);
+  translate: 0 -50%;
+  color: var(--ink-3);
+  pointer-events: none;
+  transition: rotate var(--duration-base) var(--ease-out);
+}
+
+.wrap:has(.select:open) .chevron {
+  rotate: 180deg;
+}
+
+.wrap:has(.select:disabled) .chevron {
+  color: var(--ink-4);
+}
+
+/* The list, where the page may style it: the same surface and motion as a menu. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+
+  .select {
+    display: flex;
+    align-items: center;
+  }
+
+  .select::picker-icon {
+    display: none;
+  }
+
+  .select::picker(select) {
+    min-width: anchor-size(width);
+    max-height: min(320px, 60vh);
+    margin-block: var(--space-6);
+    padding: var(--space-6);
+    border: 0;
+    border-radius: var(--radius-2xl);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--floating);
+    opacity: 0;
+    scale: 0.96;
+    transform-origin: top;
+    transition:
+      opacity var(--exit),
+      scale var(--exit),
+      overlay var(--exit) allow-discrete,
+      display var(--exit) allow-discrete;
+  }
+
+  .select:open::picker(select) {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      scale var(--spring-bouncy),
+      overlay var(--spring-bouncy) allow-discrete,
+      display var(--spring-bouncy) allow-discrete;
+  }
+
+  @starting-style {
+    .select:open::picker(select) {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+
+  .select option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-height: 34px;
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-md);
+    font: var(--text-ui);
+    font-weight: 400;
+    outline: none;
+    cursor: default;
+    transition: background-color var(--duration-instant) var(--ease-out);
+  }
+
+  .select option:is(:hover, :focus-visible):not(:disabled) {
+    background: var(--fill);
+    box-shadow: none;
+  }
+
+  .select option:disabled {
+    color: var(--ink-4);
+  }
+
+  .select option::checkmark {
+    content: "";
+    order: 1;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    background: currentColor;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain;
+  }
+}

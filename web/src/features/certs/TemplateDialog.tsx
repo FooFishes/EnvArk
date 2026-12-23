@@ -12,7 +12,7 @@ import {
 import type { Template } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, Textarea, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, Textarea, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { type Usage, usages } from './labels';
 
@@ -167,18 +167,13 @@ export function TemplateDialog({
             <label className={styles.label} htmlFor={projectId}>
               项目
             </label>
-            <select
-              id={projectId}
-              className={styles.select}
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-            >
+            <NativeSelect id={projectId} value={project} onChange={(e) => setProject(e.target.value)}>
               {projectNames.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <Field label="名称" hint="小写字母、数字与连字符（-），例如 mtls" error={nameError || undefined}>
             {({ id, describedBy, invalid }) => (

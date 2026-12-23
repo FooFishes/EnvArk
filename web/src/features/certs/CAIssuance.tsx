@@ -12,7 +12,7 @@ import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { useReauth } from '@/features/project/Reauth';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
-import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, layout, NativeSelect, Tag, useToast } from '@/ui';
 import { Section } from './CASection';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
@@ -274,9 +274,8 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
             <label className={styles.label} htmlFor={reasonId}>
               吊销原因
             </label>
-            <select
+            <NativeSelect
               id={reasonId}
-              className={styles.select}
               value={reason}
               onChange={(e) => setReason(e.target.value as RevokeReason)}
             >
@@ -285,7 +284,7 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                   {r.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </ConfirmDialog>
       )}

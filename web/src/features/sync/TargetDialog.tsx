@@ -16,7 +16,7 @@ import {
 import type { SyncSettings, SyncTarget } from '@/api/gen/types.gen';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { type Provider, providerLabels, providers, scopeLabel } from './labels';
 import styles from './Sync.module.css';
 
@@ -388,9 +388,8 @@ export function TargetDialog({
           <div className={styles.triple}>
             <Field label="项目" error={errors.project?.message}>
               {({ id, describedBy, invalid }) => (
-                <select
+                <NativeSelect
                   id={id}
-                  className={styles.select}
                   aria-describedby={describedBy}
                   aria-invalid={invalid || undefined}
                   {...register('project', {
@@ -408,14 +407,13 @@ export function TargetDialog({
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </Field>
             <Field label="环境" error={errors.environment?.message}>
               {({ id, describedBy, invalid }) => (
-                <select
+                <NativeSelect
                   id={id}
-                  className={styles.select}
                   disabled={!project}
                   aria-describedby={describedBy}
                   aria-invalid={invalid || undefined}
@@ -429,14 +427,13 @@ export function TargetDialog({
                       {e.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </Field>
             <Field label="文件夹" hint="包括子文件夹" error={errors.folder?.message}>
               {({ id, describedBy, invalid }) => (
-                <select
+                <NativeSelect
                   id={id}
-                  className={styles.select}
                   disabled={!environment}
                   aria-describedby={describedBy}
                   aria-invalid={invalid || undefined}
@@ -447,7 +444,7 @@ export function TargetDialog({
                       {f === '/' ? '整个环境' : f}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </Field>
           </div>

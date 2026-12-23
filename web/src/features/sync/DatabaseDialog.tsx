@@ -16,7 +16,7 @@ import {
 import type { Database } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { dbError, type Kind, kindLabels, kinds, type TLS, tlsLabels, tlsModes } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -315,9 +315,8 @@ export function DatabaseDialog({
           <div className={styles.pair}>
             <Field label="项目" error={errors.project?.message}>
               {({ id, describedBy, invalid }) => (
-                <select
+                <NativeSelect
                   id={id}
-                  className={styles.select}
                   aria-describedby={describedBy}
                   aria-invalid={invalid || undefined}
                   {...register('project')}
@@ -330,7 +329,7 @@ export function DatabaseDialog({
                       {p}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               )}
             </Field>
             {text('name', '名称', { hint: '项目内唯一', placeholder: 'payment-db' })}
@@ -354,9 +353,8 @@ export function DatabaseDialog({
       {(gatewayList.length > 0 || database?.gateway) && (
         <Field label="网络" hint="内网中的数据库经由内网网关连接" error={errors.gateway?.message}>
           {({ id, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={id}
-              className={styles.select}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
               {...register('gateway')}
@@ -367,19 +365,19 @@ export function DatabaseDialog({
                   {`经由 ${g.name}${g.online ? '' : '（离线）'}`}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
       )}
       <Field label="加密">
         {({ id, describedBy }) => (
-          <select id={id} className={styles.select} aria-describedby={describedBy} {...register('tls')}>
+          <NativeSelect id={id} aria-describedby={describedBy} {...register('tls')}>
             {tlsModes.map((m) => (
               <option key={m} value={m}>
                 {tlsLabels[m]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </Field>
       {kind === 'postgres'

@@ -13,7 +13,7 @@ import type { Database, Rotation } from '@/api/gen/types.gen';
 import { messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -149,9 +149,8 @@ export function RotationDialog({
       <div className={styles.pair}>
         <Field label="数据库连接" error={shown(errors.conn)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
               value={conn}
@@ -169,7 +168,7 @@ export function RotationDialog({
                   {d.project} / {d.name}（{kindLabels[d.kind]}）
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
         <Field label="账号" hint="密码被轮换的数据库账号" error={shown(errors.username)}>
@@ -190,9 +189,8 @@ export function RotationDialog({
       <div className={styles.pair}>
         <Field label="环境" error={shown(errors.env)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               disabled={!project}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
@@ -210,14 +208,13 @@ export function RotationDialog({
                   {e.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
         <Field label="密钥" hint="单行文本，新密码写入这里" error={shown(errors.secret)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               disabled={!env}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
@@ -232,7 +229,7 @@ export function RotationDialog({
                   {keyPath(s.folder, s.key)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
       </div>

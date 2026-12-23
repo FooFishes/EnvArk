@@ -17,6 +17,7 @@ export {
 export { Field, fieldStyles, Input, Textarea } from './Field';
 export { default as layout } from './layout.module.css';
 export { Menu, MenuCheckboxItem, MenuHeader, MenuItem, MenuSeparator, menuStyles } from './Menu';
+export { NativeSelect } from './NativeSelect';
 export { Reveal } from './Reveal';
 export { type ChangeMark, ChangeTag, Tag } from './Tag';
 export { ToastProvider, useToast } from './Toast';

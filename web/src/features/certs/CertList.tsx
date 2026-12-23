@@ -9,7 +9,7 @@ import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, Input, layout } from '@/ui';
+import { Button, EmptyState, FilterChip, Input, layout, NativeSelect } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -155,9 +155,9 @@ export function CertList({
             <label className="sr-only" htmlFor={sortId}>
               排序
             </label>
-            <select
+            <NativeSelect
               id={sortId}
-              className={styles.sort}
+              fit="md"
               value={sort}
               onChange={(e) =>
                 onSearchChange({
@@ -171,7 +171,7 @@ export function CertList({
                   {s.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           <div className={styles.scroll}>
