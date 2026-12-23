@@ -1,12 +1,13 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import clsx from 'clsx';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
   type FormEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -87,6 +88,12 @@ export function Dialog({
   const popupRef = useRef<HTMLDivElement | null>(null);
   const initial = useRef<string | null>(null);
   const isForm = Boolean(onSubmit);
+  // One function for as long as the dialog lives: a new one on each render
+  // would measure anew, from whatever was pressed inside the dialog last.
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    popupRef.current = el;
+    return dialogPopup(el);
+  }, []);
   // How the fields were once the dialog opened and set its starting values.
   useEffect(() => {
     initial.current = null;
@@ -128,39 +135,38 @@ export function Dialog({
         <BaseDialog.Portal>
           <BaseDialog.Backdrop className={styles.backdrop} />
           <BaseDialog.Popup
-            ref={(el) => {
-              popupRef.current = el;
-              return dialogPopup(el);
-            }}
+            ref={attach}
             className={clsx(styles.popup, pinTop && styles.pinTop)}
             data-pin-top={pinTop ? '' : undefined}
             style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
           >
-            <div className={styles.head}>
-              <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
-              {meta && <div className={styles.meta}>{meta}</div>}
-              <BaseDialog.Close
-                className={styles.close}
-                render={
-                  <IconButton label="关闭" size="sm">
-                    <X size={15} strokeWidth={2.2} aria-hidden />
-                  </IconButton>
-                }
-              />
+            <div className={styles.content}>
+              <div className={styles.head}>
+                <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
+                {meta && <div className={styles.meta}>{meta}</div>}
+                <BaseDialog.Close
+                  className={styles.close}
+                  render={
+                    <IconButton label="关闭" size="sm">
+                      <X size={15} strokeWidth={2.2} aria-hidden />
+                    </IconButton>
+                  }
+                />
+              </div>
+              {onSubmit ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onSubmit(e);
+                  }}
+                  style={{ display: 'contents' }}
+                >
+                  {inner}
+                </form>
+              ) : (
+                inner
+              )}
             </div>
-            {onSubmit ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSubmit(e);
-                }}
-                style={{ display: 'contents' }}
-              >
-                {inner}
-              </form>
-            ) : (
-              inner
-            )}
           </BaseDialog.Popup>
         </BaseDialog.Portal>
       </BaseDialog.Root>
@@ -241,6 +247,7 @@ export function ConfirmDialog({
         <AlertDialog.Backdrop className={styles.backdrop} />
         <AlertDialog.Popup ref={dialogPopup} className={clsx(styles.popup, styles.confirm)}>
           <form
+            className={styles.content}
             onSubmit={(e) => {
               e.preventDefault();
               if (ready && !pending) onConfirm();
@@ -257,14 +264,25 @@ export function ConfirmDialog({
               {confirmName && (
                 <Field label={`输入 ${confirmName} 以确认`}>
                   {({ id }) => (
-                    <Input
-                      id={id}
-                      size="lg"
-                      mono
-                      autoComplete="off"
-                      value={typed}
-                      onChange={(e) => setTyped(e.target.value)}
-                    />
+                    <span className={styles.trace}>
+                      {/* The name lies faintly in the field and is written over letter by letter. */}
+                      <span className={styles.traceName} aria-hidden>
+                        <span className={styles.traceDone}>{typed}</span>
+                        {confirmName.startsWith(typed) && confirmName.slice(typed.length)}
+                      </span>
+                      <Input
+                        id={id}
+                        size="lg"
+                        mono
+                        autoComplete="off"
+                        value={typed}
+                        invalid={!confirmName.startsWith(typed)}
+                        onChange={(e) => setTyped(e.target.value)}
+                      />
+                      {typed === confirmName && (
+                        <Check size={16} strokeWidth={2.6} className={styles.traceOk} aria-hidden />
+                      )}
+                    </span>
                   )}
                 </Field>
               )}

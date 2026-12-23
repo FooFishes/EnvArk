@@ -89,21 +89,23 @@ export function LeaveDialog({ open, count, env, onStay, onLeave }: LeaveDialogPr
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogStyles.backdrop} />
         <AlertDialog.Popup ref={dialogPopup} className={clsx(dialogStyles.popup, dialogStyles.confirm)}>
-          <div className={dialogStyles.confirmBody}>
-            <AlertDialog.Title className={dialogStyles.title}>
-              放弃 {count} 项未保存的改动？
-            </AlertDialog.Title>
-            <AlertDialog.Description className={dialogStyles.confirmText}>
-              离开后，{env} 中的这 {count} 项改动不会保留。
-            </AlertDialog.Description>
-          </div>
-          <div className={dialogStyles.confirmFoot}>
-            <Button variant="secondary" size="lg" onClick={onStay}>
-              继续编辑
-            </Button>
-            <Button variant="danger" size="lg" onClick={onLeave}>
-              放弃改动
-            </Button>
+          <div className={dialogStyles.content}>
+            <div className={dialogStyles.confirmBody}>
+              <AlertDialog.Title className={dialogStyles.title}>
+                放弃 {count} 项未保存的改动？
+              </AlertDialog.Title>
+              <AlertDialog.Description className={dialogStyles.confirmText}>
+                离开后，{env} 中的这 {count} 项改动不会保留。
+              </AlertDialog.Description>
+            </div>
+            <div className={dialogStyles.confirmFoot}>
+              <Button variant="secondary" size="lg" onClick={onStay}>
+                继续编辑
+              </Button>
+              <Button variant="danger" size="lg" onClick={onLeave}>
+                放弃改动
+              </Button>
+            </div>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>

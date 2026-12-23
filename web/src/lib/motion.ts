@@ -52,19 +52,40 @@ export function recentPressTarget(within = 800) {
 }
 
 /**
- * A ref for a dialog popup centered in the window: the popup grows out of the
- * control that opened it and shrinks back into it, by putting its
- * transform-origin on that control. Opened from the keyboard shortcut or by
- * the page itself, it grows from its own center.
+ * Opens a dialog out of the control that was pressed: the dialog's panel (the
+ * popup's ::before) starts as that control, at its place, with its size, color
+ * and corners, and becomes the dialog; closing takes it back. This measures
+ * the control for the CSS (ui/Dialog.module.css). A solid button steps aside
+ * meanwhile, since it is what became the dialog. Opened from a shortcut or by
+ * the page itself, the panel grows from its own center.
  */
-export function originFromPress(el: HTMLElement | null) {
-  if (!el) return;
+function growFromPress(el: HTMLElement): (() => void) | undefined {
   const p = recentPress();
-  if (!p) return;
+  const control = recentPressTarget()?.closest<HTMLElement>('button, a, [role="menuitem"], [role="option"]');
+  if (!p || !control?.isConnected || el.contains(control)) return;
   // The popup's untransformed box, centered in the window.
   const left = (window.innerWidth - el.offsetWidth) / 2;
   const top = 'pinTop' in el.dataset ? el.offsetTop : (window.innerHeight - el.offsetHeight) / 2;
-  el.style.transformOrigin = `${Math.round(p.x - left)}px ${Math.round(p.y - top)}px`;
+  const r = control.getBoundingClientRect();
+  const look = getComputedStyle(control);
+  const solid = !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(look.backgroundColor);
+  const px = (n: number) => `${Math.round(n)}px`;
+  el.style.setProperty(
+    '--from-inset',
+    [
+      px(r.top - top),
+      px(left + el.offsetWidth - r.right),
+      px(top + el.offsetHeight - r.bottom),
+      px(r.left - left),
+    ].join(' '),
+  );
+  el.style.setProperty('--from-radius', look.borderRadius || '0px');
+  if (solid) el.style.setProperty('--from-color', look.backgroundColor);
+  if (!solid || reducedMotion()) return;
+  control.dataset.became = '';
+  return () => {
+    delete control.dataset.became;
+  };
 }
 
 /**
@@ -85,9 +106,9 @@ export function springTiming(token: string): { duration: number; easing: string 
  * screen, such as a dialog: the box eases to its new height instead of
  * jumping. The box is clipped only while it moves, and carries
  * data-following meanwhile, so a part of it can give way to keep a footer on
- * its bottom edge.
+ * its bottom edge; with `clip` false that part does all the clipping.
  */
-export function followHeight(el: HTMLElement | null) {
+export function followHeight(el: HTMLElement | null, { clip = true }: { clip?: boolean } = {}) {
   if (!el || typeof ResizeObserver === 'undefined') return;
   let height = -1;
   let moving: Animation | null = null;
@@ -99,7 +120,7 @@ export function followHeight(el: HTMLElement | null) {
     // A view transition already moves the box (swapInPlace).
     if (was < 0 || Math.abs(next - was) < 2 || inViewTransition()) return;
     const overflow = el.style.overflow;
-    el.style.overflow = 'clip';
+    if (clip) el.style.overflow = 'clip';
     el.dataset.following = '';
     moving = el.animate([{ height: `${was}px` }, { height: `${next}px` }], springTiming('--spring-smooth'));
     const settle = () => {
@@ -224,6 +245,11 @@ export function followWidth(el: HTMLElement | null) {
 
 /** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {
-  originFromPress(el);
-  return followHeight(el);
+  if (!el) return;
+  const back = growFromPress(el);
+  const unfollow = followHeight(el, { clip: false });
+  return () => {
+    back?.();
+    unfollow?.();
+  };
 }
