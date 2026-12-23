@@ -243,7 +243,11 @@
 }
 
 .title > * + .titleButton {
-  margin-left: calc(-1 * var(--space-4));
+  margin-left: calc(-1 * var(--space-8));
+}
+
+.title > span + a {
+  margin-left: calc(-1 * var(--space-6));
 }
 
 .titleMono {

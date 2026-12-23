@@ -97,7 +97,7 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
                       </td>
                     ) : (
                       <td key={e.name} data-missing="">
-                        缺少
+                        <span className={c.missing}>缺少</span>
                       </td>
                     ),
                   )}

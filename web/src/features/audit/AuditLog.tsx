@@ -24,7 +24,7 @@ import {
 import type { EventView, ExportAuditEventsData, ListAuditEventsData } from '@/api/gen/types.gen';
 import { errorMessage } from '@/lib/errors';
 import { dateTimeSeconds, EMPTY } from '@/lib/format';
-import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Tag } from '@/ui';
+import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Reveal, Tag } from '@/ui';
 import styles from './AuditLog.module.css';
 import {
   actionLabel,
@@ -300,6 +300,9 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
 
 function EventRows({ event: ev, open, onToggle }: { event: EventView; open: boolean; onToggle: () => void }) {
   const detailId = useId();
+  // The row of details stays until it has folded away.
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
   const type = resourceTypeLabel(ev.resource_type);
   return (
     <Fragment>
@@ -335,9 +338,9 @@ function EventRows({ event: ev, open, onToggle }: { event: EventView; open: bool
           </IconButton>
         </td>
       </tr>
-      {open && (
-        <tr id={detailId} className={styles.detail}>
-          <td colSpan={6}>
+      <tr id={detailId} hidden={!open && !kept} className={clsx(styles.detail, open && styles.detailOpen)}>
+        <td colSpan={6}>
+          <Reveal show={open} onClosed={() => setKept(false)}>
             <dl className={styles.attrs}>
               {eventAttributes(ev).map((row) => (
                 <div key={row.label} className={styles.attr}>
@@ -346,9 +349,9 @@ function EventRows({ event: ev, open, onToggle }: { event: EventView; open: bool
                 </div>
               ))}
             </dl>
-          </td>
-        </tr>
-      )}
+          </Reveal>
+        </td>
+      </tr>
     </Fragment>
   );
 }

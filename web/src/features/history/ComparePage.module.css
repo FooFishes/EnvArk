@@ -18,10 +18,21 @@
   color: var(--ink-3);
 }
 
-/* The whole cell is tinted; no edge marks. */
-.table td[data-missing] {
+/* A gap in the column: an outlined place where the key would be. */
+.missing {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: calc(-1 * var(--space-6));
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-chip);
   background: var(--danger-tint);
   color: var(--danger-text);
-  font: var(--text-ui);
+  font: var(--text-caption);
   font-weight: 600;
+}
+
+/* Pointing at a key lifts out its line across the environments. */
+.table tbody tr:hover > * {
+  background: var(--row-hover);
 }
