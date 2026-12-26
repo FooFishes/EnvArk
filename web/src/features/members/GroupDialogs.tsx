@@ -7,6 +7,7 @@ import {
   updateGroupMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { GroupDetailOutputBody } from '@/api/gen/types.gen';
+import { isImeKey } from '@/lib/ime';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -94,6 +95,8 @@ export function NewGroupDialog({
   }
 
   const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Enter that takes a candidate word is for the input method.
+    if (isImeKey(e)) return;
     if (e.key === 'Enter' && draft.trim()) {
       // Enter adds the member; it does not submit the dialog.
       e.preventDefault();

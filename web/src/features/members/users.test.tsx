@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG } from '@/features/shell/testing';
@@ -123,5 +123,28 @@ describe('read-only member pages', () => {
     renderMembers(`/o/${ORG}/members/${page}`, 'carol');
     expect(await screen.findByText('只读', undefined, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^(添加用户|新建用户组)$/ })).toBeNull();
+  });
+});
+
+describe('new group', () => {
+  it('leaves Enter to an input method that is composing a member', async () => {
+    const { user } = renderMembers(`/o/${ORG}/members/groups`);
+    await user.click(await screen.findByRole('button', { name: '新建用户组' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog', { name: '新建用户组' });
+    const box = within(dialog).getByPlaceholderText('输入用户名') as HTMLInputElement;
+    await user.type(box, 'bob');
+    // Safari marks the key only by its code, 229.
+    for (const [name, value] of [
+      ['isComposing', true],
+      ['keyCode', 229],
+    ] as const) {
+      const event = createEvent.keyDown(box, { key: 'Enter' });
+      Object.defineProperty(event, name, { value });
+      fireEvent(box, event);
+      expect(box.value).toBe('bob');
+    }
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(within(dialog).getByText('bob')).toBeTruthy();
   });
 });
