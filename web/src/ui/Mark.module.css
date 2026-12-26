@@ -2,30 +2,35 @@
   flex: none;
 }
 
-.mark path {
-  stroke-dasharray: 1;
+/* The ark turns about a point at the waterline, as a boat does. */
+.ark {
+  transform-origin: 16px 23px;
+}
+
+.wordmark {
+  white-space: nowrap;
+}
+
+/* As tall as the capitals around it. */
+.letter {
+  height: 0.716em;
+  margin: 0 0.03em 0 0.05em;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(a, button):hover > .mark path {
-    animation: stroke 420ms var(--ease-out) backwards;
-  }
-
-  :is(a, button):hover > .mark path:nth-child(n + 2) {
-    animation-delay: 120ms;
-  }
-
-  :is(a, button):hover > .mark path:nth-child(3) {
-    animation-delay: 180ms;
-  }
-
-  :is(a, button):hover > .mark path:nth-child(4) {
-    animation-delay: 240ms;
+  :is(a, button):hover > .mark .ark {
+    animation: rock 900ms var(--ease-in-out);
   }
 }
 
-@keyframes stroke {
-  from {
-    stroke-dashoffset: 1;
+@keyframes rock {
+  25% {
+    rotate: -7deg;
+  }
+  55% {
+    rotate: 5deg;
+  }
+  80% {
+    rotate: -2deg;
   }
 }

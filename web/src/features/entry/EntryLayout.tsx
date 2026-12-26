@@ -3,7 +3,7 @@ import { Check, CircleAlert } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { VersionNotice } from '@/features/shell/VersionNotice';
 import { followHeight, swapInPlace } from '@/lib/motion';
-import { layout, Mark } from '@/ui';
+import { layout, Mark, Wordmark } from '@/ui';
 import styles from './entry.module.css';
 
 export { styles as entryStyles };
@@ -17,7 +17,7 @@ export function EntryPage({ wide, children }: { wide?: boolean; children: ReactN
       <main ref={followHeight} className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
         <div className={styles.brand}>
           <Mark size={26} />
-          <strong>EnvArk</strong>
+          <Wordmark />
         </div>
         {children}
       </main>

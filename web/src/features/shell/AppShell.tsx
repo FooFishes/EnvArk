@@ -24,7 +24,7 @@ import { useApprovalSummary } from '@/features/approvals/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { hasCapability } from '@/features/session/session';
 import { useGlide } from '@/lib/glide';
-import { Count, LoadingLine, layout, Mark } from '@/ui';
+import { Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
 import styles from './AppShell.module.css';
 import { visibleMenus } from './menus';
 
@@ -232,7 +232,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
           >
             <Link to="/" className={styles.brand}>
               <Mark />
-              EnvArk
+              <Wordmark />
             </Link>
             {visible.map((e, i) => (
               <NavItem

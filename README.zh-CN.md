@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="88" alt="EnvArk 标志">
+<img src="docs/images/logo.png" width="112" alt="EnvArk 标志">
 
 # EnvArk
 
