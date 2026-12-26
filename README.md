@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="88" alt="EnvArk logo">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo.png" width="112" alt="EnvArk logo">
+</picture>
 
 # EnvArk
 

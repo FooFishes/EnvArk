@@ -43,6 +43,17 @@
   --on-danger-disabled: #8f4a40;
   --ok-on-ink: #c4d8cb;
 
+  /* The EnvArk mark and wordmark, used only there; favicon.svg repeats them for a light tab bar */
+  --mark-sky: #94b4e4;
+  --mark-sky-low: #6f97d2;
+  --mark-arch: #cfe0f5;
+  --mark-arch-inner: #e6f3e6;
+  --mark-glow: #f6c765;
+  --mark-ark: #fffaf0;
+  --mark-water: #6d99d1;
+  --mark-water-near: #4a68a6;
+  --mark-hull: #d9a441;
+
   /* Environment colors, used only for environments */
   --env-celadon: #c4d8cb;
   --env-mist: #b9cbdd;
