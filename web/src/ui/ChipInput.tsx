@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Plus } from 'lucide-react';
 import { type CSSProperties, type InputHTMLAttributes, useRef, useState } from 'react';
+import { isImeKey } from '@/lib/ime';
 import { followWidth } from '@/lib/motion';
 import styles from './ChipInput.module.css';
 
@@ -90,6 +91,11 @@ export function ChipInput({
         onKeyDown={(e) => {
           onKeyDown?.(e);
           if (e.defaultPrevented) return;
+          if (isImeKey(e)) {
+            // Enter takes the candidate word and Escape drops it: neither is for the field, or a dialog around it.
+            e.stopPropagation();
+            return;
+          }
           if (e.key === 'Enter') {
             // Enter adds; it does not submit a form around the field.
             e.preventDefault();

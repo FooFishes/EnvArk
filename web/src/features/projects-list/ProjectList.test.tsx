@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
 import { sortEnvironments } from './envOrder';
@@ -82,6 +82,27 @@ describe('project list', () => {
       ['prod', 'indigo'],
       ['test', 'clay'],
     ]);
+  });
+
+  it('leaves Enter and Escape to an input method that is composing', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: '新建项目' }));
+    const dialog = await screen.findByRole('dialog', { name: '新建项目' });
+    const box = within(dialog).getByLabelText('环境名称') as HTMLInputElement;
+    await user.type(box, 'uat');
+    // Safari marks the key only by its code, 229.
+    for (const mark of [{ isComposing: true }, { keyCode: 229 }]) {
+      for (const key of ['Enter', 'Escape']) {
+        const event = createEvent.keyDown(box, { key, ...mark });
+        for (const [name, value] of Object.entries(mark)) Object.defineProperty(event, name, { value });
+        fireEvent(box, event);
+        expect(within(dialog).queryByRole('button', { name: '移除 uat' })).toBeNull();
+        expect(box.value).toBe('uat');
+        expect(screen.getByRole('dialog', { name: '新建项目' })).toBeTruthy();
+      }
+    }
+    await user.keyboard('{Enter}');
+    expect(await within(dialog).findByRole('button', { name: '移除 uat' })).toBeTruthy();
   });
 
   it('asks before closing a dialog with unsaved content', async () => {
