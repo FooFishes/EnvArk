@@ -164,3 +164,10 @@
 .tick {
   display: inline-flex;
 }
+
+/* The name of a group of choices, above them. */
+.label {
+  padding: var(--space-6) var(--space-10) var(--space-4);
+  color: var(--ink-3);
+  font: var(--text-label);
+}

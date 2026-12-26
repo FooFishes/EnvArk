@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { inspectCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetails, CertInspection, CertUploadBody } from '@/api/gen/types.gen';
 import { useDebounced } from '@/features/members/ui';
+import { tr } from '@/i18n';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, Field, Input, Tag } from '@/ui';
 import { shortDate } from './CertList';
@@ -125,9 +126,9 @@ export function uploadErrors(u: Upload, submitError: unknown) {
   const err = submitError ?? u.error;
   const at = (f: string) => certFieldError(err, `body.${f}`);
   return {
-    file: u.tooLarge === 'file' ? '文件超过 1 MiB' : at('file'),
+    file: u.tooLarge === 'file' ? tr('文件超过 1 MiB') : at('file'),
     password: at('password'),
-    keyFile: u.tooLarge === 'key_file' ? '文件超过 1 MiB' : at('key_file'),
+    keyFile: u.tooLarge === 'key_file' ? tr('文件超过 1 MiB') : at('key_file'),
     keyPassword: at('key_password'),
     form: certFormError(err, [
       'body.file',
@@ -162,7 +163,7 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
     <>
       <div className={styles.section}>
         <label className={styles.label} htmlFor={fileId}>
-          文件
+          {tr('文件')}
         </label>
         <input
           ref={fileInput}
@@ -177,18 +178,20 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
           <div className={styles.fileRow}>
             <span className={styles.fileName}>{u.file.name}</span>
             <span className={styles.caption}>{bytes(u.file.size)}</span>
-            {encrypted && <Tag variant="outline">已加密</Tag>}
+            {encrypted && <Tag variant="outline">{tr('已加密')}</Tag>}
             <span style={{ flex: 1 }} />
             <Button size="sm" onClick={() => fileInput.current?.click()}>
-              更换文件
+              {tr('更换文件')}
             </Button>
           </div>
         ) : (
           <div className={styles.fileRow}>
-            <span className={styles.caption}>PEM、DER、PKCS#12、JKS、.p8 或证书链文件，不超过 1 MiB</span>
+            <span className={styles.caption}>
+              {tr('PEM、DER、PKCS#12、JKS、.p8 或证书链文件，不超过 1 MiB')}
+            </span>
             <span style={{ flex: 1 }} />
             <Button size="sm" variant="secondary" onClick={() => fileInput.current?.click()}>
-              选择文件
+              {tr('选择文件')}
             </Button>
           </div>
         )}
@@ -198,9 +201,12 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
           </p>
         )}
       </div>
-
       {u.file && (
-        <Field label="文件密码" hint="PKCS#12、JKS 与加密的私钥需要；其他文件留空" error={errors.password}>
+        <Field
+          label={tr('文件密码')}
+          hint={tr('PKCS#12、JKS 与加密的私钥需要；其他文件留空')}
+          error={errors.password}
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -215,16 +221,15 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
           )}
         </Field>
       )}
-
       {(canAddKey || u.keyFile || errors.keyFile) && (
         <div className={styles.section}>
-          <span className={styles.label}>私钥文件</span>
+          <span className={styles.label}>{tr('私钥文件')}</span>
           <input
             ref={keyInput}
             type="file"
             accept=".pem,.key,.der,.p8"
             className="sr-only"
-            aria-label="私钥文件"
+            aria-label={tr('私钥文件')}
             onChange={(e) => void u.pick('key_file', e.target.files?.[0])}
           />
           <div className={styles.fileRow}>
@@ -234,24 +239,23 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
                 <span className={styles.caption}>{bytes(u.keyFile.size)}</span>
               </>
             ) : (
-              <span className={styles.caption}>证书文件不含私钥时，可以另选私钥文件</span>
+              <span className={styles.caption}>{tr('证书文件不含私钥时，可以另选私钥文件')}</span>
             )}
             <span style={{ flex: 1 }} />
             {u.keyFile && (
               <Button size="sm" onClick={u.clearKeyFile}>
-                移除
+                {tr('移除')}
               </Button>
             )}
             <Button size="sm" variant="secondary" onClick={() => keyInput.current?.click()}>
-              {u.keyFile ? '更换文件' : '选择私钥文件'}
+              {u.keyFile ? tr('更换文件') : tr('选择私钥文件')}
             </Button>
           </div>
           {errors.keyFile && <p className={styles.error}>{errors.keyFile}</p>}
         </div>
       )}
-
       {needsKeyPassword && (
-        <Field label="私钥密码" hint="私钥单独加密时需要" error={errors.keyPassword}>
+        <Field label={tr('私钥密码')} hint={tr('私钥单独加密时需要')} error={errors.keyPassword}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -272,12 +276,14 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
 
 /** 证书链完整（2 张） or 证书链不完整 with the missing issuer. */
 export function chainText(d: CertDetails): string {
-  if (d.certificates.length === 0) return '没有证书';
-  return d.chain_complete ? `证书链完整（${d.chain_length} 张）` : '证书链不完整';
+  if (d.certificates.length === 0) return tr('没有证书');
+  return d.chain_complete
+    ? tr('证书链完整（{chainLength} 张）', { chainLength: d.chain_length })
+    : tr('证书链不完整');
 }
 
 /** 解析结果: what the server read from the file, private key content never shown. */
-export function ParseResult({ result, title = '解析结果' }: { result: CertInspection; title?: string }) {
+export function ParseResult({ result, title = tr('解析结果') }: { result: CertInspection; title?: string }) {
   const d = result.details;
   const leaf = d.certificates[0];
   return (
@@ -287,40 +293,49 @@ export function ParseResult({ result, title = '解析结果' }: { result: CertIn
         {leaf ? (
           <Tag variant={d.chain_complete ? 'default' : 'outline'}>{chainText(d)}</Tag>
         ) : (
-          <Tag variant="outline">仅私钥</Tag>
+          <Tag variant="outline">{tr('仅私钥')}</Tag>
         )}
       </div>
       <dl className={styles.dl}>
         {leaf ? (
           <>
-            <dt>主题</dt>
+            <dt>{tr('主题')}</dt>
             <dd className={styles.mono}>{leaf.subject.text || EMPTY}</dd>
-            <dt>签发者</dt>
+            <dt>{tr('签发者')}</dt>
             <dd className={styles.mono}>{leaf.issuer.text || EMPTY}</dd>
-            <dt>有效期</dt>
+            <dt>{tr('有效期')}</dt>
             <dd>
-              {shortDate(leaf.not_before)} 至 {shortDate(leaf.not_after)}
+              {tr('{notBefore} 至 {notAfter}', {
+                notBefore: shortDate(leaf.not_before),
+                notAfter: shortDate(leaf.not_after),
+              })}
               <span className={styles.caption}>{expiryText(result)}</span>
             </dd>
-            <dt>公钥</dt>
+            <dt>{tr('公钥')}</dt>
             <dd>{leaf.public_key}</dd>
-            <dt>扩展密钥用途</dt>
-            <dd>{leaf.ext_key_usage.length ? leaf.ext_key_usage.map(extKeyUsageLabel).join('、') : EMPTY}</dd>
+            <dt>{tr('扩展密钥用途')}</dt>
+            <dd>
+              {leaf.ext_key_usage.length ? leaf.ext_key_usage.map(extKeyUsageLabel).join(tr('、')) : EMPTY}
+            </dd>
             {!d.chain_complete && d.missing_issuer && (
               <>
-                <dt>缺少的签发者</dt>
+                <dt>{tr('缺少的签发者')}</dt>
                 <dd className={styles.mono}>{d.missing_issuer.text}</dd>
               </>
             )}
           </>
         ) : (
           <>
-            <dt>内容</dt>
-            <dd>私钥，没有证书，不计算到期时间</dd>
+            <dt>{tr('内容')}</dt>
+            <dd>{tr('私钥，没有证书，不计算到期时间')}</dd>
           </>
         )}
-        <dt>私钥</dt>
-        <dd>{d.private_key ? `已包含（${d.private_key.algorithm}），不显示内容` : '未包含'}</dd>
+        <dt>{tr('私钥')}</dt>
+        <dd>
+          {d.private_key
+            ? tr('已包含（{algorithm}），不显示内容', { algorithm: d.private_key.algorithm })
+            : tr('未包含')}
+        </dd>
       </dl>
     </section>
   );

@@ -16,6 +16,7 @@ import { listProjectsOptions, searchOptions } from '@/api/gen/@tanstack/react-qu
 import type { SearchResult as Result } from '@/api/gen/types.gen';
 import { recentProjects } from '@/features/project/recent';
 import { projectTitle } from '@/features/project/title';
+import { tr } from '@/i18n';
 import { isImeKey } from '@/lib/ime';
 import { Dialog } from '@/ui';
 import styles from './SearchDialog.module.css';
@@ -23,12 +24,12 @@ import styles from './SearchDialog.module.css';
 type Kind = Result['kind'];
 
 const kindLabels: Record<Kind, string> = {
-  project: '项目',
-  environment: '环境',
-  folder: '文件夹',
-  secret: '密钥',
-  certificate: '证书',
-  kms_key: 'KMS 密钥',
+  project: tr('项目'),
+  environment: tr('环境'),
+  folder: tr('文件夹||one'),
+  secret: tr('密钥||one'),
+  certificate: tr('证书||one'),
+  kms_key: tr('KMS 密钥||one'),
 };
 
 const kindIcons: Record<Kind, LucideIcon> = {
@@ -157,17 +158,17 @@ export function SearchDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="搜索" width={600} pinTop bare>
+    <Dialog open={open} onOpenChange={onOpenChange} title={tr('搜索')} width={600} pinTop bare>
       <div className={styles.field}>
         <Search size={18} strokeWidth={2.2} aria-hidden />
         <input
           className={styles.input}
           role="combobox"
-          aria-label="搜索"
+          aria-label={tr('搜索')}
           aria-expanded={matches.length > 0}
           aria-controls={`${id}-list`}
           aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
-          placeholder="项目、环境、文件夹、键名、证书或 KMS 密钥"
+          placeholder={tr('项目、环境、文件夹、键名、证书或 KMS 密钥')}
           autoFocus
           spellCheck={false}
           autoComplete="off"
@@ -187,7 +188,7 @@ export function SearchDialog({
         />
       </div>
       {(matches.length > 0 || answered) && (
-        <div id={`${id}-list`} className={styles.list} role="listbox" aria-label="搜索结果">
+        <div id={`${id}-list`} className={styles.list} role="listbox" aria-label={tr('搜索结果')}>
           {matches.map((r, i) => {
             const Icon = kindIcons[r.kind];
             const titled = r.kind === 'project' && r.display_name;
@@ -195,7 +196,7 @@ export function SearchDialog({
             return (
               <div key={`${r.kind}:${r.project}:${r.environment}:${r.folder}:${r.name}`} role="presentation">
                 {(i === 0 || matches[i - 1]?.kind !== r.kind) && (
-                  <span className={styles.group}>{answered ? kindLabels[r.kind] : '最近打开'}</span>
+                  <span className={styles.group}>{answered ? kindLabels[r.kind] : tr('最近打开')}</span>
                 )}
                 <button
                   type="button"
@@ -219,19 +220,22 @@ export function SearchDialog({
               </div>
             );
           })}
-          {answered && matches.length === 0 && <p className={styles.none}>没有匹配的结果</p>}
+          {answered && matches.length === 0 && <p className={styles.none}>{tr('没有匹配的结果')}</p>}
         </div>
       )}
       <div className={styles.hints} aria-hidden>
         <span>
           <kbd>↑</kbd>
-          <kbd>↓</kbd>选择
+          <kbd>↓</kbd>
+          {tr('选择')}
         </span>
         <span>
-          <kbd>Enter</kbd>打开
+          <kbd>Enter</kbd>
+          {tr('打开')}
         </span>
         <span>
-          <kbd>Esc</kbd>关闭
+          <kbd>Esc</kbd>
+          {tr('关闭')}
         </span>
       </div>
     </Dialog>

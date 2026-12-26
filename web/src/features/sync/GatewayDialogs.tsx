@@ -9,6 +9,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { TokenOutputBody } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
 import {
@@ -69,7 +70,7 @@ export function AddGatewayDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="添加内网网关"
+      title={tr('添加内网网关')}
       width={480}
       onSubmit={() => {
         setTried(true);
@@ -89,7 +90,7 @@ export function AddGatewayDialog({
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            生成注册命令
+            {tr('生成注册命令')}
           </Button>
         </>
       }
@@ -100,7 +101,7 @@ export function AddGatewayDialog({
           {failed}
         </p>
       )}
-      <Field label="名称" hint="组织内唯一，例如 office" error={fieldError}>
+      <Field label={tr('名称')} hint={tr('组织内唯一，例如 office')} error={fieldError}>
         {({ id, describedBy, invalid: bad }) => (
           <Input
             id={id}
@@ -139,9 +140,11 @@ export function ReregisterDialog({
     <ConfirmDialog
       open={name !== undefined}
       onOpenChange={(o) => !o && onClose()}
-      title={name ? `重新注册内网网关 ${name}？` : ''}
-      description="用新命令注册后，原来的网关断开连接并且不能再连接。经由它的数据库连接改由新的网关连接。"
-      confirmLabel="生成注册命令"
+      title={name ? tr('重新注册内网网关 {name}？', { name }) : ''}
+      description={tr(
+        '用新命令注册后，原来的网关断开连接并且不能再连接。经由它的数据库连接改由新的网关连接。',
+      )}
+      confirmLabel={tr('生成注册命令')}
       pending={again.isPending}
       error={again.isError ? errorMessage(again.error) : undefined}
       onConfirm={() =>
@@ -188,7 +191,7 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
   const copy = async () => {
     if (!t) return false;
     const ok = await copyText(commandOf(t, t.token));
-    setError(ok ? undefined : '无法写入剪贴板');
+    setError(ok ? undefined : tr('无法写入剪贴板'));
     return ok;
   };
 
@@ -196,19 +199,19 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
     <Dialog
       open={t !== undefined}
       onOpenChange={(o) => !o && onClose()}
-      title="在内网服务器上运行"
+      title={tr('在内网服务器上运行')}
       meta={t && <span className={styles.mono}>{t.name}</span>}
       width={640}
       actions={
         <Button variant="primary" size="lg" onClick={onClose}>
-          完成
+          {tr('完成')}
         </Button>
       }
     >
       {t && (
         <div className={styles.credentials}>
           <div className={styles.credential}>
-            <span className={styles.credentialLabel}>命令</span>
+            <span className={styles.credentialLabel}>{tr('命令')}</span>
             <span className={styles.credentialValue}>
               {commandOf(t, '')}
               {shown ? t.token : <Dots />}
@@ -217,14 +220,16 @@ export function CommandDialog({ token: t, onClose }: { token?: TokenOutputBody; 
               <RevealButton
                 size="sm"
                 shown={shown}
-                aria-label={shown ? '隐藏令牌' : '显示令牌'}
+                aria-label={shown ? tr('隐藏令牌') : tr('显示令牌')}
                 onClick={() => setShown(!shown)}
               />
-              <CopyButton size="sm" aria-label="复制命令" onCopy={copy} />
+              <CopyButton size="sm" aria-label={tr('复制命令')} onCopy={copy} />
             </span>
           </div>
           <p className={styles.once}>
-            {`令牌只能使用一次，${dateTime(t.expires_at)} 前有效。关闭后无法再次查看。`}
+            {tr('令牌只能使用一次，{expiresAt} 前有效。关闭后无法再次查看。', {
+              expiresAt: dateTime(t.expires_at),
+            })}
           </p>
           {error && (
             <p role="alert" className={layout.errorText}>

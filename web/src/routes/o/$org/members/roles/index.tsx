@@ -3,6 +3,7 @@ import { listRolesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireMembersItem } from '@/features/members/access';
 import { type RoleKind, RoleList, type RoleListSearch } from '@/features/members/RoleList';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const kinds: RoleKind[] = ['builtin', 'custom'];
 
@@ -27,7 +28,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="成员与权限" />
+      <TopBar org={org} title={tr('成员与权限')} />
       <RoleList
         org={org}
         search={search}

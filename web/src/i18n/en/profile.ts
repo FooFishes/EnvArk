@@ -1,0 +1,52 @@
+/** English for texts used only in features/profile. */
+export const profile = {
+  已吊销命令行登录: 'Command-line login revoked',
+  '通过 envark login 登录的设备': 'Devices logged in with envark login',
+  登录时间: 'Logged in',
+  '吊销 {name} 的命令行登录？': 'Revoke the command-line login of {name}?',
+  '吊销后该设备上的 envark 立即无法读取密钥，需重新执行 envark login':
+    'envark on the device can no longer read secrets until envark login is run again',
+  已修改邮箱: 'Email changed',
+  填写邮箱: 'Add email',
+  填写: 'Add',
+  '距上次验证已超过 10 分钟，修改邮箱前需重新验证':
+    'It has been more than 10 minutes since you last verified. Verify again to change your email address',
+  '已解绑 Passkey': 'Passkey removed',
+  '解绑 Passkey {name}': 'Remove passkey {name}',
+  解绑: 'Remove',
+  '已添加 Passkey': 'Passkey added',
+  '解绑 Passkey {name}？': 'Remove passkey {name}?',
+  解绑后不能再用它完成两步验证和重新验证身份:
+    'It can no longer be used for two-factor authentication or to verify your identity',
+  '距上次验证已超过 10 分钟，解绑 Passkey {name} 前需重新验证':
+    'It has been more than 10 minutes since you last verified. Verify again to remove passkey {name}',
+  '用于区分多个 Passkey，如 MacBook Pro': 'Tells your passkeys apart, such as MacBook Pro',
+  '点击添加后，按浏览器的提示创建 Passkey。':
+    'Click Add, then follow the browser’s prompts to create the passkey.',
+  当前密码不能为空: 'The current password is required',
+  两次输入的密码不一致: 'The passwords do not match',
+  当前密码不正确: 'The current password is wrong',
+  已修改密码: 'Password changed',
+  修改密码: 'Change password',
+  当前密码: 'Current password',
+  新密码: 'New password',
+  确认新密码: 'Confirm new password',
+  '已解绑 TOTP': 'TOTP removed',
+  方式: 'Method',
+  绑定时间: 'Added',
+  验证器应用: 'Authenticator app',
+  已绑定: 'Added',
+  绑定: 'Set up',
+  '已绑定 TOTP': 'TOTP set up',
+  '解绑 TOTP？': 'Remove TOTP?',
+  解绑后登录不再需要验证码: 'Logging in will no longer ask for a code',
+  '距上次验证已超过 10 分钟，解绑 TOTP 前需重新验证':
+    'It has been more than 10 minutes since you last verified. Verify again to remove TOTP',
+  '仅限 6 位数字': '6 digits only',
+  '绑定 TOTP': 'Set up TOTP',
+  'TOTP 二维码': 'TOTP QR code',
+  '密钥||totp': 'Secret key',
+  复制密钥: 'Copy secret key',
+  链接: 'Link',
+  复制链接: 'Copy link',
+} as const;

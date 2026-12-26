@@ -1,15 +1,29 @@
 import clsx from 'clsx';
 import { Check, CircleAlert } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { LanguageMenu } from '@/features/shell/LanguageMenu';
 import { VersionNotice } from '@/features/shell/VersionNotice';
+import { tr } from '@/i18n';
 import { followHeight, swapInPlace } from '@/lib/motion';
 import { layout, Mark, Wordmark } from '@/ui';
 import styles from './entry.module.css';
 
 export { styles as entryStyles };
 
-/** A page outside the organization shell: one centered island on the ground. */
-export function EntryPage({ wide, children }: { wide?: boolean; children: ReactNode }) {
+/**
+ * A page outside the organization shell: one centered island on the ground.
+ * `language` adds the language menu below it, only where loading the page
+ * again loses nothing: not in a flow of steps or on an opened share link.
+ */
+export function EntryPage({
+  wide,
+  language,
+  children,
+}: {
+  wide?: boolean;
+  language?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className={styles.page}>
       <VersionNotice />
@@ -21,6 +35,7 @@ export function EntryPage({ wide, children }: { wide?: boolean; children: ReactN
         </div>
         {children}
       </main>
+      {language && <LanguageMenu />}
     </div>
   );
 }
@@ -69,7 +84,7 @@ export function Stepper({ label, steps, current }: { label: string; steps: strin
             </span>
             <span className={styles.stepName}>
               {name}
-              {done && <span className="sr-only">（已完成）</span>}
+              {done && <span className="sr-only">{tr('（已完成）')}</span>}
             </span>
             {i < steps.length - 1 && <span aria-hidden className={styles.stepLine} />}
           </li>

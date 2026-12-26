@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createFolderMutation, deleteFolderMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, Folder } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import {
@@ -58,7 +59,7 @@ function NewFolderBody({
 
   const full = `${parent === '/' ? '' : parent}/${name}`;
   const nameError =
-    (touched && !name ? '名称为空' : undefined) ??
+    (touched && !name ? tr('名称为空') : undefined) ??
     (name && !namePattern.test(name) ? messageFor('invalid_name') : undefined) ??
     (name && folders.some((f) => f.path === full) ? messageFor('name_taken') : undefined) ??
     fieldMessage(create.error, 'body.name');
@@ -83,7 +84,7 @@ function NewFolderBody({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="新建文件夹"
+      title={tr('新建文件夹')}
       meta={<EnvChip name={env.name} color={env.color} protectedEnv={env.protected} pill />}
       width={460}
       onSubmit={submit}
@@ -91,7 +92,7 @@ function NewFolderBody({
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
@@ -99,7 +100,7 @@ function NewFolderBody({
       {formError && <p className={layout.errorText}>{formError}</p>}
       <div className={fieldStyles.field}>
         <span className={fieldStyles.label} id="folder-parent-label">
-          父文件夹
+          {tr('父文件夹')}
         </span>
         <Select
           mono
@@ -110,7 +111,7 @@ function NewFolderBody({
           onChange={setParent}
         />
       </div>
-      <Field label="名称" hint="仅限小写字母、数字与连字符（-）" error={nameError}>
+      <Field label={tr('名称')} hint={tr('仅限小写字母、数字与连字符（-）')} error={nameError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -126,7 +127,7 @@ function NewFolderBody({
         )}
       </Field>
       <div className={styles.preview}>
-        <span>完整路径</span>
+        <span>{tr('完整路径')}</span>
         <span className={styles.previewPath}>{name ? full : EMPTY}</span>
       </div>
     </Dialog>
@@ -162,12 +163,13 @@ export function DeleteFolderDialog({
   const within = folders.filter((f) => inside(f.path, path));
   const subfolders = within.length - 1;
   const keys = within.reduce((n, f) => n + f.key_count, 0);
-  const parts = [subfolders > 0 ? `${subfolders} 个子文件夹` : '', keys > 0 ? `${keys} 个密钥` : ''].filter(
-    Boolean,
-  );
+  const parts = [
+    subfolders > 0 ? tr('{subfolders} 个子文件夹', { subfolders }) : '',
+    keys > 0 ? tr('{keys} 个密钥', { keys }) : '',
+  ].filter(Boolean);
   const description = parts.length
-    ? `将同时删除其中的 ${parts.join('、')}，删除后不可恢复。`
-    : '删除后不可恢复。';
+    ? tr('将同时删除其中的 {parts}，删除后不可恢复。', { parts: parts.join(tr('、')) })
+    : tr('删除后不可恢复。');
 
   return (
     <ConfirmDialog
@@ -176,9 +178,9 @@ export function DeleteFolderDialog({
         if (!o) setError(undefined);
         onOpenChange(o);
       }}
-      title={`删除文件夹 ${path}？`}
+      title={tr('删除文件夹 {path}？', { path })}
       description={description}
-      confirmLabel="删除文件夹"
+      confirmLabel={tr('删除文件夹')}
       danger
       confirmName={path}
       pending={del.isPending}
@@ -186,7 +188,7 @@ export function DeleteFolderDialog({
       onConfirm={async () => {
         setError(undefined);
         try {
-          const done = await guard(`删除文件夹 ${path}`, async () => {
+          const done = await guard(tr('删除文件夹 {path}', { path }), async () => {
             await del.mutateAsync({ path: { org, project, env }, query: { path } });
             onDeleted(path);
           });

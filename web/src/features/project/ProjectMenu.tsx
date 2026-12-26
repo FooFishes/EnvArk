@@ -5,6 +5,7 @@ import { ChevronDown, PencilLine, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import shell from '@/features/shell/AppShell.module.css';
+import { tr } from '@/i18n';
 import { morphPath, morphTitle } from '@/lib/morph';
 import { Menu, MenuItem, MenuSeparator, menuStyles, SearchInput } from '@/ui';
 import styles from './ProjectPage.module.css';
@@ -61,8 +62,8 @@ export function ProjectMenu({ org, name, displayName, canDelete, onDelete, onEdi
     >
       <div className={menuStyles.search}>
         <SearchInput
-          aria-label="搜索项目"
-          placeholder="搜索项目"
+          aria-label={tr('搜索项目')}
+          placeholder={tr('搜索项目')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={stop}
@@ -92,16 +93,16 @@ export function ProjectMenu({ org, name, displayName, canDelete, onDelete, onEdi
           </MenuItem>
         );
       })}
-      {shown.length === 0 && <div className={styles.menuEmpty}>暂无匹配的项目</div>}
+      {shown.length === 0 && <div className={styles.menuEmpty}>{tr('暂无匹配的项目')}</div>}
       <MenuSeparator />
       <MenuItem tone="quiet" onClick={() => void navigate({ to: '/o/$org/projects', params: { org } })}>
-        全部项目
+        {tr('全部项目')}
       </MenuItem>
       {onEdit && (
         <>
           <MenuSeparator />
           <MenuItem icon={<PencilLine size={15} strokeWidth={2} aria-hidden />} onClick={onEdit}>
-            修改名称与说明
+            {tr('修改名称与说明')}
           </MenuItem>
         </>
       )}
@@ -109,7 +110,7 @@ export function ProjectMenu({ org, name, displayName, canDelete, onDelete, onEdi
         <>
           {!onEdit && <MenuSeparator />}
           <MenuItem tone="danger" icon={<Trash2 size={15} strokeWidth={2} aria-hidden />} onClick={onDelete}>
-            删除项目
+            {tr('删除项目')}
           </MenuItem>
         </>
       )}

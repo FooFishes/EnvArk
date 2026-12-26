@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
+import { tr } from '@/i18n';
 import styles from './Tag.module.css';
 
 export type TagVariant = 'default' | 'outline' | 'ink' | 'quiet' | 'weak' | 'danger';
@@ -25,9 +26,9 @@ export function Tag({
 export type ChangeMark = 'added' | 'modified' | 'removed';
 
 const marks: Record<ChangeMark, [string, string]> = {
-  added: ['+', '新增'],
-  modified: ['~', '已修改'],
-  removed: ['−', '待删除'],
+  added: ['+', tr('新增')],
+  modified: ['~', tr('已修改')],
+  removed: ['−', tr('待删除')],
 };
 
 /** Marks an unsaved change after a key name. */

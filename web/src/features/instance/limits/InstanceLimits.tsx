@@ -22,6 +22,7 @@ import {
   toMiB,
 } from '@/features/settings/fields';
 import styles from '@/features/settings/OrgSettings.module.css';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { bytes } from '@/lib/format';
 import { Button, ConfirmDialog, Input, layout, useToast } from '@/ui';
@@ -75,7 +76,7 @@ export function InstanceLimits({ org }: { org: string }) {
   const defaultError =
     fileProblem(draft.fileDefault) ??
     (maxBytes !== undefined && defaultBytes !== undefined && defaultBytes > maxBytes
-      ? '大于组织可设的最大值'
+      ? tr('大于组织可设的最大值')
       : undefined) ??
     fieldMessage(save.error, 'body.file_size_default');
   const remindersError = remindersFieldError(save.error);
@@ -118,16 +119,16 @@ export function InstanceLimits({ org }: { org: string }) {
     }
     if (reset.length) body.reset = reset;
     const count = changes;
-    save.mutate({ body }, { onSuccess: () => toast(`已保存 ${count} 项改动`) });
+    save.mutate({ body }, { onSuccess: () => toast(tr('已保存 {count} 项改动', { count })) });
   };
 
   const action = (
     <div className={layout.toolbar}>
       <Button disabled={!changes || save.isPending} onClick={() => setDraft(draftOf(data))}>
-        放弃
+        {tr('放弃')}
       </Button>
       <Button variant="primary" disabled={!changes || invalid} pending={save.isPending} onClick={submit}>
-        保存
+        {tr('保存')}
       </Button>
     </div>
   );
@@ -140,10 +141,10 @@ export function InstanceLimits({ org }: { org: string }) {
         </p>
       )}
       <div className={styles.groups}>
-        <Group title="密钥">
+        <Group title={tr('密钥')}>
           <Item
-            label="单个文件大小上限的默认值"
-            hint={`内置默认 ${bytes(data.file_size_default.default)}`}
+            label={tr('单个文件大小上限的默认值')}
+            hint={tr('内置默认 {default}', { default: bytes(data.file_size_default.default) })}
             readOnly={false}
             error={defaultError}
             onReset={() =>
@@ -161,8 +162,8 @@ export function InstanceLimits({ org }: { org: string }) {
             )}
           </Item>
           <Item
-            label="组织可设的最大值"
-            hint={`内置默认 ${bytes(data.file_size_max.default)}`}
+            label={tr('组织可设的最大值')}
+            hint={tr('内置默认 {default}', { default: bytes(data.file_size_max.default) })}
             readOnly={false}
             error={maxError}
             onReset={() => edit({ fileMax: toMiB(data.file_size_max.default), fileMaxReset: true })}
@@ -178,10 +179,10 @@ export function InstanceLimits({ org }: { org: string }) {
             )}
           </Item>
         </Group>
-        <Group title="证书">
+        <Group title={tr('证书')}>
           <Item
-            label="证书到期提醒时间点的默认值"
-            hint={`内置默认 ${daysText(data.expiry_reminders.default)}`}
+            label={tr('证书到期提醒时间点的默认值')}
+            hint={tr('内置默认 {default}', { default: daysText(data.expiry_reminders.default) })}
             readOnly={false}
             error={remindersError}
             onReset={() => edit({ reminders: data.expiry_reminders.default, remindersReset: true })}
@@ -203,9 +204,9 @@ export function InstanceLimits({ org }: { org: string }) {
         onOpenChange={(o) => {
           if (!o && blocker.status === 'blocked') blocker.reset();
         }}
-        title="放弃未保存的改动？"
-        description={`${changes} 项改动尚未保存`}
-        confirmLabel="放弃"
+        title={tr('放弃未保存的改动？')}
+        description={tr('{changes} 项改动尚未保存', { changes })}
+        confirmLabel={tr('放弃')}
         onConfirm={() => blocker.status === 'blocked' && blocker.proceed()}
       />
     </InstanceFrame>

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Plus } from 'lucide-react';
 import { type CSSProperties, type InputHTMLAttributes, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { isImeKey } from '@/lib/ime';
 import { followWidth } from '@/lib/motion';
 import styles from './ChipInput.module.css';
@@ -42,7 +43,7 @@ function fieldWidth(value: string, shown: string): CSSProperties {
  */
 export function ChipInput({
   value,
-  idleLabel = '添加',
+  idleLabel = tr('添加'),
   placeholder,
   mono,
   invalid,

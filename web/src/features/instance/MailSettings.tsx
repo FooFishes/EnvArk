@@ -13,6 +13,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { MailSettings as Mail, MailSettingsBody } from '@/api/gen/types.gen';
 import { permission } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
 import { Button, ConfirmDialog, Field, Input, layout, NativeSelect, Tag, useToast } from '@/ui';
@@ -24,7 +25,7 @@ type Security = MailSettingsBody['security'];
 const securities: { value: Security; label: string; port: number }[] = [
   { value: 'starttls', label: 'STARTTLS', port: 587 },
   { value: 'tls', label: 'TLS', port: 465 },
-  { value: 'none', label: '不加密', port: 25 },
+  { value: 'none', label: tr('不加密'), port: 25 },
 ];
 
 const portOf = (s: Security) => securities.find((x) => x.value === s)?.port ?? 587;
@@ -53,18 +54,18 @@ function draftOf(m: Mail): Draft {
 }
 
 const fieldMessages: Record<string, string> = {
-  invalid_host: '仅限主机名或 IP 地址',
-  invalid_port: '端口为 1 至 65535',
-  invalid_email: '邮箱格式不正确',
-  no_email: '当前账号没有邮箱，无法接收测试邮件',
-  password_required: '服务器、端口或用户名已改动，重新填写密码后再发送测试邮件',
+  invalid_host: tr('仅限主机名或 IP 地址'),
+  invalid_port: tr('端口为 1 至 65535'),
+  invalid_email: tr('邮箱格式不正确'),
+  no_email: tr('当前账号没有邮箱，无法接收测试邮件'),
+  password_required: tr('服务器、端口或用户名已改动，重新填写密码后再发送测试邮件'),
 };
 
 function fieldError(err: unknown, location: string): string | undefined {
   if (!(err instanceof ApiError)) return undefined;
   const f = err.field(location);
   if (!f) return undefined;
-  if (f.code === 'mail_send_failed') return `发送失败：${f.message ?? ''}`;
+  if (f.code === 'mail_send_failed') return tr('发送失败：{message}', { message: f.message ?? '' });
   return fieldMessages[f.code] ?? errorMessage(err);
 }
 
@@ -98,13 +99,13 @@ export function MailSettings({ org }: { org: string }) {
         setVersion(next.version);
       }
       setClearing(false);
-      toast('已停用邮件发信');
+      toast(tr('已停用邮件发信'));
     },
   });
 
   const port = Number(draft.port);
   const portProblem =
-    /^\d+$/.test(draft.port) && port >= 1 && port <= 65535 ? undefined : '端口为 1 至 65535';
+    /^\d+$/.test(draft.port) && port >= 1 && port <= 65535 ? undefined : tr('端口为 1 至 65535');
   const body: MailSettingsBody = {
     host: draft.host.trim(),
     port,
@@ -139,33 +140,32 @@ export function MailSettings({ org }: { org: string }) {
 
   const disabled = !editable;
   return (
-    <InstanceFrame org={org} current="mail" action={!editable && <Tag variant="weak">只读</Tag>}>
+    <InstanceFrame org={org} current="mail" action={!editable && <Tag variant="weak">{tr('只读')}</Tag>}>
       <div className={styles.status}>
         {data.configured ? (
           <>
-            <Tag>已配置</Tag>
+            <Tag>{tr('已配置')}</Tag>
             <span className={styles.caption}>
-              {data.updated_at ? `${dateTime(data.updated_at)} 更新` : ''}
+              {data.updated_at ? tr('{updatedAt} 更新', { updatedAt: dateTime(data.updated_at) }) : ''}
             </span>
           </>
         ) : (
           <>
-            <Tag variant="outline">未配置</Tag>
-            <span>证书到期提醒只发往控制台与 Webhook，不发送邮件</span>
+            <Tag variant="outline">{tr('未配置')}</Tag>
+            <span>{tr('证书到期提醒只发往控制台与 Webhook，不发送邮件')}</span>
           </>
         )}
       </div>
-
       <form
         className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
           if (editable && complete)
-            save.mutate({ body: { ...body, version } }, { onSuccess: () => toast('已保存邮件发信设置') });
+            save.mutate({ body: { ...body, version } }, { onSuccess: () => toast(tr('已保存邮件发信设置')) });
         }}
       >
         <div className={styles.pair}>
-          <Field label="SMTP 服务器" error={fieldError(save.error ?? test.error, 'body.host')}>
+          <Field label={tr('SMTP 服务器')} error={fieldError(save.error ?? test.error, 'body.host')}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -181,7 +181,7 @@ export function MailSettings({ org }: { org: string }) {
               />
             )}
           </Field>
-          <Field label="端口" error={draft.port ? portProblem : undefined}>
+          <Field label={tr('端口')} error={draft.port ? portProblem : undefined}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -199,7 +199,7 @@ export function MailSettings({ org }: { org: string }) {
         </div>
         <div className={styles.fieldBlock}>
           <label className={styles.label} htmlFor={securityId}>
-            加密方式
+            {tr('加密方式')}
           </label>
           <NativeSelect
             id={securityId}
@@ -220,7 +220,7 @@ export function MailSettings({ org }: { org: string }) {
           </NativeSelect>
         </div>
         <div className={styles.pair}>
-          <Field label="用户名" hint="服务器不要求登录时留空">
+          <Field label={tr('用户名')} hint={tr('服务器不要求登录时留空')}>
             {({ id, describedBy }) => (
               <Input
                 id={id}
@@ -234,8 +234,8 @@ export function MailSettings({ org }: { org: string }) {
             )}
           </Field>
           <Field
-            label="密码"
-            hint="用系统密钥加密保存，保存后不再显示"
+            label={tr('密码')}
+            hint={tr('用系统密钥加密保存，保存后不再显示')}
             error={fieldError(save.error ?? test.error, 'body.password')}
           >
             {({ id, describedBy }) => (
@@ -244,7 +244,7 @@ export function MailSettings({ org }: { org: string }) {
                 size="lg"
                 type="password"
                 autoComplete="new-password"
-                placeholder={keepsPassword ? '已设置，留空保持不变' : undefined}
+                placeholder={keepsPassword ? tr('已设置，留空保持不变') : undefined}
                 disabled={disabled}
                 value={draft.password}
                 aria-describedby={describedBy}
@@ -256,13 +256,13 @@ export function MailSettings({ org }: { org: string }) {
         {editable && keepsPassword && !draft.password && (
           <span>
             <Button size="sm" variant="link" onClick={() => edit({ clearPassword: true })}>
-              清除密码
+              {tr('清除密码')}
             </Button>
           </span>
         )}
         <Field
-          label="发件地址"
-          hint="例如 EnvArk <envark@example.com>"
+          label={tr('发件地址')}
+          hint={tr('例如 EnvArk <envark@example.com>')}
           error={fieldError(save.error ?? test.error, 'body.from')}
         >
           {({ id, describedBy, invalid }) => (
@@ -278,7 +278,6 @@ export function MailSettings({ org }: { org: string }) {
             />
           )}
         </Field>
-
         {editable && (
           <div className={layout.toolbar}>
             {fieldError(test.error, 'body') && (
@@ -286,7 +285,11 @@ export function MailSettings({ org }: { org: string }) {
                 {fieldError(test.error, 'body')}
               </p>
             )}
-            {test.isSuccess && <p className={styles.caption}>测试邮件已发往 {me?.user.email}</p>}
+            {test.isSuccess && (
+              <p className={styles.caption}>
+                {tr('测试邮件已发往 {email}', { email: me?.user.email ?? '' })}
+              </p>
+            )}
             {formError && (
               <p role="alert" className={layout.errorText}>
                 {formError}
@@ -295,7 +298,7 @@ export function MailSettings({ org }: { org: string }) {
             <span className={layout.spacer} />
             {data.configured && (
               <Button variant="dangerText" onClick={() => setClearing(true)}>
-                停用
+                {tr('停用')}
               </Button>
             )}
             <Button
@@ -304,21 +307,20 @@ export function MailSettings({ org }: { org: string }) {
               pending={test.isPending}
               onClick={() => test.mutate({ body })}
             >
-              发送测试邮件
+              {tr('发送测试邮件')}
             </Button>
             <Button type="submit" variant="primary" disabled={!complete} pending={save.isPending}>
-              保存
+              {tr('保存')}
             </Button>
           </div>
         )}
       </form>
-
       <ConfirmDialog
         open={clearing}
         onOpenChange={setClearing}
-        title="停用邮件发信？"
-        description="停用后证书到期提醒只发往控制台与 Webhook，保存的 SMTP 设置与密码一并删除。"
-        confirmLabel="停用"
+        title={tr('停用邮件发信？')}
+        description={tr('停用后证书到期提醒只发往控制台与 Webhook，保存的 SMTP 设置与密码一并删除。')}
+        confirmLabel={tr('停用')}
         danger
         pending={clear.isPending}
         error={clear.error ? errorMessage(clear.error) : undefined}
@@ -327,9 +329,9 @@ export function MailSettings({ org }: { org: string }) {
       <ConfirmDialog
         open={blocker.status === 'blocked'}
         onOpenChange={(o) => !o && blocker.reset?.()}
-        title="放弃未保存的内容？"
-        description="离开后，已填写的内容不会保留。"
-        confirmLabel="放弃"
+        title={tr('放弃未保存的内容？')}
+        description={tr('离开后，已填写的内容不会保留。')}
+        confirmLabel={tr('放弃')}
         danger
         onConfirm={() => blocker.proceed?.()}
       />

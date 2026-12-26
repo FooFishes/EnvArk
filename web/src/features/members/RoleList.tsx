@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { type MouseEvent, useId, useState } from 'react';
 import { listRolesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { SubjectGrant } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
 import { buttonClass, FilterChip, layout, SearchInput, Tag } from '@/ui';
@@ -30,7 +31,7 @@ interface Row {
 }
 
 export function granteeNames(grantees: SubjectGrant[]): string {
-  return grantees.map((g) => g.subject.name).join('、');
+  return grantees.map((g) => g.subject.name).join(tr('、'));
 }
 
 /** 身份: built-in roles, read only, and the organization's custom roles. */
@@ -82,7 +83,7 @@ export function RoleList({
     <MembersFrame
       org={org}
       current="roles"
-      label="身份"
+      label={tr('身份')}
       action={
         edit && (
           <Link
@@ -90,19 +91,19 @@ export function RoleList({
             params={{ org }}
             className={buttonClass({ variant: 'primary' })}
           >
-            新建身份
+            {tr('新建身份')}
           </Link>
         )
       }
     >
       <div className={styles.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
-          筛选身份
+          {tr('筛选身份')}
         </label>
         <SearchInput
           id={filterId}
           className={styles.filter}
-          placeholder="筛选身份"
+          placeholder={tr('筛选身份')}
           autoComplete="off"
           value={text}
           onChange={(e) => {
@@ -114,37 +115,36 @@ export function RoleList({
           pressed={!search.kind}
           onClick={() => onSearchChange({ kind: undefined, page: undefined })}
         >
-          全部（{matched.length}）
+          {tr('全部（{count}）', { count: matched.length })}
         </FilterChip>
         <FilterChip
           pressed={search.kind === 'builtin'}
           onClick={() => onSearchChange({ kind: 'builtin', page: undefined })}
         >
-          内置（{builtin.length}）
+          {tr('内置（{count}）', { count: builtin.length })}
         </FilterChip>
         <FilterChip
           pressed={search.kind === 'custom'}
           onClick={() => onSearchChange({ kind: 'custom', page: undefined })}
         >
-          自定义（{custom.length}）
+          {tr('自定义（{count}）', { count: custom.length })}
         </FilterChip>
       </div>
-
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table, styles.tallRows)}>
           <thead>
             <tr>
               <th scope="col" className={styles.w20}>
-                身份
+                {tr('身份||one')}
               </th>
               <th scope="col" className={styles.w50}>
-                可查看与可修改的范围
+                {tr('可查看与可修改的范围')}
               </th>
               <th scope="col" className={styles.w20}>
-                授予对象
+                {tr('授予对象')}
               </th>
               <th scope="col" className={styles.w10}>
-                <span className="sr-only">操作</span>
+                <span className="sr-only">{tr('操作')}</span>
               </th>
             </tr>
           </thead>
@@ -161,7 +161,7 @@ export function RoleList({
                     >
                       {r.name}
                     </Link>
-                    {r.builtin && <Tag variant="quiet">内置</Tag>}
+                    {r.builtin && <Tag variant="quiet">{tr('内置')}</Tag>}
                   </span>
                 </th>
                 <td className={r.scope ? undefined : styles.none} title={r.scope}>
@@ -177,10 +177,10 @@ export function RoleList({
                       params={{ org, role: r.id }}
                       className={buttonClass({ size: 'sm', variant: 'secondary' })}
                     >
-                      编辑
+                      {tr('编辑')}
                     </Link>
                   ) : (
-                    <Tag variant="weak">只读</Tag>
+                    <Tag variant="weak">{tr('只读')}</Tag>
                   )}
                 </td>
               </tr>
@@ -188,7 +188,7 @@ export function RoleList({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={4} className={styles.none}>
-                  没有匹配的身份
+                  {tr('没有匹配的身份')}
                 </td>
               </tr>
             )}

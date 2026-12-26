@@ -8,6 +8,7 @@ import {
   getEnvironmentOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { HistoryEntry, HistoryItem } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTimeSeconds, EMPTY, keyPath } from '@/lib/format';
 import { Button, EmptyState, EnvChip, layout, SearchInput } from '@/ui';
@@ -62,9 +63,9 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
   if (history.isError) {
     body = <p className={layout.errorText}>{errorMessage(history.error)}</p>;
   } else if (history.isSuccess && entries.length === 0) {
-    body = <EmptyState icon={<History size={22} strokeWidth={2} />} title="暂无改动" />;
+    body = <EmptyState icon={<History size={22} strokeWidth={2} />} title={tr('暂无改动')} />;
   } else if (history.isSuccess && batches.length === 0) {
-    body = <EmptyState icon={<SearchX size={22} strokeWidth={2} />} title="暂无匹配的改动" />;
+    body = <EmptyState icon={<SearchX size={22} strokeWidth={2} />} title={tr('暂无匹配的改动')} />;
   } else if (history.isSuccess) {
     body = (
       <div className={s.scroll}>
@@ -79,13 +80,13 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">时间</th>
-              <th scope="col">修改人</th>
-              <th scope="col">键名</th>
-              <th scope="col">改动</th>
-              <th scope="col">版本</th>
+              <th scope="col">{tr('时间')}</th>
+              <th scope="col">{tr('修改人')}</th>
+              <th scope="col">{tr('键名')}</th>
+              <th scope="col">{tr('改动')}</th>
+              <th scope="col">{tr('版本')}</th>
               <th scope="col">
-                <span className="sr-only">操作</span>
+                <span className="sr-only">{tr('操作')}</span>
               </th>
             </tr>
           </thead>
@@ -111,7 +112,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
   }
 
   return (
-    <section className={clsx(layout.island, s.panel)} aria-label="环境历史" data-surface>
+    <section className={clsx(layout.island, s.panel)} aria-label={tr('环境历史')} data-surface>
       <div className={s.toolbar}>
         {view && (
           <EnvChip
@@ -126,12 +127,12 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
           onChange={(folder) => onSearch({ ...search, folder })}
         />
         <label className="sr-only" htmlFor="history-q">
-          筛选键名
+          {tr('筛选键名')}
         </label>
         <SearchInput
           id="history-q"
           className={s.filter}
-          placeholder="筛选键名"
+          placeholder={tr('筛选键名')}
           autoComplete="off"
           value={search.q ?? ''}
           onChange={(e) => onSearch({ ...search, q: e.target.value })}
@@ -141,7 +142,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
           variant="secondary"
           onClick={() => navigate({ to: '/o/$org/projects/$project/e/$env', params: path })}
         >
-          返回项目
+          {tr('返回项目')}
         </Button>
       </div>
       {body}
@@ -153,7 +154,7 @@ export function HistoryPage({ org, project, env, search, onSearch }: HistoryPage
             pending={history.isFetchingNextPage}
             onClick={() => void history.fetchNextPage()}
           >
-            加载更多
+            {tr('加载更多')}
           </Button>
         </div>
       )}
@@ -211,13 +212,13 @@ function Batch({
               </>
             ) : (
               <td colSpan={3} className={layout.muted}>
-                {'hidden' in line ? `另有 ${line.hidden} 项无权查看` : EMPTY}
+                {'hidden' in line ? tr('另有 {hidden} 项无权查看', { hidden: line.hidden }) : EMPTY}
               </td>
             )}
             <td className={h.action}>
               {first && onRollback && (
                 <Button variant="secondary" size="sm" className={h.reveal} onClick={onRollback}>
-                  回滚到此时间点
+                  {tr('回滚到此时间点')}
                 </Button>
               )}
             </td>
@@ -236,7 +237,9 @@ function When({ entry }: { entry: HistoryEntry }) {
         {pointInTime(entry.at)}
       </time>
       {entry.kind === 'rollback' && entry.rollback_to && (
-        <span className={h.restored}>回滚到 {pointInTime(entry.rollback_to)}</span>
+        <span className={h.restored}>
+          {tr('回滚到 {rollbackTo}', { rollbackTo: pointInTime(entry.rollback_to) })}
+        </span>
       )}
     </span>
   );

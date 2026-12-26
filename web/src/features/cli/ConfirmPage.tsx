@@ -10,6 +10,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { CliLoginRequest } from '@/api/gen/types.gen';
 import { EntryPage, ErrorBanner, entryStyles } from '@/features/entry/EntryLayout';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
 import styles from './cli.module.css';
@@ -43,7 +44,7 @@ function CodeForm({ failure }: { failure?: string }) {
     e.preventDefault();
     const code = normalizeCode(value);
     if (!code) {
-      setError('短码为 8 位字母');
+      setError(tr('短码为 8 位字母'));
       return;
     }
     void navigate({ to: '/cli/confirm', search: { code } });
@@ -51,10 +52,10 @@ function CodeForm({ failure }: { failure?: string }) {
 
   return (
     <>
-      <Heading title="命令行登录" subtitle="输入终端显示的短码" />
+      <Heading title={tr('命令行登录')} subtitle={tr('输入终端显示的短码')} />
       {failure && <ErrorBanner>{failure}</ErrorBanner>}
       <form className={entryStyles.form} onSubmit={submit} noValidate>
-        <Field label="短码" hint="8 位字母，例如 WDJB-MJHT" error={error}>
+        <Field label={tr('短码')} hint={tr('8 位字母，例如 WDJB-MJHT')} error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -77,7 +78,7 @@ function CodeForm({ failure }: { failure?: string }) {
           )}
         </Field>
         <Button type="submit" variant="primary" size="lg" className={entryStyles.submit}>
-          继续
+          {tr('继续')}
         </Button>
       </form>
     </>
@@ -104,9 +105,9 @@ function Request({ code }: { code: string }) {
   if (request.isPending) {
     return (
       <>
-        <Heading title="命令行登录" />
+        <Heading title={tr('命令行登录')} />
         <p className={entryStyles.subtitle} role="status">
-          正在读取登录请求
+          {tr('正在读取登录请求')}
         </p>
       </>
     );
@@ -117,11 +118,21 @@ function Request({ code }: { code: string }) {
   const device = r.device_name;
   switch (r.status) {
     case 'allowed':
-      return <Heading title="已允许" subtitle={`设备 ${device} 已登录，回到终端继续操作，此页面可以关闭`} />;
+      return (
+        <Heading
+          title={tr('已允许')}
+          subtitle={tr('设备 {device} 已登录，回到终端继续操作，此页面可以关闭', { device })}
+        />
+      );
     case 'denied':
-      return <Heading title="已拒绝" subtitle={`设备 ${device} 未登录，终端显示「登录已被拒绝」`} />;
+      return (
+        <Heading
+          title={tr('已拒绝')}
+          subtitle={tr('设备 {device} 未登录，终端显示「登录已被拒绝」', { device })}
+        />
+      );
     case 'expired':
-      return <Heading title="短码已过期" subtitle="在终端重新执行 envark login" />;
+      return <Heading title={tr('短码已过期')} subtitle={tr('在终端重新执行 envark login')} />;
   }
 
   const failed = [allow.error, deny.error].find((e) => e && !settled(e));
@@ -129,27 +140,27 @@ function Request({ code }: { code: string }) {
   return (
     <>
       <Heading
-        title="允许此设备登录？"
+        title={tr('允许此设备登录？')}
         subtitle={
           username
-            ? `允许后，该设备上的 envark 以 ${username} 的身份读取密钥`
-            : '允许后，该设备上的 envark 以当前账号的身份读取密钥'
+            ? tr('允许后，该设备上的 envark 以 {username} 的身份读取密钥', { username })
+            : tr('允许后，该设备上的 envark 以当前账号的身份读取密钥')
         }
       />
       {failed && <ErrorBanner>{errorMessage(failed)}</ErrorBanner>}
       <dl className={entryStyles.props}>
-        <dt>设备</dt>
+        <dt>{tr('设备')}</dt>
         <dd className={entryStyles.mono}>{device}</dd>
-        <dt>短码</dt>
+        <dt>{tr('短码')}</dt>
         <dd className={styles.code}>{r.user_code}</dd>
         {username && (
           <>
-            <dt>账号</dt>
+            <dt>{tr('账号')}</dt>
             <dd className={entryStyles.mono}>{username}</dd>
           </>
         )}
       </dl>
-      <p className={styles.hint}>核对终端显示的短码与此处一致后再允许</p>
+      <p className={styles.hint}>{tr('核对终端显示的短码与此处一致后再允许')}</p>
       <div className={styles.actions}>
         <Button
           variant="secondary"
@@ -158,7 +169,7 @@ function Request({ code }: { code: string }) {
           disabled={allow.isPending}
           onClick={() => deny.mutate({ path: { code } })}
         >
-          拒绝
+          {tr('拒绝')}
         </Button>
         <Button
           variant="primary"
@@ -167,7 +178,7 @@ function Request({ code }: { code: string }) {
           disabled={deny.isPending}
           onClick={() => allow.mutate({ path: { code } })}
         >
-          允许
+          {tr('允许')}
         </Button>
       </div>
     </>

@@ -1,0 +1,30 @@
+/** English for texts used only in features/shell. */
+export const shell = {
+  '，{count} 条待审批': ', {count} pending approval',
+  收起菜单: 'Close menu',
+  菜单: 'Menu',
+  返回首页: 'Go to home page',
+  资源不存在: 'Not found',
+  '链接有误，或对象已被删除': 'The link is wrong, or the object has been deleted',
+  无权访问: 'Access denied',
+  '项目 {project} 不存在或已被删除': 'Project {project} does not exist or has been deleted',
+  返回项目列表: 'Back to projects',
+  '当前身份没有项目 {project} 的访问权限': 'You do not have access to project {project}',
+  '当前身份没有「{menu}」的查看权限': 'You do not have permission to view “{menu}”',
+  当前身份没有查看权限: 'You do not have permission to view this',
+  返回密钥: 'Back to secrets',
+  页面未能加载: 'The page could not be loaded',
+  语言: 'Language',
+  '语言：{name}': 'Language: {name}',
+  搜索: 'Search',
+  '项目、环境、文件夹、键名、证书或 KMS 密钥':
+    'Projects, environments, folders, keys, certificates or KMS keys',
+  搜索结果: 'Search results',
+  最近打开: 'Recently opened',
+  没有匹配的结果: 'No matching results',
+  打开: 'Open',
+  '{orgName}，切换组织': '{orgName}, switch organization',
+  用户菜单: 'User menu',
+  'Web 控制台与服务端的版本不兼容：控制台 {console}，服务端 {version}':
+    'The web console and the server are incompatible: console {console}, server {version}',
+} as const;

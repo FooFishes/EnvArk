@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { getMeOptions, startSsoReauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { reauth, startPasskeyReauth } from '@/api/gen/sdk.gen';
 import { browser } from '@/features/entry/auth';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button } from '@/ui';
@@ -62,7 +63,7 @@ export function OtherReauthMethods({
       : errorMessage(err);
   return (
     <>
-      {divider && <div className={styles.or}>或</div>}
+      {divider && <div className={styles.or}>{tr('或')}</div>}
       {err && (
         <p role="alert" className={styles.error}>
           {message}
@@ -79,7 +80,7 @@ export function OtherReauthMethods({
             withPasskey.mutate();
           }}
         >
-          使用 Passkey 验证
+          {tr('使用 Passkey 验证')}
         </Button>
       )}
       {idp && (
@@ -93,7 +94,7 @@ export function OtherReauthMethods({
             withIdp.mutate({ body: { redirect: href } });
           }}
         >
-          通过 {idp.name} 验证
+          {tr('通过 {name} 验证', { name: idp.name })}
         </Button>
       )}
     </>

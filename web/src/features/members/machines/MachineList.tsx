@@ -6,6 +6,7 @@ import { type MouseEvent, useId, useState } from 'react';
 import { listMachineIdentitiesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { AppRole, AppRoleSecretOutputBody } from '@/api/gen/types.gen';
 import { ListPager, useListState } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, EmptyState, layout, SearchInput, Tag } from '@/ui';
 import { useMembersAccess } from '../access';
@@ -52,12 +53,12 @@ export function MachineList({
   const edit = access.machines === 'edit';
   const createAppRole = (size?: 'lg') => (
     <Button variant="primary" size={size} onClick={() => setCreating(true)}>
-      新建 AppRole
+      {tr('新建 AppRole')}
     </Button>
   );
   const addRule = (size: 'sm' | 'lg', variant: 'primary' | 'secondary') => (
     <Button size={size} variant={variant} onClick={() => setAdding(true)}>
-      添加信任规则
+      {tr('添加信任规则')}
     </Button>
   );
 
@@ -77,17 +78,17 @@ export function MachineList({
     <MembersFrame
       org={org}
       current="machines"
-      label="机器身份"
-      action={edit ? createAppRole() : <Tag variant="weak">只读</Tag>}
+      label={tr('机器身份')}
+      action={edit ? createAppRole() : <Tag variant="weak">{tr('只读')}</Tag>}
     >
       <div className={styles.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
-          筛选机器身份
+          {tr('筛选机器身份')}
         </label>
         <SearchInput
           id={filterId}
           className={styles.filter}
-          placeholder="筛选名称、Client ID 或仓库"
+          placeholder={tr('筛选名称、Client ID 或仓库')}
           autoComplete="off"
           value={text}
           onChange={(e) => {
@@ -96,7 +97,6 @@ export function MachineList({
           }}
         />
       </div>
-
       <section className={m.section} aria-labelledby={appRolesId}>
         <div className={m.sectionHead}>
           <h3 id={appRolesId} className={layout.sectionLabel}>
@@ -106,8 +106,8 @@ export function MachineList({
         {data.approles.length === 0 ? (
           <EmptyState
             icon={<Bot size={22} strokeWidth={1.8} />}
-            title="暂无 AppRole"
-            text="Jenkins 等流水线与 envarkd 用 AppRole 的 Client ID 与 Secret 登录"
+            title={tr('暂无 AppRole')}
+            text={tr('Jenkins 等流水线与 envarkd 用 AppRole 的 Client ID 与 Secret 登录')}
             action={edit ? createAppRole('lg') : undefined}
           />
         ) : (
@@ -116,25 +116,25 @@ export function MachineList({
               <thead>
                 <tr>
                   <th scope="col" className={styles.w18}>
-                    名称
+                    {tr('名称')}
                   </th>
                   <th scope="col" className={styles.w14}>
                     Client ID
                   </th>
                   <th scope="col" className={styles.w20}>
-                    IP 白名单
+                    {tr('IP 白名单')}
                   </th>
                   <th scope="col" className={styles.w13}>
-                    有效期至
+                    {tr('有效期至')}
                   </th>
                   <th scope="col" className={styles.w10}>
-                    续期次数
+                    {tr('续期次数')}
                   </th>
                   <th scope="col" className={styles.w11}>
-                    最近认证
+                    {tr('最近认证')}
                   </th>
                   <th scope="col" className={styles.w14}>
-                    状态
+                    {tr('状态')}
                   </th>
                 </tr>
               </thead>
@@ -157,7 +157,7 @@ export function MachineList({
                     </th>
                     <td className={m.mono}>{r.client_id}</td>
                     <td className={clsx(m.mono, m.clip)} title={r.ip_allowlist.join('\n')}>
-                      {r.ip_allowlist.join('、')}
+                      {r.ip_allowlist.join(tr('、'))}
                     </td>
                     <td>{longDate(r.expires_at)}</td>
                     <td>
@@ -174,7 +174,7 @@ export function MachineList({
                 {approles.length === 0 && (
                   <tr>
                     <td colSpan={7} className={styles.none}>
-                      没有匹配的 AppRole
+                      {tr('没有匹配的 AppRole')}
                     </td>
                   </tr>
                 )}
@@ -188,11 +188,10 @@ export function MachineList({
           </div>
         )}
       </section>
-
       <section className={m.section} aria-labelledby={rulesId}>
         <div className={m.sectionHead}>
           <h3 id={rulesId} className={layout.sectionLabel}>
-            OIDC 联邦认证
+            {tr('OIDC 联邦认证')}
           </h3>
           <span className={layout.spacer} />
           {edit && data.trust_rules.length > 0 && addRule('sm', 'secondary')}
@@ -200,8 +199,8 @@ export function MachineList({
         {data.trust_rules.length === 0 ? (
           <EmptyState
             icon={<BadgeCheck size={22} strokeWidth={1.8} />}
-            title="暂无信任规则"
-            text="添加后，GitHub Actions 等流水线用 OIDC 令牌登录，不需要 Secret"
+            title={tr('暂无信任规则')}
+            text={tr('添加后，GitHub Actions 等流水线用 OIDC 令牌登录，不需要 Secret')}
             action={edit ? addRule('lg', 'primary') : undefined}
           />
         ) : (
@@ -210,22 +209,22 @@ export function MachineList({
               <thead>
                 <tr>
                   <th scope="col" className={styles.w18}>
-                    信任规则
+                    {tr('信任规则')}
                   </th>
                   <th scope="col" className={styles.w14}>
-                    签发方
+                    {tr('签发方')}
                   </th>
                   <th scope="col" className={styles.w20}>
-                    仓库
+                    {tr('仓库')}
                   </th>
                   <th scope="col" className={styles.w17}>
-                    分支
+                    {tr('分支')}
                   </th>
                   <th scope="col" className={styles.w13}>
-                    环境
+                    {tr('环境')}
                   </th>
                   <th scope="col" className={styles.w11}>
-                    最近认证
+                    {tr('最近认证')}
                   </th>
                 </tr>
               </thead>
@@ -258,7 +257,7 @@ export function MachineList({
                 {rules.length === 0 && (
                   <tr>
                     <td colSpan={6} className={styles.none}>
-                      没有匹配的信任规则
+                      {tr('没有匹配的信任规则')}
                     </td>
                   </tr>
                 )}
@@ -268,12 +267,11 @@ export function MachineList({
           </div>
         )}
       </section>
-
       {creating && <AppRoleDialog org={org} open onOpenChange={setCreating} onCreated={setCreated} />}
       {created && (
         <SecretDialog
           org={org}
-          title="AppRole 已创建"
+          title={tr('AppRole 已创建')}
           approle={created.approle}
           secret={created.secret}
           onClose={() => setCreated(null)}

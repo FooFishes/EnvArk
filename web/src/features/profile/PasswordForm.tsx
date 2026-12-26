@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { changePasswordMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input, layout, useToast } from '@/ui';
 import styles from './Profile.module.css';
@@ -13,11 +14,11 @@ const MIN_LENGTH = 10;
 
 const schema = z
   .object({
-    current: z.string().min(1, '当前密码不能为空'),
-    next: z.string().min(MIN_LENGTH, messageFor('password_too_short')).max(256, '密码最多 256 位'),
+    current: z.string().min(1, tr('当前密码不能为空')),
+    next: z.string().min(MIN_LENGTH, messageFor('password_too_short')).max(256, tr('密码最多 256 位')),
     confirm: z.string(),
   })
-  .refine((v) => v.confirm === v.next, { path: ['confirm'], message: '两次输入的密码不一致' });
+  .refine((v) => v.confirm === v.next, { path: ['confirm'], message: tr('两次输入的密码不一致') });
 
 type Values = z.input<typeof schema>;
 
@@ -28,7 +29,7 @@ function serverFieldError(err: unknown, location: string): string | undefined {
     err instanceof ApiError &&
     err.field(location)?.code === 'invalid_credentials'
   )
-    return '当前密码不正确';
+    return tr('当前密码不正确');
   return fieldMessage(err, location);
 }
 
@@ -44,7 +45,7 @@ export function PasswordForm() {
     ...changePasswordMutation(),
     onSuccess: () => {
       form.reset();
-      toast('已修改密码');
+      toast(tr('已修改密码'));
     },
   });
 
@@ -59,7 +60,7 @@ export function PasswordForm() {
   return (
     <section className={styles.password} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.sectionTitle}>
-        修改密码
+        {tr('修改密码')}
       </h2>
       <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
         {formError && (
@@ -67,7 +68,7 @@ export function PasswordForm() {
             {formError}
           </p>
         )}
-        <Field label="当前密码" error={currentError}>
+        <Field label={tr('当前密码')} error={currentError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -80,7 +81,7 @@ export function PasswordForm() {
             />
           )}
         </Field>
-        <Field label="新密码" hint={`至少 ${MIN_LENGTH} 位`} error={nextError}>
+        <Field label={tr('新密码')} hint={tr('至少 {min} 位', { min: MIN_LENGTH })} error={nextError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -93,7 +94,7 @@ export function PasswordForm() {
             />
           )}
         </Field>
-        <Field label="确认新密码" error={errors.confirm?.message}>
+        <Field label={tr('确认新密码')} error={errors.confirm?.message}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -108,7 +109,7 @@ export function PasswordForm() {
         </Field>
         <div>
           <Button type="submit" variant="primary" size="lg" pending={change.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </div>
       </form>

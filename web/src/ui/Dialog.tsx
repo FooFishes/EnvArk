@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { tr } from '@/i18n';
 import { dialogPopup } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
@@ -153,7 +154,7 @@ export function Dialog({
                   <BaseDialog.Close
                     className={styles.close}
                     render={
-                      <IconButton label="关闭" size="sm">
+                      <IconButton label={tr('关闭')} size="sm">
                         <X size={15} strokeWidth={2.2} aria-hidden />
                       </IconButton>
                     }
@@ -180,9 +181,9 @@ export function Dialog({
       <ConfirmDialog
         open={pendingClose !== null}
         onOpenChange={(o) => !o && setPendingClose(null)}
-        title="放弃未保存的内容？"
-        description="关闭后，已填写的内容不会保留。"
-        confirmLabel="放弃"
+        title={tr('放弃未保存的内容？')}
+        description={tr('关闭后，已填写的内容不会保留。')}
+        confirmLabel={tr('放弃')}
         danger
         onConfirm={() => {
           const close = pendingClose;
@@ -199,7 +200,7 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
   const guard = useContext(CloseGuard);
   return (
     <Button variant="secondary" size="lg" onClick={() => (guard ? guard(onClick) : onClick())}>
-      取消
+      {tr('取消')}
     </Button>
   );
 }
@@ -269,7 +270,7 @@ export function ConfirmDialog({
               )}
               {children}
               {confirmName && (
-                <Field label={`输入 ${confirmName} 以确认`}>
+                <Field label={tr('输入 {word} 以确认', { word: confirmName })}>
                   {({ id }) => (
                     <span className={styles.trace}>
                       {/* The name lies faintly in the field and is written over letter by letter. */}
@@ -298,7 +299,9 @@ export function ConfirmDialog({
               </Reveal>
             </div>
             <div className={styles.confirmFoot}>
-              <AlertDialog.Close render={<Button variant="secondary" size="lg" />}>取消</AlertDialog.Close>
+              <AlertDialog.Close render={<Button variant="secondary" size="lg" />}>
+                {tr('取消')}
+              </AlertDialog.Close>
               <Button
                 type="submit"
                 variant={danger ? 'danger' : 'primary'}

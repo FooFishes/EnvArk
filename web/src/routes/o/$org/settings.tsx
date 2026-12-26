@@ -5,6 +5,7 @@ import { hasCapability, loadMeta, requireOrg } from '@/features/session/session'
 import { OrgSettings } from '@/features/settings/OrgSettings';
 import { canViewOrgSettings } from '@/features/shell/access';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/settings')({
   beforeLoad: async ({ context, params }) => {
@@ -24,7 +25,7 @@ function Page() {
   const { org } = Route.useParams();
   return (
     <>
-      <TopBar org={org} title="组织设置" />
+      <TopBar org={org} title={tr('组织设置')} />
       <OrgSettings org={org} />
     </>
   );

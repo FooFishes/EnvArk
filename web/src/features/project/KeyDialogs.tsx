@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import { getSecretOptions, rollbackSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, Secret, Version } from '@/api/gen/types.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
+import { tr, trNode } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { dateTime, EMPTY, keyPath } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EnvChip, Field, layout, Textarea, useToast } from '@/ui';
@@ -30,9 +31,9 @@ export function KeyDeleteConfirm({
     <ConfirmDialog
       open={secret !== null}
       onOpenChange={onOpenChange}
-      title={`删除密钥 ${secret?.key ?? ''}？`}
-      description={n > 0 ? `保存后删除，关联的 ${n} 处跨项目引用将失效。` : '保存后删除。'}
-      confirmLabel="删除密钥"
+      title={tr('删除密钥 {key}？', { key: secret?.key ?? '' })}
+      description={n > 0 ? tr('保存后删除，关联的 {n} 处跨项目引用将失效。', { n }) : tr('保存后删除。')}
+      confirmLabel={tr('删除密钥')}
       danger
       onConfirm={() => {
         if (secret) onConfirm(secret);
@@ -57,17 +58,20 @@ export function LocalizeConfirm({
     <ConfirmDialog
       open={secret !== null}
       onOpenChange={onOpenChange}
-      title={`把 ${secret?.key ?? ''} 转为本地值？`}
+      title={tr('把 {key} 转为本地值？', { key: secret?.key ?? '' })}
       description={
         ref && (
           <>
-            {secret.key} 保存{' '}
-            <span className={styles.inlineMono}>{`${ref.project}/${ref.environment}/${ref.key}`}</span>{' '}
-            当前的值，之后不再跟随来源变化。
+            {trNode('{key} 保存 {source} 当前的值，之后不再跟随来源变化。', {
+              key: secret.key,
+              source: (
+                <span className={styles.inlineMono}>{`${ref.project}/${ref.environment}/${ref.key}`}</span>
+              ),
+            })}
           </>
         )
       }
-      confirmLabel="转为本地值"
+      confirmLabel={tr('转为本地值')}
       onConfirm={() => {
         if (secret) onConfirm(secret);
         onOpenChange(false);
@@ -114,21 +118,24 @@ export function RollbackConfirm({
         }
         onOpenChange(o);
       }}
-      title={`把 ${secret?.key ?? ''} 回滚到 v${version?.version ?? ''}？`}
+      title={tr('把 {key} 回滚到 v{version}？', { key: secret?.key ?? '', version: version?.version ?? '' })}
       description={
         version &&
         secret &&
         (review ? (
-          <>已开启审批保护，值经批准后恢复为 v{version.version} 的内容。</>
+          <>{tr('已开启审批保护，值经批准后恢复为 v{version} 的内容。', { version: version.version })}</>
         ) : (
           <>
-            值恢复为 v{version.version}（{format(new Date(version.at), 'M 月 d 日')}
-            <span className={layout.by}>{version.by}</span>）的内容，回滚本身生成新版本 v{secret.version + 1}
-            。
+            {trNode('值恢复为 v{version}（{date}{by}）的内容，回滚本身生成新版本 v{next}。', {
+              version: version.version,
+              date: format(new Date(version.at), tr('M 月 d 日')),
+              by: <span className={layout.by}>{version.by}</span>,
+              next: secret.version + 1,
+            })}
           </>
         ))
       }
-      confirmLabel={review ? '提交审批' : '回滚'}
+      confirmLabel={review ? tr('提交审批') : tr('回滚')}
       confirmDisabled={review && !note.trim()}
       pending={rollback.isPending}
       error={error}
@@ -147,9 +154,9 @@ export function RollbackConfirm({
           {
             onSuccess: (out) => {
               if (out.approval) {
-                toast(`已提交审批 #${out.approval.number}`);
+                toast(tr('已提交审批 #{number}', { number: out.approval.number }));
                 void invalidateApprovals(qc, org);
-              } else toast(`已回滚到 v${version.version}`);
+              } else toast(tr('已回滚到 v{version}', { version: version.version }));
               setNote('');
               onOpenChange(false);
               onDone();
@@ -163,7 +170,7 @@ export function RollbackConfirm({
       }}
     >
       {review && (
-        <Field label="变更说明">
+        <Field label={tr('变更说明')}>
           {(f) => (
             <Textarea
               id={f.id}
@@ -208,7 +215,7 @@ export function KeyHistoryDialog({
     <Dialog
       open={secret !== null}
       onOpenChange={onOpenChange}
-      title="版本历史"
+      title={tr('版本历史')}
       meta={
         secret && (
           <>
@@ -220,7 +227,7 @@ export function KeyHistoryDialog({
       width={760}
       actions={
         <Button variant="secondary" size="lg" onClick={() => onOpenChange(false)}>
-          关闭
+          {tr('关闭')}
         </Button>
       }
     >
@@ -235,12 +242,12 @@ export function KeyHistoryDialog({
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">版本</th>
-              <th scope="col">时间</th>
-              <th scope="col">改动</th>
-              <th scope="col">值</th>
+              <th scope="col">{tr('版本')}</th>
+              <th scope="col">{tr('时间')}</th>
+              <th scope="col">{tr('改动')}</th>
+              <th scope="col">{tr('值')}</th>
               <th scope="col">
-                <span className="sr-only">操作</span>
+                <span className="sr-only">{tr('操作')}</span>
               </th>
             </tr>
           </thead>
@@ -257,12 +264,12 @@ export function KeyHistoryDialog({
                 <td>{secret && <HistoryValue org={org} secret={secret} version={v} />}</td>
                 <td className={styles.actionCell}>
                   {i === 0 ? (
-                    <span className={layout.muted}>当前</span>
+                    <span className={layout.muted}>{tr('当前')}</span>
                   ) : (
                     secret?.can.rollback &&
                     v.op !== 'delete' && (
                       <Button size="sm" variant="secondary" disabled={staged} onClick={() => onRollback(v)}>
-                        回滚到此版本
+                        {tr('回滚到此版本')}
                       </Button>
                     )
                   )}
@@ -289,7 +296,7 @@ function HistoryValue({ org, secret, version: v }: { org: string; secret: Secret
     );
   }
   if (v.value_type === 'file') return <span className={styles.histText}>{v.file_name ?? EMPTY}</span>;
-  if (!secret.can.read) return <span className={layout.muted}>无权查看</span>;
+  if (!secret.can.read) return <span className={layout.muted}>{tr('无权查看')}</span>;
   return (
     <div className={styles.histValue}>
       {r.shown ? (
@@ -301,11 +308,15 @@ function HistoryValue({ org, secret, version: v }: { org: string; secret: Secret
       )}
       <Button
         size="sm"
-        aria-label={`${r.shown ? '隐藏' : '显示'} v${v.version} 的值`}
+        aria-label={
+          r.shown
+            ? tr('隐藏 v{version} 的值', { version: v.version })
+            : tr('显示 v{version} 的值', { version: v.version })
+        }
         pending={r.busy === 'show'}
         onClick={() => (r.shown ? r.hide() : void r.show())}
       >
-        {r.shown ? '隐藏' : '显示'}
+        {r.shown ? tr('隐藏') : tr('显示')}
       </Button>
       {r.error && <span className={layout.errorText}>{r.error}</span>}
     </div>

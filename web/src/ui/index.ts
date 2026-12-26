@@ -20,7 +20,7 @@ export { Field, fieldStyles, Input, SearchInput, Textarea } from './Field';
 export { ListSkeleton, LoadingLine } from './Loading';
 export { default as layout } from './layout.module.css';
 export { Mark, Wordmark } from './Mark';
-export { Menu, MenuCheckboxItem, MenuHeader, MenuItem, MenuSeparator, menuStyles } from './Menu';
+export { Menu, MenuCheckboxItem, MenuChoices, MenuHeader, MenuItem, MenuSeparator, menuStyles } from './Menu';
 export { NativeSelect } from './NativeSelect';
 export { Reveal } from './Reveal';
 export { REVEAL_FOR, RevealButton } from './RevealButton';

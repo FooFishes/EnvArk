@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { ApiError } from '@/api/client';
 import { testExpiryWebhookMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { WebhookInput, WebhookListSetting } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button, IconButton, Input, Tag } from '@/ui';
 import styles from './OrgSettings.module.css';
@@ -53,8 +54,8 @@ export function hooksBody(draft: WebhookDraft[]): WebhookInput[] {
 }
 
 const urlMessages: Record<string, string> = {
-  invalid_url: '仅限 http 或 https 地址',
-  too_many: `最多 ${MAX_WEBHOOKS} 个地址`,
+  invalid_url: tr('仅限 http 或 https 地址'),
+  too_many: tr('最多 {max} 个地址', { max: MAX_WEBHOOKS }),
 };
 
 /** The error of one webhook row, or of the list, after saving. */
@@ -97,12 +98,12 @@ export function ExpiryWebhooks({
       <div className={styles.itemLabel}>
         <span className={styles.labelLine}>
           <span id={labelId} className={styles.label}>
-            接收提醒的 Webhook
+            {tr('接收提醒的 Webhook')}
           </span>
-          {!editable && <Tag variant="weak">只读</Tag>}
+          {!editable && <Tag variant="weak">{tr('只读')}</Tag>}
         </span>
         <span className={styles.hint}>
-          地址可以是内网地址；设置签名密钥后，请求头 X-EnvArk-Signature 带有正文的 HMAC-SHA256 签名
+          {tr('地址可以是内网地址；设置签名密钥后，请求头 X-EnvArk-Signature 带有正文的 HMAC-SHA256 签名')}
         </span>
       </div>
       {rows.length === 0 && !editable && <span className={styles.none}>—</span>}
@@ -120,7 +121,7 @@ export function ExpiryWebhooks({
         ) : (
           <div key={h.key} className={styles.hookRow}>
             <span className={styles.hookUrl}>{h.url}</span>
-            {h.hasSecret && <Tag>已设置签名密钥</Tag>}
+            {h.hasSecret && <Tag>{tr('已设置签名密钥')}</Tag>}
           </div>
         ),
       )}
@@ -137,7 +138,7 @@ export function ExpiryWebhooks({
               ])
             }
           >
-            添加 Webhook
+            {tr('添加 Webhook')}
           </Button>
         </span>
       )}
@@ -166,7 +167,7 @@ function WebhookRow({
     test.error instanceof ApiError
       ? (() => {
           const f = test.error.fields[0];
-          if (f?.code === 'webhook_failed') return `发送失败：${f.message ?? ''}`;
+          if (f?.code === 'webhook_failed') return tr('发送失败：{message}', { message: f.message ?? '' });
           if (f?.code === 'invalid_url') return urlMessages.invalid_url;
           return errorMessage(test.error);
         })()
@@ -180,7 +181,7 @@ function WebhookRow({
       <div className={styles.hookRow}>
         <Input
           mono
-          aria-label={`Webhook ${n} 地址`}
+          aria-label={tr('Webhook {n} 地址', { n })}
           placeholder="https://"
           className={styles.hookUrl}
           value={h.url}
@@ -193,8 +194,8 @@ function WebhookRow({
         <Input
           type="password"
           autoComplete="new-password"
-          aria-label={`Webhook ${n} 签名密钥`}
-          placeholder={keepsSecret ? '已设置，留空保持不变' : '签名密钥（可选）'}
+          aria-label={tr('Webhook {n} 签名密钥', { n })}
+          placeholder={keepsSecret ? tr('已设置，留空保持不变') : tr('签名密钥（可选）')}
           className={styles.hookSecret}
           value={h.secret}
           onChange={(e) => onChange({ secret: e.target.value, clearSecret: false })}
@@ -214,21 +215,21 @@ function WebhookRow({
             })
           }
         >
-          发送测试
+          {tr('发送测试')}
         </Button>
-        <IconButton label={`移除 Webhook ${n}`} size="sm" onClick={onRemove}>
+        <IconButton label={tr('移除 Webhook {n}', { n })} size="sm" onClick={onRemove}>
           <X size={14} strokeWidth={2.2} aria-hidden />
         </IconButton>
       </div>
       {keepsSecret && !h.secret && (
         <span>
           <Button size="sm" variant="link" onClick={() => onChange({ clearSecret: true })}>
-            清除签名密钥
+            {tr('清除签名密钥')}
           </Button>
         </span>
       )}
       {error && <span className={styles.error}>{error}</span>}
-      {test.isSuccess && <span className={styles.hint}>已发送测试事件</span>}
+      {test.isSuccess && <span className={styles.hint}>{tr('已发送测试事件')}</span>}
       {testError && <span className={styles.error}>{testError}</span>}
     </div>
   );

@@ -6,6 +6,7 @@ import { type MouseEvent, useState } from 'react';
 import { listKmsKeysOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
+import { tr } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { Button, EmptyState, layout, Tag } from '@/ui';
 import { KeyDialog } from './KeyDialog';
@@ -40,25 +41,24 @@ export function KmsList({
 
   const add = creatable.length > 0 && (
     <Button variant="primary" onClick={() => setAdding(true)}>
-      新建密钥
+      {tr('新建密钥||kms')}
     </Button>
   );
 
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="KMS 密钥" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('KMS 密钥')} data-surface>
       <div className={styles.frameHead}>
         <ProjectPicker projects={visible} value={selection} onChange={onSelect} />
         {keys.length > 0 && (
-          <ListSearch inline label="搜索 KMS 密钥" value={list.q} onChange={list.setQuery} />
+          <ListSearch inline label={tr('搜索 KMS 密钥')} value={list.q} onChange={list.setQuery} />
         )}
         <span className={layout.spacer} />
         {keys.length > 0 && add}
       </div>
-
       {!isPending && keys.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
-          title="暂无 KMS 密钥"
+          title={tr('暂无 KMS 密钥')}
           action={add || undefined}
         />
       ) : (
@@ -66,12 +66,12 @@ export function KmsList({
           <table className={clsx(layout.table, styles.table)}>
             <thead>
               <tr>
-                {many && <th scope="col">项目</th>}
-                <th scope="col">名称</th>
-                <th scope="col">用途</th>
-                <th scope="col">算法</th>
-                <th scope="col">审批保护</th>
-                <th scope="col">最近使用</th>
+                {many && <th scope="col">{tr('项目')}</th>}
+                <th scope="col">{tr('名称')}</th>
+                <th scope="col">{tr('用途')}</th>
+                <th scope="col">{tr('算法')}</th>
+                <th scope="col">{tr('审批保护')}</th>
+                <th scope="col">{tr('最近使用')}</th>
               </tr>
             </thead>
             <tbody>
@@ -97,7 +97,7 @@ export function KmsList({
                   </td>
                   <td className={styles.value}>{algorithmLabel(k.algorithm)}</td>
                   <td className={k.protected ? undefined : styles.none}>
-                    {k.protected ? <Tag variant="ink">受保护</Tag> : EMPTY}
+                    {k.protected ? <Tag variant="ink">{tr('受保护')}</Tag> : EMPTY}
                   </td>
                   <td className={k.last_used_at ? undefined : styles.none}>
                     {k.last_used_at ? relativeTime(k.last_used_at) : EMPTY}
@@ -109,7 +109,6 @@ export function KmsList({
           <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
         </div>
       )}
-
       <KeyDialog
         org={org}
         open={adding}

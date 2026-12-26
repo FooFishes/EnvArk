@@ -9,6 +9,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { ApprovalSummaryOutputBody } from '@/api/gen/types.gen';
 import { hasCapability, loadMeta, requireOrg } from '@/features/session/session';
+import { tr } from '@/i18n';
 
 /** New requests show in the menu count and the 待审批 list within this time. */
 export const POLL_MS = 15_000;
@@ -16,10 +17,10 @@ export const POLL_MS = 15_000;
 export type ApprovalTab = 'pending' | 'mine' | 'done' | 'protection';
 
 export const tabLabels: Record<ApprovalTab, string> = {
-  pending: '待审批',
-  mine: '我提交的',
-  done: '已处理',
-  protection: '审批保护',
+  pending: tr('待审批'),
+  mine: tr('我提交的'),
+  done: tr('已处理'),
+  protection: tr('审批保护'),
 };
 
 /** The tabs the caller can open: 我提交的 always, the rest with the 审批 settings items. */

@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useEffect, useRef } from 'react';
+import { tr, trNode } from '@/i18n';
 import { Button } from './Button';
 import styles from './ChangeBar.module.css';
 import { Count } from './Count';
@@ -46,13 +47,13 @@ export function ChangeBar({ count, blocked, review, pending, className, onDiscar
     <Reveal show={count > 0} className={clsx(styles.dock, className)} fromBottom>
       <div ref={bar} className={styles.bar} role="status">
         <span className={styles.count}>
-          <Count value={count} /> 项未保存的改动
+          {trNode('{shown} 项未保存的改动', { shown: <Count value={count} />, plural: count })}
         </span>
         <Button variant="onAccent" disabled={pending} onClick={onDiscard}>
-          放弃
+          {tr('放弃')}
         </Button>
         <Button variant="accent" disabled={blocked} pending={pending} onClick={onSave}>
-          {review ? '提交审批' : '保存'}
+          {review ? tr('提交审批') : tr('保存')}
           <kbd className={styles.keys} aria-hidden>
             Ctrl S
           </kbd>

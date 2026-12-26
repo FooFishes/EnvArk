@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { getBackupQueryKey, setBackupPublicKeyMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { Overview } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
@@ -61,7 +62,7 @@ export function PublicKeyDialog({
       {
         onSuccess: () => {
           void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org } }) });
-          toast(current ? '已更换备份公钥' : '已设置备份公钥');
+          toast(current ? tr('已更换备份公钥') : tr('已设置备份公钥'));
           close();
         },
         onError: (err) => {
@@ -81,14 +82,14 @@ export function PublicKeyDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={current ? '更换备份公钥' : '设置备份公钥'}
+      title={current ? tr('更换备份公钥') : tr('设置备份公钥')}
       width={560}
       onSubmit={() => void onSubmit()}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {current ? '更换' : '设置'}
+            {current ? tr('更换') : tr('设置')}
           </Button>
         </>
       }
@@ -101,22 +102,28 @@ export function PublicKeyDialog({
       )}
       {current && (
         <dl className={styles.facts}>
-          <dt>当前公钥</dt>
+          <dt>{tr('当前公钥')}</dt>
           <dd>
             <span className={styles.mono} title={current}>
               {shortKey(current)}
             </span>
-            {overview.public_key_set_at && <span>{day(overview.public_key_set_at)}添加</span>}
+            {overview.public_key_set_at && (
+              <span>{tr('{publicKeySetAt}添加', { publicKeySetAt: day(overview.public_key_set_at) })}</span>
+            )}
           </dd>
-          <dt>已有快照</dt>
-          <dd>仍由当前公钥加密</dd>
-          <dt>新公钥生效</dt>
-          <dd>{overview.next_at ? `${snapshotTime(overview.next_at)} 的快照起` : '下一次快照起'}</dd>
+          <dt>{tr('已有快照')}</dt>
+          <dd>{tr('仍由当前公钥加密')}</dd>
+          <dt>{tr('新公钥生效')}</dt>
+          <dd>
+            {overview.next_at
+              ? tr('{nextAt} 的快照起', { nextAt: snapshotTime(overview.next_at) })
+              : tr('下一次快照起')}
+          </dd>
         </dl>
       )}
       <Field
-        label={current ? '新公钥' : '备份公钥'}
-        hint="age 公钥，以 age1 开头"
+        label={current ? tr('新公钥') : tr('备份公钥')}
+        hint={tr('age 公钥，以 age1 开头')}
         error={errors.publicKey?.message}
       >
         {({ id, describedBy, invalid }) => (

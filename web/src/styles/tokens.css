@@ -260,3 +260,8 @@
     --enter-nudge: none;
   }
 }
+
+/* English names in the menu are longer than the Chinese ones. */
+:root:lang(en) {
+  --size-sidebar: 208px;
+}

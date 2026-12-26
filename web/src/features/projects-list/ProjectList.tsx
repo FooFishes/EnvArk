@@ -5,6 +5,7 @@ import { Folder } from 'lucide-react';
 import { type MouseEvent, useId, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { projectMatches, projectTitle } from '@/features/project/title';
+import { tr } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, EnvChip, layout, SearchInput, Tag } from '@/ui';
@@ -48,37 +49,38 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
   const newButton = (size: 'md' | 'lg') =>
     data.can_create && (
       <Button variant="primary" size={size} onClick={() => setCreating(true)}>
-        新建项目
+        {tr('新建项目')}
       </Button>
     );
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="项目" data-surface>
+    <section className={`${layout.island} ${styles.island}`} aria-label={tr('项目||many')} data-surface>
       <div className={layout.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
-          筛选项目
+          {tr('筛选项目')}
         </label>
         <SearchInput
           id={filterId}
           className={styles.filter}
-          placeholder="筛选项目"
+          placeholder={tr('筛选项目')}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
             onSearchChange({ q: e.target.value || undefined, page: undefined });
           }}
         />
-        {matches.length > 0 && <span className={styles.meta}>{matches.length} 个项目</span>}
+        {matches.length > 0 && (
+          <span className={styles.meta}>{tr('{count} 个项目', { count: matches.length })}</span>
+        )}
         <span className={layout.spacer} />
         {newButton('md')}
       </div>
-
       {data.projects.length === 0 ? (
         <div className={styles.empty}>
           <EmptyState
             icon={<Folder size={22} strokeWidth={1.8} />}
-            title="暂无项目"
-            text="创建后可导入 .env 文件"
+            title={tr('暂无项目')}
+            text={tr('创建后可导入 .env 文件')}
             action={newButton('lg')}
           />
         </div>
@@ -87,16 +89,16 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
           <thead>
             <tr>
               <th scope="col" className={styles.colProject}>
-                项目
+                {tr('项目')}
               </th>
               <th scope="col" className={styles.colEnvs}>
-                环境
+                {tr('环境||many')}
               </th>
               <th scope="col" className={styles.colKeys}>
-                密钥
+                {tr('密钥')}
               </th>
               <th scope="col" className={styles.colChange}>
-                最近改动
+                {tr('最近改动')}
               </th>
             </tr>
           </thead>
@@ -117,7 +119,9 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
                         {projectTitle(p)}
                       </span>
                       {p.display_name && <span className={styles.slug}>{p.name}</span>}
-                      {p.referrer_count > 0 && <Tag>被引用（{p.referrer_count}）</Tag>}
+                      {p.referrer_count > 0 && (
+                        <Tag>{tr('被引用（{referrerCount}）', { referrerCount: p.referrer_count })}</Tag>
+                      )}
                     </span>
                     {p.description && <span className={styles.desc}>{p.description}</span>}
                   </Link>
@@ -146,22 +150,19 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
             {rows.length === 0 && (
               <tr>
                 <td colSpan={4} className={styles.none}>
-                  没有匹配的项目
+                  {tr('没有匹配的项目')}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       )}
-
       {pages > 1 && (
         <div className={styles.pager}>
-          <span>
-            第 {current} 页，共 {pages} 页
-          </span>
+          <span>{tr('第 {page} 页，共 {pages} 页', { page: current, pages })}</span>
           <span className={layout.spacer} />
           <Button size="sm" disabled={current <= 1} onClick={() => onSearchChange({ page: current - 1 })}>
-            上一页
+            {tr('上一页')}
           </Button>
           <Button
             size="sm"
@@ -169,11 +170,10 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
             disabled={current >= pages}
             onClick={() => onSearchChange({ page: current + 1 })}
           >
-            下一页
+            {tr('下一页')}
           </Button>
         </div>
       )}
-
       {data.can_create && <NewProjectDialog org={org} open={creating} onOpenChange={setCreating} />}
     </section>
   );

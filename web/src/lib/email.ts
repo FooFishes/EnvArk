@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tr } from '@/i18n';
 
 /** The longest email the server takes. */
 export const EMAIL_MAX = 254;
@@ -13,6 +14,6 @@ export function optionalEmail() {
   return z
     .string()
     .trim()
-    .max(EMAIL_MAX, `邮箱最多 ${EMAIL_MAX} 个字符`)
-    .refine((v) => v === '' || isEmail(v), '邮箱格式不正确');
+    .max(EMAIL_MAX, tr('邮箱最多 {max} 个字符', { max: EMAIL_MAX }))
+    .refine((v) => v === '' || isEmail(v), tr('邮箱格式不正确'));
 }

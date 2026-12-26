@@ -4,6 +4,7 @@ import { requireCA } from '@/features/certs/access';
 import { CADetail } from '@/features/certs/CADetail';
 import styles from '@/features/certs/Certs.module.css';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/ca/$ca')({
   // The CA itself needs view on 私有 CA 与签发模板.
@@ -27,7 +28,7 @@ function Page() {
         title={
           <>
             <Link to="/o/$org/ca" params={{ org }} className={styles.crumb}>
-              私有 CA
+              {tr('私有 CA')}
             </Link>
             {sep}
             <span>{ca}</span>

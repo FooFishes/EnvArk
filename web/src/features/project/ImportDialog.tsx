@@ -2,6 +2,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import clsx from 'clsx';
 import { type CSSProperties, useMemo, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { Button, CancelButton, Dialog, DropZone, layout, Textarea } from '@/ui';
 import { OpTag } from './bits';
 import styles from './dialogs.module.css';
@@ -52,15 +53,18 @@ export function ImportDialog({
 
   const pick = async (f: File) => setFile({ name: f.name, text: await f.text() });
   const creates = plan.filter((p) => p.op === 'create').length;
-  const counts = [creates && `新增 ${creates} 项`, n - creates && `修改 ${n - creates} 项`]
+  const counts = [
+    creates && tr('新增 {creates} 项', { creates }),
+    n - creates && tr('修改 {n} 项', { n: n - creates }),
+  ]
     .filter(Boolean)
-    .join('，');
+    .join(tr('，'));
 
   return (
     <Dialog
       open={open}
       onOpenChange={close}
-      title="导入 .env 文件"
+      title={tr('导入 .env 文件')}
       meta={<span>{`${env} ${folder}`}</span>}
       width={620}
       summary={n > 0 && counts}
@@ -76,7 +80,7 @@ export function ImportDialog({
               close(false);
             }}
           >
-            加入 {n} 项改动
+            {tr('加入 {n} 项改动', { n })}
           </Button>
         </>
       }
@@ -84,16 +88,16 @@ export function ImportDialog({
       <Tabs.Root value={tab} onValueChange={(v) => setTab(v as 'paste' | 'file')} className={styles.tabsRoot}>
         <Tabs.List className={styles.tabs}>
           <Tabs.Tab value="paste" className={styles.tab}>
-            粘贴
+            {tr('粘贴')}
           </Tabs.Tab>
           <Tabs.Tab value="file" className={styles.tab}>
-            上传文件
+            {tr('上传文件')}
           </Tabs.Tab>
           <Tabs.Indicator className={styles.tabIndicator} />
         </Tabs.List>
         <Tabs.Panel value="paste" className={styles.tabPanel}>
           <label htmlFor="env-import-text" className="sr-only">
-            .env 内容
+            {tr('.env 内容')}
           </label>
           <Textarea
             id="env-import-text"
@@ -113,7 +117,6 @@ export function ImportDialog({
           />
         </Tabs.Panel>
       </Tabs.Root>
-
       {parsed.errors.length > 0 && (
         <ul className={styles.errors}>
           {parsed.errors.map((e) => (
@@ -123,7 +126,6 @@ export function ImportDialog({
           ))}
         </ul>
       )}
-
       {n > 0 && (
         <div className={styles.listBox}>
           <table className={clsx(layout.table, layout.dense)}>
@@ -133,8 +135,8 @@ export function ImportDialog({
             </colgroup>
             <thead>
               <tr>
-                <th scope="col">键名</th>
-                <th scope="col">改动</th>
+                <th scope="col">{tr('键名')}</th>
+                <th scope="col">{tr('改动')}</th>
               </tr>
             </thead>
             <tbody>

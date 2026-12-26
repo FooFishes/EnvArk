@@ -1,0 +1,20 @@
+/* The language on pages without a user menu: quiet, below the card. */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 32px;
+  padding: 0 var(--space-10);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+  transition: color var(--duration-instant) var(--ease-out);
+}
+
+.trigger:hover,
+.trigger[data-popup-open] {
+  color: var(--ink);
+}

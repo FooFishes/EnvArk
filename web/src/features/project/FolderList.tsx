@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Plus, Trash2 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Folder } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { Count, IconButton } from '@/ui';
 import styles from './FolderList.module.css';
@@ -53,8 +54,8 @@ export function FolderList({
   const sorted = [...folders].sort((a, b) => a.path.localeCompare(b.path));
   const params = { org, project, env };
   return (
-    <nav className={styles.folders} aria-label="文件夹" data-tab-content>
-      <div className={styles.head}>文件夹</div>
+    <nav className={styles.folders} aria-label={tr('文件夹')} data-tab-content>
+      <div className={styles.head}>{tr('文件夹')}</div>
       <Item current={current === undefined}>
         <Link
           to="/o/$org/projects/$project/e/$env"
@@ -63,7 +64,7 @@ export function FolderList({
           className={clsx(styles.link, styles.all)}
           aria-current={current === undefined ? 'page' : undefined}
         >
-          全部
+          {tr('全部')}
           <span className={styles.count}>
             <Count value={total} />
           </span>
@@ -87,7 +88,7 @@ export function FolderList({
           </Link>
           {f.can.delete && f.path !== '/' && (
             <IconButton
-              label={`删除文件夹 ${f.path}`}
+              label={tr('删除文件夹 {path}', { path: f.path })}
               size="sm"
               className={styles.del}
               onClick={() => onDelete(f.path)}
@@ -100,7 +101,7 @@ export function FolderList({
       {canCreate && (
         <button type="button" className={clsx(styles.link, styles.new)} onClick={onCreate}>
           <Plus size={14} strokeWidth={2.2} aria-hidden />
-          新建文件夹
+          {tr('新建文件夹')}
         </button>
       )}
     </nav>

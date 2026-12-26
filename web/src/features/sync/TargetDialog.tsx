@@ -14,6 +14,7 @@ import {
   updateSyncTargetMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncSettings, SyncTarget } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
@@ -156,15 +157,15 @@ function credentialOf(v: Values): string {
 }
 
 const tokenLabels: Record<Provider, string> = {
-  github: '访问令牌',
-  jenkins: 'API 令牌',
-  cloudflare: 'API 令牌',
+  github: tr('访问令牌'),
+  jenkins: tr('API 令牌'),
+  cloudflare: tr('API 令牌'),
 };
 
 const tokenHints: Record<Provider, string> = {
-  github: '需要该仓库 Secrets 的读写权限',
-  jenkins: '需要管理凭据的权限',
-  cloudflare: '需要「Workers Scripts: Edit」权限',
+  github: tr('需要该仓库 Secrets 的读写权限'),
+  jenkins: tr('需要管理凭据的权限'),
+  cloudflare: tr('需要「Workers Scripts: Edit」权限'),
 };
 
 /** 添加同步目标 or 修改同步目标, with 测试连接 before saving. */
@@ -258,7 +259,11 @@ export function TargetDialog({
   const onSave = form.handleSubmit((v) => {
     const done = (t: SyncTarget) => {
       void qc.invalidateQueries({ queryKey: listSyncTargetsQueryKey({ path: { org } }) });
-      toast(target ? `已保存同步目标 ${t.name}` : `已添加同步目标 ${t.name}`);
+      toast(
+        target
+          ? tr('已保存同步目标 {name}', { name: t.name })
+          : tr('已添加同步目标 {name}', { name: t.name }),
+      );
       close();
     };
     const onError = (err: unknown) => void applyFieldErrors(err);
@@ -298,7 +303,7 @@ export function TargetDialog({
     test.isError && !(test.error instanceof ApiError && test.error.fields.length > 0)
       ? errorMessage(test.error)
       : undefined;
-  const keepHint = target ? '留空则保留已保存的凭据' : tokenHints[provider];
+  const keepHint = target ? tr('留空则保留已保存的凭据') : tokenHints[provider];
 
   const text = (
     name: Name,
@@ -326,19 +331,19 @@ export function TargetDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={target ? '修改同步目标' : '添加同步目标'}
+      title={target ? tr('修改同步目标') : tr('添加同步目标')}
       width={560}
       onSubmit={() => void onSave()}
       summary={
         <div className={styles.test}>
           <Button variant="secondary" size="lg" pending={test.isPending} onClick={() => void onTest()}>
-            测试连接
+            {tr('测试连接')}
           </Button>
           <span role="status">
             {test.isSuccess && (
               <span className={styles.ok}>
                 <Check size={15} strokeWidth={2.4} aria-hidden />
-                连接成功
+                {tr('连接成功')}
               </span>
             )}
             {testFailed && (
@@ -354,7 +359,7 @@ export function TargetDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {target ? '保存' : '添加'}
+            {target ? tr('保存') : tr('添加')}
           </Button>
         </>
       }
@@ -367,15 +372,15 @@ export function TargetDialog({
       )}
       {target ? (
         <dl className={styles.fixed}>
-          <dt>平台</dt>
+          <dt>{tr('平台')}</dt>
           <dd>{providerLabels[target.provider]}</dd>
-          <dt>绑定范围</dt>
+          <dt>{tr('绑定范围')}</dt>
           <dd className={styles.mono}>{scopeLabel(target)}</dd>
         </dl>
       ) : (
         <>
           <fieldset className={styles.kinds}>
-            <legend className={styles.kindLegend}>平台</legend>
+            <legend className={styles.kindLegend}>{tr('平台')}</legend>
             <div className={styles.kindOptions}>
               {providers.map((p) => (
                 <label key={p} className={styles.kind}>
@@ -386,7 +391,7 @@ export function TargetDialog({
             </div>
           </fieldset>
           <div className={styles.triple}>
-            <Field label="项目" error={errors.project?.message}>
+            <Field label={tr('项目')} error={errors.project?.message}>
               {({ id, describedBy, invalid }) => (
                 <NativeSelect
                   id={id}
@@ -400,7 +405,7 @@ export function TargetDialog({
                   })}
                 >
                   <option value="" disabled>
-                    选择项目
+                    {tr('选择项目')}
                   </option>
                   {(projects.data?.projects ?? []).map((p) => (
                     <option key={p.id} value={p.name}>
@@ -410,7 +415,7 @@ export function TargetDialog({
                 </NativeSelect>
               )}
             </Field>
-            <Field label="环境" error={errors.environment?.message}>
+            <Field label={tr('环境')} error={errors.environment?.message}>
               {({ id, describedBy, invalid }) => (
                 <NativeSelect
                   id={id}
@@ -420,7 +425,7 @@ export function TargetDialog({
                   {...register('environment', { onChange: () => setValue('folder', '/') })}
                 >
                   <option value="" disabled>
-                    选择环境
+                    {tr('选择环境')}
                   </option>
                   {envs.map((e) => (
                     <option key={e.name} value={e.name}>
@@ -430,7 +435,7 @@ export function TargetDialog({
                 </NativeSelect>
               )}
             </Field>
-            <Field label="文件夹" hint="包括子文件夹" error={errors.folder?.message}>
+            <Field label={tr('文件夹||one')} hint={tr('包括子文件夹')} error={errors.folder?.message}>
               {({ id, describedBy, invalid }) => (
                 <NativeSelect
                   id={id}
@@ -441,7 +446,7 @@ export function TargetDialog({
                 >
                   {folders.map((f) => (
                     <option key={f} value={f}>
-                      {f === '/' ? '整个环境' : f}
+                      {f === '/' ? tr('整个环境') : f}
                     </option>
                   ))}
                 </NativeSelect>
@@ -450,14 +455,14 @@ export function TargetDialog({
           </div>
         </>
       )}
-      {text('name', '名称', { hint: messageFor('invalid_target_name') })}
+      {text('name', tr('名称'), { hint: messageFor('invalid_target_name') })}
       {provider === 'github' && (
         <>
-          {text('repository', '仓库', { placeholder: 'acme/payment-api' })}
+          {text('repository', tr('仓库'), { placeholder: 'acme/payment-api' })}
           <div className={styles.pair}>
-            {text('githubEnvironment', '部署环境', { hint: '留空则写入仓库的 Secrets' })}
-            {text('apiUrl', 'API 地址', {
-              hint: '仅 GitHub Enterprise Server',
+            {text('githubEnvironment', tr('部署环境'), { hint: tr('留空则写入仓库的 Secrets') })}
+            {text('apiUrl', tr('API 地址'), {
+              hint: tr('仅 GitHub Enterprise Server'),
               placeholder: 'https://api.github.com',
             })}
           </div>
@@ -467,11 +472,14 @@ export function TargetDialog({
       {provider === 'jenkins' && (
         <>
           <div className={styles.pair}>
-            {text('url', '地址', { placeholder: 'https://ci.example.com' })}
-            {text('jenkinsFolder', '文件夹', { hint: '留空则写入全局凭据', placeholder: 'team/app' })}
+            {text('url', tr('地址'), { placeholder: 'https://ci.example.com' })}
+            {text('jenkinsFolder', tr('文件夹||one'), {
+              hint: tr('留空则写入全局凭据'),
+              placeholder: 'team/app',
+            })}
           </div>
           <div className={styles.pair}>
-            {text('user', '用户名', { hint: target ? '更换凭据时填写' : undefined })}
+            {text('user', tr('用户名'), { hint: target ? tr('更换凭据时填写') : undefined })}
             {text('token', tokenLabels.jenkins, { hint: keepHint, secret: true })}
           </div>
         </>
@@ -479,8 +487,8 @@ export function TargetDialog({
       {provider === 'cloudflare' && (
         <>
           <div className={styles.pair}>
-            {text('accountId', '账户 ID', { hint: '32 位十六进制' })}
-            {text('script', 'Worker 名称', { placeholder: 'edge-gateway' })}
+            {text('accountId', tr('账户 ID'), { hint: tr('32 位十六进制') })}
+            {text('script', tr('Worker 名称'), { placeholder: 'edge-gateway' })}
           </div>
           {text('token', tokenLabels.cloudflare, { hint: keepHint, secret: true })}
         </>

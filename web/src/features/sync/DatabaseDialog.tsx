@@ -14,6 +14,7 @@ import {
   updateDatabaseMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Database } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
@@ -192,7 +193,11 @@ export function DatabaseDialog({
     const done = (d: Database) => {
       void qc.invalidateQueries({ queryKey: listDatabasesQueryKey({ path: { org } }) });
       void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
-      toast(database ? `已保存数据库连接 ${d.name}` : `已添加数据库连接 ${d.name}`);
+      toast(
+        database
+          ? tr('已保存数据库连接 {name}', { name: d.name })
+          : tr('已添加数据库连接 {name}', { name: d.name }),
+      );
       close();
     };
     const onError = (err: unknown) => void applyFieldErrors(err);
@@ -246,7 +251,7 @@ export function DatabaseDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={database ? '修改数据库连接' : '添加数据库连接'}
+      title={database ? tr('修改数据库连接') : tr('添加数据库连接')}
       meta={database && <span className={styles.mono}>{database.name}</span>}
       width={560}
       onSubmit={() => void onSave()}
@@ -259,13 +264,13 @@ export function DatabaseDialog({
             disabled={!database && !project}
             onClick={() => void onTest()}
           >
-            测试连接
+            {tr('测试连接')}
           </Button>
           <span role="status">
             {test.isSuccess && (
               <span className={styles.ok}>
                 <Check size={15} strokeWidth={2.4} aria-hidden />
-                连接成功
+                {tr('连接成功')}
               </span>
             )}
             {testFailed && (
@@ -281,7 +286,7 @@ export function DatabaseDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {database ? '保存' : '添加'}
+            {database ? tr('保存') : tr('添加')}
           </Button>
         </>
       }
@@ -294,15 +299,15 @@ export function DatabaseDialog({
       )}
       {database ? (
         <dl className={styles.fixed}>
-          <dt>项目</dt>
+          <dt>{tr('项目')}</dt>
           <dd className={styles.mono}>{database.project}</dd>
-          <dt>类型</dt>
+          <dt>{tr('类型')}</dt>
           <dd>{kindLabels[database.kind]}</dd>
         </dl>
       ) : (
         <>
           <fieldset className={styles.kinds}>
-            <legend className={styles.kindLegend}>类型</legend>
+            <legend className={styles.kindLegend}>{tr('类型')}</legend>
             <div className={styles.kindOptions}>
               {kinds.map((k) => (
                 <label key={k} className={styles.kind}>
@@ -313,7 +318,7 @@ export function DatabaseDialog({
             </div>
           </fieldset>
           <div className={styles.pair}>
-            <Field label="项目" error={errors.project?.message}>
+            <Field label={tr('项目')} error={errors.project?.message}>
               {({ id, describedBy, invalid }) => (
                 <NativeSelect
                   id={id}
@@ -322,7 +327,7 @@ export function DatabaseDialog({
                   {...register('project')}
                 >
                   <option value="" disabled>
-                    选择项目
+                    {tr('选择项目')}
                   </option>
                   {projects.map((p) => (
                     <option key={p} value={p}>
@@ -332,26 +337,26 @@ export function DatabaseDialog({
                 </NativeSelect>
               )}
             </Field>
-            {text('name', '名称', { hint: '项目内唯一', placeholder: 'payment-db' })}
+            {text('name', tr('名称'), { hint: tr('项目内唯一'), placeholder: 'payment-db' })}
           </div>
         </>
       )}
       <div className={styles.pair}>
-        {text('host', '主机', { placeholder: 'db.internal' })}
-        {text('port', '端口', { placeholder: kind === 'redis' ? '6379' : '5432' })}
+        {text('host', tr('主机'), { placeholder: 'db.internal' })}
+        {text('port', tr('端口'), { placeholder: kind === 'redis' ? '6379' : '5432' })}
       </div>
-      {kind === 'postgres' && text('database', '数据库名', { hint: '管理账号登录的数据库' })}
+      {kind === 'postgres' && text('database', tr('数据库名'), { hint: tr('管理账号登录的数据库') })}
       <div className={styles.pair}>
-        {text('username', '管理账号', {
-          hint: kind === 'redis' ? '只设置了 requirepass 时留空' : '需要 CREATEROLE 权限',
+        {text('username', tr('管理账号'), {
+          hint: kind === 'redis' ? tr('只设置了 requirepass 时留空') : tr('需要 CREATEROLE 权限'),
         })}
-        {text('password', '密码', {
+        {text('password', tr('密码'), {
           secret: true,
-          hint: database ? '留空则保留已保存的密码' : undefined,
+          hint: database ? tr('留空则保留已保存的密码') : undefined,
         })}
       </div>
       {(gatewayList.length > 0 || database?.gateway) && (
-        <Field label="网络" hint="内网中的数据库经由内网网关连接" error={errors.gateway?.message}>
+        <Field label={tr('网络')} hint={tr('内网中的数据库经由内网网关连接')} error={errors.gateway?.message}>
           {({ id, describedBy, invalid }) => (
             <NativeSelect
               id={id}
@@ -359,17 +364,17 @@ export function DatabaseDialog({
               aria-invalid={invalid || undefined}
               {...register('gateway')}
             >
-              <option value="">直连</option>
+              <option value="">{tr('直连')}</option>
               {gatewayList.map((g) => (
                 <option key={g.name} value={g.name}>
-                  {`经由 ${g.name}${g.online ? '' : '（离线）'}`}
+                  {tr('经由 {name}{online}', { name: g.name, online: g.online ? '' : tr('（离线）') })}
                 </option>
               ))}
             </NativeSelect>
           )}
         </Field>
       )}
-      <Field label="加密">
+      <Field label={tr('加密||mode')}>
         {({ id, describedBy }) => (
           <NativeSelect id={id} aria-describedby={describedBy} {...register('tls')}>
             {tlsModes.map((m) => (
@@ -381,12 +386,12 @@ export function DatabaseDialog({
         )}
       </Field>
       {kind === 'postgres'
-        ? text('roles', '临时账号授予的角色', {
-            hint: '已有的角色，用逗号分隔；留空则不能申请动态凭据',
+        ? text('roles', tr('临时账号授予的角色'), {
+            hint: tr('已有的角色，用逗号分隔；留空则不能申请动态凭据'),
             placeholder: 'app_readonly',
           })
-        : text('acl', '临时账号的 ACL 规则', {
-            hint: '留空则不能申请动态凭据',
+        : text('acl', tr('临时账号的 ACL 规则'), {
+            hint: tr('留空则不能申请动态凭据'),
             placeholder: '~cache:* +@read',
           })}
     </Dialog>

@@ -92,6 +92,33 @@ export function MenuCheckboxItem({
   );
 }
 
+/** A labelled group of which exactly one item is chosen, such as the language. */
+export function MenuChoices<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; name: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <BaseMenu.RadioGroup value={value} onValueChange={(v) => onChange(v as T)} aria-label={label}>
+      <div className={styles.label} aria-hidden>
+        {label}
+      </div>
+      {options.map((o) => (
+        <BaseMenu.RadioItem key={o.id} value={o.id} className={styles.item} lang={o.id} closeOnClick>
+          {o.name}
+          {o.id === value && <Check size={14} strokeWidth={2.4} className={styles.current} aria-hidden />}
+        </BaseMenu.RadioItem>
+      ))}
+    </BaseMenu.RadioGroup>
+  );
+}
+
 export function MenuSeparator() {
   return <BaseMenu.Separator className={styles.sep} />;
 }

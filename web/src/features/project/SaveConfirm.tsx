@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import { getSecretOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { ConfirmDialog, Field, layout, Textarea } from '@/ui';
 import { type Op, OpTag, RefLink } from './bits';
 import styles from './dialogs.module.css';
@@ -54,13 +55,15 @@ export function SaveConfirm({
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={review ? `提交 ${env} 的 ${n} 项改动？` : `保存 ${env} 的 ${n} 项改动？`}
+      title={
+        review ? tr('提交 {env} 的 {n} 项改动？', { env, n }) : tr('保存 {env} 的 {n} 项改动？', { env, n })
+      }
       description={
         review
-          ? `${env} 已开启审批保护，${n} 项改动经批准后同时生效。`
-          : `确认后 ${n} 项改动同时生效，每条密钥各生成一个新版本。`
+          ? tr('{env} 已开启审批保护，{n} 项改动经批准后同时生效。', { env, n })
+          : tr('确认后 {n} 项改动同时生效，每条密钥各生成一个新版本。', { n })
       }
-      confirmLabel={review ? '提交审批' : '确认'}
+      confirmLabel={review ? tr('提交审批') : tr('确认')}
       confirmDisabled={review !== undefined && review.note.trim() === ''}
       pending={pending}
       error={error}
@@ -74,8 +77,8 @@ export function SaveConfirm({
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">键名</th>
-              <th scope="col">改动</th>
+              <th scope="col">{tr('键名')}</th>
+              <th scope="col">{tr('改动')}</th>
             </tr>
           </thead>
           <tbody>
@@ -93,7 +96,7 @@ export function SaveConfirm({
         </table>
       </div>
       {review && (
-        <Field label="变更说明">
+        <Field label={tr('变更说明')}>
           {(f) => (
             <Textarea
               id={f.id}
@@ -108,14 +111,16 @@ export function SaveConfirm({
       )}
       {referenced.length > 0 && (
         <div className={styles.affected}>
-          <span className={layout.sectionLabel}>受影响的项目</span>
+          <span className={layout.sectionLabel}>{tr('受影响的项目')}</span>
           {referenced.map((i, idx) => {
             const refs = details[idx]?.data?.referrers;
             const projects = new Set(refs?.map((r) => r.project)).size;
             return (
               <div key={i.id} className={styles.affectedItem}>
                 <span className={styles.affectedText}>
-                  {refs ? `${i.key} 被 ${projects} 个项目引用` : `${i.key} 被 ${i.referrers} 处引用`}
+                  {refs
+                    ? tr('{key} 被 {projects} 个项目引用', { key: i.key, projects })
+                    : tr('{key} 被 {referrers} 处引用', { key: i.key, referrers: i.referrers })}
                 </span>
                 {refs?.map((r) => (
                   <RefLink

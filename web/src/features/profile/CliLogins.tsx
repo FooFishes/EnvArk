@@ -6,6 +6,7 @@ import {
   revokeCliLoginMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { CliDevice } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, layout, useToast } from '@/ui';
@@ -24,7 +25,7 @@ export function CliLogins() {
     onSuccess: () => {
       setRevoking(null);
       void qc.invalidateQueries({ queryKey: listCliLoginsQueryKey() });
-      toast('已吊销命令行登录');
+      toast(tr('已吊销命令行登录'));
     },
   });
 
@@ -40,24 +41,24 @@ export function CliLogins() {
     <section className={styles.devices} aria-labelledby={headingId}>
       <div className={styles.sectionHead}>
         <h2 id={headingId} className={styles.sectionTitle}>
-          命令行登录
+          {tr('命令行登录')}
         </h2>
-        <p className={styles.sectionHint}>通过 envark login 登录的设备</p>
+        <p className={styles.sectionHint}>{tr('通过 envark login 登录的设备')}</p>
       </div>
       <table className={layout.table}>
         <thead>
           <tr>
             <th scope="col" className={styles.colDevice}>
-              设备
+              {tr('设备')}
             </th>
             <th scope="col" className={styles.colTime}>
-              登录时间
+              {tr('登录时间')}
             </th>
             <th scope="col" className={styles.colTime}>
-              最近使用
+              {tr('最近使用')}
             </th>
             <th scope="col" className={styles.colAction}>
-              <span className="sr-only">操作</span>
+              <span className="sr-only">{tr('操作')}</span>
             </th>
           </tr>
         </thead>
@@ -75,7 +76,7 @@ export function CliLogins() {
               </td>
               <td className={styles.actionCell}>
                 <Button size="sm" variant="dangerText" onClick={() => setRevoking(d)}>
-                  吊销
+                  {tr('吊销')}
                 </Button>
               </td>
             </tr>
@@ -89,7 +90,6 @@ export function CliLogins() {
           )}
         </tbody>
       </table>
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {
@@ -98,9 +98,9 @@ export function CliLogins() {
             revoke.reset();
           }
         }}
-        title={`吊销 ${revoking?.name ?? ''} 的命令行登录？`}
-        description="吊销后该设备上的 envark 立即无法读取密钥，需重新执行 envark login"
-        confirmLabel="吊销"
+        title={tr('吊销 {name} 的命令行登录？', { name: revoking?.name ?? '' })}
+        description={tr('吊销后该设备上的 envark 立即无法读取密钥，需重新执行 envark login')}
+        confirmLabel={tr('吊销')}
         danger
         pending={revoke.isPending}
         error={revoke.error ? errorMessage(revoke.error) : undefined}

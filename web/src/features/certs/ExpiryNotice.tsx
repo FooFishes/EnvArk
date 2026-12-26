@@ -3,6 +3,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { IconButton, Reveal } from '@/ui';
 import { useCertsVisible } from './access';
 import styles from './Certs.module.css';
@@ -26,13 +27,17 @@ export function ExpiryNotice({ org }: { org: string }) {
   if (n === 0) return null;
   return (
     <Reveal show={!closing} onClosed={() => setClosed(true)}>
-      <section className={styles.notice} style={{ viewTransitionName: 'expiry' }} aria-label="证书到期提醒">
+      <section
+        className={styles.notice}
+        style={{ viewTransitionName: 'expiry' }}
+        aria-label={tr('证书到期提醒')}
+      >
         <Link to="/o/$org/certs" params={{ org }} search={{ filter: 'expiring' }}>
-          {n} 张证书即将到期
+          {tr('{n} 张证书即将到期', { n })}
         </Link>
         <span style={{ flex: 1 }} />
         <IconButton
-          label="关闭提醒"
+          label={tr('关闭提醒')}
           size="sm"
           onClick={() => {
             globalThis.sessionStorage?.setItem(key(org), '1');

@@ -8,6 +8,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Failure } from '@/api/gen/types.gen';
 import { hasCapability, permission } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { Reveal } from '@/ui';
 import styles from './Backup.module.css';
@@ -21,11 +22,14 @@ export function failureText(failures: Failure[]): string {
   const first = failures[0];
   if (!first) return '';
   const time = snapshotTime(first.started_at);
-  if (failures.every((f) => beforePush.has(f.error_code))) return `${time}，${messageFor(first.error_code)}`;
+  if (failures.every((f) => beforePush.has(f.error_code)))
+    return tr('{time}，{errorCode}', { time, errorCode: messageFor(first.error_code) });
   const byCause = new Map<string, string[]>();
   for (const f of failures) byCause.set(f.error_code, [...(byCause.get(f.error_code) ?? []), f.target_name]);
-  const parts = [...byCause].map(([code, names]) => `推送到 ${names.join('、')} 失败，${messageFor(code)}`);
-  return `${time} ${parts.join('；')}`;
+  const parts = [...byCause].map(([code, names]) =>
+    tr('推送到 {names} 失败，{code}', { names: names.join(tr('、')), code: messageFor(code) }),
+  );
+  return `${time} ${parts.join(tr('；'))}`;
 }
 
 /** Above every page, for whoever may see 备份与恢复: the latest snapshot failed. */
@@ -43,11 +47,11 @@ export function BackupFailureNotice({ org }: { org: string }) {
       <div role="alert" className={styles.notice}>
         <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
         <span className={styles.noticeText}>
-          <strong>最近一次快照失败：</strong>
+          <strong>{tr('最近一次快照失败：')}</strong>
           {failureText(data?.failures ?? [])}
         </span>
         <Link to="/o/$org/instance/backup" params={{ org }} className={styles.noticeLink}>
-          查看备份
+          {tr('查看备份')}
         </Link>
       </div>
     </Reveal>

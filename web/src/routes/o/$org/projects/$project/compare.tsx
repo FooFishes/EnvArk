@@ -3,6 +3,7 @@ import { ComparePage, type CompareSearch } from '@/features/history/ComparePage'
 import { readText } from '@/features/history/format';
 import { ProjectCrumbs } from '@/features/history/ProjectCrumbs';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/projects/$project/compare')({
   validateSearch: (s: Record<string, unknown>): CompareSearch => {
@@ -23,7 +24,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title={<ProjectCrumbs org={org} project={project} title="对比环境" />} />
+      <TopBar org={org} title={<ProjectCrumbs org={org} project={project} title={tr('对比环境')} />} />
       <ComparePage
         org={org}
         project={project}

@@ -2,9 +2,11 @@
  * Parts shared by the pages of limits and defaults: 组织设置 and the instance
  * page 全局上限与默认值.
  */
+
 import { X } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { useFlipChips } from '@/lib/flip';
 import { bytes } from '@/lib/format';
@@ -18,7 +20,7 @@ export const FILE_MAX = 100 * MiB;
 const MAX_REMINDERS = 10;
 /** The earliest reminder point the server accepts, in days before expiry. */
 const MAX_REMINDER_DAYS = 365;
-const reminderDaysProblem = `仅限 1 至 ${MAX_REMINDER_DAYS} 的整数`;
+const reminderDaysProblem = tr('仅限 1 至 {max} 的整数', { max: MAX_REMINDER_DAYS });
 
 /** MiB with up to four decimals, without trailing zeros. */
 export const toMiB = (n: number) => String(Number((n / MiB).toFixed(4)));
@@ -32,8 +34,8 @@ export function parseMiB(text: string): number | undefined {
 /** What is wrong with a typed file size limit; max is the largest the server accepts. */
 export function fileProblem(text: string, max = FILE_MAX): string | undefined {
   const n = parseMiB(text);
-  if (n === undefined) return '仅限数字';
-  if (n < FILE_MIN || n > max) return `超出 1 KiB 至 ${bytes(max)} 的范围`;
+  if (n === undefined) return tr('仅限数字');
+  if (n < FILE_MIN || n > max) return tr('超出 1 KiB 至 {max} 的范围', { max: bytes(max) });
   return undefined;
 }
 
@@ -43,7 +45,7 @@ export const sameDays = (a: number[], b: number[]) => {
   const y = sortDays(b);
   return x.length === y.length && x.every((d, i) => d === y[i]);
 };
-export const daysText = (days: number[]) => `${sortDays(days).join('、')} 天`;
+export const daysText = (days: number[]) => tr('{maxDays} 天', { maxDays: sortDays(days).join(tr('、')) });
 
 /** The server's error about the reminder points: the list, or one day of it (body.expiry_reminders[i]). */
 export function remindersFieldError(err: unknown): string | undefined {
@@ -94,7 +96,7 @@ export function Item({
           <label htmlFor={id} className={styles.label}>
             {label}
           </label>
-          {readOnly && <Tag variant="weak">只读</Tag>}
+          {readOnly && <Tag variant="weak">{tr('只读')}</Tag>}
         </span>
         <span id={hintId} className={styles.hint}>
           {hint}
@@ -111,7 +113,7 @@ export function Item({
       <div className={styles.itemAction}>
         {onReset && (
           <Button size="sm" disabled={resetDisabled} onClick={onReset}>
-            恢复默认
+            {tr('恢复默认')}
           </Button>
         )}
       </div>
@@ -154,18 +156,18 @@ export function DayList({
       {sorted.map((d) =>
         editable ? (
           <span key={d} className={styles.dayChip} data-flip={d}>
-            {d} 天
+            {tr('{maxDays} 天', { maxDays: d })}
             <button
               type="button"
               className={styles.remove}
-              aria-label={`移除 ${d} 天`}
+              aria-label={tr('移除 {d} 天', { d })}
               onClick={() => onChange(sorted.filter((x) => x !== d))}
             >
               <X size={12} strokeWidth={2.6} aria-hidden />
             </button>
           </span>
         ) : (
-          <Tag key={d}>{d} 天</Tag>
+          <Tag key={d}>{tr('{maxDays} 天', { maxDays: d })}</Tag>
         ),
       )}
       {editable && sorted.length < MAX_REMINDERS && (
@@ -175,8 +177,8 @@ export function DayList({
           data-flip="+add"
           inputMode="numeric"
           autoComplete="off"
-          aria-label="提前天数"
-          placeholder="天数"
+          aria-label={tr('提前天数')}
+          placeholder={tr('天数')}
           invalid={Boolean(problem)}
           value={draft}
           onChange={(e) => {

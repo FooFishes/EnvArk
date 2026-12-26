@@ -5,6 +5,7 @@ import { KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
 import { deletePolicyMutation, listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Policy } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { dateTime, untilLabel } from '@/lib/format';
 import {
   Button,
@@ -19,7 +20,7 @@ import {
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
-import { actionLabels, sentence, subjectTypeLabels } from './labels';
+import { actionLabels, subjectTypeLabels } from './labels';
 import styles from './Members.module.css';
 import { machineKindLabels } from './machines/labels';
 import { MachineLink } from './machines/MachineLink';
@@ -69,7 +70,7 @@ export function PolicyList({
         params={{ org }}
         className={buttonClass({ variant: 'primary', size })}
       >
-        新建路径策略
+        {tr('新建路径策略')}
       </Link>
     );
 
@@ -77,14 +78,14 @@ export function PolicyList({
     <MembersFrame
       org={org}
       current="policies"
-      label="路径策略"
-      action={edit ? data.policies.length > 0 && newButton('md') : <Tag variant="weak">只读</Tag>}
+      label={tr('路径策略')}
+      action={edit ? data.policies.length > 0 && newButton('md') : <Tag variant="weak">{tr('只读')}</Tag>}
     >
       {data.policies.length === 0 ? (
         <div className={styles.empty}>
           <EmptyState
             icon={<KeyRound size={22} strokeWidth={1.8} />}
-            title="暂无路径策略"
+            title={tr('暂无路径策略')}
             action={newButton('lg')}
           />
         </div>
@@ -92,12 +93,12 @@ export function PolicyList({
         <>
           <div className={styles.toolbar}>
             <label className="sr-only" htmlFor={filterId}>
-              筛选授权对象或项目
+              {tr('筛选授权对象或项目')}
             </label>
             <SearchInput
               id={filterId}
               className={styles.filter}
-              placeholder="筛选授权对象或项目"
+              placeholder={tr('筛选授权对象或项目')}
               autoComplete="off"
               value={text}
               onChange={(e) => {
@@ -109,48 +110,47 @@ export function PolicyList({
               pressed={!search.type}
               onClick={() => onSearchChange({ type: undefined, page: undefined })}
             >
-              全部（{matched.length}）
+              {tr('全部（{count}）', { count: matched.length })}
             </FilterChip>
             <FilterChip
               pressed={search.type === 'group'}
               onClick={() => onSearchChange({ type: 'group', page: undefined })}
             >
-              用户组（{groups.length}）
+              {tr('用户组（{count}）', { count: groups.length })}
             </FilterChip>
             <FilterChip
               pressed={search.type === 'user'}
               onClick={() => onSearchChange({ type: 'user', page: undefined })}
             >
-              用户（{users.length}）
+              {tr('用户（{count}）', { count: users.length })}
             </FilterChip>
             {(access.machines !== 'none' || machines.length > 0) && (
               <FilterChip
                 pressed={search.type === 'machine'}
                 onClick={() => onSearchChange({ type: 'machine', page: undefined })}
               >
-                机器身份（{machines.length}）
+                {tr('机器身份（{count}）', { count: machines.length })}
               </FilterChip>
             )}
           </div>
-
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table, styles.tallRows)}>
               <thead>
                 <tr>
                   <th scope="col" className={styles.w18}>
-                    授权对象
+                    {tr('授权对象')}
                   </th>
                   <th scope="col" className={styles.w16}>
-                    项目
+                    {tr('项目')}
                   </th>
                   <th scope="col" className={styles.w22}>
-                    授权范围
+                    {tr('授权范围')}
                   </th>
                   <th scope="col" className={styles.w36}>
-                    动作权限
+                    {tr('动作权限')}
                   </th>
                   <th scope="col" className={styles.w10}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 </tr>
               </thead>
@@ -175,7 +175,7 @@ export function PolicyList({
                             className={styles.meta}
                             title={p.expires_at ? dateTime(p.expires_at) : undefined}
                           >
-                            {`临时授权：${termLabel(p)}`}
+                            {tr('临时授权：{p}', { p: termLabel(p) })}
                           </span>
                         )}
                       </span>
@@ -183,7 +183,7 @@ export function PolicyList({
                     <td className={styles.right}>
                       {edit && (
                         <Button size="sm" variant="dangerText" onClick={() => setRevoking(p)}>
-                          收回
+                          {tr('收回')}
                         </Button>
                       )}
                     </td>
@@ -192,7 +192,7 @@ export function PolicyList({
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={5} className={styles.none}>
-                      没有匹配的路径策略
+                      {tr('没有匹配的路径策略')}
                     </td>
                   </tr>
                 )}
@@ -202,7 +202,6 @@ export function PolicyList({
           <Pager page={current} pages={pages} onPage={(page) => onSearchChange({ page })} />
         </>
       )}
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {
@@ -211,9 +210,9 @@ export function PolicyList({
             del.reset();
           }
         }}
-        title={revoking ? sentence('收回', revoking.subject.name, '的路径策略？') : ''}
+        title={revoking ? tr('收回{name}的路径策略？', { name: revoking.subject.name }) : ''}
         description={revoking ? revokeDescription(revoking) : undefined}
-        confirmLabel="收回"
+        confirmLabel={tr('收回')}
         danger
         pending={del.isPending}
         error={memberError(del.error)}
@@ -225,7 +224,7 @@ export function PolicyList({
             {
               onSuccess: () => {
                 setRevoking(null);
-                toast(sentence('已收回', name, '的路径策略'));
+                toast(tr('已收回{name}的路径策略', { name }));
               },
             },
           );
@@ -236,8 +235,13 @@ export function PolicyList({
 }
 
 function revokeDescription(p: Policy): string {
-  const actions = actionLabels(p.scope, p.actions).join('、');
-  return sentence(p.subject.name, '将失去', p.project.name, '中', p.scope, '的', actions, '权限。');
+  const actions = actionLabels(p.scope, p.actions).join(tr('、'));
+  return tr('{name}将失去{project}中{scope}的{actions}权限。', {
+    name: p.subject.name,
+    project: p.project.name,
+    scope: p.scope,
+    actions,
+  });
 }
 
 /** A temporary grant (临时授权) is taken back at its expiry or after one use. */
@@ -246,12 +250,14 @@ export const isTemporary = (p: Policy) => Boolean(p.expires_at) || p.single_use;
 /** When a temporary grant is taken back: 2 天后到期，单次有效. */
 export function termLabel(p: Policy): string {
   const parts = [];
-  if (p.expires_at) parts.push(`${untilLabel(p.expires_at)}到期`);
+  if (p.expires_at) parts.push(tr('{expiresAt}到期', { expiresAt: untilLabel(p.expires_at) }));
   if (p.single_use)
     parts.push(
-      p.objects !== undefined ? `单次有效，已使用 ${p.used?.length ?? 0} / ${p.objects}` : '单次有效',
+      p.objects !== undefined
+        ? tr('单次有效，已使用 {count} / {objects}', { count: p.used?.length ?? 0, objects: p.objects })
+        : tr('单次有效'),
     );
-  return parts.join('，');
+  return parts.join(tr('，'));
 }
 
 /** 用户组, 用户, or the kind of machine identity: AppRole, OIDC 信任规则. */

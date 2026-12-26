@@ -3,6 +3,7 @@ import { listIdentityProvidersOptions } from '@/api/gen/@tanstack/react-query.ge
 import { requireInstanceTab } from '@/features/instance/access';
 import { IdpPage } from '@/features/instance/idp/IdpPage';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/instance/idp')({
   beforeLoad: ({ context, params }) => requireInstanceTab(context.queryClient, params.org, 'idp'),
@@ -14,7 +15,7 @@ function Page() {
   const { org } = Route.useParams();
   return (
     <>
-      <TopBar org={org} title="实例设置" />
+      <TopBar org={org} title={tr('实例设置')} />
       <IdpPage org={org} />
     </>
   );

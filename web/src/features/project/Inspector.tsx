@@ -5,6 +5,7 @@ import { CornerDownRight, X } from 'lucide-react';
 import { useState } from 'react';
 import { getSecretOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, Secret, Version } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { relativeTime } from '@/lib/format';
 import { Button, EnvChip, IconButton, layout, Tag } from '@/ui';
 import { RefLink, Stamp } from './bits';
@@ -15,19 +16,19 @@ import type { Draft } from './staged';
 const SHOWN = 3;
 
 const typeLines: Record<Secret['value_type'], string> = {
-  text: '单行文本',
-  multiline: '多行文本',
-  file: '小型文件',
+  text: tr('单行文本'),
+  multiline: tr('多行文本'),
+  file: tr('小型文件'),
 };
 
 /** What a version did: 新增, 修改, 删除, 回滚, 改为引用, 转为本地值. */
 export function opLabel(v: Version, previous?: Version): string {
   if (v.op === 'update' && previous) {
-    if (v.ref_label && !previous.ref_label) return '改为引用';
-    if (!v.ref_label && previous.ref_label) return '转为本地值';
-    if (v.key !== previous.key && v.ref_label === previous.ref_label) return '改名';
+    if (v.ref_label && !previous.ref_label) return tr('改为引用');
+    if (!v.ref_label && previous.ref_label) return tr('转为本地值');
+    if (v.key !== previous.key && v.ref_label === previous.ref_label) return tr('改名');
   }
-  return { create: '新增', update: '修改', delete: '删除', rollback: '回滚' }[v.op];
+  return { create: tr('新增'), update: tr('修改'), delete: tr('删除'), rollback: tr('回滚') }[v.op];
 }
 
 interface InspectorProps {
@@ -77,27 +78,25 @@ export function Inspector({
   const staged = Boolean(draft);
 
   return (
-    <aside className={clsx(layout.island, styles.inspector)} aria-label="密钥详情">
+    <aside className={clsx(layout.island, styles.inspector)} aria-label={tr('密钥详情')}>
       <div className={styles.head}>
         <div className={styles.meta}>
           <EnvChip name={env.name} color={env.color} protectedEnv={env.protected} pill />
           <span className={styles.path}>{s.folder}</span>
-          <IconButton label="关闭" size="sm" className={styles.close} onClick={onClose}>
+          <IconButton label={tr('关闭')} size="sm" className={styles.close} onClick={onClose}>
             <X size={15} strokeWidth={2.2} aria-hidden />
           </IconButton>
         </div>
         <h2 className={styles.key}>{s.key}</h2>
         <div className={styles.typeLine}>
-          {s.ref ? '引用' : typeLines[s.value_type]}
-          {s.ref?.broken && <Tag variant="danger">来源已删除</Tag>}
+          {s.ref ? tr('引用') : typeLines[s.value_type]}
+          {s.ref?.broken && <Tag variant="danger">{tr('来源已删除')}</Tag>}
         </div>
       </div>
-
       <SecretValue org={org} secret={s} />
-
       {s.ref && (
         <section className={styles.section}>
-          <h3 className={layout.sectionLabel}>来源</h3>
+          <h3 className={layout.sectionLabel}>{tr('来源')}</h3>
           <RefLink
             org={org}
             project={s.ref.project}
@@ -108,21 +107,20 @@ export function Inspector({
             broken={s.ref.broken}
           />
           <dl className={styles.props}>
-            <dt>项目</dt>
+            <dt>{tr('项目')}</dt>
             <dd className={styles.mono}>{s.ref.project}</dd>
-            <dt>环境</dt>
+            <dt>{tr('环境')}</dt>
             <dd>
               <EnvChip name={s.ref.environment} color={colorOf(s.ref.project, s.ref.environment)} pill />
             </dd>
-            <dt>键名</dt>
+            <dt>{tr('键名')}</dt>
             <dd className={styles.mono}>{s.ref.key}</dd>
           </dl>
         </section>
       )}
-
       {latestSource && (
         <section className={styles.section}>
-          <h3 className={layout.sectionLabel}>来源的最近修改</h3>
+          <h3 className={layout.sectionLabel}>{tr('来源的最近修改')}</h3>
           <div className={styles.versionRow}>
             <span className={styles.versionMain}>
               <span className={styles.vnum}>v{latestSource.version}</span>
@@ -132,10 +130,9 @@ export function Inspector({
           </div>
         </section>
       )}
-
       {referrers.length > 0 && (
         <section className={styles.section}>
-          <h3 className={layout.sectionLabel}>被 {referrers.length} 处引用</h3>
+          <h3 className={layout.sectionLabel}>{tr('被 {count} 处引用', { count: referrers.length })}</h3>
           {shownReferrers.map((r) => (
             <div key={r.secret_id} className={styles.referrer}>
               <span className={styles.referrerHead}>
@@ -155,14 +152,13 @@ export function Inspector({
           ))}
           {referrers.length > SHOWN && !allReferrers && (
             <Button variant="link" className={styles.more} onClick={() => setAllReferrers(true)}>
-              全部 {referrers.length} 处
+              {tr('全部 {count} 处', { count: referrers.length })}
             </Button>
           )}
         </section>
       )}
-
       <section className={styles.section}>
-        <h3 className={layout.sectionLabel}>版本</h3>
+        <h3 className={layout.sectionLabel}>{tr('版本||many')}</h3>
         {versions.slice(0, SHOWN).map((v, i) => (
           <div key={v.version} className={styles.versionRow}>
             <span className={clsx(styles.versionMain, i > 0 && styles.older)}>
@@ -170,12 +166,12 @@ export function Inspector({
               <Stamp time={relativeTime(v.at)} by={v.by} />
             </span>
             {i === 0 ? (
-              <span className={layout.muted}>当前</span>
+              <span className={layout.muted}>{tr('当前')}</span>
             ) : (
               s.can.rollback &&
               v.op !== 'delete' && (
                 <Button variant="link" disabled={staged} onClick={() => onRollback(v)}>
-                  回滚到此版本
+                  {tr('回滚到此版本')}
                 </Button>
               )
             )}
@@ -183,33 +179,31 @@ export function Inspector({
         ))}
         {versions.length > SHOWN && (
           <Button variant="link" className={styles.more} onClick={onHistory}>
-            全部 {versions.length} 个版本
+            {tr('全部 {count} 个版本', { count: versions.length })}
           </Button>
         )}
       </section>
-
       {s.ref && s.can.write && !draft?.deleted && (
         <div className={styles.refActions}>
           <Button variant="secondary" onClick={onReplaceSource}>
-            更换来源
+            {tr('更换来源')}
           </Button>
           {!s.ref.broken && (
             <Button variant="secondary" onClick={onLocalize}>
-              转为本地值
+              {tr('转为本地值')}
             </Button>
           )}
         </div>
       )}
-
       {s.can.delete && (
         <div className={styles.foot}>
           {draft?.deleted ? (
             <Button variant="secondary" size="lg" onClick={onUndoDelete}>
-              撤销删除
+              {tr('撤销删除')}
             </Button>
           ) : (
             <Button variant="dangerText" size="lg" onClick={onDelete}>
-              删除
+              {tr('删除')}
             </Button>
           )}
         </div>

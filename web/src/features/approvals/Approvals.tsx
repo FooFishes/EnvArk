@@ -6,6 +6,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { listApprovalRequestsInfiniteOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { ApprovalRequestView } from '@/api/gen/types.gen';
 import { ListSearch, matchesFilter, useListState } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { useGlide } from '@/lib/glide';
 import { Button, EmptyState, layout, Tag } from '@/ui';
@@ -55,10 +56,12 @@ export function ApprovalsFrame({
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label={tabLabels[current]} data-surface>
       <div className={styles.frameHead}>
-        <nav className={styles.tabs} aria-label="审批">
+        <nav className={styles.tabs} aria-label={tr('审批')}>
           {approvalTabs(summary).map((t) => (
             <Tab key={t} org={org} tab={t} current={t === current}>
-              {t === 'pending' && summary?.pending ? `待审批（${summary.pending}）` : tabLabels[t]}
+              {t === 'pending' && summary?.pending
+                ? tr('待审批（{pending}）', { pending: summary.pending })
+                : tabLabels[t]}
             </Tab>
           ))}
         </nav>
@@ -71,9 +74,9 @@ export function ApprovalsFrame({
 }
 
 const empty: Record<'pending' | 'mine' | 'done', { title: string; text: string }> = {
-  pending: { title: '没有待审批的请求', text: '受审批保护的环境与签名密钥产生的请求显示在这里' },
-  mine: { title: '没有提交过请求', text: '修改受审批保护的环境后，提交的请求显示在这里' },
-  done: { title: '没有已处理的请求', text: '批准、拒绝、撤回与过期的请求显示在这里' },
+  pending: { title: tr('没有待审批的请求'), text: tr('受审批保护的环境与签名密钥产生的请求显示在这里') },
+  mine: { title: tr('没有提交过请求'), text: tr('修改受审批保护的环境后，提交的请求显示在这里') },
+  done: { title: tr('没有已处理的请求'), text: tr('批准、拒绝、撤回与过期的请求显示在这里') },
 };
 
 /** 待审批, 我提交的 or 已处理: the requests, newest first. */
@@ -108,32 +111,32 @@ export function RequestList({ org, view }: { org: string; view: 'pending' | 'min
 
   return (
     <>
-      <ListSearch label="搜索请求" value={search.q} onChange={search.setQuery} />
+      <ListSearch label={tr('搜索请求')} value={search.q} onChange={search.setQuery} />
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table)}>
           <thead>
             <tr>
               <th scope="col" className={styles.colNumber}>
-                编号
+                {tr('编号')}
               </th>
               <th scope="col" className={styles.colKind}>
-                类型
+                {tr('类型')}
               </th>
               <th scope="col" className={styles.colTarget}>
-                对象
+                {tr('对象')}
               </th>
-              <th scope="col">变更说明</th>
+              <th scope="col">{tr('变更说明')}</th>
               {view !== 'mine' && (
                 <th scope="col" className={styles.colWho}>
-                  提交人
+                  {tr('提交人')}
                 </th>
               )}
               <th scope="col" className={styles.colWhen}>
-                提交时间
+                {tr('提交时间')}
               </th>
               {view !== 'pending' && (
                 <th scope="col" className={styles.colStatus}>
-                  状态
+                  {tr('状态')}
                 </th>
               )}
             </tr>
@@ -172,7 +175,7 @@ export function RequestList({ org, view }: { org: string; view: 'pending' | 'min
       {list.hasNextPage && (
         <div className={styles.more}>
           <Button size="sm" pending={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-            加载更多
+            {tr('加载更多')}
           </Button>
         </div>
       )}

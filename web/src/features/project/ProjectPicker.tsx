@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { tr } from '@/i18n';
 import { Button, Menu, MenuCheckboxItem, MenuSeparator } from '@/ui';
 import styles from './ProjectPicker.module.css';
 
@@ -37,10 +38,10 @@ export function ProjectPicker({
 }) {
   const ticked = value.all ? projects : value.projects;
   const label = value.all
-    ? `全部项目（${projects.length}）`
+    ? tr('全部项目（{count}）', { count: projects.length })
     : ticked.length === 1
       ? ticked[0]
-      : `已选 ${ticked.length} 项`;
+      : tr('已选 {count} 项', { count: ticked.length });
   const toggle = (name: string, on: boolean) => {
     const next = on ? [...ticked, name] : ticked.filter((p) => p !== name);
     if (next.length === 0) return;
@@ -50,14 +51,14 @@ export function ProjectPicker({
   return (
     <Menu
       trigger={
-        <Button aria-label={`项目：${label}`} className={styles.picker}>
+        <Button aria-label={tr('项目：{label}', { label })} className={styles.picker}>
           <span className={styles.text}>{label}</span>
           <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
         </Button>
       }
     >
       <MenuCheckboxItem checked={value.all} onCheckedChange={(on) => on && onChange({ all: true })}>
-        全选
+        {tr('全选')}
       </MenuCheckboxItem>
       <MenuSeparator />
       {projects.map((p) => (

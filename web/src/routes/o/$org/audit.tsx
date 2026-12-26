@@ -4,6 +4,7 @@ import { AuditLog } from '@/features/audit/AuditLog';
 import { validateAuditSearch } from '@/features/audit/search';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/audit')({
   validateSearch: validateAuditSearch,
@@ -24,7 +25,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="审计日志" />
+      <TopBar org={org} title={tr('审计日志')} />
       <AuditLog
         org={org}
         search={search}

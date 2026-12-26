@@ -23,6 +23,7 @@ import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
 import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { hasCapability } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
 import styles from './AppShell.module.css';
@@ -74,7 +75,7 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
           <span className={styles.count} aria-hidden>
             <Count value={entry.count ?? 0} />
           </span>
-          <span className="sr-only">，{entry.count} 条待审批</span>
+          <span className="sr-only">{tr('，{count} 条待审批', { count: entry.count })}</span>
         </>
       )}
     </Link>
@@ -145,10 +146,16 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
 
   const base = `/o/${org}`;
   const entries: NavEntry[] = [
-    { to: `${base}/projects`, label: '密钥', icon: KeyRound, move: 'turn', visible: shown.has('projects') },
+    {
+      to: `${base}/projects`,
+      label: tr('密钥'),
+      icon: KeyRound,
+      move: 'turn',
+      visible: shown.has('projects'),
+    },
     {
       to: `${base}/certs`,
-      label: '证书',
+      label: tr('证书'),
       icon: FileBadge,
       visible: shown.has('certs'),
       also: [`${base}/ca`],
@@ -156,7 +163,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: shown.has('kms') },
     {
       to: `${base}/sync`,
-      label: '同步与轮换',
+      label: tr('同步与轮换'),
       icon: RefreshCw,
       move: 'spin',
       group: true,
@@ -164,7 +171,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     },
     {
       to: `${base}/approvals`,
-      label: '审批',
+      label: tr('审批'),
       icon: Stamp,
       move: 'press',
       visible: shown.has('approvals'),
@@ -172,27 +179,27 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     },
     {
       to: `${base}/audit`,
-      label: '审计日志',
+      label: tr('审计日志'),
       icon: ScrollText,
       move: 'unroll',
       visible: shown.has('audit'),
     },
     {
       to: `${base}/members`,
-      label: '成员与权限',
+      label: tr('成员与权限'),
       icon: Users,
       group: true,
       visible: shown.has('members'),
     },
     {
       to: `${base}/settings`,
-      label: '组织设置',
+      label: tr('组织设置'),
       icon: Building2,
       visible: shown.has('settings'),
     },
     {
       to: `${base}/instance`,
-      label: '实例设置',
+      label: tr('实例设置'),
       icon: Server,
       visible: shown.has('instance'),
     },
@@ -220,7 +227,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             data-open={navOpen || undefined}
             tabIndex={-1}
             aria-hidden={!navOpen}
-            aria-label="收起菜单"
+            aria-label={tr('收起菜单')}
             onClick={() => setNavOpen(false)}
           />
           <nav
@@ -228,7 +235,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             id="app-nav"
             className={`${styles.nav} ${layout.island}`}
             data-open={navOpen || undefined}
-            aria-label="菜单"
+            aria-label={tr('菜单')}
           >
             <Link to="/" className={styles.brand}>
               <Mark />

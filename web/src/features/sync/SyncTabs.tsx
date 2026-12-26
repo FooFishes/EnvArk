@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { useSyncTabs } from './access';
 import styles from './Sync.module.css';
@@ -52,28 +53,28 @@ export function SyncTabs({ org, current, projects }: { org: string; current: Syn
   const tabs = useSyncTabs(org);
   const db = tabs.databases || ['databases', 'rotations', 'credentials'].includes(current);
   return (
-    <nav className={styles.tabs} aria-label="同步与轮换">
+    <nav className={styles.tabs} aria-label={tr('同步与轮换')}>
       {(tabs.targets || current === 'targets') && (
         <Tab tab="targets" org={org} current={current === 'targets'}>
-          同步目标
+          {tr('同步目标')}
         </Tab>
       )}
       {db && (
         <>
           <Tab tab="databases" org={org} current={current === 'databases'} projects={projects}>
-            数据库
+            {tr('数据库')}
           </Tab>
           <Tab tab="rotations" org={org} current={current === 'rotations'} projects={projects}>
-            自动轮换
+            {tr('自动轮换||tab')}
           </Tab>
           <Tab tab="credentials" org={org} current={current === 'credentials'} projects={projects}>
-            动态凭据
+            {tr('动态凭据')}
           </Tab>
         </>
       )}
       {(tabs.gateways || current === 'gateways') && (
         <Tab tab="gateways" org={org} current={current === 'gateways'}>
-          内网网关
+          {tr('内网网关')}
         </Tab>
       )}
     </nav>

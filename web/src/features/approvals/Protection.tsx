@@ -8,6 +8,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { ListPager, ListSearch, matchesFilter, useListState } from '@/features/lists/list';
 import { paginate } from '@/features/members/ui';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import { ConfirmDialog, EnvChip, layout, Switch, Tag, useToast } from '@/ui';
@@ -33,7 +34,7 @@ export function Protection({ org }: { org: string }) {
   const { data } = useSuspenseQuery(getApprovalProtectionOptions({ path: { org } }));
   const settle = (what: string, on: boolean) => ({
     onSuccess: () => {
-      toast(`已${on ? '开启' : '关闭'} ${what} 的审批保护`);
+      toast(on ? tr('已开启 {what} 的审批保护', { what }) : tr('已关闭 {what} 的审批保护', { what }));
       void invalidateProtection(qc, org);
       // Environment pages show the 受保护 mark.
       void qc.invalidateQueries();
@@ -61,13 +62,13 @@ export function Protection({ org }: { org: string }) {
       <ConfirmDialog
         open={off !== undefined}
         onOpenChange={(o) => !o && setOff(undefined)}
-        title={`关闭 ${off?.name ?? ''} 的审批保护？`}
+        title={tr('关闭 {name} 的审批保护？', { name: off?.name ?? '' })}
         description={
           off?.kind === 'key'
-            ? '关闭后，使用这个密钥签名不再需要审批。'
-            : '关闭后，这个环境的改动不再需要审批，保存即生效。'
+            ? tr('关闭后，使用这个密钥签名不再需要审批。')
+            : tr('关闭后，这个环境的改动不再需要审批，保存即生效。')
         }
-        confirmLabel="关闭"
+        confirmLabel={tr('关闭||off')}
         danger
         onConfirm={() => {
           off?.run();
@@ -76,19 +77,19 @@ export function Protection({ org }: { org: string }) {
       />
       {!data.edit && (
         <div>
-          <Tag variant="weak">只读</Tag>
+          <Tag variant="weak">{tr('只读')}</Tag>
         </div>
       )}
-      <ListSearch label="搜索项目、环境或密钥" value={search.q} onChange={search.setQuery} />
-      <Section title="环境">
+      <ListSearch label={tr('搜索项目、环境或密钥')} value={search.q} onChange={search.setQuery} />
+      <Section title={tr('环境||many')}>
         <div className={styles.scroll}>
           <table className={clsx(layout.table, layout.dense, styles.items)}>
             <thead>
               <tr>
-                <th scope="col">项目</th>
-                <th scope="col">环境</th>
+                <th scope="col">{tr('项目')}</th>
+                <th scope="col">{tr('环境')}</th>
                 <th scope="col" className={styles.colStatus}>
-                  审批保护
+                  {tr('审批保护')}
                 </th>
               </tr>
             </thead>
@@ -105,7 +106,7 @@ export function Protection({ org }: { org: string }) {
                       <Switch
                         checked={e.protected}
                         disabled={!data.edit || env.isPending}
-                        label={<span className="sr-only">{name} 的审批保护</span>}
+                        label={<span className="sr-only">{tr('{name} 的审批保护', { name })}</span>}
                         onCheckedChange={(on) => {
                           const run = () =>
                             env.mutate(
@@ -128,7 +129,7 @@ export function Protection({ org }: { org: string }) {
           <ListPager page={envs.current} pages={envs.pages} onPage={envPage.setPage} />
         </div>
       </Section>
-      <Section title="KMS 签名密钥">
+      <Section title={tr('KMS 签名密钥')}>
         {data.kms_keys.length === 0 ? (
           <span className={styles.muted}>{EMPTY}</span>
         ) : (
@@ -136,11 +137,11 @@ export function Protection({ org }: { org: string }) {
             <table className={clsx(layout.table, layout.dense, styles.items)}>
               <thead>
                 <tr>
-                  <th scope="col">项目</th>
-                  <th scope="col">密钥</th>
-                  <th scope="col">算法</th>
+                  <th scope="col">{tr('项目')}</th>
+                  <th scope="col">{tr('密钥||kms')}</th>
+                  <th scope="col">{tr('算法')}</th>
                   <th scope="col" className={styles.colStatus}>
-                    审批保护
+                    {tr('审批保护')}
                   </th>
                 </tr>
               </thead>
@@ -156,7 +157,7 @@ export function Protection({ org }: { org: string }) {
                         <Switch
                           checked={k.protected}
                           disabled={!data.edit || key.isPending}
-                          label={<span className="sr-only">{name} 的审批保护</span>}
+                          label={<span className="sr-only">{tr('{name} 的审批保护', { name })}</span>}
                           onCheckedChange={(on) => {
                             const run = () =>
                               key.mutate(
