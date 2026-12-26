@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { recentProjects } from '@/features/project/recent';
 import { ORG, renderApp } from './testing';
 
 const slow = { timeout: 4000 };
@@ -35,6 +36,27 @@ describe('search', () => {
     const option = await within(list).findByRole('option', { name: /支付网关\s*payment-api/ }, slow);
     await user.click(option);
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/projects\/payment-api/));
+  });
+
+  it('opens nothing on Enter until the results for what is typed are there', async () => {
+    recentProjects.push(ORG, 'shared');
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: /搜索/ }, slow));
+    const dialog = await screen.findByRole('dialog', { name: '搜索' });
+    const box = within(dialog).getByLabelText('搜索');
+    // The project opened last is listed, and stays until the first answer.
+    await within(dialog).findByRole('option', { name: /共享凭据/ }, slow);
+    await user.type(box, '支付{Enter}');
+    expect(screen.getByRole('dialog', { name: '搜索' })).toBeTruthy();
+    // The same while an earlier answer is still listed.
+    await within(dialog).findByRole('option', { name: /支付网关/ }, slow);
+    await user.clear(box);
+    await user.type(box, '官网{Enter}');
+    expect(screen.getByRole('dialog', { name: '搜索' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`);
+    await within(dialog).findByRole('option', { name: /官网/ }, slow);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/\/projects\/web-app/));
   });
 
   it('groups projects and folders and says when nothing matches', async () => {

@@ -16,6 +16,7 @@ import { listProjectsOptions, searchOptions } from '@/api/gen/@tanstack/react-qu
 import type { SearchResult as Result } from '@/api/gen/types.gen';
 import { recentProjects } from '@/features/project/recent';
 import { projectTitle } from '@/features/project/title';
+import { isImeKey } from '@/lib/ime';
 import { Dialog } from '@/ui';
 import styles from './SearchDialog.module.css';
 
@@ -94,7 +95,7 @@ export function SearchDialog({
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const text = useSettled(q.trim());
-  const { data } = useQuery({
+  const { data, isPlaceholderData } = useQuery({
     ...searchOptions({ path: { org }, query: { q: text } }),
     enabled: open && text !== '',
     placeholderData: keepPreviousData,
@@ -113,6 +114,8 @@ export function SearchDialog({
           : [];
       });
   const matches = answered ? (data.results ?? []) : recent;
+  // What is listed answers what is typed now; until then Enter opens nothing.
+  const current = typed === '' || (answered && text === typed && !isPlaceholderData);
   const move = (by: number) => {
     const next = Math.max(0, Math.min(active + by, matches.length - 1));
     setActive(next);
@@ -174,12 +177,12 @@ export function SearchDialog({
             setActive(0);
           }}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
+            if (isImeKey(e)) return;
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
               move(e.key === 'ArrowDown' ? 1 : -1);
             }
-            if (e.key === 'Enter' && matches[active]) go(matches[active]);
+            if (e.key === 'Enter' && current && matches[active]) go(matches[active]);
           }}
         />
       </div>
