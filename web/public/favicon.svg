@@ -1,22 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>EnvArk</title>
+  <style>
+    .sky { stop-color: #94b4e4; }
+    .sky-low { stop-color: #6f97d2; }
+    .arch { fill: #cfe0f5; }
+    .arch-inner { fill: #e6f3e6; }
+    .water { fill: #6d99d1; }
+    .water-near { fill: #4a68a6; }
+    @media (prefers-color-scheme: dark) {
+      .sky { stop-color: #6688c6; }
+      .sky-low { stop-color: #43609f; }
+      .arch { fill: #b5d0ee; }
+      .arch-inner { fill: #dcf0df; }
+      .water { fill: #4f7cb8; }
+      .water-near { fill: #34457a; }
+    }
+  </style>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#6688c6"/>
-      <stop offset="1" stop-color="#43609f"/>
+      <stop class="sky"/>
+      <stop class="sky-low" offset="1"/>
     </linearGradient>
     <clipPath id="tile"><rect width="32" height="32" rx="9"/></clipPath>
   </defs>
   <g clip-path="url(#tile)">
     <path d="M0 0h32v32H0z" fill="url(#sky)"/>
-    <path d="M4.5 26V15.3a11.5 11.5 0 0 1 23 0v10.7z" fill="#b5d0ee"/>
-    <path d="M6.8 26V15.3a9.2 9.2 0 0 1 18.4 0v10.7z" fill="#dcf0df"/>
+    <path d="M4.5 26V15.3a11.5 11.5 0 0 1 23 0v10.7z" class="arch"/>
+    <path d="M6.8 26V15.3a9.2 9.2 0 0 1 18.4 0v10.7z" class="arch-inner"/>
     <path d="M9 26V15.3a7 7 0 0 1 14 0v10.7z" fill="#f6c765"/>
     <g fill="#fffaf0" stroke="#fffaf0" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.6 15.7 16 12.7l3.4 3" fill="none" stroke-width="1.9"/>
       <path d="M10.9 17.9c3.4.8 6.8.8 10.2 0-.2 3.3-2 5-5.1 5s-4.9-1.7-5.1-5z" stroke-width=".8"/>
     </g>
-    <path d="M0 22.6c5.5-2 10.5-1.4 16 0s10.5 1.4 16 0V32H0z" fill="#4f7cb8"/>
-    <path d="M0 25.6c5.5 1.4 10.5 1.4 16 0s10.5-1.4 16 0V32H0z" fill="#34457a"/>
+    <path d="M0 22.6c5.5-2 10.5-1.4 16 0s10.5 1.4 16 0V32H0z" class="water"/>
+    <path d="M0 25.6c5.5 1.4 10.5 1.4 16 0s10.5-1.4 16 0V32H0z" class="water-near"/>
   </g>
 </svg>
