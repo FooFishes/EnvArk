@@ -1,8 +1,9 @@
 /** English for texts used only in features/entry. */
 export const entry = {
   '（已完成）': ' (done)',
-  账号不能为空: 'An account is required',
-  密码不能为空: 'A password is required',
+  账号不能为空: 'Enter your username',
+  '账号||login': 'Username',
+  密码不能为空: 'Enter your password',
   '使用 {name} 登录': 'Log in with {name}',
   暂无组织: 'No organizations yet',
   新建实例: 'New instance',
@@ -14,7 +15,7 @@ export const entry = {
   管理员账号: 'Admin account',
   第一个组织: 'First organization',
   急救恢复卡: 'Recovery kit',
-  组织名称不能为空: 'An organization name is required',
+  组织名称不能为空: 'Enter an organization name',
   已完成初始化: 'Setup complete',
   初始化步骤: 'Setup steps',
   设置管理员账号: 'Set up the admin account',
@@ -32,7 +33,7 @@ export const entry = {
   上传快照包: 'Upload snapshot',
   上传急救恢复卡: 'Upload recovery kit',
   恢复数据: 'Restore data',
-  '快照包超过 {max} 的上限': 'The snapshot exceeds the limit of {max}',
+  '快照包超过 {max} 的上限': 'The snapshot is over the limit of {max}',
   恢复步骤: 'Restore steps',
   选择快照包: 'Choose a snapshot',
   快照包: 'Snapshot',
@@ -45,7 +46,7 @@ export const entry = {
   选择急救恢复卡: 'Choose a recovery kit',
   根密钥恢复码: 'Root key recovery code',
   '急救恢复卡上的根密钥恢复码，不区分大小写，可以省略分隔符':
-    'The root key recovery code on the recovery kit; case does not matter and separators can be left out',
+    'The root key recovery code on the recovery kit; case doesn’t matter and separators can be left out',
   '初始化源实例时下载的 envark-recovery-kit.txt':
     'The envark-recovery-kit.txt downloaded when the original instance was set up',
   '急救恢复卡，实例指纹 {fingerprint}': 'Recovery kit, instance fingerprint {fingerprint}',
@@ -71,18 +72,17 @@ export const entry = {
   写入数据: 'Write data',
   '用快照中的账号登录。原有的急救恢复卡继续有效。':
     'Log in with an account from the snapshot. The original recovery kit still works.',
-  '没有写入任何数据，可以重新选择文件。': 'Nothing was written. The files can be chosen again.',
+  '没有写入任何数据，可以重新选择文件。': 'Nothing was written. You can choose the files again.',
   身份提供方拒绝了登录: 'The identity provider denied the login',
   登录请求不完整: 'The login request is incomplete',
   返回登录: 'Back to login',
   正在完成登录: 'Completing login',
-  '账号或密码不正确，或账号不是实例管理员':
-    'Wrong account or password, or the account is not an instance admin',
+  '账号或密码不正确，或账号不是实例管理员': 'Incorrect username or password, or not an instance admin',
   解封: 'Unseal',
   '服务端处于封存状态。实例管理员登录后输入根密钥或分片。':
     'The server is sealed. Log in as an instance admin, then enter the root key or shares.',
-  分片不能为空: 'A share is required',
-  根密钥不能为空: 'The root key is required',
+  分片不能为空: 'Enter a share',
+  根密钥不能为空: 'Enter the root key',
   '服务端处于封存状态。每名实例管理员输入自己保管的分片。':
     'The server is sealed. Each instance admin enters the share they keep.',
   '服务端处于封存状态。输入根密钥后服务端开始提供服务。':

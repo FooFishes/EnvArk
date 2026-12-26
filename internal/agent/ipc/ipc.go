@@ -10,10 +10,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Operations.
@@ -38,6 +39,8 @@ type Request struct {
 	Op string `json:"op"`
 	// Dir is the project directory, for link, unlink and sync.
 	Dir string `json:"dir,omitempty"`
+	// Lang is the language of the terminal, which the answer is worded in.
+	Lang string `json:"lang,omitempty"`
 }
 
 // Response is envarkd's answer.
@@ -75,7 +78,7 @@ type LinkStatus struct {
 	// SecretsTarget; empty when the binding names none.
 	SecretsDir    string `json:"secrets_dir,omitempty"`
 	SecretsTarget string `json:"secrets_target,omitempty"`
-	// Credentials says what envarkd signs in with, e.g. 命令行登录 or AppRole.
+	// Credentials says what envarkd signs in with, e.g. command-line login or AppRole.
 	Credentials string     `json:"credentials,omitempty"`
 	Keys        int        `json:"keys"`
 	SyncedAt    *time.Time `json:"synced_at,omitempty"`
@@ -91,7 +94,7 @@ type LinkStatus struct {
 const MaxMessage = 1 << 20
 
 // ErrNotRunning means no envarkd answers on this computer.
-var ErrNotRunning = errors.New("envarkd is not running")
+var ErrNotRunning = i18n.NewError("envarkd is not running", "envarkd 没有运行")
 
 // Encode writes v as one line of JSON.
 func Encode(w io.Writer, v any) error {
@@ -129,6 +132,9 @@ func Decode(r *bufio.Reader, v any) error {
 
 // Call sends one request to envarkd and waits for the answer.
 func Call(ctx context.Context, req Request) (*Response, error) {
+	if req.Lang == "" {
+		req.Lang = string(i18n.Current())
+	}
 	conn, err := dial(ctx)
 	if err != nil {
 		return nil, err
@@ -142,7 +148,7 @@ func Call(ctx context.Context, req Request) (*Response, error) {
 	}
 	var res Response
 	if err := Decode(bufio.NewReader(conn), &res); err != nil {
-		return nil, fmt.Errorf("reading envarkd's answer: %w", err)
+		return nil, i18n.Errorf("can't read the answer of envarkd: %w", "无法读取 envarkd 的回应：%w", err)
 	}
 	return &res, nil
 }

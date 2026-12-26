@@ -134,7 +134,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 }
 
 const getUserByID = `-- name: GetUserByID :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject from users where id = $1
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -156,12 +156,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.UpdatedAt,
 		&i.IdpID,
 		&i.IdpSubject,
+		&i.Language,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject from users where lower(username) = lower($1::text)
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where lower(username) = lower($1::text)
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -183,6 +184,7 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.UpdatedAt,
 		&i.IdpID,
 		&i.IdpSubject,
+		&i.Language,
 	)
 	return i, err
 }

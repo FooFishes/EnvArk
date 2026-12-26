@@ -2,10 +2,11 @@ package commands
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/spf13/cobra"
 
@@ -21,12 +22,12 @@ type targetFlags struct {
 }
 
 func (t *targetFlags) register(cmd *cobra.Command, withEnv bool) {
-	cmd.Flags().StringVar(&t.org, "org", "", "组织标识（默认取 .envark.yaml 或 ENVARK_ORG；命令行登录只属于一个组织时可省略）")
-	cmd.Flags().StringVarP(&t.project, "project", "p", "", "项目名称（默认取 .envark.yaml）")
+	cmd.Flags().StringVar(&t.org, "org", "", i18n.T("Organization slug (default: .envark.yaml or ENVARK_ORG; optional when your login belongs to a single organization)", "组织标识（默认取 .envark.yaml 或 ENVARK_ORG；命令行登录只属于一个组织时可省略）"))
+	cmd.Flags().StringVarP(&t.project, "project", "p", "", i18n.T("Project name (default: .envark.yaml)", "项目名称（默认取 .envark.yaml）"))
 	if withEnv {
-		cmd.Flags().StringVarP(&t.env, "env", "e", "", "环境（默认取 .envark.yaml 的默认环境）")
+		cmd.Flags().StringVarP(&t.env, "env", "e", "", i18n.T("Environment (default: the one in .envark.yaml)", "环境（默认取 .envark.yaml 的默认环境）"))
 	}
-	cmd.Flags().StringVar(&t.folder, "folder", "", "只取该文件夹及其子文件夹中的键（默认取 .envark.yaml，否则 /）")
+	cmd.Flags().StringVar(&t.folder, "folder", "", i18n.T("Only the secrets in this folder and its subfolders (default: .envark.yaml, or /)", "只取该文件夹及其子文件夹中的键（默认取 .envark.yaml，否则 /）"))
 }
 
 // target merges .envark.yaml, ENVARK_ORG and the flags.
@@ -55,9 +56,9 @@ func (e *env) target(f *rootFlags, t *targetFlags) (*project.Config, error) {
 	}
 	switch {
 	case cfg.Project == "":
-		return nil, errors.New("没有项目：在已绑定的项目目录中执行，或用 --project 指定")
+		return nil, i18n.NewError("no project: run this in a linked project directory, or use --project", "没有项目：在已绑定的项目目录中执行，或用 --project 指定")
 	case cfg.Environment == "":
-		return nil, errors.New("没有环境：用 --env 指定")
+		return nil, i18n.NewError("no environment: use --env", "没有环境：用 --env 指定")
 	}
 	return cfg, nil
 }
@@ -70,14 +71,14 @@ func (e *env) orgFor(ctx context.Context, cfg *project.Config, c *api.Client, ki
 		return nil
 	}
 	if kind != creds.KindLogin {
-		return errors.New("没有组织：在已绑定的项目目录中执行，或用 --org 指定")
+		return i18n.NewError("no organization: run this in a linked project directory, or use --org", "没有组织：在已绑定的项目目录中执行，或用 --org 指定")
 	}
 	who, err := c.Whoami(ctx)
 	if err != nil {
 		return explain(err, nil)
 	}
 	if len(who.Orgs) != 1 {
-		return fmt.Errorf("用 --org 指定组织：%s", orgList(who.Orgs))
+		return i18n.Errorf("choose an organization with --org: %s", "用 --org 指定组织：%s", orgList(who.Orgs))
 	}
 	cfg.Org = who.Orgs[0].Slug
 	return nil
@@ -133,8 +134,8 @@ func (e *env) prepare(ctx context.Context, f *rootFlags, t *targetFlags) (*prepa
 
 // warn tells, on stderr, which keys did not become variables.
 func (e *env) warn(values *api.Values, vars runenv.Vars) {
-	for _, w := range runenv.Warnings(values.UnreadableKeys(), vars.Skipped, "未注入") {
-		fmt.Fprintf(e.stderr, "envark：%s\n", w)
+	for _, w := range runenv.Warnings(values.UnreadableKeys(), vars.Skipped, i18n.Textf("not injected", "未注入")) {
+		fmt.Fprintf(e.stderr, i18n.T("envark: %s\n", "envark：%s\n"), w)
 	}
 }
 
@@ -142,14 +143,18 @@ func (e *env) runCmd(f *rootFlags) *cobra.Command {
 	t := &targetFlags{}
 	cmd := &cobra.Command{
 		Use:   "run [flags] -- <cmd> [args...]",
-		Short: "把所选环境的密钥注入为环境变量并运行一条命令，返回命令的退出码",
-		Long: `只为一条命令注入环境变量，不需要 envarkd。
+		Short: i18n.T("Run a command with secrets as environment variables", "把所选环境的密钥注入为环境变量并运行一条命令，返回命令的退出码"),
+		Long: i18n.T(`Inject environment variables for a single command; envarkd is not needed.
+File values such as certificates are written to temporary files, with the variable holding
+the path; the files are deleted when the command ends.
+In CI, set ENVARK_SERVER and ENVARK_TOKEN (or ENVARK_CLIENT_ID and ENVARK_CLIENT_SECRET, or
+grant id-token: write in GitHub Actions).`, `只为一条命令注入环境变量，不需要 envarkd。
 文件类型的值（例如证书）写入临时文件，变量保存文件路径，命令结束后删除。
-CI 中设置 ENVARK_SERVER 与 ENVARK_TOKEN（或 ENVARK_CLIENT_ID 与 ENVARK_CLIENT_SECRET，或开启 GitHub Actions 的 id-token: write）即可使用。`,
+CI 中设置 ENVARK_SERVER 与 ENVARK_TOKEN（或 ENVARK_CLIENT_ID 与 ENVARK_CLIENT_SECRET，或开启 GitHub Actions 的 id-token: write）即可使用。`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() != 0 {
-				return errors.New("命令写在 -- 之后，例如 envark run -- npm start")
+				return i18n.NewError("put the command after --, e.g. envark run -- npm start", "命令写在 -- 之后，例如 envark run -- npm start")
 			}
 			p, err := e.prepare(cmd.Context(), f, t)
 			if err != nil {
@@ -159,7 +164,7 @@ CI 中设置 ENVARK_SERVER 与 ENVARK_TOKEN（或 ENVARK_CLIENT_ID 与 ENVARK_CL
 			env := runenv.Environ(os.Environ(), p.vars, creds.SecretVariables...)
 			code, err := runenv.Run(runenv.Command{Path: args[0], Args: args[1:], Env: env, Stdin: e.stdin, Stdout: e.stdout, Stderr: e.stderr})
 			if err != nil {
-				fmt.Fprintf(e.stderr, "envark: %v\n", err)
+				fmt.Fprintf(e.stderr, i18n.T("envark: %v\n", "envark：%v\n"), err)
 			}
 			return exitCode(code)
 		},
@@ -173,11 +178,11 @@ func (e *env) activateCmd(f *rootFlags) *cobra.Command {
 	var shell string
 	cmd := &cobra.Command{
 		Use:   "activate [env]",
-		Short: "开启带密钥的子 Shell，提示符显示项目与环境，exit 退出后清除临时文件",
+		Short: i18n.T("Open a subshell with the secrets of an environment", "开启带密钥的子 Shell，提示符显示项目与环境，exit 退出后清除临时文件"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if active := e.getenv(runenv.EnvActive); active != "" {
-				return fmt.Errorf("已在 %s 的 envark 会话中，先执行 exit 退出", active)
+				return i18n.Errorf("already in an envark session for %s; run exit to leave it first", "已在 %s 的 envark 会话中，先执行 exit 退出", active)
 			}
 			if len(args) == 1 {
 				t.env = args[0]
@@ -207,13 +212,13 @@ func (e *env) activateCmd(f *rootFlags) *cobra.Command {
 			}
 			vars := append(p.vars, dotenv.Var{Name: runenv.EnvActive, Value: label})
 			env := append(runenv.Environ(os.Environ(), vars, creds.SecretVariables...), plan.Env...)
-			fmt.Fprintf(e.stdout, "已进入 %s（%d 个键），执行 exit 退出\n", label, len(p.vars))
+			fmt.Fprintf(e.stdout, i18n.T("Entered %s with %s; run exit to leave\n", "已进入 %s（%s），执行 exit 退出\n"), label, secretCount(len(p.vars)))
 			code, err := runenv.Run(runenv.Command{Path: plan.Path, Args: plan.Args, Env: env, Stdin: e.stdin, Stdout: e.stdout, Stderr: e.stderr})
 			p.cleanup()
 			if err != nil {
-				return fmt.Errorf("无法启动 %s：%w", sh.Path, err)
+				return i18n.Errorf("can't start %s: %w", "无法启动 %s：%w", sh.Path, err)
 			}
-			fmt.Fprintf(e.stdout, "已退出 %s，临时文件已删除\n", label)
+			fmt.Fprintf(e.stdout, i18n.T("Left %s; temporary files deleted\n", "已退出 %s，临时文件已删除\n"), label)
 			if code != 0 {
 				return exitCode(code)
 			}
@@ -221,6 +226,6 @@ func (e *env) activateCmd(f *rootFlags) *cobra.Command {
 		},
 	}
 	t.register(cmd, false)
-	cmd.Flags().StringVar(&shell, "shell", "", "使用的 Shell：bash、zsh、fish、sh、pwsh 或 powershell（默认取 $SHELL，Windows 上为 PowerShell）")
+	cmd.Flags().StringVar(&shell, "shell", "", i18n.T("Shell to use: bash, zsh, fish, sh, pwsh or powershell (default: $SHELL, or PowerShell on Windows)", "使用的 Shell：bash、zsh、fish、sh、pwsh 或 powershell（默认取 $SHELL，Windows 上为 PowerShell）"))
 	return cmd
 }

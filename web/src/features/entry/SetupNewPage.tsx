@@ -161,7 +161,7 @@ export function SetupNewPage() {
                 {tr('设置管理员账号')}
               </h2>
               <Field
-                label={tr('账号')}
+                label={tr('账号||login')}
                 hint={messageFor('invalid_username')}
                 error={errors.username?.message}
               >

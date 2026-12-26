@@ -87,7 +87,7 @@ export function LoginPage({
           )}
           {sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>}
           <Field
-            label={tr('账号')}
+            label={tr('账号||login')}
             error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}
           >
             {({ id, describedBy, invalid }) => (

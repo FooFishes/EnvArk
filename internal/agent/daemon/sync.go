@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/FooFishes/EnvArk/internal/i18n"
+
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/dotenv"
@@ -36,7 +38,7 @@ func (d *Daemon) sync(ctx context.Context, l *link) error {
 // developer should know about the files written.
 type synced struct {
 	vars    int
-	notices []string
+	notices []i18n.Text
 }
 
 // syncLocked writes the files.
@@ -53,7 +55,7 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 		return synced{}, readFailed(err, cfg)
 	}
 	if d.isLocked() {
-		return synced{}, errors.New("系统已锁屏，解锁后重新写入密钥文件")
+		return synced{}, i18n.NewError("the screen is locked; secret files will be written again on unlock", "系统已锁屏，解锁后重新写入密钥文件")
 	}
 	filesDir := d.Store.Path(l.id, "files")
 	vars := runenv.FromValues(values.Values, filesDir)
@@ -89,7 +91,7 @@ func (d *Daemon) syncLocked(ctx context.Context, l *link) (synced, error) {
 		d.Log.Warn("keys without read access left out", "dir", l.dir, "count", len(values.Unreadable))
 	}
 	// envark link and envark status show these in the terminal.
-	notices = append(runenv.Warnings(values.UnreadableKeys(), vars.Skipped, "未写入 .env"), notices...)
+	notices = append(runenv.Warnings(values.UnreadableKeys(), vars.Skipped, i18n.Textf("not written to .env", "未写入 .env")), notices...)
 	return synced{vars: len(vars.Vars), notices: notices}, nil
 }
 
@@ -100,13 +102,13 @@ func readFailed(err error, cfg *project.Config) error {
 		return e
 	}
 	if errors.Is(err, creds.ErrNotLoggedIn) {
-		return usererr.Wrap(err, "没有登录或登录已失效：先执行 envark login")
+		return usererr.Wrap(err, "not logged in, or your login is no longer valid; run envark login first", "没有登录或登录已失效：先执行 envark login")
 	}
-	return usererr.Wrapf(err, "读取 %s/%s 环境失败：%v", cfg.Project, cfg.Environment, err)
+	return usererr.Wrapf(err, "reading environment %s/%s failed: %v", "读取 %s/%s 环境失败：%v", cfg.Project, cfg.Environment, err)
 }
 
 func writeFailed(err error) error {
-	return usererr.Wrapf(err, "写入密钥文件失败：%v", err)
+	return usererr.Wrapf(err, "writing the secret files failed: %v", "写入密钥文件失败：%v", err)
 }
 
 // composeDir is the store directory the project's secrets_dir links to.

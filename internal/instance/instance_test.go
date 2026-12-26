@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
@@ -40,10 +41,12 @@ func TestParseRecoveryCodeRejects(t *testing.T) {
 func TestRecoveryKitText(t *testing.T) {
 	k := crypto.NewKey()
 	at := time.Date(2026, 12, 11, 8, 30, 0, 0, time.UTC)
-	text := RecoveryKitText("ab12-cd34", k, at)
-	for _, want := range []string{"ab12-cd34", FormatRecoveryCode(k), "2026-12-11T08:30:00Z"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("recovery kit lacks %q:\n%s", want, text)
+	for l, title := range map[i18n.Lang]string{i18n.English: "EnvArk recovery kit", i18n.Chinese: "EnvArk 急救恢复卡"} {
+		text := RecoveryKitText(l, "ab12-cd34", k, at)
+		for _, want := range []string{title, "ab12-cd34", FormatRecoveryCode(k), "2026-12-11T08:30:00Z"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("recovery kit lacks %q:\n%s", want, text)
+			}
 		}
 	}
 }

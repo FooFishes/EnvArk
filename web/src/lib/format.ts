@@ -4,6 +4,11 @@ import { tr } from '@/i18n';
 /** Empty values are shown as an em dash. */
 export const EMPTY = '—';
 
+/** Who made a change. The server names automatic rotation in English; earlier versions did in Chinese. */
+export function actorName(name: string): string {
+  return name === 'Automatic rotation' || name === '自动轮换' ? tr('自动轮换') : name;
+}
+
 /** Relative time: 刚刚, 5 分钟前, 3 小时前, 3 天前, then a date. */
 export function relativeTime(iso: string | Date | null | undefined, now = new Date()): string {
   if (!iso) return EMPTY;

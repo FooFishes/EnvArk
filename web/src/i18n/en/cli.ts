@@ -1,6 +1,6 @@
 /** English for texts used only in features/cli. */
 export const cli = {
-  '短码为 8 位字母': 'Codes have 8 letters',
+  '短码为 8 位字母': 'The code is 8 letters long',
   输入终端显示的短码: 'Enter the code shown in the terminal',
   '8 位字母，例如 WDJB-MJHT': '8 letters, such as WDJB-MJHT',
   继续: 'Continue',

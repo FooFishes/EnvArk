@@ -8,7 +8,7 @@ import { tr } from '@/i18n';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
-import { LanguageChoices } from './LanguageMenu';
+import { LanguageItem } from './LanguageMenu';
 import { useOffline } from './offline';
 import { SearchDialog } from './SearchDialog';
 import { VersionNotice } from './VersionNotice';
@@ -128,8 +128,7 @@ export function TopBar({ org, title }: TopBarProps) {
           <MenuItem onClick={() => navigate({ to: '/o/$org/profile', params: { org } })}>
             {tr('个人设置')}
           </MenuItem>
-          <MenuSeparator />
-          <LanguageChoices />
+          <LanguageItem />
           <MenuSeparator />
           <MenuItem onClick={() => logout.mutate({})}>{tr('退出登录')}</MenuItem>
         </Menu>

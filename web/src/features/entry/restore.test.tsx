@@ -109,6 +109,15 @@ describe('从快照恢复', () => {
     expect(screen.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
   });
 
+  it('reads a kit written in English', async () => {
+    const { user } = open();
+    await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    const kit = `EnvArk recovery kit\n\nInstance fingerprint    ${FINGERPRINT}\nRoot key recovery code  ${CODE}\n`;
+    await user.upload(await screen.findByLabelText('急救恢复卡'), new File([kit], 'envark-recovery-kit.txt'));
+    expect(await screen.findByText(`急救恢复卡，实例指纹 ${FINGERPRINT}`)).toBeTruthy();
+  });
+
   it('rejects a kit that is not one, or one of another instance', async () => {
     const { user } = open();
     await user.upload(await screen.findByLabelText('快照包'), snapshotFile());

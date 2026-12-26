@@ -12,7 +12,7 @@ export { styles as entryStyles };
 
 /**
  * A page outside the organization shell: one centered island on the ground.
- * `language` adds the language menu below it, only where loading the page
+ * `language` adds the language menu in the top corner, only where loading the page
  * again loses nothing: not in a flow of steps or on an opened share link.
  */
 export function EntryPage({
@@ -26,6 +26,11 @@ export function EntryPage({
 }) {
   return (
     <div className={styles.page}>
+      {language && (
+        <div className={styles.language}>
+          <LanguageMenu />
+        </div>
+      )}
       <VersionNotice />
       {/* The card is centered: a step or an error that changes its height would move all of it at once. */}
       <main ref={followHeight} className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
@@ -35,7 +40,6 @@ export function EntryPage({
         </div>
         {children}
       </main>
-      {language && <LanguageMenu />}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
 import type { HistoryEntry, HistoryItem } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
-import { dateTimeSeconds, EMPTY, keyPath } from '@/lib/format';
+import { actorName, dateTimeSeconds, EMPTY, keyPath } from '@/lib/format';
 import { Button, EmptyState, EnvChip, layout, SearchInput } from '@/ui';
 import { FolderSelect } from './FolderSelect';
 import { matches, opLabels, pointInTime } from './format';
@@ -201,7 +201,7 @@ function Batch({
         return (
           <tr key={id}>
             <td className={h.when}>{first && <When entry={entry} />}</td>
-            <td className={h.by}>{first && entry.by}</td>
+            <td className={h.by}>{first && actorName(entry.by)}</td>
             {'item' in line ? (
               <>
                 <td className={s.key} title={keyPath(line.item.folder, line.item.key)}>

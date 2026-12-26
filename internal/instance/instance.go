@@ -27,6 +27,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
@@ -144,23 +145,37 @@ func (s *Service) recoveryKit(ctx context.Context, _ *struct{}) (*RecoveryKitOut
 	out.Body.SetupID = id
 	out.Body.Fingerprint = fp
 	out.Body.FileName = "envark-recovery-kit.txt"
-	out.Body.Content = RecoveryKitText(fp, recovery, time.Now())
+	out.Body.Content = RecoveryKitText(i18n.FromContext(ctx), fp, recovery, time.Now())
 	return out, nil
 }
 
-// RecoveryKitText renders the recovery kit file.
-func RecoveryKitText(fingerprint string, recovery crypto.Key, at time.Time) string {
-	code := FormatRecoveryCode(recovery)
-	return strings.Join([]string{
-		"EnvArk 急救恢复卡",
-		"",
-		"实例指纹      " + fingerprint,
-		"根密钥恢复码  " + code,
-		"生成时间      " + at.UTC().Format(time.RFC3339),
-		"",
-		"在新实例的初始化页面选择「从快照恢复」时，上传快照包与本文件。",
-		"",
-	}, "\n")
+// The lines of a recovery kit that are read back, in each language a kit
+// may be written in.
+var (
+	KitFingerprintLabels = []string{"Instance fingerprint", "实例指纹"}
+	KitCodeLabels        = []string{"Root key recovery code", "根密钥恢复码"}
+)
+
+// RecoveryKitText renders the recovery kit file in the language l. A kit
+// restores an instance whatever its language.
+func RecoveryKitText(l i18n.Lang, fingerprint string, recovery crypto.Key, at time.Time) string {
+	code, time := FormatRecoveryCode(recovery), at.UTC().Format(time.RFC3339)
+	return i18n.In(l, `EnvArk recovery kit
+
+Instance fingerprint    `+fingerprint+`
+Root key recovery code  `+code+`
+Generated               `+time+`
+
+To restore: on the setup page of a new instance, choose “Restore from a snapshot”,
+then upload the snapshot and this file.
+`, `EnvArk 急救恢复卡
+
+实例指纹      `+fingerprint+`
+根密钥恢复码  `+code+`
+生成时间      `+time+`
+
+在新实例的初始化页面选择「从快照恢复」时，上传快照包与本文件。
+`)
 }
 
 var recoveryEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)

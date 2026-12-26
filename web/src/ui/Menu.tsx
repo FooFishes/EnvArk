@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import clsx from 'clsx';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import styles from './Menu.module.css';
 
@@ -92,23 +92,17 @@ export function MenuCheckboxItem({
   );
 }
 
-/** A labelled group of which exactly one item is chosen, such as the language. */
-export function MenuChoices<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
+interface ChoicesProps<T extends string> {
   label: string;
   value: T;
   options: { id: T; name: string }[];
   onChange: (value: T) => void;
-}) {
+}
+
+/** Items of which exactly one is chosen, such as the language; each option is named in its own language. */
+export function MenuChoices<T extends string>({ label, value, options, onChange }: ChoicesProps<T>) {
   return (
     <BaseMenu.RadioGroup value={value} onValueChange={(v) => onChange(v as T)} aria-label={label}>
-      <div className={styles.label} aria-hidden>
-        {label}
-      </div>
       {options.map((o) => (
         <BaseMenu.RadioItem key={o.id} value={o.id} className={styles.item} lang={o.id} closeOnClick>
           {o.name}
@@ -116,6 +110,26 @@ export function MenuChoices<T extends string>({
         </BaseMenu.RadioItem>
       ))}
     </BaseMenu.RadioGroup>
+  );
+}
+
+/** One line of a menu that names a setting and its current choice; the choices open beside it. */
+export function MenuChoiceItem<T extends string>(props: ChoicesProps<T>) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger className={styles.item}>
+        {props.label}
+        <span className={styles.value}>{props.options.find((o) => o.id === props.value)?.name}</span>
+        <ChevronRight size={14} strokeWidth={2.2} className={styles.more} aria-hidden />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner sideOffset={8} alignOffset={-6} style={{ zIndex: 50 }}>
+          <BaseMenu.Popup className={clsx(styles.popup, styles.submenu)}>
+            <MenuChoices {...props} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
   );
 }
 

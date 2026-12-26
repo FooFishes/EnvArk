@@ -7,7 +7,7 @@ import { server } from '@/test/setup';
 import { ORG, renderApp } from './testing';
 
 describe('shell', () => {
-  it('opens the user menu with name, email and the two entries', async () => {
+  it('opens the user menu with name, email, settings, language and logout', async () => {
     const { user, router } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('button', { name: '用户菜单' }));
     const menu = await screen.findByRole('menu');
@@ -17,9 +17,20 @@ describe('shell', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['个人设置', '退出登录']);
+    ).toEqual(['个人设置', '语言简体中文', '退出登录']);
     await user.click(within(menu).getByRole('menuitem', { name: '个人设置' }));
     expect(router.state.location.pathname).toBe(`/o/${ORG}/profile`);
+  });
+
+  it('offers the languages from the user menu', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: '用户菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^语言/ }));
+    const options = await screen.findAllByRole('menuitemradio');
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-checked')])).toEqual([
+      ['简体中文', 'true'],
+      ['English', 'false'],
+    ]);
   });
 
   it('logs out to the login page without a way back into the console', async () => {

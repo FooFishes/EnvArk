@@ -152,7 +152,7 @@ type CreatePolicyInput struct {
 		SubjectType string   `json:"subject_type" enum:"user,group,machine" doc:"machine: an AppRole or an OIDC trust rule"`
 		SubjectID   string   `json:"subject_id"`
 		Project     string   `json:"project" doc:"Project name"`
-		Scope       string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:<key name> for the project's KMS keys; cert:* or cert:<name> for its certificates"`
+		Scope       string   `json:"scope" doc:"environment:path, e.g. prod:/ai/* or *:/*; kms:* or kms:<key name> for the project's KMS keys; cert:* or cert:<name> for its certificates"`
 		Actions     []string `json:"actions" minItems:"1" doc:"list, read, write, delete, rollback; for kms scopes sign, crypt, manage; for cert scopes view, private_key, manage"`
 		// A temporary grant (临时授权) has an expiry, is used once, or both.
 		ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"Take the grant back at this time; must be in the future"`
@@ -306,7 +306,7 @@ func (s *Service) checkScope(ctx context.Context, project *gen.Project, envs []s
 	scope, err := policy.ParseScope(raw)
 	switch {
 	case err != nil:
-		return "", "", []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", "环境:路径, e.g. prod:/ai/*")}, nil
+		return "", "", []apierr.FieldError{apierr.Field("body.scope", "invalid_scope", "environment:path, e.g. prod:/ai/*")}, nil
 	case project != nil && scope.Env != "*" && !slices.Contains(envs, scope.Env):
 		return "", "", []apierr.FieldError{apierr.Field("body.scope", "environment_not_found", "no such environment in the project")}, nil
 	}
@@ -381,7 +381,7 @@ func (s *Service) deletePolicy(ctx context.Context, in *PolicyPath) (*struct{}, 
 type ScopePreviewInput struct {
 	Org     string `path:"org"`
 	Project string `query:"project" required:"true" doc:"Project name"`
-	Scope   string `query:"scope" required:"true" doc:"环境:路径"`
+	Scope   string `query:"scope" required:"true" doc:"environment:path"`
 }
 
 // ScopeMatch is one key a scope matches.
@@ -417,7 +417,7 @@ func (s *Service) previewScope(ctx context.Context, in *ScopePreviewInput) (*Sco
 	}
 	scope, err := policy.ParseScope(in.Scope)
 	if err != nil {
-		return nil, apierr.Invalid(apierr.Field("query.scope", "invalid_scope", "环境:路径, e.g. prod:/ai/*"))
+		return nil, apierr.Invalid(apierr.Field("query.scope", "invalid_scope", "environment:path, e.g. prod:/ai/*"))
 	}
 	keys, err := s.DB.ListProjectLiveKeys(ctx, project.ID)
 	if err != nil {

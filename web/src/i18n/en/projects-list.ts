@@ -1,10 +1,10 @@
 /** English for texts used only in features/projects-list. */
 export const projectsList = {
-  项目名称不能为空: 'A project name is required',
-  '项目名称最多 64 个字符': 'Project names have at most 64 characters',
-  标识符不能为空: 'An identifier is required',
-  '标识符最多 63 个字符': 'Identifiers have at most 63 characters',
-  '说明最多 500 个字符': 'Descriptions have at most 500 characters',
+  项目名称不能为空: 'Enter a project name',
+  '项目名称最多 64 个字符': 'Use at most 64 characters',
+  标识符不能为空: 'Enter an identifier',
+  '标识符最多 63 个字符': 'Use at most 63 characters',
+  '说明最多 500 个字符': 'Use at most 500 characters',
   '已新建项目 {displayName}': 'Created project {displayName}',
   '环境 {name} 已存在': 'Environment {name} already exists',
   '最多 {max} 个环境': 'At most {max} environments',

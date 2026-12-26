@@ -215,7 +215,7 @@ func TestIntegrationSecretsAndMembers(t *testing.T) {
 		Content string `json:"content"`
 	}
 	alice.must("POST", "/setup/recovery-kit", nil, &kit)
-	if !strings.Contains(kit.Content, "根密钥恢复码") {
+	if !strings.Contains(kit.Content, "Root key recovery code") {
 		t.Fatalf("recovery kit lacks the recovery code:\n%s", kit.Content)
 	}
 	alice.must("POST", "/setup", map[string]any{

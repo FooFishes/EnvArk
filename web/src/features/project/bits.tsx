@@ -4,6 +4,7 @@ import { CornerDownRight } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
+import { actorName } from '@/lib/format';
 import { layout } from '@/ui';
 import styles from './bits.module.css';
 
@@ -99,7 +100,7 @@ export function Stamp({ time, by }: { time: string; by: string }) {
   return (
     <span className={styles.stamp}>
       {time}
-      <span className={layout.by}>{by}</span>
+      <span className={layout.by}>{actorName(by)}</span>
     </span>
   );
 }

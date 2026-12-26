@@ -6,7 +6,7 @@ import { type MouseEvent, useId, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { projectMatches, projectTitle } from '@/features/project/title';
 import { tr } from '@/i18n';
-import { EMPTY, relativeTime } from '@/lib/format';
+import { actorName, EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, EnvChip, layout, SearchInput, Tag } from '@/ui';
 import { sortEnvironments } from './envOrder';
@@ -139,7 +139,7 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
                   {p.last_change ? (
                     <>
                       {relativeTime(p.last_change.at)}
-                      <span className={layout.by}>{p.last_change.by}</span>
+                      <span className={layout.by}>{actorName(p.last_change.by)}</span>
                     </>
                   ) : (
                     <span className={layout.muted}>{EMPTY}</span>

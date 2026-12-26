@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/notify"
 )
@@ -45,9 +46,13 @@ func TestReminderEvent(t *testing.T) {
 	if ev := (&Scheduler{}).event(r, 7, now); ev.URL != "" {
 		t.Fatalf("url %q", ev.URL)
 	}
-	subject, text := ReminderMail(s.event(r, 7, now))
+	subject, text := ReminderMail(i18n.Chinese, s.event(r, 7, now))
 	if subject != "证书 web/api-example-com 将在 7 天后到期" || !strings.Contains(text, "https://envark.example.com/o/k7m2xq9p/certs/web/api-example-com") || !strings.Contains(text, "CN=api.example.com") {
 		t.Fatalf("mail %q %q", subject, text)
+	}
+	subject, text = ReminderMail(i18n.English, s.event(r, 7, now))
+	if subject != "Certificate web/api-example-com expires in 7 days" || !strings.Contains(text, "View the certificate: https://envark.example.com/") {
+		t.Fatalf("mail in English %q %q", subject, text)
 	}
 }
 

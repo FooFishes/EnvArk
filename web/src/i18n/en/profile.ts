@@ -20,12 +20,12 @@ export const profile = {
     'It can no longer be used for two-factor authentication or to verify your identity',
   '距上次验证已超过 10 分钟，解绑 Passkey {name} 前需重新验证':
     'It has been more than 10 minutes since you last verified. Verify again to remove passkey {name}',
-  '用于区分多个 Passkey，如 MacBook Pro': 'Tells your passkeys apart, such as MacBook Pro',
+  '用于区分多个 Passkey，如 MacBook Pro': 'Helps you tell your passkeys apart, such as MacBook Pro',
   '点击添加后，按浏览器的提示创建 Passkey。':
     'Click Add, then follow the browser’s prompts to create the passkey.',
-  当前密码不能为空: 'The current password is required',
-  两次输入的密码不一致: 'The passwords do not match',
-  当前密码不正确: 'The current password is wrong',
+  当前密码不能为空: 'Enter your current password',
+  两次输入的密码不一致: 'The passwords don’t match',
+  当前密码不正确: 'Your current password is incorrect',
   已修改密码: 'Password changed',
   修改密码: 'Change password',
   当前密码: 'Current password',
@@ -42,7 +42,7 @@ export const profile = {
   解绑后登录不再需要验证码: 'Logging in will no longer ask for a code',
   '距上次验证已超过 10 分钟，解绑 TOTP 前需重新验证':
     'It has been more than 10 minutes since you last verified. Verify again to remove TOTP',
-  '仅限 6 位数字': '6 digits only',
+  '仅限 6 位数字': 'Enter the 6 digits',
   '绑定 TOTP': 'Set up TOTP',
   'TOTP 二维码': 'TOTP QR code',
   '密钥||totp': 'Secret key',

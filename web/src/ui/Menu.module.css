@@ -165,9 +165,19 @@
   display: inline-flex;
 }
 
-/* The name of a group of choices, above them. */
-.label {
-  padding: var(--space-6) var(--space-10) var(--space-4);
+/* The current choice of a setting, at the end of its line. */
+.value {
+  margin-left: auto;
+  padding-left: var(--space-20);
   color: var(--ink-3);
-  font: var(--text-label);
+}
+
+.more {
+  flex: none;
+  margin-left: calc(-1 * var(--space-4));
+  color: var(--ink-4);
+}
+
+.submenu {
+  min-width: 160px;
 }

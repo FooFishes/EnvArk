@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getMeOptions, getMetaOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { hasCapability } from '@/features/session/session';
+import { LanguageSelect } from '@/features/shell/LanguageMenu';
 import { tr } from '@/i18n';
 import { layout, Tag } from '@/ui';
 import { CliLogins } from './CliLogins';
@@ -35,6 +36,14 @@ export function Profile() {
         <div className={styles.accountRow}>
           <dt>{tr('邮箱')}</dt>
           <EmailSetting />
+        </div>
+        <div className={styles.accountRow}>
+          <dt>
+            <label htmlFor="profile-language">{tr('语言')}</label>
+          </dt>
+          <dd>
+            <LanguageSelect id="profile-language" />
+          </dd>
         </div>
       </dl>
       <div className={styles.columns}>

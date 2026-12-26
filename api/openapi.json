@@ -612,7 +612,7 @@
             "type": "boolean"
           },
           "pending": {
-            "description": "Requests waiting for a decision; 0 without the 审批请求 permission",
+            "description": "Requests waiting for a decision; 0 without the Approve requests permission",
             "format": "int64",
             "type": "integer"
           },
@@ -2445,7 +2445,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:\u003ckey name\u003e for the project's KMS keys; cert:* or cert:\u003cname\u003e for its certificates",
+            "description": "environment:path, e.g. prod:/ai/* or *:/*; kms:* or kms:\u003ckey name\u003e for the project's KMS keys; cert:* or cert:\u003cname\u003e for its certificates",
             "type": "string"
           },
           "single_use": {
@@ -3662,7 +3662,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "description": "Shown on the login page as Log in with \u003cname\u003e",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
@@ -4493,7 +4493,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           }
         },
@@ -5346,7 +5346,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           },
           "single_use": {
@@ -5410,7 +5410,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           },
           "single_use": {
@@ -7149,6 +7149,22 @@
         ],
         "type": "object"
       },
+      "SetLanguageInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "en",
+              "zh-CN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "type": "object"
+      },
       "SetupAdmin": {
         "additionalProperties": false,
         "properties": {
@@ -7332,7 +7348,7 @@
         "additionalProperties": false,
         "properties": {
           "device_name": {
-            "description": "Shown on the confirmation page and in 个人设置; envark sends the host name. At most 64 characters.",
+            "description": "Shown on the confirmation page and in the personal settings; envark sends the host name. At most 64 characters.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
@@ -8716,7 +8732,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "description": "Shown on the login page as Log in with \u003cname\u003e",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
@@ -8973,6 +8989,14 @@
           },
           "is_instance_admin": {
             "type": "boolean"
+          },
+          "language": {
+            "description": "The language of the console and of mails; absent until one is set",
+            "enum": [
+              "en",
+              "zh-CN"
+            ],
+            "type": "string"
           },
           "passkey_enabled": {
             "description": "At least one Passkey is bound",
@@ -11450,6 +11474,45 @@
         ]
       }
     },
+    "/api/v1/me/language": {
+      "put": {
+        "operationId": "setLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguageInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Set the language of the console and of mails",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/passkeys": {
       "get": {
         "operationId": "listPasskeys",
@@ -12333,13 +12396,13 @@
             }
           },
           {
-            "description": "pending and done need the 审批请求 permission",
+            "description": "pending and done need the Approve requests permission",
             "explode": false,
             "in": "query",
             "name": "view",
             "schema": {
               "default": "pending",
-              "description": "pending and done need the 审批请求 permission",
+              "description": "pending and done need the Approve requests permission",
               "enum": [
                 "pending",
                 "done",
@@ -14118,7 +14181,7 @@
             "cli": []
           }
         ],
-        "summary": "Rotate now (立即轮换)",
+        "summary": "Rotate now",
         "tags": [
           "databases"
         ]
@@ -19340,13 +19403,13 @@
             }
           },
           {
-            "description": "环境:路径",
+            "description": "environment:path",
             "explode": false,
             "in": "query",
             "name": "scope",
             "required": true,
             "schema": {
-              "description": "环境:路径",
+              "description": "environment:path",
               "type": "string"
             }
           }
@@ -20299,7 +20362,7 @@
             "cli": []
           }
         ],
-        "summary": "Push every key in scope again now (立即同步)",
+        "summary": "Push every key in scope again now",
         "tags": [
           "sync"
         ]

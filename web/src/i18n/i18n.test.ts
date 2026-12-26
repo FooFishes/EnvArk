@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { parseSync } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from './en';
-import { currentLocale, loadLocale, preferredLocale, tr } from './index';
+import { currentLocale, type Locale, loadLocale, preferredLocale, settleLanguage, tr } from './index';
 import { fill, valueNames } from './message';
 
 afterEach(async () => {
   localStorage.removeItem('envark.locale');
+  localStorage.removeItem('envark.locale.unsaved');
   vi.restoreAllMocks();
   await loadLocale('zh-CN');
 });
@@ -42,6 +43,41 @@ describe('choosing the language', () => {
   });
 });
 
+describe('the language of the account', () => {
+  const settle = async (account: Locale | undefined, fail = false) => {
+    const save = vi.fn(() => (fail ? Promise.reject(new Error('offline')) : Promise.resolve()));
+    await settleLanguage(account, save);
+    return save;
+  };
+
+  it('is the current one when the account has none', async () => {
+    expect(await settle(undefined)).toHaveBeenCalledWith('zh-CN');
+  });
+
+  it('needs nothing when both agree', async () => {
+    expect(await settle('zh-CN')).not.toHaveBeenCalled();
+  });
+
+  it('gives way to a choice just made here, until the account has it', async () => {
+    localStorage.setItem('envark.locale.unsaved', '1');
+    expect(await settle('en', true)).toHaveBeenCalledWith('zh-CN');
+    expect(localStorage.getItem('envark.locale.unsaved')).toBe('1');
+    expect(await settle('en')).toHaveBeenCalledWith('zh-CN');
+    expect(localStorage.getItem('envark.locale.unsaved')).toBeNull();
+  });
+
+  it('is taken over by a browser with another one', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const save = vi.fn();
+    void settleLanguage('en', save);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem('envark.locale')).toBe('en');
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe('messages', () => {
   it('fills in values, plural forms and the number itself', () => {
     const message = '{n, plural, one {this key} other {these # keys}} of {name}';
@@ -57,6 +93,12 @@ describe('messages', () => {
   });
 });
 
+/** Chinese the console reads and never shows: recovery kits, and what earlier servers wrote to the history. */
+const READ: Record<string, string[]> = {
+  'features/entry/restore.ts': ['实例指纹', '根密钥恢复码'],
+  'lib/format.ts': ['自动轮换'],
+};
+
 /** Everything written in Chinese, and every message passed to tr() or trNode(), in the console's own code. */
 function readSources() {
   const root = join(import.meta.dirname, '..');
@@ -66,8 +108,6 @@ function readSources() {
   const used = new Set<string>();
   const loose: string[] = [];
   for (const file of files) {
-    // The recovery kit is written by the server, in Chinese for every language.
-    const kit = file === 'features/entry/restore.ts';
     const visit = (node: unknown, message = false): void => {
       if (Array.isArray(node)) {
         for (const n of node) visit(n);
@@ -83,7 +123,7 @@ function readSources() {
             : undefined;
       if (typeof text === 'string') {
         if (message) used.add(text);
-        else if (!kit && /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u.test(text))
+        else if (!READ[file]?.includes(text) && /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u.test(text))
           loose.push(`${file}: ${text.trim()}`);
         return;
       }

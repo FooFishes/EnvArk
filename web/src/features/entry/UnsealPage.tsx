@@ -62,7 +62,7 @@ function UnsealLogin({ onDone }: { onDone: (s: UnsealStatus) => void }) {
       </div>
       <form className={styles.form} onSubmit={handleSubmit((v) => login.mutate({ body: v }))} noValidate>
         {failed && <ErrorBanner>{failed}</ErrorBanner>}
-        <Field label={tr('账号')} error={errors.username?.message}>
+        <Field label={tr('账号||login')} error={errors.username?.message}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

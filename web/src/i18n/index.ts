@@ -30,6 +30,8 @@ type Args<M extends string, V> = [Names<M>] extends [never]
   : [values: Record<Names<M>, V | undefined> & { plural?: number }];
 
 const STORED = 'envark.locale';
+/** Set while the language chosen here has not reached the user's account. */
+const UNSAVED = 'envark.locale.unsaved';
 
 let locale: Locale = 'zh-CN';
 let catalog: Readonly<Record<string, string>> | undefined;
@@ -64,16 +66,48 @@ export async function loadLocale(next: Locale): Promise<void> {
   document.documentElement.lang = next;
 }
 
-/** Remembers the language in this browser and loads the page again in it. */
+/**
+ * Remembers the language in this browser and loads the page again in it. The
+ * signed-in user's account learns it after that, see settleLanguage().
+ */
 export function chooseLocale(next: Locale): void {
   if (next === locale) return;
   try {
+    localStorage.setItem(UNSAVED, '1');
     localStorage.setItem(STORED, next);
   } catch {
     // Not remembered, so a reload would change nothing.
     return;
   }
   window.location.reload();
+}
+
+/**
+ * Brings the language of this browser and of the user's account together. The
+ * account decides, so every browser and the user's mails use one language;
+ * but a choice just made here, also before login, goes to the account, as
+ * does the current language while the account has none. Resolves once the
+ * page may be drawn: never when it is loading again in another language.
+ */
+export async function settleLanguage(
+  account: Locale | undefined,
+  save: (language: Locale) => Promise<unknown>,
+): Promise<void> {
+  try {
+    const chosenHere = localStorage.getItem(UNSAVED) !== null;
+    if (account === locale) {
+      localStorage.removeItem(UNSAVED);
+    } else if (account && !chosenHere) {
+      localStorage.setItem(STORED, account);
+      window.location.reload();
+      await new Promise(() => {});
+    } else {
+      await save(locale);
+      localStorage.removeItem(UNSAVED);
+    }
+  } catch {
+    // Without storage or the server the page keeps its language; the next page load tries again.
+  }
 }
 
 /**

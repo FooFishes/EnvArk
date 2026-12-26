@@ -156,7 +156,7 @@ type OrgParam struct {
 // ApprovalListInput selects one view of the requests.
 type ApprovalListInput struct {
 	OrgParam
-	View   string `query:"view" enum:"pending,done,mine" default:"pending" doc:"pending and done need the 审批请求 permission"`
+	View   string `query:"view" enum:"pending,done,mine" default:"pending" doc:"pending and done need the Approve requests permission"`
 	Before int    `query:"before" doc:"Requests numbered below this, for the next page"`
 }
 
@@ -234,7 +234,7 @@ func (s *Service) list(ctx context.Context, in *ApprovalListInput) (*ApprovalLis
 // ApprovalSummaryOutput feeds the 审批 menu.
 type ApprovalSummaryOutput struct {
 	Body struct {
-		Pending    int  `json:"pending" doc:"Requests waiting for a decision; 0 without the 审批请求 permission"`
+		Pending    int  `json:"pending" doc:"Requests waiting for a decision; 0 without the Approve requests permission"`
 		Review     bool `json:"review" doc:"May see and decide requests"`
 		Decide     bool `json:"decide" doc:"May approve and reject"`
 		Protect    bool `json:"protect" doc:"May change approval protection"`

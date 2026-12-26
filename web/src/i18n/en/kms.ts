@@ -1,6 +1,6 @@
 /** English for texts used only in features/kms. */
 export const kms = {
-  '复制失败，浏览器没有授予剪贴板权限': 'Copying failed; the browser did not allow access to the clipboard',
+  '复制失败，浏览器没有授予剪贴板权限': 'Couldn’t copy: the browser blocked access to the clipboard',
   '删除 KMS 密钥 {name}': 'Delete KMS key {name}',
   '已删除 KMS 密钥 {name}': 'Deleted KMS key {name}',
   最近的使用记录: 'Recent usage',

@@ -1223,6 +1223,7 @@ func TestIntegrationCertsReminders(t *testing.T) {
 
 	sched := &pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: "https://envark.example.com/"}
 	sched.Channels = pki.DefaultChannels(d.DB, d.Keys)
+	alice.must("PUT", "/me/language", map[string]string{"language": "zh-CN"}, nil)
 	run := func(at time.Time) {
 		t.Helper()
 		if err := sched.Scan(ctx, at); err != nil {
@@ -1261,8 +1262,15 @@ func TestIntegrationCertsReminders(t *testing.T) {
 	if got := certsRecipients(mails); !slices.Equal(got, []string{"alice@example.com", "dave@example.com", "gina@example.com"}) {
 		t.Fatalf("reminder email went to %v", got)
 	}
-	if s := certsSubject(t, mails[0]); s != "证书 web/soon 将在 10 天后到期" || mails[0].From != "envark@example.com" {
-		t.Fatalf("reminder mail from %s: %q", mails[0].From, s)
+	// Everyone reads it in the language of their account.
+	for _, m := range mails {
+		want := "Certificate web/soon expires in 10 days"
+		if slices.Contains(m.To, "alice@example.com") {
+			want = "证书 web/soon 将在 10 天后到期"
+		}
+		if s := certsSubject(t, m); s != want || m.From != "envark@example.com" {
+			t.Fatalf("reminder mail to %v from %s: %q", m.To, m.From, s)
+		}
 	}
 	if got := detail.states(); got != "30:skipped 14:sent 7:scheduled 1:scheduled" {
 		t.Fatalf("soon after the scan = %s", got)
@@ -1504,7 +1512,7 @@ func TestIntegrationCertsMailSettings(t *testing.T) {
 	// Absent, the password is the stored one.
 	alice.must("POST", "/instance/mail/test", with("password", nil), nil)
 	mails := smtp.take()
-	if len(mails) != 1 || !slices.Equal(mails[0].To, []string{"alice@example.com"}) || mails[0].From != "envark@example.com" || certsSubject(t, mails[0]) != "EnvArk 测试邮件" {
+	if len(mails) != 1 || !slices.Equal(mails[0].To, []string{"alice@example.com"}) || mails[0].From != "envark@example.com" || certsSubject(t, mails[0]) != "EnvArk test email" {
 		t.Fatalf("test mail = %+v", mails)
 	}
 	// The stored password never goes to another server, port or user name.

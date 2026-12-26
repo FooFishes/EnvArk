@@ -9,7 +9,7 @@ import type { EnvironmentSummary, Secret, Version } from '@/api/gen/types.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
 import { tr, trNode } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
-import { dateTime, EMPTY, keyPath } from '@/lib/format';
+import { actorName, dateTime, EMPTY, keyPath } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EnvChip, Field, layout, Textarea, useToast } from '@/ui';
 import { Dots, Stamp } from './bits';
 import styles from './dialogs.module.css';
@@ -129,7 +129,7 @@ export function RollbackConfirm({
             {trNode('值恢复为 v{version}（{date}{by}）的内容，回滚本身生成新版本 v{next}。', {
               version: version.version,
               date: format(new Date(version.at), tr('M 月 d 日')),
-              by: <span className={layout.by}>{version.by}</span>,
+              by: <span className={layout.by}>{actorName(version.by)}</span>,
               next: secret.version + 1,
             })}
           </>

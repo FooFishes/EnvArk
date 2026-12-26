@@ -613,6 +613,7 @@ type User struct {
 	UpdatedAt         time.Time
 	IdpID             *uuid.UUID
 	IdpSubject        *string
+	Language          *string
 }
 
 type UserGroup struct {

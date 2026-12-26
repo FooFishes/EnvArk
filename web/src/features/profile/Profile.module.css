@@ -28,6 +28,7 @@
 }
 
 .account {
+  align-items: center;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-8) var(--space-20);
