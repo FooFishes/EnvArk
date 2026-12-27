@@ -47,8 +47,54 @@
   gap: var(--space-8);
   height: 32px;
   padding: 0 var(--space-6);
-  margin-bottom: var(--space-14);
+  margin-bottom: var(--space-10);
   font: var(--text-section);
+}
+
+/* Whose pages these are: an organization's, or the user's own. */
+.switcher {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-8);
+  margin-bottom: var(--space-10);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: var(--text-ui);
+  font-weight: 600;
+  text-align: left;
+}
+
+.switcher:is(:hover, [data-popup-open]) {
+  background: var(--fill);
+}
+
+.switcher:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.switcherName,
+.orgName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orgName {
+  max-width: 220px;
+}
+
+.switcher > svg {
+  flex: none;
+  color: var(--ink-4);
 }
 
 /* Pointed at, each icon does what the thing does. */
@@ -191,29 +237,30 @@
 }
 
 .crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  height: 30px;
-  padding: 0 var(--space-8);
-  margin-left: calc(-1 * var(--space-8));
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-3);
   font: var(--text-ui);
-}
-
-.crumb:hover {
-  background: var(--island-edge);
-  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sep {
-  /* As far from the organization as from what follows. */
-  margin-left: calc(-1 * var(--space-8));
   color: var(--ink-4);
   font: var(--text-ui);
+}
+
+/* The switcher in the menu already names the organization while the menu is open beside the page. */
+@media (width >= 1024px) {
+  .crumb,
+  .crumb + .sep {
+    display: none;
+  }
+}
+
+/* What follows sits at the end of the row. */
+.push {
+  margin-left: auto;
 }
 
 .title {
@@ -261,7 +308,6 @@
   gap: var(--space-8);
   width: var(--size-search);
   height: 34px;
-  margin-left: auto;
   padding: 0 var(--space-6) 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-pill);

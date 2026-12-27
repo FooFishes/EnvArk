@@ -2405,6 +2405,20 @@
         ],
         "type": "object"
       },
+      "CreateOrgInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "CreatePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -11839,6 +11853,56 @@
         "summary": "Instance status and capabilities",
         "tags": [
           "instance"
+        ]
+      }
+    },
+    "/api/v1/orgs": {
+      "post": {
+        "description": "Only instance administrators may create organizations.",
+        "operationId": "createOrg",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Create an organization with the caller as its administrator",
+        "tags": [
+          "orgs"
         ]
       }
     },

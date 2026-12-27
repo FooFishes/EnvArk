@@ -5,7 +5,8 @@ import { recentPressTarget, reducedMotion } from './motion';
  * How the page about to open relates to the one on screen. Each relation is a
  * view transition type; global.css gives each its own movement:
  *
- *   push     a page below this one (a project from the list, a user from 用户)
+ *   push     a page below this one (a project from the list, a user from 用户,
+ *            an organization from 总览)
  *   pop      back up to a page above (the crumbs, the menu, browser back)
  *   tab      another tab of the same frame (环境, 成员与权限, 实例设置);
  *            with forward or backward for the side the tab is on
@@ -38,6 +39,9 @@ function relation(from: string, to: string): string[] {
   const tab = tabDirection(to);
   if (tab) return ['page', 'tab', tab];
 
+  // 总览 is above every organization, though their addresses do not nest.
+  if (from === '/' && to.startsWith('/o/')) return ['page', 'push'];
+  if (to === '/' && from.startsWith('/o/')) return ['page', 'pop'];
   if (to.startsWith(`${from}/`)) return ['page', 'push'];
   if (from.startsWith(`${to}/`)) return ['page', 'pop'];
   if (section(from) !== section(to)) return ['page', 'section'];

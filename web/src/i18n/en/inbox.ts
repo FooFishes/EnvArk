@@ -4,8 +4,6 @@ export const inbox = {
   '通知，{n} 条未读': 'Notifications, {n} unread',
   '，未读': ', unread',
   全部标为已读: 'Mark all as read',
-  查看全部通知: 'View all notifications',
-  没有需要处理的通知: 'You’re all caught up',
   '证书到期、待审批的请求与快照失败会显示在这里':
     'Expiring certificates, requests to approve and failed snapshots show up here',
   没有未读的通知: 'No unread notifications',

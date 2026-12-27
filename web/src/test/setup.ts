@@ -11,11 +11,13 @@ import { handlers, resetDB } from '@/mocks/handlers';
 import { kmsHandlers, resetKMS } from '@/mocks/kms';
 import { machineHandlers, resetMachines } from '@/mocks/machines';
 import { memberHandlers, resetMembers } from '@/mocks/members';
+import { orgHandlers, resetOrgs } from '@/mocks/orgs';
 import { resetRootKey, rootKeyHandlers } from '@/mocks/rootKey';
 import { resetSso, ssoHandlers } from '@/mocks/sso';
 import { resetSync, syncHandlers } from '@/mocks/sync';
 
 export const server = setupServer(
+  ...orgHandlers,
   ...memberHandlers,
   ...backupHandlers,
   ...machineHandlers,
@@ -36,6 +38,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   resetDB();
+  resetOrgs();
   resetMembers();
   resetBackup();
   resetMachines();

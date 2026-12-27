@@ -70,6 +70,7 @@ const actions: Record<string, string> = {
   'instance.limits_update': tr('修改全局上限与默认值'),
   'instance.admin_grant': tr('添加实例管理员'),
   'instance.admin_revoke': tr('移除实例管理员'),
+  'org.create': tr('新建组织'),
   'idp.create': tr('新增身份提供方'),
   'idp.update': tr('修改身份提供方'),
   'idp.delete': tr('移除身份提供方'),

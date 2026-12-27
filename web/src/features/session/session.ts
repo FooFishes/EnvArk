@@ -16,18 +16,6 @@ import type {
 } from '@/api/gen/types.gen';
 import { settleLanguage } from '@/i18n';
 
-const LAST_ORG = 'envark.lastOrg';
-
-export function rememberOrg(slug: string) {
-  localStorage.setItem(LAST_ORG, slug);
-}
-
-/** The organization to open after login: the last one used, else the first. */
-export function pickOrg(me: MeOutputBody): string | undefined {
-  const last = localStorage.getItem(LAST_ORG);
-  return me.orgs.find((o) => o.slug === last)?.slug ?? me.orgs[0]?.slug;
-}
-
 export async function loadMeta(qc: QueryClient): Promise<MetaOutputBody> {
   return qc.ensureQueryData(getMetaOptions());
 }
@@ -107,4 +95,9 @@ export function groupPermission(
     if (v === 'view') best = 'view';
   }
   return best;
+}
+
+/** Whether the user may add organizations to the instance: instance administrators, like the server. */
+export function canCreateOrg(meta: MetaOutputBody | undefined, me: MeOutputBody | undefined): boolean {
+  return hasCapability(meta, 'orgs') && Boolean(me?.user.is_instance_admin);
 }

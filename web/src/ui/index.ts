@@ -27,10 +27,12 @@ export {
   MenuChoices,
   MenuHeader,
   MenuItem,
+  MenuLabel,
   MenuSeparator,
   menuStyles,
 } from './Menu';
 export { NativeSelect } from './NativeSelect';
+export { OrgTile, UserTile } from './OrgTile';
 export { identityProduct, type Product, ProductLogo, ProductName } from './ProductLogo';
 export { Reveal } from './Reveal';
 export { REVEAL_FOR, RevealButton } from './RevealButton';

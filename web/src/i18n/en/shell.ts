@@ -23,7 +23,9 @@ export const shell = {
   最近打开: 'Recently opened',
   没有匹配的结果: 'No matching results',
   打开: 'Open',
-  '{orgName}，切换组织': '{orgName}, switch organization',
+  '{name}，切换组织': '{name}, switch organization',
+  个人总览: 'My overview',
+  '组织||many': 'Organizations',
   用户菜单: 'User menu',
   'Web 控制台与服务端的版本不兼容：控制台 {console}，服务端 {version}':
     'The web console and the server are incompatible: console {console}, server {version}',

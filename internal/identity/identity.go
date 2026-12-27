@@ -110,6 +110,7 @@ func Register(api *httpapi.API, s *Service) {
 		OperationID: "getOrgAccess", Method: http.MethodGet, Path: "/orgs/{org}",
 		Summary: "The organization and the caller's permissions in it", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
 	}, s.orgAccess)
+	registerOrgs(api, s)
 	registerOrgSettings(api, s)
 	registerInstanceLimits(api, s)
 	registerPasskeys(api, s)

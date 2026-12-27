@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { cliState } from '@/mocks/cli';
 import { db } from '@/mocks/handlers';
 
@@ -8,7 +8,7 @@ const section = async () => screen.findByRole('region', { name: '命令行登录
 
 describe('个人设置的命令行登录', () => {
   it('lists the devices and revokes one', async () => {
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
     const devices = await section();
     const row = (await within(devices).findByText('build-box')).closest('tr') as HTMLElement;
     expect(within(devices).getByText('alice-thinkpad')).toBeTruthy();
@@ -26,7 +26,7 @@ describe('个人设置的命令行登录', () => {
   });
 
   it('shows — when no device is logged in', async () => {
-    renderApp(`/o/${ORG}/profile`, 'bob');
+    renderApp('/profile', 'bob');
     const devices = await section();
     expect(await within(devices).findByText('—')).toBeTruthy();
     expect(within(devices).queryByRole('button', { name: '吊销' })).toBeNull();
@@ -35,7 +35,7 @@ describe('个人设置的命令行登录', () => {
   it('ends every login when the password changes', async () => {
     const alice = db.users.find((u) => u.username === 'alice');
     if (alice) alice.password = 'another-password';
-    renderApp(`/o/${ORG}/profile`);
+    renderApp('/profile');
     const devices = await section();
     expect(await within(devices).findByText('—')).toBeTruthy();
     expect(within(devices).queryByText('alice-thinkpad')).toBeNull();

@@ -52,6 +52,7 @@ import {
 import { recoveryKit } from './kit';
 import { kmsFlags, kmsKeys } from './kms';
 import { account, userByName } from './membersDb';
+import { orgsOf } from './orgs';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
@@ -313,6 +314,7 @@ export const handlers = [
         'secret_references',
         'audit',
         'org_settings',
+        'orgs',
         'members',
         'backup',
         'machine_identities',
@@ -472,7 +474,7 @@ export const handlers = [
         idp: loginIdp(u),
         language: u.language,
       },
-      orgs: [{ slug: db.org.slug, name: db.org.name }],
+      orgs: orgsOf(u),
     });
   }),
   http.post(`${API}/me/password`, async ({ request }) => {

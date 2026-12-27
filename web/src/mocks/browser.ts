@@ -10,11 +10,13 @@ import { handlers } from './handlers';
 import { kmsHandlers } from './kms';
 import { machineHandlers } from './machines';
 import { memberHandlers } from './members';
+import { orgHandlers } from './orgs';
 import { rootKeyHandlers } from './rootKey';
 import { ssoHandlers } from './sso';
 import { syncHandlers } from './sync';
 
 export const worker = setupWorker(
+  ...orgHandlers,
   ...memberHandlers,
   ...backupHandlers,
   ...machineHandlers,

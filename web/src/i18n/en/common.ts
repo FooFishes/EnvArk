@@ -1,5 +1,12 @@
 /** English for every text used by more than one feature, by lib/ and by ui/. */
 export const common = {
+  新建组织: 'New organization',
+  组织名称: 'Organization name',
+  组织名称不能为空: 'Enter an organization name',
+  总览: 'Overview',
+  没有需要处理的通知: 'You’re all caught up',
+  查看全部通知: 'View all notifications',
+  暂无项目: 'No projects yet',
   审批: 'Approvals',
   类型: 'Type',
   变更说明: 'Change',

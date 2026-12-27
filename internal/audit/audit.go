@@ -38,6 +38,7 @@ const (
 	// ActionInstanceLimits records changing the limits and defaults for every organization.
 	ActionInstanceLimits      = "instance.limits_update"
 	ActionInstanceAdminRevoke = "instance.admin_revoke"
+	ActionOrgCreate           = "org.create"
 	ActionProjectCreate       = "project.create"
 	ActionProjectDelete       = "project.delete"
 	ActionProjectUpdate       = "project.update"
@@ -163,7 +164,7 @@ var AllActions = []string{
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
-	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits,
+	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionOrgCreate,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
@@ -185,7 +186,7 @@ var AllActions = []string{
 // recorded without an organization belongs here as well as in AllActions.
 var InstanceActions = []string{
 	ActionBackupSnapshot, ActionInstanceRestore, ActionInstanceUnseal, ActionInstanceCustody,
-	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits,
+	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionOrgCreate,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,

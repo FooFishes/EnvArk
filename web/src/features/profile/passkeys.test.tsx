@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browser } from '@/features/entry/auth';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { db } from '@/mocks/handlers';
 import { addPasskey, setLoginIdp, ssoState } from '@/mocks/sso';
 import { stubPasskeys } from '@/test/passkeys';
@@ -20,7 +20,7 @@ afterEach(() => {
 describe('Passkeys in personal settings', () => {
   it('adds a named Passkey', async () => {
     const key = stubPasskeys();
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
     await user.click(await screen.findByRole('button', { name: '添加 Passkey' }));
     const dialog = await screen.findByRole('dialog', { name: '添加 Passkey' });
 
@@ -39,7 +39,7 @@ describe('Passkeys in personal settings', () => {
   it('keeps the dialog open when the browser prompt is dismissed', async () => {
     const key = stubPasskeys();
     key.cancelNext();
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
     await user.click(await screen.findByRole('button', { name: '添加 Passkey' }));
     const dialog = await screen.findByRole('dialog', { name: '添加 Passkey' });
     await user.type(within(dialog).getByLabelText('名称'), 'YubiKey');
@@ -53,7 +53,7 @@ describe('Passkeys in personal settings', () => {
 
   it('hides Passkeys when the server has not enabled them', async () => {
     ssoState().passkey = false;
-    renderApp(`/o/${ORG}/profile`);
+    renderApp('/profile');
     expect(await screen.findByRole('heading', { name: '两步验证' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '添加 Passkey' })).toBeNull();
   });
@@ -63,7 +63,7 @@ describe('Passkeys in personal settings', () => {
     const alice = userNamed('alice');
     addPasskey(alice.id, key.register(), 'MacBook Pro');
     addPasskey(alice.id, key.register(), 'YubiKey 5C');
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
 
     await user.click(await screen.findByRole('button', { name: '解绑 Passkey YubiKey 5C' }));
     const confirm = await screen.findByRole('alertdialog', { name: '解绑 Passkey YubiKey 5C？' });
@@ -88,7 +88,7 @@ describe('Passkeys in personal settings', () => {
     setLoginIdp(bob.id, ssoState().idps[0]?.id ?? '');
     const key = stubPasskeys();
     addPasskey(bob.id, key.register(), 'iPhone');
-    const { user } = renderApp(`/o/${ORG}/profile`, 'bob');
+    const { user } = renderApp('/profile', 'bob');
 
     await user.click(await screen.findByRole('button', { name: '解绑 Passkey iPhone' }));
     const confirm = await screen.findByRole('alertdialog', { name: '解绑 Passkey iPhone？' });

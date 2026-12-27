@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { db, resetDB } from '@/mocks/handlers';
 import { server } from '@/test/setup';
 
@@ -66,7 +66,7 @@ describe('从快照恢复', () => {
     await user.type(await screen.findByLabelText('账号'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('restores with the recovery code typed in place of the kit', async () => {

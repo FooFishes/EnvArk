@@ -88,7 +88,6 @@ const sections: Record<string, string> = {
   members: tr('成员与权限'),
   settings: tr('组织设置'),
   instance: tr('实例设置'),
-  profile: tr('个人设置'),
 };
 
 interface Place {

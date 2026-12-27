@@ -1,0 +1,149 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-14) var(--space-16) var(--space-20);
+}
+
+.org {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-16) 0 var(--space-20);
+}
+
+.org + .org {
+  border-top: 1px solid var(--line);
+}
+
+/* The whole line opens the organization. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 52px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-lg);
+}
+
+.head:hover {
+  background: var(--row-hover);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-section);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.go {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-4);
+  transition: translate var(--spring-snappy);
+}
+
+.head:hover .go {
+  color: var(--ink-2);
+  translate: 2px 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-28);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.column > h3,
+.none {
+  padding: 0 var(--space-10);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 48px;
+  color: var(--ink-3);
+  font: var(--text-body-sm);
+}
+
+/* As tall as a notification, so the two columns keep the same rhythm. */
+.project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 60px;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-lg);
+}
+
+.project:hover {
+  background: var(--row-hover);
+}
+
+.projectText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.projectName,
+.slug {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectName {
+  color: var(--ink);
+  font: var(--text-ui);
+}
+
+.slug {
+  color: var(--ink-3);
+  font: var(--text-count);
+}
+
+.when {
+  flex: none;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.more {
+  align-self: flex-start;
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+  font: var(--text-ui);
+}
+
+.more:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+@media (width < 768px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-14);
+  }
+}

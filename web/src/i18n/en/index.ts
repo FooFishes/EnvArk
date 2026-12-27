@@ -5,6 +5,7 @@ import { cli } from './cli';
 import { common } from './common';
 import { entry } from './entry';
 import { history } from './history';
+import { home } from './home';
 import { inbox } from './inbox';
 import { instance } from './instance';
 import { kms } from './kms';
@@ -27,6 +28,7 @@ export const en = {
   ...cli,
   ...entry,
   ...history,
+  ...home,
   ...inbox,
   ...instance,
   ...kms,

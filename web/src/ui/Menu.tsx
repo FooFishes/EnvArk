@@ -137,6 +137,11 @@ export function MenuSeparator() {
   return <BaseMenu.Separator className={styles.sep} />;
 }
 
+/** Names the items under it. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <div className={styles.label}>{children}</div>;
+}
+
 /** A non-interactive header block, e.g. the user's name and email. */
 export function MenuHeader({ title, sub }: { title: ReactNode; sub?: ReactNode }) {
   return (

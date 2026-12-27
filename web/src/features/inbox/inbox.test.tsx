@@ -68,7 +68,7 @@ describe('the bell', () => {
   it('shows members only what they may see', async () => {
     const { db } = await import('@/mocks/handlers');
     db.memberAccess = {};
-    const { user } = renderApp(`/o/${ORG}/profile`, 'bob');
+    const { user } = renderApp(`/o/${ORG}/approvals`, 'bob');
     // bob may approve requests, but sees no certificate.
     await user.click(await bell('通知，2 条未读'));
     const rows = titles(await screen.findByRole('dialog', { name: '通知' }));

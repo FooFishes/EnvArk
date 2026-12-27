@@ -4,12 +4,14 @@ import {
   Building2,
   FileBadge,
   KeyRound,
+  LayoutList,
   type LucideIcon,
   RefreshCw,
   ScrollText,
   Server,
   ShieldCheck,
   Stamp,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
@@ -27,6 +29,7 @@ import { useGlide } from '@/lib/glide';
 import { Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
 import styles from './AppShell.module.css';
 import { visibleMenus } from './menus';
+import { OrgSwitcher } from './OrgSwitcher';
 
 interface NavEntry {
   to: string;
@@ -43,7 +46,7 @@ interface NavEntry {
   also?: string[];
 }
 
-/** True below an AppShell; error pages use it to avoid drawing a second frame. */
+/** True below an AppShell or PersonalShell; error pages use it to avoid drawing a second frame. */
 export const ShellContext = createContext(false);
 
 interface NavControl {
@@ -89,17 +92,11 @@ function Progress() {
 }
 
 /** The page frame: the menu island on the left, the page on the right. */
-export function AppShell({ org, children }: { org: string; children: ReactNode }) {
+function Frame({ org, entries, children }: { org?: string; entries: NavEntry[]; children: ReactNode }) {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   // The whole address, search included, to come back to after signing in again.
   const href = useRouterState({ select: (s) => s.location.href });
-  const { data: meta } = useQuery(getMetaOptions());
-  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
-  // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
-  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
-  const shown = visibleMenus(meta, access, projects);
-  const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(path);
   const navRef = useRef<HTMLElement>(null);
@@ -142,6 +139,70 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       }),
     [navigate, path, href],
   );
+
+  // A group gap applies to the first visible entry after a hidden group start.
+  let pendingGap = false;
+  const visible = entries.flatMap((e, i) => {
+    if (e.group && i > 0) pendingGap = true;
+    if (!e.visible) return [];
+    const withGap = { ...e, group: pendingGap };
+    pendingGap = false;
+    return [withGap];
+  });
+
+  return (
+    <ShellContext value={true}>
+      <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
+        <div className={styles.shell}>
+          <Progress />
+          {/* Always there below 1024px, so it can fade out as the menu slides away. */}
+          <button
+            type="button"
+            className={styles.scrim}
+            data-open={navOpen || undefined}
+            tabIndex={-1}
+            aria-hidden={!navOpen}
+            aria-label={tr('收起菜单')}
+            onClick={() => setNavOpen(false)}
+          />
+          <nav
+            ref={navRef}
+            id="app-nav"
+            className={`${styles.nav} ${layout.island}`}
+            data-open={navOpen || undefined}
+            aria-label={tr('菜单')}
+          >
+            <Link to="/" className={styles.brand}>
+              <Mark />
+              <Wordmark />
+            </Link>
+            <OrgSwitcher org={org} />
+            {visible.map((e, i) => (
+              <NavItem
+                key={e.to}
+                entry={e}
+                gap={Boolean(e.group && i > 0)}
+                current={[e.to, ...(e.also ?? [])].some((to) => path === to || path.startsWith(`${to}/`))}
+              />
+            ))}
+          </nav>
+          <div className={styles.main} data-page-content>
+            {children}
+          </div>
+        </div>
+      </NavContext>
+    </ShellContext>
+  );
+}
+
+/** The frame of an organization's pages, with the menus the user sees there. */
+export function AppShell({ org, children }: { org: string; children: ReactNode }) {
+  const { data: meta } = useQuery(getMetaOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
+  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
+  const shown = visibleMenus(meta, access, projects);
+  const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
 
   const base = `/o/${org}`;
   const entries: NavEntry[] = [
@@ -204,56 +265,18 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     },
   ];
 
-  // A group gap applies to the first visible entry after a hidden group start.
-  let pendingGap = false;
-  const visible = entries.flatMap((e, i) => {
-    if (e.group && i > 0) pendingGap = true;
-    if (!e.visible) return [];
-    const withGap = { ...e, group: pendingGap };
-    pendingGap = false;
-    return [withGap];
-  });
-
   return (
-    <ShellContext value={true}>
-      <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
-        <div className={styles.shell}>
-          <Progress />
-          {/* Always there below 1024px, so it can fade out as the menu slides away. */}
-          <button
-            type="button"
-            className={styles.scrim}
-            data-open={navOpen || undefined}
-            tabIndex={-1}
-            aria-hidden={!navOpen}
-            aria-label={tr('收起菜单')}
-            onClick={() => setNavOpen(false)}
-          />
-          <nav
-            ref={navRef}
-            id="app-nav"
-            className={`${styles.nav} ${layout.island}`}
-            data-open={navOpen || undefined}
-            aria-label={tr('菜单')}
-          >
-            <Link to="/" className={styles.brand}>
-              <Mark />
-              <Wordmark />
-            </Link>
-            {visible.map((e, i) => (
-              <NavItem
-                key={e.to}
-                entry={e}
-                gap={Boolean(e.group && i > 0)}
-                current={[e.to, ...(e.also ?? [])].some((to) => path === to || path.startsWith(`${to}/`))}
-              />
-            ))}
-          </nav>
-          <div className={styles.main} data-page-content>
-            {children}
-          </div>
-        </div>
-      </NavContext>
-    </ShellContext>
+    <Frame org={org} entries={entries}>
+      {children}
+    </Frame>
   );
+}
+
+/** The frame of the user's own pages, which belong to no organization. */
+export function PersonalShell({ children }: { children: ReactNode }) {
+  const entries: NavEntry[] = [
+    { to: '/', label: tr('总览'), icon: LayoutList, visible: true },
+    { to: '/profile', label: tr('个人设置'), icon: UserRound, visible: true },
+  ];
+  return <Frame entries={entries}>{children}</Frame>;
 }
