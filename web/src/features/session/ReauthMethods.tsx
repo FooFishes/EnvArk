@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
-import { KeyRound, LogIn } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, startSsoReauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { reauth, startPasskeyReauth } from '@/api/gen/sdk.gen';
@@ -9,6 +9,7 @@ import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button } from '@/ui';
+import { IdpIcon } from './IdpIcon';
 import { useLockedOut } from './lockout';
 import styles from './ReauthMethods.module.css';
 
@@ -87,7 +88,7 @@ export function OtherReauthMethods({
         <Button
           variant="secondary"
           size="lg"
-          icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
+          icon={<IdpIcon name={idp.name} />}
           pending={withIdp.isPending || withIdp.isSuccess}
           onClick={() => {
             withPasskey.reset();

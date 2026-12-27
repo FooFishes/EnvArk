@@ -11,7 +11,8 @@ import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, Tag, u
 import { invalidateMembers } from '../access';
 import { Picker } from '../Picker';
 import { machineError, machineFieldError } from './errors';
-import { DEFAULT_AUDIENCE, GITHUB_ISSUER, providerLabels, splitList } from './labels';
+import { IssuerName } from './IssuerName';
+import { DEFAULT_AUDIENCE, GITHUB_ISSUER, splitList } from './labels';
 import styles from './Machines.module.css';
 import { MAX_BRANCHES, NAME_RULE, nameSchema, normalizeIssuer, validBranch, validRepository } from './rules';
 
@@ -202,8 +203,8 @@ export function TrustRuleDialog({
             aria-labelledby={issuerLabel}
             placeholder={tr('选择签发方')}
             options={[
-              { value: 'github', label: providerLabels.github },
-              { value: 'custom', label: providerLabels.custom },
+              { value: 'github', label: <IssuerName provider="github" /> },
+              { value: 'custom', label: <IssuerName provider="custom" /> },
             ]}
             onChange={(v) => {
               reset();

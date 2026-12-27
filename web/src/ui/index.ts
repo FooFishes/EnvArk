@@ -31,6 +31,7 @@ export {
   menuStyles,
 } from './Menu';
 export { NativeSelect } from './NativeSelect';
+export { identityProduct, type Product, ProductLogo, ProductName } from './ProductLogo';
 export { Reveal } from './Reveal';
 export { REVEAL_FOR, RevealButton } from './RevealButton';
 export { type ChangeMark, ChangeTag, Tag } from './Tag';

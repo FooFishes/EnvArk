@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { LogIn } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
@@ -10,6 +9,7 @@ import {
   loginMutation,
   startSsoLoginMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { IdpIcon } from '@/features/session/IdpIcon';
 import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
@@ -143,7 +143,7 @@ export function LoginPage({
                 key={p.id}
                 variant="secondary"
                 size="lg"
-                icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
+                icon={<IdpIcon name={p.name} />}
                 pending={ssoBusy && sso.variables?.path.provider === p.id}
                 disabled={ssoBusy}
                 onClick={() => sso.mutate({ path: { provider: p.id }, body: { redirect } })}

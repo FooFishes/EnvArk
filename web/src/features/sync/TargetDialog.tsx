@@ -17,7 +17,7 @@ import type { SyncSettings, SyncTarget } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, ProductName, useToast } from '@/ui';
 import { type Provider, providerLabels, providers, scopeLabel } from './labels';
 import styles from './Sync.module.css';
 
@@ -373,7 +373,9 @@ export function TargetDialog({
       {target ? (
         <dl className={styles.fixed}>
           <dt>{tr('平台')}</dt>
-          <dd>{providerLabels[target.provider]}</dd>
+          <dd>
+            <ProductName product={target.provider}>{providerLabels[target.provider]}</ProductName>
+          </dd>
           <dt>{tr('绑定范围')}</dt>
           <dd className={styles.mono}>{scopeLabel(target)}</dd>
         </dl>
@@ -385,7 +387,7 @@ export function TargetDialog({
               {providers.map((p) => (
                 <label key={p} className={styles.kind}>
                   <input type="radio" value={p} {...register('provider')} />
-                  {providerLabels[p]}
+                  <ProductName product={p}>{providerLabels[p]}</ProductName>
                 </label>
               ))}
             </div>

@@ -13,7 +13,8 @@ import { useMembersAccess } from '../access';
 import styles from '../Members.module.css';
 import { longDate, MembersFrame, matchesFilter, paginate } from '../ui';
 import { AppRoleDialog } from './AppRoleDialog';
-import { appRoleStatus, branchesText, providerLabels } from './labels';
+import { IssuerName } from './IssuerName';
+import { appRoleStatus, branchesText } from './labels';
 import { MachineLink } from './MachineLink';
 import m from './Machines.module.css';
 import { SecretDialog } from './SecretDialog';
@@ -245,7 +246,9 @@ export function MachineList({
                     <th scope="row">
                       <MachineLink org={org} id={r.id} name={r.name} kind="oidc" />
                     </th>
-                    <td title={r.issuer}>{providerLabels[r.provider]}</td>
+                    <td title={r.issuer}>
+                      <IssuerName provider={r.provider} />
+                    </td>
                     <td className={clsx(m.mono, m.clip)}>{r.repository}</td>
                     <td className={clsx(m.mono, m.clip)}>{branchesText(r.branches)}</td>
                     <td className={r.environment ? m.mono : styles.none}>{r.environment || EMPTY}</td>

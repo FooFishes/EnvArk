@@ -17,7 +17,19 @@ import {
 import type { Grant, MemberSummary, PolicyGrant, RolesOutputBody } from '@/api/gen/types.gen';
 import { tr, trNode } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
-import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
+import {
+  Button,
+  buttonClass,
+  ConfirmDialog,
+  FilterChip,
+  identityProduct,
+  layout,
+  Menu,
+  MenuItem,
+  ProductName,
+  Tag,
+  useToast,
+} from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { EmailRow } from './EmailDialog';
 import { memberError } from './errors';
@@ -112,7 +124,9 @@ export function UserDetail({ org, username }: { org: string; username: string })
           <EmailRow org={org} member={m} canEdit={canManage} />
           <dt>{tr('登录方式')}</dt>
           <dd className={d.withAction}>
-            <span className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</span>
+            <span className={m.login_method === 'none' ? styles.none : undefined}>
+              <ProductName product={identityProduct(m.idp?.name)}>{loginMethodText(m)}</ProductName>
+            </span>
             {canChangeLogin && (
               <Button
                 size="sm"

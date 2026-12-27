@@ -28,10 +28,11 @@ import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import styles from './Backup.module.css';
-import { day, kindLabels, shortKey, snapshotTime } from './labels';
+import { day, shortKey, snapshotTime } from './labels';
 import { PublicKeyDialog } from './PublicKeyDialog';
 import { RetentionDialog } from './RetentionDialog';
 import { TargetDialog } from './TargetDialog';
+import { TargetKindName } from './TargetKindName';
 
 /** How often the page refreshes while a snapshot is being taken. */
 const POLL_MS = 2000;
@@ -261,7 +262,9 @@ function Targets({
                   <th scope="row" className={styles.name}>
                     {t.name}
                   </th>
-                  <td>{kindLabels[t.kind]}</td>
+                  <td>
+                    <TargetKindName kind={t.kind} />
+                  </td>
                   <td className={styles.value} title={t.location}>
                     {t.location}
                   </td>

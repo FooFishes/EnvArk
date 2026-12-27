@@ -14,7 +14,7 @@ import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { tr } from '@/i18n';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
-import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, Dialog, EmptyState, layout, ProductName, Tag, useToast } from '@/ui';
 import { useDatabaseProjects } from './access';
 import { NewCredentialDialog, RequestDialog } from './CredentialDialogs';
 import { dbError, dbMessage, gatewayProblem, kindLabels, untilLabel } from './dbLabels';
@@ -97,7 +97,9 @@ export function CredentialList({
               <tr>
                 {many && <th scope="col">{tr('项目')}</th>}
                 <th scope="col">{tr('账号')}</th>
-                <th scope="col">{tr('数据库连接||short')}</th>
+                <th scope="col" className={styles.colDatabase}>
+                  {tr('数据库连接||short')}
+                </th>
                 <th scope="col">{tr('申请人')}</th>
                 <th scope="col">{tr('申请时间')}</th>
                 <th scope="col">{tr('到期')}</th>
@@ -116,8 +118,10 @@ export function CredentialList({
                     {c.username}
                   </th>
                   <td>
-                    <span className={styles.mono}>{c.database}</span>
-                    <span className={styles.meta}> {kindLabels[c.database_kind]}</span>
+                    <ProductName product={c.database_kind}>
+                      <span className={styles.mono}>{c.database}</span>
+                      <span className={styles.meta}> {kindLabels[c.database_kind]}</span>
+                    </ProductName>
                   </td>
                   <td>{c.requester}</td>
                   <td title={dateTime(c.created_at)}>{relativeTime(c.created_at)}</td>

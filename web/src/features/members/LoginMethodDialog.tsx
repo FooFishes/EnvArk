@@ -15,7 +15,18 @@ import type { MemberSummary } from '@/api/gen/types.gen';
 import { useReauth } from '@/features/project/Reauth';
 import { tr } from '@/i18n';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, useToast } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  Dialog,
+  Field,
+  fieldStyles,
+  Input,
+  identityProduct,
+  layout,
+  ProductName,
+  useToast,
+} from '@/ui';
 import { invalidateMembers } from './access';
 import { memberError, memberFieldError } from './errors';
 import l from './LoginMethodDialog.module.css';
@@ -211,7 +222,7 @@ export function LoginMethodDialog({
                       form.clearErrors();
                     }}
                   />
-                  {o.name}
+                  <ProductName product={identityProduct(o.idp)}>{o.name}</ProductName>
                   {o.id === current && <span className={l.current}>{tr('当前')}</span>}
                 </label>
               ))}
