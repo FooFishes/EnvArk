@@ -41,6 +41,7 @@ function freshWithoutBackup() {
         api_version: 1,
         initialized: false,
         sealed: false,
+        registration: false,
         capabilities: ['secrets', 'audit'],
       }),
     ),

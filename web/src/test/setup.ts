@@ -12,11 +12,13 @@ import { kmsHandlers, resetKMS } from '@/mocks/kms';
 import { machineHandlers, resetMachines } from '@/mocks/machines';
 import { memberHandlers, resetMembers } from '@/mocks/members';
 import { orgHandlers, resetOrgs } from '@/mocks/orgs';
+import { registrationHandlers, resetRegistration } from '@/mocks/registration';
 import { resetRootKey, rootKeyHandlers } from '@/mocks/rootKey';
 import { resetSso, ssoHandlers } from '@/mocks/sso';
 import { resetSync, syncHandlers } from '@/mocks/sync';
 
 export const server = setupServer(
+  ...registrationHandlers,
   ...orgHandlers,
   ...memberHandlers,
   ...backupHandlers,
@@ -39,6 +41,7 @@ afterEach(() => {
   server.resetHandlers();
   resetDB();
   resetOrgs();
+  resetRegistration();
   resetMembers();
   resetBackup();
   resetMachines();

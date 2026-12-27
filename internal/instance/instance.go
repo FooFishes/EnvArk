@@ -34,7 +34,7 @@ import (
 
 // Capabilities delivered in this release. The Web console hides the menus and
 // pages of capabilities that are not listed.
-var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits", "orgs"}
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits", "orgs", "registration"}
 
 // Service implements the instance endpoints.
 type Service struct {
@@ -50,6 +50,8 @@ type Service struct {
 	DeployedKey *crypto.Key
 	// CookieSecure marks the unseal page's cookie Secure.
 	CookieSecure bool
+	// PublicURL is the Web console address; registration needs it for its mails.
+	PublicURL string
 
 	unseal unsealProgress
 }
@@ -96,6 +98,8 @@ type MetaOutput struct {
 		Initialized  bool     `json:"initialized" doc:"Whether first-run setup has completed"`
 		Sealed       bool     `json:"sealed" doc:"Whether the root key is not loaded"`
 		Capabilities []string `json:"capabilities" doc:"Capabilities delivered by this server"`
+		// Registration is off unless an instance administrator opens it.
+		Registration bool `json:"registration" doc:"Whether anyone may register an account; otherwise accounts come from invitations and administrators"`
 	}
 }
 
@@ -104,10 +108,11 @@ func (s *Service) meta(ctx context.Context, _ *struct{}) (*MetaOutput, error) {
 	out.Body.Version = s.Version
 	out.Body.APIVersion = httpapi.APIVersion
 	out.Body.Capabilities = Capabilities
-	_, err := s.DB.GetInstance(ctx)
+	inst, err := s.DB.GetInstance(ctx)
 	switch {
 	case err == nil:
 		out.Body.Initialized = true
+		out.Body.Registration = s.PublicURL != "" && RegistrationOpen(inst.Settings)
 	case db.IsNotFound(err):
 	default:
 		return nil, apierr.Internal(err)
@@ -349,6 +354,22 @@ func ValidUsername(s string) bool {
 // confirm it.
 func ValidEmail(s string) bool {
 	return s != "" && utf8.RuneCountInString(s) <= 254 && strings.Contains(s, "@") && !strings.ContainsAny(s, " \t\r\n")
+}
+
+// RegistrationOpen reads from the instance settings whether anyone may
+// register. Registering starts with a mail, so it is closed without a mail
+// server whatever the setting says.
+func RegistrationOpen(settings json.RawMessage) bool {
+	var all struct {
+		Registration struct {
+			Open bool `json:"open"`
+		} `json:"registration"`
+		Mail json.RawMessage `json:"mail"`
+	}
+	if err := json.Unmarshal(settings, &all); err != nil {
+		return false
+	}
+	return all.Registration.Open && len(all.Mail) > 0
 }
 
 // NewOrgSlug returns a short random identifier used in organization URLs.

@@ -67,7 +67,10 @@ export interface MembersState {
 /** An open invitation to Acme. */
 export interface MInvitation {
   id: string;
-  username: string;
+  /** Either an account outside Acme, or the invited email with the token of its link. */
+  username?: string;
+  email?: string;
+  token?: string;
   roles: string[];
   groups: string[];
   by: string;
@@ -200,6 +203,16 @@ function seed(): MembersState {
   });
 
   const invitations: MInvitation[] = [
+    {
+      id: memberId(),
+      email: 'iris@partner.example',
+      token: 'demo-invite',
+      roles: ['auditor'],
+      groups: [],
+      by: 'alice',
+      createdAt: ago(HOUR),
+      expiresAt: ago(-7 * DAY + HOUR),
+    },
     {
       id: memberId(),
       username: 'heidi',

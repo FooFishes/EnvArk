@@ -7,7 +7,9 @@ import {
   getMailSettingsOptions,
   getMailSettingsQueryKey,
   getMeOptions,
+  getMetaQueryKey,
   getOrgAccessOptions,
+  getRegistrationSettingsQueryKey,
   testMailSettingsMutation,
   updateMailSettingsMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
@@ -82,8 +84,14 @@ export function MailSettings({ org }: { org: string }) {
   // The version the draft started from, sent back with the save.
   const [version, setVersion] = useState(data.version);
   const [clearing, setClearing] = useState(false);
+  // Registration is open only while mail can be sent.
+  const registrationMayChange = () => {
+    void qc.invalidateQueries({ queryKey: getRegistrationSettingsQueryKey() });
+    void qc.invalidateQueries({ queryKey: getMetaQueryKey() });
+  };
   const saved = (next: Mail) => {
     qc.setQueryData(getMailSettingsQueryKey(), next);
+    registrationMayChange();
     setDraft(draftOf(next));
     setVersion(next.version);
   };
@@ -92,6 +100,7 @@ export function MailSettings({ org }: { org: string }) {
   const clear = useMutation({
     ...deleteMailSettingsMutation(),
     onSuccess: async () => {
+      registrationMayChange();
       await qc.invalidateQueries({ queryKey: getMailSettingsQueryKey() });
       const next = qc.getQueryData<Mail>(getMailSettingsQueryKey());
       if (next) {

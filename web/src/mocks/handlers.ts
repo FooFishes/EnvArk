@@ -53,6 +53,7 @@ import { recoveryKit } from './kit';
 import { kmsFlags, kmsKeys } from './kms';
 import { account, userByName } from './membersDb';
 import { orgsOf } from './orgs';
+import { registrationOpen } from './registration';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
@@ -159,6 +160,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.root_key',
       'instance.backup',
       'instance.idp',
+      'instance.registration',
       'instance.admins',
       'instance.limits',
       'instance.mail',
@@ -179,7 +181,7 @@ function canSeeProject(u: MUser, name: string) {
   return keyAccess(u, name) !== 'none' || Boolean(permissions(u)['secrets.projects']);
 }
 
-function audit(
+export function audit(
   actor: string,
   action: string,
   resourceType: string,
@@ -333,7 +335,9 @@ export const handlers = [
         'gateways',
         'instance_admins',
         'instance_limits',
+        'registration',
       ],
+      registration: registrationOpen(),
     }),
   ),
   http.post(`${API}/setup/recovery-kit`, async ({ request }) => {
@@ -1384,6 +1388,8 @@ const INSTANCE_ACTIONS = [
   'instance.custody',
   'instance.root_key_rotate',
   'instance.limits_update',
+  'instance.registration_update',
+  'user.register',
   'idp.create',
   'idp.update',
   'idp.delete',

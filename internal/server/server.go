@@ -91,19 +91,20 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	api.UseMiddleware(authn.Middleware)
 
 	access := &policy.Loader{DB: d.DB}
+	// The public address was validated at startup; without it SSO, Passkeys and
+	// mailed links stay off.
+	public, _ := d.Config.Public()
 	instance.Register(api, &instance.Service{
 		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Log: d.Log, Version: Version, KeySource: keySource(d.Config), DeployedKey: deployedKey(d.Config),
-		CookieSecure: d.Config.CookieSecure,
+		CookieSecure: d.Config.CookieSecure, PublicURL: public.URL,
 	})
-	// The public address was validated at startup; without it SSO and Passkeys stay off.
-	public, _ := d.Config.Public()
 	passkeys, err := identity.NewPasskeys(public)
 	if err != nil && d.Log != nil {
 		d.Log.Error("passkeys are off", "err", err)
 	}
 	ident := &identity.Service{
 		DB: d.DB, Keys: d.Keys, Sessions: d.Sessions, Redis: d.Redis, Access: access, Log: d.Log, CookieSecure: d.Config.CookieSecure,
-		Passkeys: passkeys, SSO: public.URL != "",
+		Passkeys: passkeys, SSO: public.URL != "", PublicURL: public.URL,
 	}
 	identity.Register(api, ident)
 	sso.Register(api, &sso.Service{
@@ -141,7 +142,7 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	devicelogin.Register(api, cliLogins)
 	authn.CLI = cliLogins
 	auditapi.Register(api, &auditapi.Service{DB: d.DB, Access: access})
-	members.Register(api, &members.Service{DB: d.DB, Sessions: d.Sessions, Access: access, Log: d.Log})
+	members.Register(api, &members.Service{DB: d.DB, Keys: d.Keys, Sessions: d.Sessions, Access: access, Identity: ident, Log: d.Log, PublicURL: public.URL})
 	backup.Register(api, &backup.Service{DB: d.DB, Keys: d.Keys, Access: access, Sessions: d.Sessions, Log: d.Log, Version: Version})
 	machines := &machine.Service{DB: d.DB, Redis: d.Redis, Access: access, Log: d.Log, Federation: machine.NewFederation(), TokenTTL: d.Config.MachineTokenTTL}
 	machine.Register(api, machines)

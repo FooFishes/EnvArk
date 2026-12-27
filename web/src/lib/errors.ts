@@ -116,6 +116,11 @@ const messages: Record<string, string> = {
   invalid_email: tr('邮箱格式不正确'),
   email_managed_by_idp: tr('通过身份提供方登录的用户不能修改自己的邮箱'),
   account_locked: tr('验证失败次数过多，已退出登录，15 分钟内不能登录'),
+  registration_closed: tr('未开放注册'),
+  mail_not_configured: tr('还没有配置邮件发信'),
+  mail_send_failed: tr('邮件发送失败，稍后再试'),
+  public_url_missing: tr('服务端未设置公开地址'),
+  already_member: tr('已是本组织的用户'),
   // 外部同步
   invalid_setting: tr('格式不正确'),
   invalid_repository: tr('格式为 所有者/仓库名'),

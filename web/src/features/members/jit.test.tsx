@@ -20,6 +20,7 @@ beforeEach(() => {
         api_version: 1,
         initialized: db.initialized,
         sealed: false,
+        registration: false,
         capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'jit'],
       }),
     ),

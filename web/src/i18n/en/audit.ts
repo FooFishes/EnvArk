@@ -147,4 +147,7 @@ export const audit = {
   '最近 30 天': 'Last 30 days',
   '最近 90 天': 'Last 90 days',
   '{a}至 {b}': '{a} to {b}',
+  修改注册设置: 'Changed registration settings',
+  '注册账号||action': 'Registered an account',
+  受邀邮箱: 'Invited email',
 } as const;

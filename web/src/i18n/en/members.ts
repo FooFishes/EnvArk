@@ -6,8 +6,6 @@ export const members = {
   '已添加用户 {username}': 'Added user {username}',
   '用户名已被占用；如果是同一人，改为邀请已有账号':
     'This username is already taken. If it’s the same person, invite the existing account instead',
-  '账号||kind': 'Account',
-  新建账号: 'New account',
   邀请已有账号: 'Invite an existing account',
   '对方在 {days} 天内接受后加入本组织':
     'They join once they accept, within {days} {days, plural, one {day} other {days}}',
@@ -354,4 +352,18 @@ export const members = {
   '仅限{rule}': '{rule}',
   '{name} {level}': '{name}: {level}',
   全部密钥: 'All secrets',
+  添加方式: 'How to add',
+  邮件邀请: 'Invite by email',
+  直接新建账号: 'Create account directly',
+  '对方打开邮件中的链接，创建账号或用已有账号加入，{days} 天内有效':
+    'They open the link in the email and join with a new or existing account. It works for {days} days',
+  邮箱与用户名只能填写一个: 'Enter either an email or a username',
+  重新发送: 'Send again',
+  '重新发送给 {email}': 'Send again to {email}',
+  '已重新发送给 {email}': 'Sent again to {email}',
+  邀请邮件没有发出: 'The invitation email wasn’t sent',
+  '邀请已经生成。邮件发信没有配置或发送失败，把链接发给 {email} 即可加入':
+    'The invitation is ready, but outgoing mail isn’t set up or failed. Send this link to {email} so they can join',
+  '拿到链接的人都可以加入，关闭后不再显示':
+    'Anyone with the link can join. It isn’t shown again after closing',
 } as const;

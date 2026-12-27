@@ -52,6 +52,9 @@ type Service struct {
 	Passkeys *Passkeys
 	// SSO is whether single sign-on can be offered (the public address is configured).
 	SSO bool
+	// PublicURL is the Web console address mailed links open, without a
+	// trailing slash; empty when not configured.
+	PublicURL string
 }
 
 // Register adds the operations to api.
@@ -116,6 +119,7 @@ func Register(api *httpapi.API, s *Service) {
 	registerPasskeys(api, s)
 	registerEmail(api, s)
 	registerLanguage(api, s)
+	registerRegistration(api, s)
 }
 
 // SessionCookieOutput sets or clears the session cookie.

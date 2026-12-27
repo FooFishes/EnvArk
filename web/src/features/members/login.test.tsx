@@ -15,6 +15,7 @@ async function openAdd() {
   const view = renderMembers(USERS);
   await view.user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
   const dialog = await screen.findByRole('dialog', { name: '添加用户' });
+  await view.user.click(within(dialog).getByRole('button', { name: '直接新建账号' }));
   return { ...view, dialog };
 }
 

@@ -14,15 +14,22 @@ import (
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 // Service implements the member endpoints.
 type Service struct {
 	DB       *db.DB
+	Keys     *seal.Keyring
 	Sessions *auth.Sessions
 	Access   *policy.Loader
+	Identity *identity.Service
 	Log      *slog.Logger
+	// PublicURL is the Web console address that mailed links open, without a
+	// trailing slash; empty when not configured.
+	PublicURL string
 }
 
 // Built-in role identifiers. Custom roles are identified by their UUID.

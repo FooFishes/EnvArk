@@ -20,6 +20,7 @@ import type {
   GroupMemberInputBody,
   GroupSummary,
   Invitation,
+  InvitationOutputBody,
   InvitationsOutputBody,
   MemberDetailOutputBody,
   MemberSummary,
@@ -41,7 +42,7 @@ import {
 } from '@/features/members/scope';
 import { isEmail } from '@/lib/email';
 import { templateExists } from './ca';
-import { certExists } from './certsDb';
+import { certExists, certsState } from './certsDb';
 import { projectDatabases } from './databases';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
@@ -359,10 +360,11 @@ function addBinding(
 
 const usernamePattern = /^[A-Za-z0-9._-]{1,64}$/;
 
-function invitationView(i: MInvitation): Invitation {
+export function invitationView(i: MInvitation): Invitation {
   return {
     id: i.id,
     username: i.username,
+    email: i.email,
     invited_by: i.by,
     created_at: i.createdAt,
     expires_at: i.expiresAt,
@@ -375,6 +377,14 @@ function invitationView(i: MInvitation): Invitation {
       return g ? [{ id, name: g.name }] : [];
     }),
   };
+}
+
+const linkToken = () => `mock${Math.random().toString(36).slice(2)}`;
+
+/** The mock mails nothing: without a mail server set up, the link comes back like on the server. */
+function sent(i: MInvitation): InvitationOutputBody {
+  const mail_sent = certsState().mail !== null;
+  return { ...invitationView(i), mail_sent, token: mail_sent ? undefined : i.token };
 }
 
 // Handlers ----------------------------------------------------------------------
@@ -468,15 +478,24 @@ export const memberHandlers = [
     const body = (await request.json()) as CreateInvitationInputBody;
     if (body.roles?.length && !can(u, 'members.roles', 'edit')) return problem(403, 'forbidden');
     if (body.groups?.length && !can(u, 'members.groups', 'edit')) return problem(403, 'forbidden');
-    const username = body.username.trim().toLowerCase();
-    if (userByName(username)) return invalid([field('body.username', 'already_member')]);
-    if (!OUTSIDERS.includes(username)) return invalid([field('body.username', 'user_not_found')]);
-    if (st().invitations.some((i) => i.username === username))
-      return invalid([field('body.username', 'already_invited')]);
+    const email = (body.email ?? '').trim();
+    const username = (body.username ?? '').trim().toLowerCase();
+    if (email) {
+      const same = (x: string | null | undefined) => x?.toLowerCase() === email.toLowerCase();
+      if (!isEmail(email)) return invalid([field('body.email', 'invalid_email')]);
+      if (db.users.some((x) => same(x.email))) return invalid([field('body.email', 'already_member')]);
+      if (st().invitations.some((i) => same(i.email)))
+        return invalid([field('body.email', 'already_invited')]);
+    } else {
+      if (userByName(username)) return invalid([field('body.username', 'already_member')]);
+      if (!OUTSIDERS.includes(username)) return invalid([field('body.username', 'user_not_found')]);
+      if (st().invitations.some((i) => i.username === username))
+        return invalid([field('body.username', 'already_invited')]);
+    }
     const now = Date.now();
     const made: MInvitation = {
       id: memberId(),
-      username,
+      ...(email ? { email, token: linkToken() } : { username }),
       roles: body.roles ?? [],
       groups: body.groups ?? [],
       by: u.username,
@@ -484,8 +503,19 @@ export const memberHandlers = [
       expiresAt: new Date(now + 7 * 86_400_000).toISOString(),
     };
     st().invitations.unshift(made);
-    record(u.username, 'member.invite', 'user', username);
-    return HttpResponse.json(invitationView(made), { status: 201 });
+    record(u.username, 'member.invite', 'user', email || username);
+    return HttpResponse.json(sent(made), { status: 201 });
+  }),
+
+  http.post(`${API}/invitations/:id/resend`, ({ params }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const i = st().invitations.find((x) => x.id === params.id && x.email);
+    if (!i) return problem(404, 'not_found');
+    i.token = linkToken();
+    i.expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    record(u.username, 'member.invite', 'user', i.email ?? '');
+    return HttpResponse.json(sent(i));
   }),
 
   http.delete(`${API}/invitations/:id`, ({ params }) => {
@@ -494,7 +524,7 @@ export const memberHandlers = [
     const at = st().invitations.findIndex((i) => i.id === params.id);
     const [gone] = at < 0 ? [] : st().invitations.splice(at, 1);
     if (!gone) return problem(404, 'not_found');
-    record(u.username, 'member.invite_withdraw', 'user', gone.username);
+    record(u.username, 'member.invite_withdraw', 'user', gone.email ?? gone.username ?? '');
     return noContent();
   }),
 

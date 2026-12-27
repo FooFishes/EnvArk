@@ -230,4 +230,14 @@ export const instance = {
   我已保存全部分片: 'I have saved all shares',
   '关闭后无法再次查看。完成切换前关闭，保管方式不变。':
     'This can’t be viewed again after closing. Closing before the switch is completed leaves the custody mode unchanged.',
+  已开放注册: 'Registration opened',
+  已关闭注册: 'Registration closed',
+  '任何人都可以用邮箱注册账号；注册后不属于任何组织，加入组织仍需要邀请':
+    'Anyone can register with an email address. They start outside every organization and still need an invitation to join one',
+  只有收到组织邀请的人可以创建账号: 'Only people invited to an organization can create an account',
+  '注册链接通过邮件发送，需要先配置邮件发信':
+    'Registration links are sent by email, so set up outgoing mail first',
+  配置邮件发信: 'Set up outgoing mail',
+  '需要先在服务端设置公开地址 ENVARK_PUBLIC_URL':
+    'Set the public address ENVARK_PUBLIC_URL on the server first',
 } as const;

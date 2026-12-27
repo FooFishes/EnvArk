@@ -461,7 +461,9 @@ type Org struct {
 type OrgInvitation struct {
 	ID        uuid.UUID
 	OrgID     uuid.UUID
-	UserID    uuid.UUID
+	UserID    *uuid.UUID
+	Email     *string
+	TokenHash []byte
 	Roles     []string
 	Groups    []uuid.UUID
 	InvitedBy *uuid.UUID

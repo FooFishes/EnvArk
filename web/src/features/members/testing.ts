@@ -30,6 +30,7 @@ export function serveMembers() {
           initialized: db.initialized,
           sealed: false,
           capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'orgs'],
+          registration: false,
         }),
       ),
     );

@@ -4,6 +4,7 @@ import type {
   CreateOrgInputBody,
   CreateProjectInputBody,
   EnvironmentViewBody,
+  LinkInvitationOutputBody,
   MyInvitation,
   MyInvitationsOutputBody,
   OrgAccessOutputBody,
@@ -89,7 +90,8 @@ let orgs = seed();
 /** Accounts of the instance that are not in Acme, for inviting them there. */
 export const OUTSIDERS = ['erin', 'heidi'];
 
-type SideInvitation = MyInvitation & { username: string };
+/** Of an existing user, or mailed to an address with the token of its link. */
+type SideInvitation = MyInvitation & { username?: string; email?: string; token?: string };
 
 /** Invitations to the organizations besides Acme. */
 const seedInvitations = (): SideInvitation[] => [
@@ -102,13 +104,58 @@ const seedInvitations = (): SideInvitation[] => [
     groups: [],
     expires_at: new Date(Date.now() + 6.5 * DAY).toISOString(),
   },
+  {
+    id: newId(),
+    email: 'alice@acme.example',
+    token: 'south-pier',
+    org_name: 'South Pier',
+    invited_by: 'heidi',
+    roles: [],
+    groups: [],
+    expires_at: new Date(Date.now() + 6.5 * DAY).toISOString(),
+  },
 ];
 
 let invitations = seedInvitations();
 
+/** Who registered on their own: the only users of the mock outside Acme. */
+export const newcomers = new Set<string>();
+
 export function resetOrgs() {
   orgs = seed();
   invitations = seedInvitations();
+  newcomers.clear();
+}
+
+const byToken = (token: string) => invitations.find((i) => i.token === token);
+
+/** The invitation of a mailed link, as its holder sees it. */
+export function linkInvitation(token: string): LinkInvitationOutputBody | undefined {
+  const i = byToken(token);
+  if (!i?.email) return undefined;
+  const { org_name, email, roles, groups, invited_by, expires_at } = i;
+  const has_account = db.users.some((u) => u.email === email);
+  return { org_name, email, has_account, roles, groups, invited_by, expires_at };
+}
+
+/** Uses up the invitation of a link; false when there is none. */
+export function spendLink(token: string): boolean {
+  const i = byToken(token);
+  invitations = invitations.filter((x) => x !== i);
+  return i !== undefined;
+}
+
+/** Takes a user into the organization a link invites to. */
+export function joinSideOrg(token: string, username: string): OrgRef | undefined {
+  const i = byToken(token);
+  if (!i || !spendLink(token)) return undefined;
+  return enter(i, username);
+}
+
+function enter(i: SideInvitation, username: string): OrgRef {
+  const org = { slug: Math.random().toString(36).slice(2, 10).padEnd(8, '0'), name: i.org_name };
+  orgs.push({ ...org, admin: i.invited_by, members: [username], projects: [] });
+  return org;
 }
 
 /** For tests: puts a user of Acme into Harbor Labs as well. */
@@ -119,10 +166,10 @@ export function share(username: string) {
 /** Whether a user of Acme is in another organization too. */
 export const isShared = (username: string) => orgs.some((o) => o.members.includes(username));
 
-/** The organizations of a user, Acme first: every mock user is in it. */
+/** The organizations of a user, Acme first: every mock user is in it but those who registered on their own. */
 export function orgsOf(u: MUser): OrgRef[] {
   return [
-    { slug: db.org.slug, name: db.org.name },
+    ...(newcomers.has(u.username) ? [] : [{ slug: db.org.slug, name: db.org.name }]),
     ...orgs.filter((o) => o.members.includes(u.username)).map(({ slug, name }) => ({ slug, name })),
   ];
 }
@@ -224,7 +271,7 @@ export const orgHandlers = [
     if (!u) return problem(401, 'unauthenticated');
     const mine = invitations.filter((i) => i.username === u.username);
     return HttpResponse.json<MyInvitationsOutputBody>({
-      invitations: mine.map(({ username: _, ...i }) => i),
+      invitations: mine.map(({ username: _u, email: _e, token: _t, ...i }) => i),
     });
   }),
   ...(['accept', 'decline'] as const).map((verb) =>
@@ -235,9 +282,7 @@ export const orgHandlers = [
       if (!i) return problem(404, 'not_found');
       invitations = invitations.filter((x) => x !== i);
       if (verb === 'decline') return new HttpResponse(null, { status: 204 });
-      const org = { slug: 'n0rthp1r', name: i.org_name };
-      orgs.push({ ...org, admin: i.invited_by, members: [u.username], projects: [] });
-      return HttpResponse.json<OrgRef>(org);
+      return HttpResponse.json<OrgRef>(enter(i, u.username));
     }),
   ),
   http.all(`${ORGS}/:org`, answer),

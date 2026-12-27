@@ -116,6 +116,15 @@ func (q *Queries) SetInstanceLimits(ctx context.Context, limits json.RawMessage)
 	return err
 }
 
+const setInstanceRegistration = `-- name: SetInstanceRegistration :exec
+update instance set settings = jsonb_set(settings, '{registration}', $1::jsonb) where singleton
+`
+
+func (q *Queries) SetInstanceRegistration(ctx context.Context, registration json.RawMessage) error {
+	_, err := q.db.Exec(ctx, setInstanceRegistration, registration)
+	return err
+}
+
 const shareInstanceKeyCheck = `-- name: ShareInstanceKeyCheck :one
 select root_key_check from instance where singleton for share
 `

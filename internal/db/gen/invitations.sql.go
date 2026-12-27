@@ -24,6 +24,45 @@ func (q *Queries) CountUserOrgs(ctx context.Context, userID uuid.UUID) (int32, e
 	return column_1, err
 }
 
+const createEmailInvitation = `-- name: CreateEmailInvitation :execrows
+insert into org_invitations (id, org_id, email, token_hash, roles, groups, invited_by, expires_at)
+values ($1, $2, $3::text, $4, $5, $6, $7, $8)
+on conflict (org_id, lower(email)) do update
+set id = excluded.id, email = excluded.email, token_hash = excluded.token_hash,
+    roles = excluded.roles, groups = excluded.groups,
+    invited_by = excluded.invited_by, created_at = now(), expires_at = excluded.expires_at
+where org_invitations.expires_at <= now()
+`
+
+type CreateEmailInvitationParams struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Email     string
+	TokenHash []byte
+	Roles     []string
+	Groups    []uuid.UUID
+	InvitedBy *uuid.UUID
+	ExpiresAt time.Time
+}
+
+// Invites an email address, replacing an expired invitation; 0 rows when one is open.
+func (q *Queries) CreateEmailInvitation(ctx context.Context, arg CreateEmailInvitationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createEmailInvitation,
+		arg.ID,
+		arg.OrgID,
+		arg.Email,
+		arg.TokenHash,
+		arg.Roles,
+		arg.Groups,
+		arg.InvitedBy,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createOrgInvitation = `-- name: CreateOrgInvitation :execrows
 insert into org_invitations (id, org_id, user_id, roles, groups, invited_by, expires_at)
 values ($1, $2, $3, $4, $5, $6, $7)
@@ -36,7 +75,7 @@ where org_invitations.expires_at <= now()
 type CreateOrgInvitationParams struct {
 	ID        uuid.UUID
 	OrgID     uuid.UUID
-	UserID    uuid.UUID
+	UserID    *uuid.UUID
 	Roles     []string
 	Groups    []uuid.UUID
 	InvitedBy *uuid.UUID
@@ -60,11 +99,73 @@ func (q *Queries) CreateOrgInvitation(ctx context.Context, arg CreateOrgInvitati
 	return result.RowsAffected(), nil
 }
 
+const deleteUserOrgInvitations = `-- name: DeleteUserOrgInvitations :exec
+delete from org_invitations where org_id = $1 and user_id = $2
+`
+
+type DeleteUserOrgInvitationsParams struct {
+	OrgID  uuid.UUID
+	UserID *uuid.UUID
+}
+
+// Drops what is left of the invitations of a user who joined.
+func (q *Queries) DeleteUserOrgInvitations(ctx context.Context, arg DeleteUserOrgInvitationsParams) error {
+	_, err := q.db.Exec(ctx, deleteUserOrgInvitations, arg.OrgID, arg.UserID)
+	return err
+}
+
+const getInvitationByToken = `-- name: GetInvitationByToken :one
+select i.id, i.org_id, i.user_id, i.email, i.token_hash, i.roles, i.groups, i.invited_by, i.created_at, i.expires_at, o.name as org_name, coalesce(b.username, '')::text as inviter,
+       exists (select 1 from users u where lower(u.email) = lower(i.email)) as has_account
+from org_invitations i
+join orgs o on o.id = i.org_id
+left join users b on b.id = i.invited_by
+where i.token_hash = $1 and i.expires_at > now()
+`
+
+type GetInvitationByTokenRow struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	UserID     *uuid.UUID
+	Email      *string
+	TokenHash  []byte
+	Roles      []string
+	Groups     []uuid.UUID
+	InvitedBy  *uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	OrgName    string
+	Inviter    string
+	HasAccount bool
+}
+
+func (q *Queries) GetInvitationByToken(ctx context.Context, tokenHash []byte) (GetInvitationByTokenRow, error) {
+	row := q.db.QueryRow(ctx, getInvitationByToken, tokenHash)
+	var i GetInvitationByTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.UserID,
+		&i.Email,
+		&i.TokenHash,
+		&i.Roles,
+		&i.Groups,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.OrgName,
+		&i.Inviter,
+		&i.HasAccount,
+	)
+	return i, err
+}
+
 const listOrgInvitations = `-- name: ListOrgInvitations :many
-select i.id, i.roles, i.groups, i.created_at, i.expires_at, u.username,
+select i.id, i.roles, i.groups, i.created_at, i.expires_at,
+       coalesce(u.username, '')::text as username, coalesce(i.email, '')::text as email,
        coalesce(b.username, '')::text as invited_by
 from org_invitations i
-join users u on u.id = i.user_id
+left join users u on u.id = i.user_id
 left join users b on b.id = i.invited_by
 where i.org_id = $1 and i.expires_at > now()
 order by i.created_at desc, i.id
@@ -77,6 +178,7 @@ type ListOrgInvitationsRow struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	Username  string
+	Email     string
 	InvitedBy string
 }
 
@@ -96,6 +198,7 @@ func (q *Queries) ListOrgInvitations(ctx context.Context, orgID uuid.UUID) ([]Li
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.Username,
+			&i.Email,
 			&i.InvitedBy,
 		); err != nil {
 			return nil, err
@@ -129,7 +232,7 @@ type ListUserInvitationsRow struct {
 	InvitedBy string
 }
 
-func (q *Queries) ListUserInvitations(ctx context.Context, userID uuid.UUID) ([]ListUserInvitationsRow, error) {
+func (q *Queries) ListUserInvitations(ctx context.Context, userID *uuid.UUID) ([]ListUserInvitationsRow, error) {
 	rows, err := q.db.Query(ctx, listUserInvitations, userID)
 	if err != nil {
 		return nil, err
@@ -169,6 +272,43 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const renewEmailInvitation = `-- name: RenewEmailInvitation :one
+update org_invitations set token_hash = $1, expires_at = $2
+where id = $3 and org_id = $4 and email is not null and expires_at > now()
+returning id, org_id, user_id, email, token_hash, roles, groups, invited_by, created_at, expires_at
+`
+
+type RenewEmailInvitationParams struct {
+	TokenHash []byte
+	ExpiresAt time.Time
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+}
+
+// Gives an open invitation a new link; the one mailed before stops working.
+func (q *Queries) RenewEmailInvitation(ctx context.Context, arg RenewEmailInvitationParams) (OrgInvitation, error) {
+	row := q.db.QueryRow(ctx, renewEmailInvitation,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.ID,
+		arg.OrgID,
+	)
+	var i OrgInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.UserID,
+		&i.Email,
+		&i.TokenHash,
+		&i.Roles,
+		&i.Groups,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const setOrgMemberDisabled = `-- name: SetOrgMemberDisabled :exec
 update org_members set disabled_at = $3 where org_id = $1 and user_id = $2
 `
@@ -185,10 +325,34 @@ func (q *Queries) SetOrgMemberDisabled(ctx context.Context, arg SetOrgMemberDisa
 	return err
 }
 
+const takeInvitationByToken = `-- name: TakeInvitationByToken :one
+delete from org_invitations where token_hash = $1 and expires_at > now()
+returning id, org_id, user_id, email, token_hash, roles, groups, invited_by, created_at, expires_at
+`
+
+// Removes an open invitation as the holder of its link answers it.
+func (q *Queries) TakeInvitationByToken(ctx context.Context, tokenHash []byte) (OrgInvitation, error) {
+	row := q.db.QueryRow(ctx, takeInvitationByToken, tokenHash)
+	var i OrgInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.UserID,
+		&i.Email,
+		&i.TokenHash,
+		&i.Roles,
+		&i.Groups,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const takeOrgInvitation = `-- name: TakeOrgInvitation :one
 delete from org_invitations
 where id = $1 and org_id = $2 and expires_at > now()
-returning user_id
+returning user_id, email
 `
 
 type TakeOrgInvitationParams struct {
@@ -196,23 +360,28 @@ type TakeOrgInvitationParams struct {
 	OrgID uuid.UUID
 }
 
+type TakeOrgInvitationRow struct {
+	UserID *uuid.UUID
+	Email  *string
+}
+
 // Removes an open invitation as an administrator withdraws it.
-func (q *Queries) TakeOrgInvitation(ctx context.Context, arg TakeOrgInvitationParams) (uuid.UUID, error) {
+func (q *Queries) TakeOrgInvitation(ctx context.Context, arg TakeOrgInvitationParams) (TakeOrgInvitationRow, error) {
 	row := q.db.QueryRow(ctx, takeOrgInvitation, arg.ID, arg.OrgID)
-	var user_id uuid.UUID
-	err := row.Scan(&user_id)
-	return user_id, err
+	var i TakeOrgInvitationRow
+	err := row.Scan(&i.UserID, &i.Email)
+	return i, err
 }
 
 const takeUserInvitation = `-- name: TakeUserInvitation :one
 delete from org_invitations
 where id = $1 and user_id = $2 and expires_at > now()
-returning id, org_id, user_id, roles, groups, invited_by, created_at, expires_at
+returning id, org_id, user_id, email, token_hash, roles, groups, invited_by, created_at, expires_at
 `
 
 type TakeUserInvitationParams struct {
 	ID     uuid.UUID
-	UserID uuid.UUID
+	UserID *uuid.UUID
 }
 
 // Removes an open invitation as the user answers it.
@@ -223,6 +392,8 @@ func (q *Queries) TakeUserInvitation(ctx context.Context, arg TakeUserInvitation
 		&i.ID,
 		&i.OrgID,
 		&i.UserID,
+		&i.Email,
+		&i.TokenHash,
 		&i.Roles,
 		&i.Groups,
 		&i.InvitedBy,

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import {
+  getMetaOptions,
   listLoginProvidersOptions,
   loginMutation,
   startSsoLoginMutation,
@@ -73,6 +74,7 @@ export function LoginPage({
   });
   const ssoBusy = sso.isPending || sso.isSuccess;
 
+  const { data: meta } = useQuery(getMetaOptions());
   const showPassword = providers?.password !== false;
   const idps = providers?.providers ?? [];
 
@@ -153,6 +155,13 @@ export function LoginPage({
             ))}
           </div>
         </>
+      )}
+      {meta?.registration && (
+        <div className={styles.links}>
+          <Button size="sm" onClick={() => void navigate({ to: '/register' })}>
+            {tr('注册账号')}
+          </Button>
+        </div>
       )}
     </EntryPage>
   );

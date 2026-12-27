@@ -2,7 +2,9 @@ import { createEvent, fireEvent, screen, waitFor, within } from '@testing-librar
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG } from '@/features/shell/testing';
+import { setUpMail } from '@/mocks/certsDb';
 import { db } from '@/mocks/handlers';
+import { st } from '@/mocks/membersDb';
 import { share } from '@/mocks/orgs';
 import { server } from '@/test/setup';
 import { renderMembers, serveMembers } from './testing';
@@ -48,6 +50,7 @@ describe('user list', () => {
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '直接新建账号' }));
     await user.type(within(dialog).getByRole('textbox', { name: '用户名' }), 'erin');
     await user.type(within(dialog).getByLabelText('初始密码'), 'short');
     await user.click(within(dialog).getByRole('button', { name: '添加' }));
@@ -71,6 +74,7 @@ describe('user list', () => {
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '直接新建账号' }));
     await user.type(within(dialog).getByRole('textbox', { name: '用户名' }), 'bob');
     await user.type(within(dialog).getByLabelText('初始密码'), 'long-enough-1');
     await user.click(within(dialog).getByRole('button', { name: '添加' }));
@@ -152,6 +156,39 @@ describe('new group', () => {
 });
 
 describe('invitations', () => {
+  it('invites by email unless another way is chosen', async () => {
+    setUpMail();
+    const { user } = renderMembers(USERS);
+    await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog');
+    const mail = within(dialog).getByRole('button', { name: '邮件邀请' });
+    expect(mail.getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
+    expect(await within(dialog).findByText('邮箱不能为空')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox', { name: '邮箱' }), 'judy@partner.example');
+    await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
+
+    expect(await screen.findByText('已邀请 judy@partner.example')).toBeTruthy();
+    const box = await screen.findByRole('region', { name: '等待接受的邀请' });
+    await user.click(await within(box).findByRole('button', { name: '重新发送给 judy@partner.example' }));
+    expect(await screen.findByText('已重新发送给 judy@partner.example')).toBeTruthy();
+    expect(screen.queryByText(/\/invite\//)).toBeNull();
+  });
+
+  it('shows the link when no mail can be sent', async () => {
+    const { user } = renderMembers(USERS);
+    await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: '邮箱' }), 'judy@partner.example');
+    await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
+
+    const shown = await screen.findByRole('dialog', { name: '邀请邮件没有发出' });
+    const token = st().invitations.find((i) => i.email === 'judy@partner.example')?.token;
+    expect(within(shown).getByText(new RegExp(`/invite/${token}$`))).toBeTruthy();
+    await user.click(within(shown).getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(screen.queryByText(/\/invite\//)).toBeNull());
+  });
+
   it('invites an existing account and withdraws the invitation', async () => {
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));

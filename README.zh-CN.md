@@ -230,7 +230,7 @@ SDK 位于 [`sdk/go`](sdk/go)。其他语言直接调用 [`api/openapi.json`](ap
 | `ENVARK_DATABASE_URL` | — | PostgreSQL 连接地址 |
 | `ENVARK_REDIS_URL` | — | Redis 连接地址（Redis 7 及以上） |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | 根密钥，或保存根密钥的文件；都不设置时手动解封 |
-| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知中的链接、单点登录与 Passkey 都需要它 |
+| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey 与开放注册都需要它 |
 | `ENVARK_HTTP_ADDR` | `:8080` | API 的监听地址 |
 | `ENVARK_COOKIE_SECURE` | `true` | 会话 Cookie 带 Secure 标记；只在 HTTP 试用时设为 `false` |
 | `ENVARK_TRUSTED_PROXIES` | — | 信任其 `X-Forwarded-For` 的代理网段 |

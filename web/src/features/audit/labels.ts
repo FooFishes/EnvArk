@@ -68,6 +68,8 @@ const actions: Record<string, string> = {
   'instance.custody': tr('切换根密钥的保管方式'),
   'instance.root_key_rotate': tr('轮换根密钥'),
   'instance.limits_update': tr('修改全局上限与默认值'),
+  'instance.registration_update': tr('修改注册设置'),
+  'user.register': tr('注册账号||action'),
   'instance.admin_grant': tr('添加实例管理员'),
   'instance.admin_revoke': tr('移除实例管理员'),
   'org.create': tr('新建组织'),
@@ -410,6 +412,12 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: tr('原身份提供方'), value: plain(value) };
       case 'to_idp':
         return { label: tr('新身份提供方'), value: plain(value) };
+      case 'invited_email':
+        return { label: tr('受邀邮箱'), value: plain(value), mono: true };
+      case 'email':
+        return { label: tr('邮箱'), value: plain(value), mono: true };
+      case 'open':
+        return { label: tr('开放注册'), value: value ? tr('是') : tr('否') };
       case 'from_email':
         return { label: tr('原邮箱'), value: plain(value), mono: true };
       case 'to_email':

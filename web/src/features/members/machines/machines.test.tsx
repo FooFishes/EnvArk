@@ -206,6 +206,7 @@ describe('machine identities', () => {
           api_version: 1,
           initialized: true,
           sealed: false,
+          registration: false,
           capabilities: ['secrets', 'audit', 'org_settings', 'members'],
         }),
       ),
