@@ -458,6 +458,17 @@ type Org struct {
 	CreatedAt time.Time
 }
 
+type OrgInvitation struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	Roles     []string
+	Groups    []uuid.UUID
+	InvitedBy *uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type OrgMember struct {
 	OrgID      uuid.UUID
 	UserID     uuid.UUID

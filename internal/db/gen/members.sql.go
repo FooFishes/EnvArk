@@ -398,23 +398,26 @@ func (q *Queries) ListOrgGroupMemberships(ctx context.Context, orgID uuid.UUID) 
 
 const listOrgMembers = `-- name: ListOrgMembers :many
 select u.id, u.username, u.email, u.display_name, u.totp_enabled_at, u.is_instance_admin,
-       u.disabled_at, u.last_login_at, m.joined_at
+       u.disabled_at, m.disabled_at as member_disabled_at, u.last_login_at, m.joined_at,
+       (select count(*) from org_members x where x.user_id = u.id)::int as org_count
 from org_members m
 join users u on u.id = m.user_id
-where m.org_id = $1 and m.disabled_at is null
+where m.org_id = $1
 order by lower(u.username)
 `
 
 type ListOrgMembersRow struct {
-	ID              uuid.UUID
-	Username        string
-	Email           *string
-	DisplayName     string
-	TotpEnabledAt   *time.Time
-	IsInstanceAdmin bool
-	DisabledAt      *time.Time
-	LastLoginAt     *time.Time
-	JoinedAt        time.Time
+	ID               uuid.UUID
+	Username         string
+	Email            *string
+	DisplayName      string
+	TotpEnabledAt    *time.Time
+	IsInstanceAdmin  bool
+	DisabledAt       *time.Time
+	MemberDisabledAt *time.Time
+	LastLoginAt      *time.Time
+	JoinedAt         time.Time
+	OrgCount         int32
 }
 
 func (q *Queries) ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]ListOrgMembersRow, error) {
@@ -434,8 +437,10 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]ListOr
 			&i.TotpEnabledAt,
 			&i.IsInstanceAdmin,
 			&i.DisabledAt,
+			&i.MemberDisabledAt,
 			&i.LastLoginAt,
 			&i.JoinedAt,
+			&i.OrgCount,
 		); err != nil {
 			return nil, err
 		}

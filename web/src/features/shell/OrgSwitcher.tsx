@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ChevronsUpDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { getMeOptions, getMetaOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { useMyInvitations } from '@/features/home/Invitations';
 import { NewOrgDialog } from '@/features/home/NewOrgDialog';
 import { canCreateOrg } from '@/features/session/session';
 import { tr } from '@/i18n';
@@ -22,14 +23,25 @@ export function OrgSwitcher({ org }: { org?: string }) {
   const orgs = me?.orgs ?? [];
   const name = org ? (orgs.find((o) => o.slug === org)?.name ?? '') : user;
   const create = canCreateOrg(meta, me);
+  const invited = useMyInvitations().length;
 
   return (
     <>
       <Menu
         trigger={
-          <button type="button" className={styles.switcher} aria-label={tr('{name}，切换组织', { name })}>
+          <button
+            type="button"
+            className={styles.switcher}
+            aria-label={
+              invited
+                ? tr('{name}，切换组织，{count} 个组织邀请', { name, count: invited })
+                : tr('{name}，切换组织', { name })
+            }
+          >
             {org ? <OrgTile name={name} /> : <UserTile name={name} />}
             <span className={styles.switcherName}>{name}</span>
+            {/* On the user's own pages the menu entry shows the number. */}
+            {org && invited > 0 && <span className={styles.invited} aria-hidden />}
             <ChevronsUpDown size={14} strokeWidth={2} aria-hidden />
           </button>
         }
@@ -40,6 +52,12 @@ export function OrgSwitcher({ org }: { org?: string }) {
           onClick={() => navigate({ to: '/' })}
         >
           <span className={styles.orgName}>{tr('个人总览')}</span>
+          {invited > 0 && (
+            <span className={styles.count}>
+              <span aria-hidden>{invited}</span>
+              <span className="sr-only">{tr('，{count} 个组织邀请', { count: invited })}</span>
+            </span>
+          )}
         </MenuItem>
         {orgs.length > 0 && (
           <>

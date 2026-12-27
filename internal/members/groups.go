@@ -103,7 +103,7 @@ func (s *Service) groupDetail(ctx context.Context, orgID, id uuid.UUID) (*GroupD
 		m := v.memberByID[gm.UserID]
 		out.Body.Members = append(out.Body.Members, GroupMember{
 			ID: m.ID.String(), Username: m.Username, DisplayName: m.DisplayName,
-			Roles: v.userGrants(m.ID), Disabled: m.DisabledAt != nil, AddedAt: gm.AddedAt,
+			Roles: v.userGrants(m.ID), Disabled: disabled(m), AddedAt: gm.AddedAt,
 		})
 	}
 	sortMembers(out.Body.Members)

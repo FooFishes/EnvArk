@@ -95,10 +95,12 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const instanceAdmin = m.roles.some((g) => g.role.id === 'instance_admin');
   const canManage =
     access.users === 'edit' && !data.is_self && (!instanceAdmin || Boolean(me?.user.is_instance_admin));
-  const loginOptions = useLoginOptions(canManage);
+  // An account of several organizations is not one organization's to change.
+  const canChangeAccount = canManage && (!m.shared || Boolean(me?.user.is_instance_admin));
+  const loginOptions = useLoginOptions(canChangeAccount);
   // An organization administrator's login method is changed only by another one.
-  const mayChangeLogin = useMayChangeLogin(org, m, canManage);
-  const canChangeLogin = canManage && mayChangeLogin && hasOtherLogin(m, loginOptions);
+  const mayChangeLogin = useMayChangeLogin(org, m, canChangeAccount);
+  const canChangeLogin = canChangeAccount && mayChangeLogin && hasOtherLogin(m, loginOptions);
 
   const roleRows = m.roles.filter((g) => source === 'all' || (source === 'self' ? !g.via : Boolean(g.via)));
   const policyRows = data.policies.filter(
@@ -121,7 +123,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
           {m.disabled ? <Tag variant="weak">{tr('已停用')}</Tag> : <Tag>{tr('正常')}</Tag>}
         </div>
         <dl className={d.attrs}>
-          <EmailRow org={org} member={m} canEdit={canManage} />
+          <EmailRow org={org} member={m} canEdit={canChangeAccount} />
           <dt>{tr('登录方式')}</dt>
           <dd className={d.withAction}>
             <span className={m.login_method === 'none' ? styles.none : undefined}>
@@ -145,6 +147,11 @@ export function UserDetail({ org, username }: { org: string; username: string })
           <dt>{tr('最近登录')}</dt>
           <dd className={m.last_login_at ? undefined : styles.none}>{relativeTime(m.last_login_at)}</dd>
         </dl>
+        {canManage && !canChangeAccount && (
+          <p className={styles.meta}>
+            {tr('该账号还属于其他组织，邮箱与登录方式只能由本人或实例管理员修改。')}
+          </p>
+        )}
         {sectionError && (
           <p role="alert" className={styles.error}>
             {sectionError}
@@ -461,9 +468,15 @@ export function UserDetail({ org, username }: { org: string; username: string })
           }
         }}
         title={tr('停用用户 {username}？', { username: m.username })}
-        description={tr('{user}将无法登录，已登录的会话立即失效；身份、用户组与路径策略保留。', {
-          user: m.username,
-        })}
+        description={
+          m.shared
+            ? tr('{user}将无法进入本组织，在其他组织中不受影响；身份、用户组与路径策略保留。', {
+                user: m.username,
+              })
+            : tr('{user}将无法登录，已登录的会话立即失效；身份、用户组与路径策略保留。', {
+                user: m.username,
+              })
+        }
         confirmLabel={tr('停用用户')}
         danger
         pending={disable.isPending}
@@ -480,7 +493,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
           )
         }
       />
-      {canManage && (
+      {canChangeAccount && (
         <LoginMethodDialog org={org} member={m} open={changingLogin} onOpenChange={setChangingLogin} />
       )}
     </div>

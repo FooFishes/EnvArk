@@ -108,6 +108,10 @@ const (
 	ActionCLILogout               = "cli.logout"
 	ActionCLIRevoke               = "cli.revoke"
 	ActionMemberEmailChange       = "member.email_change"
+	ActionMemberInvite            = "member.invite"
+	ActionMemberInviteWithdraw    = "member.invite_withdraw"
+	ActionMemberInviteDecline     = "member.invite_decline"
+	ActionMemberJoin              = "member.join"
 	ActionSyncTargetCreate        = "sync.target_create"
 	ActionSyncTargetUpdate        = "sync.target_update"
 	ActionSyncTargetDelete        = "sync.target_delete"
@@ -168,7 +172,7 @@ var AllActions = []string{
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
-	ActionMemberEmailChange,
+	ActionMemberEmailChange, ActionMemberInvite, ActionMemberInviteWithdraw, ActionMemberInviteDecline, ActionMemberJoin,
 	ActionSyncTargetCreate, ActionSyncTargetUpdate, ActionSyncTargetDelete, ActionSyncRun, ActionSyncPush,
 	ActionKMSKeyCreate, ActionKMSKeyDelete, ActionKMSSign, ActionKMSVerify, ActionKMSEncrypt, ActionKMSDecrypt,
 	ActionApprovalSubmit, ActionApprovalApprove, ActionApprovalReject, ActionApprovalWithdraw, ActionApprovalFail,

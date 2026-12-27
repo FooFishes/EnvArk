@@ -1,5 +1,9 @@
 /** English for texts used only in features/audit. */
 export const audit = {
+  邀请用户: 'Invite user',
+  撤回邀请: 'Withdraw invitation',
+  拒绝邀请: 'Decline invitation',
+  接受邀请并加入: 'Accept invitation and join',
   筛选日志: 'Filter the log',
   操作人: 'Actor',
   资源: 'Resource',

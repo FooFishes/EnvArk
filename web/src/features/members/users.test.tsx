@@ -2,6 +2,8 @@ import { createEvent, fireEvent, screen, waitFor, within } from '@testing-librar
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG } from '@/features/shell/testing';
+import { db } from '@/mocks/handlers';
+import { share } from '@/mocks/orgs';
 import { server } from '@/test/setup';
 import { renderMembers, serveMembers } from './testing';
 
@@ -72,7 +74,7 @@ describe('user list', () => {
     await user.type(within(dialog).getByRole('textbox', { name: '用户名' }), 'bob');
     await user.type(within(dialog).getByLabelText('初始密码'), 'long-enough-1');
     await user.click(within(dialog).getByRole('button', { name: '添加' }));
-    expect(await within(dialog).findByText('用户名已被占用')).toBeTruthy();
+    expect(await within(dialog).findByText('用户名已被占用；如果是同一人，改为邀请已有账号')).toBeTruthy();
   });
 });
 
@@ -146,5 +148,48 @@ describe('new group', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(box.value).toBe(''));
     expect(within(dialog).getByText('bob')).toBeTruthy();
+  });
+});
+
+describe('invitations', () => {
+  it('invites an existing account and withdraws the invitation', async () => {
+    const { user } = renderMembers(USERS);
+    await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '邀请已有账号' }));
+    expect(within(dialog).queryByLabelText('初始密码')).toBeNull();
+    const name = within(dialog).getByRole('textbox', { name: '用户名' });
+    await user.type(name, 'nobody');
+    await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
+    expect(await within(dialog).findByText('没有这个用户名的账号')).toBeTruthy();
+    await user.clear(name);
+    await user.type(name, 'erin');
+    await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
+
+    const box = await screen.findByRole('region', { name: '等待接受的邀请' });
+    expect(await within(box).findByText('erin')).toBeTruthy();
+    // Invited is not joined.
+    expect(screen.queryByRole('link', { name: /erin/ })).toBeNull();
+    await user.click(within(box).getByRole('button', { name: '撤回对 erin 的邀请' }));
+    await waitFor(() => expect(within(box).queryByText('erin')).toBeNull());
+    expect(within(box).getByText('heidi')).toBeTruthy();
+  });
+
+  it('bars an account of several organizations from this one alone', async () => {
+    share('dave');
+    const { user } = renderMembers(`${USERS}/dave`);
+    await user.click(await screen.findByRole('button', { name: '停用用户' }, { timeout: 3000 }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/在其他组织中不受影响/)).toBeTruthy();
+  });
+
+  it('leaves the email and login method of such an account to its owner', async () => {
+    share('dave');
+    const alice = db.users.find((u) => u.username === 'alice');
+    if (alice) alice.instanceAdmin = false;
+    renderMembers(`${USERS}/dave`);
+    expect(await screen.findByText(/该账号还属于其他组织/, {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '修改邮箱' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
   });
 });

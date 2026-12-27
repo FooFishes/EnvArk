@@ -478,4 +478,6 @@ export const common = {
   清空: 'Clear',
   已修改: 'Changed',
   待删除: 'To be deleted',
+  '加入后：{grants}': 'On joining: {grants}',
+  '{time}失效': 'expires {time}',
 } as const;

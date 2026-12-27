@@ -1,5 +1,8 @@
 /** English for texts used only in features/shell. */
 export const shell = {
+  '，{count} 个组织邀请': ', {count} {count, plural, one {invitation} other {invitations}}',
+  '{name}，切换组织，{count} 个组织邀请':
+    '{name}, switch organization, {count} {count, plural, one {invitation} other {invitations}}',
   '，{count} 条待审批': ', {count} pending approval',
   收起菜单: 'Close menu',
   菜单: 'Menu',

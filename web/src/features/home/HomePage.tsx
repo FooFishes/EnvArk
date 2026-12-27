@@ -19,6 +19,7 @@ import { tr } from '@/i18n';
 import { relativeTime } from '@/lib/format';
 import { Button, EmptyState, layout, OrgTile } from '@/ui';
 import styles from './Home.module.css';
+import { Invitations, useMyInvitations } from './Invitations';
 import { NewOrgDialog } from './NewOrgDialog';
 
 /** Rows of each kind per organization; its own pages have them all. */
@@ -30,14 +31,16 @@ export function HomePage() {
   const { data: meta } = useQuery(getMetaOptions());
   const [creating, setCreating] = useState(false);
   const create = canCreateOrg(meta, me);
+  const invited = useMyInvitations().length > 0;
 
   return (
     <section className={`${layout.island} ${styles.page}`} aria-label={tr('总览')} data-surface>
+      <Invitations />
       {me.orgs.length === 0 ? (
         <EmptyState
           icon={<Building2 size={22} strokeWidth={1.8} />}
           title={tr('暂无组织')}
-          text={create ? undefined : tr('组织管理员把你加入组织后，组织会显示在这里')}
+          text={create || invited ? undefined : tr('组织管理员邀请你后，邀请会显示在这里')}
           action={
             create && (
               <Button variant="primary" size="lg" onClick={() => setCreating(true)}>

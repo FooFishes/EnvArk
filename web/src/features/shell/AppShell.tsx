@@ -23,6 +23,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
+import { useMyInvitations } from '@/features/home/Invitations';
 import { hasCapability } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
@@ -42,6 +43,8 @@ interface NavEntry {
   visible: boolean;
   /** Items waiting, such as requests for approval; shown when above zero. */
   count?: number;
+  /** The count for screen readers. */
+  countLabel?: string;
   /** Other pages that belong to the entry, such as 私有 CA under 证书. */
   also?: string[];
 }
@@ -77,7 +80,7 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
           <span className={styles.count} aria-hidden>
             <Count value={entry.count ?? 0} />
           </span>
-          <span className="sr-only">{tr('，{count} 条待审批', { count: entry.count })}</span>
+          <span className="sr-only">{entry.countLabel}</span>
         </>
       )}
     </Link>
@@ -236,6 +239,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       move: 'press',
       visible: shown.has('approvals'),
       count: approvals?.pending,
+      countLabel: tr('，{count} 条待审批', { count: approvals?.pending ?? 0 }),
     },
     {
       to: `${base}/audit`,
@@ -274,8 +278,16 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
 
 /** The frame of the user's own pages, which belong to no organization. */
 export function PersonalShell({ children }: { children: ReactNode }) {
+  const count = useMyInvitations().length;
   const entries: NavEntry[] = [
-    { to: '/', label: tr('总览'), icon: LayoutList, visible: true },
+    {
+      to: '/',
+      label: tr('总览'),
+      icon: LayoutList,
+      visible: true,
+      count,
+      countLabel: tr('，{count} 个组织邀请', { count }),
+    },
     { to: '/profile', label: tr('个人设置'), icon: UserRound, visible: true },
   ];
   return <Frame entries={entries}>{children}</Frame>;

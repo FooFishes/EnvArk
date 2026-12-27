@@ -27,6 +27,10 @@ const messages: Record<string, string> = {
   single_use_spent: tr('单次有效的授权已用于这个对象'),
   unknown_setting: tr('设置项不存在'),
   invalid_level: tr('权限只能是查看或修改'),
+  user_not_found: tr('没有这个用户名的账号'),
+  already_member: tr('已是本组织的用户'),
+  already_invited: tr('已邀请过，等待对方接受'),
+  account_shared: tr('该账号还属于其他组织，只能由本人或实例管理员修改'),
   forbidden: tr('无权执行此操作'),
 };
 

@@ -46,10 +46,10 @@ describe('shell', () => {
 
   it('lists the user and every organization in the switcher, with the open one marked', async () => {
     const { user, router } = renderApp(`/o/${ORG}/projects`);
-    await user.click(await screen.findByRole('button', { name: 'Acme，切换组织' }));
+    await user.click(await screen.findByRole('button', { name: /^Acme，切换组织/ }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((i) => [i.textContent, i.getAttribute('aria-current')])).toEqual([
-      ['A个人总览', null],
+      ['A个人总览1，1 个组织邀请', null],
       ['AAcme', 'true'],
       ['HHarbor Labs', null],
       ['新建组织', null],
@@ -57,16 +57,16 @@ describe('shell', () => {
     await user.click(items[2] as HTMLElement);
     expect(await screen.findByText('field-notes')).toBeTruthy();
     expect(router.state.location.pathname).toMatch(/^\/o\/h4rb0rx2\/projects/);
-    expect(screen.getByRole('button', { name: 'Harbor Labs，切换组织' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Harbor Labs，切换组织/ })).toBeTruthy();
     expect(screen.queryByText('payment-api')).toBeNull();
   });
 
   it('goes back to the overview from the switcher', async () => {
     const { user, router } = renderApp(`/o/${ORG}/audit`);
-    await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
-    await user.click(await screen.findByRole('menuitem', { name: '个人总览' }));
+    await user.click(await screen.findByRole('button', { name: /切换组织/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^个人总览/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-    expect(await screen.findByRole('button', { name: 'Alice Chen，切换组织' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Alice Chen，切换组织/ })).toBeTruthy();
     // Search is about one organization.
     expect(screen.queryByRole('button', { name: /^搜索/ })).toBeNull();
   });
@@ -75,7 +75,7 @@ describe('shell', () => {
     const { db } = await import('@/mocks/handlers');
     db.memberAccess = {};
     const { user, router } = renderApp('/profile', 'bob');
-    await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
+    await user.click(await screen.findByRole('button', { name: /切换组织/ }));
     expect(screen.queryByRole('menuitem', { name: '新建组织' })).toBeNull();
     await user.click(await screen.findByRole('menuitem', { name: 'Acme' }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/o\//));

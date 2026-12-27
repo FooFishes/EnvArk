@@ -1,8 +1,18 @@
 /** English for texts used only in features/home. */
 export const home = {
   暂无组织: 'No organizations yet',
-  '组织管理员把你加入组织后，组织会显示在这里':
-    'Organizations show up here once an organization admin adds you',
+  '组织管理员邀请你后，邀请会显示在这里': 'Invitations from organization admins show up here',
+  组织邀请: 'Invitations',
+  '组织邀请（{count}）': 'Invitations ({count})',
+  '{user} 邀请你加入 {org}': '{user} invited you to join {org}',
+  '{org} 邀请你加入': '{org} invited you to join',
+  '已加入 {name}': 'Joined {name}',
+  '加入 {name}': 'Join {name}',
+  '拒绝 {name} 的邀请': 'Decline the invitation from {name}',
+  '已拒绝 {name} 的邀请': 'Declined the invitation from {name}',
+  '{name} 的邀请已撤回或失效': 'The invitation from {name} was withdrawn or has expired',
+  加入: 'Join',
+  '拒绝||invitation': 'Decline',
   '{count} 个组织': '{count, plural, one {# organization} other {# organizations}}',
   '等待处理（{count}）': 'Waiting for you ({count})',
   等待处理: 'Waiting for you',

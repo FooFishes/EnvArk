@@ -12,6 +12,7 @@ import { AddUserDialog } from './AddUserDialog';
 import { useMembersAccess } from './access';
 import { mfaText, roleName } from './labels';
 import styles from './Members.module.css';
+import { PendingInvitations } from './PendingInvitations';
 import { Avatar, MembersFrame, matchesFilter, Pager, paginate } from './ui';
 
 export type UserFilter = 'no_mfa' | 'disabled';
@@ -106,6 +107,7 @@ export function UserList({
           {tr('已停用（{count}）', { count: disabled.length })}
         </FilterChip>
       </div>
+      <PendingInvitations org={org} canEdit={access.users === 'edit'} />
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table, styles.tallRows)}>
           <thead>

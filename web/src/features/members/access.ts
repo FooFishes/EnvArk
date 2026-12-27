@@ -77,6 +77,7 @@ export async function requireMembersItem(
 
 const memberQueries = new Set([
   'listMembers',
+  'listInvitations',
   'getMember',
   'listGroups',
   'getGroup',

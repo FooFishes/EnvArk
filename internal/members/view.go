@@ -41,6 +41,9 @@ const (
 	CodeLastOrgAdmin = "last_org_admin"
 	CodeSelf         = "self_not_allowed"
 	CodeNotMember    = "not_a_member"
+	// CodeAccountShared: the account also belongs to other organizations, so
+	// one organization's administrator cannot change it.
+	CodeAccountShared = "account_shared"
 )
 
 // Ref names an object.

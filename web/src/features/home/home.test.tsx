@@ -38,7 +38,7 @@ describe('overview', () => {
     await user.type(within(dialog).getByLabelText('组织名称'), 'Side Project');
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/o\/\w+\/projects$/));
-    expect(await screen.findByRole('button', { name: 'Side Project，切换组织' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Side Project，切换组织/ })).toBeTruthy();
     expect(await screen.findByText('暂无项目')).toBeTruthy();
   });
 
@@ -69,7 +69,49 @@ describe('overview', () => {
     );
     renderApp('/', 'bob');
     expect(await screen.findByText('暂无组织')).toBeTruthy();
-    expect(screen.getByText('组织管理员把你加入组织后，组织会显示在这里')).toBeTruthy();
+    expect(screen.getByText('组织管理员邀请你后，邀请会显示在这里')).toBeTruthy();
     expect(screen.getByRole('button', { name: '用户菜单' })).toBeTruthy();
+  });
+});
+
+describe('invitations', () => {
+  it('joins an organization once the user accepts', async () => {
+    const { user } = renderApp('/');
+    const box = await screen.findByRole('region', { name: '组织邀请' });
+    expect(within(box).getByText('erin 邀请你加入 North Pier')).toBeTruthy();
+    expect(within(box).getByText(/审计员；6 天后失效/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'North Pier' })).toBeNull();
+
+    await user.click(within(box).getByRole('button', { name: '加入 North Pier' }));
+    expect(await screen.findByRole('region', { name: 'North Pier' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('region', { name: '组织邀请' })).toBeNull());
+    expect(screen.getByText('3 个组织')).toBeTruthy();
+  });
+
+  it('declines without joining', async () => {
+    const { user } = renderApp('/');
+    await user.click(await screen.findByRole('button', { name: '拒绝 North Pier 的邀请' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '组织邀请' })).toBeNull());
+    expect(screen.getByText('2 个组织')).toBeTruthy();
+  });
+
+  it('says so when the invitation is gone', async () => {
+    server.use(
+      http.post('/api/v1/me/invitations/:id/accept', () =>
+        HttpResponse.json(
+          { status: 404, code: 'not_found', title: 'not_found', errors: [] },
+          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const { user } = renderApp('/');
+    await user.click(await screen.findByRole('button', { name: '加入 North Pier' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('North Pier 的邀请已撤回或失效');
+  });
+
+  it('shows on the switcher inside an organization', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: 'Acme，切换组织，1 个组织邀请' }));
+    expect(await screen.findByRole('menuitem', { name: /个人总览.*1 个组织邀请/ })).toBeTruthy();
   });
 });

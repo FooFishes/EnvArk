@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import {
+  createInvitationMutation,
   createMemberMutation,
   listGroupsOptions,
   listLoginProvidersOptions,
@@ -37,6 +38,8 @@ const USERNAME_RULE = tr('仅限字母、数字与 . _ -');
 /** The login method: 本地账号, or the id of an identity provider. */
 const LOCAL = 'local';
 
+const INVITE = 'invite';
+
 const schema = z
   .object({
     username: z
@@ -54,6 +57,7 @@ const schema = z
     password: z.string().max(256, tr('密码最多 256 位')),
   })
   .superRefine((v, ctx) => {
+    if (v.method === INVITE) return;
     if (v.method === LOCAL && v.password.length < 10)
       ctx.addIssue({ code: 'custom', path: ['password'], message: tr('密码至少 10 位') });
     if (v.method !== LOCAL && !v.email.trim())
@@ -68,8 +72,9 @@ interface Choice {
 }
 
 /**
- * 添加用户: a local account with an initial password, or a user who logs in
- * through an identity provider; then roles and groups.
+ * 添加用户: a local account with an initial password, a user who logs in
+ * through an identity provider, or an invitation to an account the instance
+ * already has; then roles and groups.
  */
 export function AddUserDialog({
   org,
@@ -94,7 +99,8 @@ export function AddUserDialog({
     defaultValues: { username: '', email: '', method: LOCAL, password: '' },
   });
   const method = form.watch('method');
-  const sso = method !== LOCAL;
+  const inviting = method === INVITE;
+  const sso = method !== LOCAL && !inviting;
   const [chosenRoles, setChosenRoles] = useState<Choice[]>([]);
   const [chosenGroups, setChosenGroups] = useState<Choice[]>([]);
 
@@ -107,12 +113,26 @@ export function AddUserDialog({
     },
   });
 
+  const invite = useMutation({
+    ...createInvitationMutation(),
+    onSuccess: (i) => {
+      void invalidateMembers(qc);
+      close();
+      toast(tr('已邀请 {username}', { username: i.username }));
+    },
+  });
+
+  function reset() {
+    create.reset();
+    invite.reset();
+  }
+
   function close() {
     onOpenChange(false);
     form.reset();
     setChosenRoles([]);
     setChosenGroups([]);
-    create.reset();
+    reset();
   }
 
   const roleChoices: Choice[] = [
@@ -125,24 +145,35 @@ export function AddUserDialog({
   // Everyone who is neither organization administrator nor auditor is a member.
   const impliedMember = !chosenRoles.some((r) => r.id === 'org_admin' || r.id === 'auditor');
 
+  function choose(next: string) {
+    reset();
+    form.setValue('method', next);
+    form.clearErrors();
+  }
+
   const submit = form.handleSubmit((v) => {
+    const username = v.username.trim();
+    const grants = {
+      roles: chosenRoles.length ? chosenRoles.map((r) => r.id) : undefined,
+      groups: chosenGroups.length ? chosenGroups.map((g) => g.id) : undefined,
+    };
+    if (v.method === INVITE) return invite.mutate({ path: { org }, body: { username, ...grants } });
     create.mutate({
       path: { org },
       body: {
-        username: v.username.trim(),
+        username,
         email: v.email?.trim() || undefined,
         ...(v.method === LOCAL ? { password: v.password } : { login_method: 'sso' as const, idp: v.method }),
-        roles: chosenRoles.length ? chosenRoles.map((r) => r.id) : undefined,
-        groups: chosenGroups.length ? chosenGroups.map((g) => g.id) : undefined,
+        ...grants,
       },
     });
   });
 
-  const err = create.error;
+  const err = create.error ?? invite.error;
   const usernameError =
     form.formState.errors.username?.message ??
     (err instanceof ApiError && err.code === 'name_taken'
-      ? tr('用户名已被占用')
+      ? tr('用户名已被占用；如果是同一人，改为邀请已有账号')
       : memberFieldError(err, 'body.username'));
   const emailError = form.formState.errors.email?.message ?? memberFieldError(err, 'body.email');
   const passwordError = form.formState.errors.password?.message ?? memberFieldError(err, 'body.password');
@@ -163,8 +194,8 @@ export function AddUserDialog({
       actions={
         <>
           <CancelButton onClick={close} />
-          <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            {tr('添加')}
+          <Button type="submit" variant="primary" size="lg" pending={create.isPending || invite.isPending}>
+            {inviting ? tr('发送邀请') : tr('添加')}
           </Button>
         </>
       }
@@ -175,7 +206,18 @@ export function AddUserDialog({
             {formError}
           </p>
         )}
-        {idps.length > 0 && (
+        <fieldset className={styles.fieldset}>
+          <legend className={fieldStyles.label}>{tr('账号||kind')}</legend>
+          <div className={styles.chips}>
+            <FilterChip pressed={!inviting} onClick={() => inviting && choose(LOCAL)}>
+              {tr('新建账号')}
+            </FilterChip>
+            <FilterChip pressed={inviting} onClick={() => choose(INVITE)}>
+              {tr('邀请已有账号')}
+            </FilterChip>
+          </div>
+        </fieldset>
+        {idps.length > 0 && !inviting && (
           <fieldset className={styles.fieldset}>
             <legend className={fieldStyles.label}>{tr('登录方式')}</legend>
             <div className={styles.chips}>
@@ -187,15 +229,7 @@ export function AddUserDialog({
                   idp: p.name,
                 })),
               ].map((c) => (
-                <FilterChip
-                  key={c.id}
-                  pressed={method === c.id}
-                  onClick={() => {
-                    create.reset();
-                    form.setValue('method', c.id);
-                    form.clearErrors(['password', 'email']);
-                  }}
-                >
+                <FilterChip key={c.id} pressed={method === c.id} onClick={() => choose(c.id)}>
                   <ProductName product={identityProduct(c.idp)}>{c.name}</ProductName>
                 </FilterChip>
               ))}
@@ -203,8 +237,12 @@ export function AddUserDialog({
             {methodError && <p className={fieldStyles.error}>{methodError}</p>}
           </fieldset>
         )}
-        <div className={styles.pair}>
-          <Field label={tr('用户名')} hint={USERNAME_RULE} error={usernameError}>
+        <div className={inviting ? undefined : styles.pair}>
+          <Field
+            label={tr('用户名')}
+            hint={inviting ? tr('对方在 {days} 天内接受后加入本组织', { days: 7 }) : USERNAME_RULE}
+            error={usernameError}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -213,29 +251,31 @@ export function AddUserDialog({
                 autoComplete="off"
                 aria-describedby={describedBy}
                 invalid={invalid}
-                {...form.register('username', { onChange: () => create.reset() })}
+                {...form.register('username', { onChange: reset })}
               />
             )}
           </Field>
-          <Field
-            label={tr('邮箱')}
-            hint={sso ? tr('首次登录时用身份提供方核实过的邮箱对应此用户') : undefined}
-            error={emailError}
-          >
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                size="lg"
-                type="email"
-                autoComplete="off"
-                aria-describedby={describedBy}
-                invalid={invalid}
-                {...form.register('email', { onChange: () => create.reset() })}
-              />
-            )}
-          </Field>
+          {!inviting && (
+            <Field
+              label={tr('邮箱')}
+              hint={sso ? tr('首次登录时用身份提供方核实过的邮箱对应此用户') : undefined}
+              error={emailError}
+            >
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  size="lg"
+                  type="email"
+                  autoComplete="off"
+                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  {...form.register('email', { onChange: reset })}
+                />
+              )}
+            </Field>
+          )}
         </div>
-        {!sso && (
+        {method === LOCAL && (
           <Field label={tr('初始密码')} hint={tr('至少 10 位')} error={passwordError}>
             {({ id, describedBy, invalid }) => (
               <Input
@@ -246,7 +286,7 @@ export function AddUserDialog({
                 autoComplete="new-password"
                 aria-describedby={describedBy}
                 invalid={invalid}
-                {...form.register('password', { onChange: () => create.reset() })}
+                {...form.register('password', { onChange: reset })}
               />
             )}
           </Field>
@@ -260,7 +300,7 @@ export function AddUserDialog({
             addLabel={tr('添加身份')}
             error={rolesError}
             onChange={(next) => {
-              create.reset();
+              reset();
               setChosenRoles(next);
             }}
           />
@@ -273,7 +313,7 @@ export function AddUserDialog({
             addLabel={tr('加入用户组')}
             error={groupsError}
             onChange={(next) => {
-              create.reset();
+              reset();
               setChosenGroups(next);
             }}
           />

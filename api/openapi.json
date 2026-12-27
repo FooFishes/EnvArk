@@ -2329,6 +2329,35 @@
         ],
         "type": "object"
       },
+      "CreateInvitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "User group ids",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "description": "org_admin, auditor or custom role ids; member is implied",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "username": {
+            "description": "An existing user of the instance",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "type": "object"
+      },
       "CreateKMSKeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3847,6 +3876,68 @@
         ],
         "type": "object"
       },
+      "Invitation": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "roles",
+          "groups",
+          "invited_by",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "InvitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations"
+        ],
+        "type": "object"
+      },
       "IssueInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4820,6 +4911,10 @@
             },
             "type": "array"
           },
+          "shared": {
+            "description": "The account also belongs to other organizations: only the user or an instance administrator changes its email and login method, and disabling it bars it from this organization alone",
+            "type": "boolean"
+          },
           "username": {
             "type": "string"
           },
@@ -4837,6 +4932,7 @@
           "mfa",
           "login_method",
           "disabled",
+          "shared",
           "joined_at",
           "version"
         ],
@@ -4891,6 +4987,63 @@
           "initialized",
           "sealed",
           "capabilities"
+        ],
+        "type": "object"
+      },
+      "MyInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "org_name",
+          "roles",
+          "groups",
+          "invited_by",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "MyInvitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/MyInvitation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations"
         ],
         "type": "object"
       },
@@ -11488,6 +11641,140 @@
         ]
       }
     },
+    "/api/v1/me/invitations": {
+      "get": {
+        "operationId": "listMyInvitations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the open invitations of the caller",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}/accept": {
+      "post": {
+        "operationId": "acceptInvitation",
+        "parameters": [
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Accept an invitation and join the organization",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}/decline": {
+      "post": {
+        "operationId": "declineInvitation",
+        "parameters": [
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Decline an invitation",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/api/v1/me/language": {
       "put": {
         "operationId": "setLanguage",
@@ -15488,6 +15775,171 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the open invitations of an organization",
+        "tags": [
+          "members"
+        ]
+      },
+      "post": {
+        "description": "The user joins only once they accept. The roles and user groups are granted then.",
+        "operationId": "createInvitation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Invite an existing user to an organization",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/invitations/{invitation}": {
+      "delete": {
+        "operationId": "withdrawInvitation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Withdraw an open invitation",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/kms/keys": {
       "get": {
         "operationId": "listKMSKeys",
@@ -15821,7 +16273,7 @@
             "cli": []
           }
         ],
-        "summary": "Disable a user and end their sessions",
+        "summary": "Disable a user and end their sessions; a user of several organizations is only barred from this one",
         "tags": [
           "members"
         ]

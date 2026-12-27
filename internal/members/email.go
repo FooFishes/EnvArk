@@ -70,6 +70,9 @@ func (s *Service) changeEmail(ctx context.Context, in *ChangeMemberEmailInput) (
 	if err := guardTarget(acc.Principal, m, "change your own email in your personal settings"); err != nil {
 		return nil, err
 	}
+	if err := guardShared(acc.Principal, m.OrgCount); err != nil {
+		return nil, err
+	}
 	cur := v.memberSummary(m)
 	if err := version.Check(in.Body.Version, cur.Version); err != nil {
 		return nil, err
@@ -102,6 +105,9 @@ func (s *Service) changeEmail(ctx context.Context, in *ChangeMemberEmailInput) (
 		next = &email
 	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := lockUnshared(ctx, q, acc.Principal, m.ID); err != nil {
+			return err
+		}
 		if err := q.SetUserEmail(ctx, gen.SetUserEmailParams{ID: m.ID, Email: next}); err != nil {
 			return err
 		}

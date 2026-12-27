@@ -411,7 +411,7 @@ func Managers(ctx context.Context, q *gen.Queries, orgID uuid.UUID, cert CertRef
 	}
 	var out []string
 	for _, m := range members {
-		if m.DisabledAt != nil || m.Email == nil || *m.Email == "" {
+		if m.DisabledAt != nil || m.MemberDisabledAt != nil || m.Email == nil || *m.Email == "" {
 			continue
 		}
 		groups, err := q.ListUserGroupIDs(ctx, gen.ListUserGroupIDsParams{UserID: m.ID, OrgID: orgID})

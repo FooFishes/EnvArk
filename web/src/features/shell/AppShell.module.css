@@ -79,6 +79,14 @@
   box-shadow: var(--focus-ring);
 }
 
+.invited {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
 .switcherName,
 .orgName {
   flex: 1;

@@ -4,7 +4,28 @@ export const members = {
   '用户名最多 64 个字符': 'Use at most 64 characters',
   '邮箱最多 254 个字符': 'Use at most 254 characters',
   '已添加用户 {username}': 'Added user {username}',
-  用户名已被占用: 'This username is already taken',
+  '用户名已被占用；如果是同一人，改为邀请已有账号':
+    'This username is already taken. If it’s the same person, invite the existing account instead',
+  '账号||kind': 'Account',
+  新建账号: 'New account',
+  邀请已有账号: 'Invite an existing account',
+  '对方在 {days} 天内接受后加入本组织':
+    'They join once they accept, within {days} {days, plural, one {day} other {days}}',
+  发送邀请: 'Send invitation',
+  '已邀请 {username}': 'Invited {username}',
+  等待接受的邀请: 'Pending invitations',
+  '等待接受的邀请（{count}）': 'Pending invitations ({count})',
+  '撤回对 {username} 的邀请': 'Withdraw the invitation to {username}',
+  '已撤回对 {username} 的邀请': 'Withdrew the invitation to {username}',
+  没有这个用户名的账号: 'No account has this username',
+  已是本组织的用户: 'Already a user of this organization',
+  '已邀请过，等待对方接受': 'Already invited; waiting for them to accept',
+  '该账号还属于其他组织，只能由本人或实例管理员修改':
+    'This account also belongs to other organizations; only its owner or an instance admin can change it',
+  '该账号还属于其他组织，邮箱与登录方式只能由本人或实例管理员修改。':
+    'This account also belongs to other organizations. Only its owner or an instance admin can change its email address and login method.',
+  '{user}将无法进入本组织，在其他组织中不受影响；身份、用户组与路径策略保留。':
+    '{user} can no longer enter this organization; other organizations aren’t affected. Roles, user groups and path policies are kept.',
   '{name} 单点登录': '{name} single sign-on',
   首次登录时用身份提供方核实过的邮箱对应此用户:
     'At the first login, the email address verified by the identity provider is matched to this user',

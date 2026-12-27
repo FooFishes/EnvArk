@@ -1,4 +1,4 @@
-import type { RoleRef } from '@/api/gen/types.gen';
+import type { Ref, RoleRef } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { resourceKind } from './scope';
 
@@ -26,6 +26,13 @@ export const isBuiltinId = (id: string) => id in builtinRoleNames;
 /** The display name of a role reference. */
 export function roleName(r: Pick<RoleRef, 'id' | 'name' | 'builtin'>): string {
   return r.builtin ? (builtinRoleNames[r.id] ?? r.id) : r.name;
+}
+
+/** What an invitation gives: 审计员、后端组. Without a role that says more, the user is a 成员. */
+export function grantText(roles: RoleRef[], groups: Ref[]): string {
+  const names = roles.map(roleName);
+  if (!roles.some((r) => r.builtin)) names.unshift(builtinRoleNames.member ?? '');
+  return [...names, ...groups.map((g) => g.name)].join(tr('、'));
 }
 
 /** Settings groups, in display order. */

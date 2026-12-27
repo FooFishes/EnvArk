@@ -4,6 +4,8 @@ import type {
   CreateOrgInputBody,
   CreateProjectInputBody,
   EnvironmentViewBody,
+  MyInvitation,
+  MyInvitationsOutputBody,
   OrgAccessOutputBody,
   OrgRef,
   Problem,
@@ -84,9 +86,38 @@ const seed = (): SideOrg[] => [
 
 let orgs = seed();
 
+/** Accounts of the instance that are not in Acme, for inviting them there. */
+export const OUTSIDERS = ['erin', 'heidi'];
+
+type SideInvitation = MyInvitation & { username: string };
+
+/** Invitations to the organizations besides Acme. */
+const seedInvitations = (): SideInvitation[] => [
+  {
+    id: newId(),
+    username: 'alice',
+    org_name: 'North Pier',
+    invited_by: 'erin',
+    roles: [{ id: 'auditor', name: 'auditor', builtin: true }],
+    groups: [],
+    expires_at: new Date(Date.now() + 6.5 * DAY).toISOString(),
+  },
+];
+
+let invitations = seedInvitations();
+
 export function resetOrgs() {
   orgs = seed();
+  invitations = seedInvitations();
 }
+
+/** For tests: puts a user of Acme into Harbor Labs as well. */
+export function share(username: string) {
+  orgs[0]?.members.push(username);
+}
+
+/** Whether a user of Acme is in another organization too. */
+export const isShared = (username: string) => orgs.some((o) => o.members.includes(username));
 
 /** The organizations of a user, Acme first: every mock user is in it. */
 export function orgsOf(u: MUser): OrgRef[] {
@@ -187,6 +218,28 @@ export const orgHandlers = [
     orgs.push({ slug, name, admin: u.username, members: [u.username], projects: [] });
     return HttpResponse.json<OrgRef>({ slug, name }, { status: 201 });
   }),
+  // Like the answers in internal/members/invitations.go.
+  http.get('/api/v1/me/invitations', () => {
+    const u = caller();
+    if (!u) return problem(401, 'unauthenticated');
+    const mine = invitations.filter((i) => i.username === u.username);
+    return HttpResponse.json<MyInvitationsOutputBody>({
+      invitations: mine.map(({ username: _, ...i }) => i),
+    });
+  }),
+  ...(['accept', 'decline'] as const).map((verb) =>
+    http.post(`/api/v1/me/invitations/:id/${verb}`, ({ params }) => {
+      const u = caller();
+      if (!u) return problem(401, 'unauthenticated');
+      const i = invitations.find((x) => x.id === params.id && x.username === u.username);
+      if (!i) return problem(404, 'not_found');
+      invitations = invitations.filter((x) => x !== i);
+      if (verb === 'decline') return new HttpResponse(null, { status: 204 });
+      const org = { slug: 'n0rthp1r', name: i.org_name };
+      orgs.push({ ...org, admin: i.invited_by, members: [u.username], projects: [] });
+      return HttpResponse.json<OrgRef>(org);
+    }),
+  ),
   http.all(`${ORGS}/:org`, answer),
   http.all(`${ORGS}/:org/*`, answer),
 ];

@@ -61,6 +61,18 @@ export interface MembersState {
   roles: MRole[];
   bindings: MBinding[];
   policies: MPolicy[];
+  invitations: MInvitation[];
+}
+
+/** An open invitation to Acme. */
+export interface MInvitation {
+  id: string;
+  username: string;
+  roles: string[];
+  groups: string[];
+  by: string;
+  createdAt: string;
+  expiresAt: string;
 }
 
 /** Settings groups and items, in display order; the server's catalog. */
@@ -187,7 +199,18 @@ function seed(): MembersState {
     used: ['prod:/DATABASE_URL'],
   });
 
-  return { accounts, groups, roles: [release], bindings, policies };
+  const invitations: MInvitation[] = [
+    {
+      id: memberId(),
+      username: 'heidi',
+      roles: [],
+      groups: [backend.id],
+      by: 'alice',
+      createdAt: ago(DAY),
+      expiresAt: ago(-6 * DAY + HOUR),
+    },
+  ];
+  return { accounts, groups, roles: [release], bindings, policies, invitations };
 }
 
 let state: MembersState | null = null;
