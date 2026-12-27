@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api/query';
 import { markViewTransitionUpdates } from './lib/motion';
-import { arrive, pageTransitionTypes } from './lib/pageTransition';
+import { arrive, leave, pageTransitionTypes, stay } from './lib/pageTransition';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
 
@@ -28,7 +28,10 @@ const router = createRouter({
   scrollRestoration: true,
 });
 
+router.subscribe('onBeforeNavigate', leave);
 router.subscribe('onRendered', arrive);
+// A navigation that ends on the page it began on draws nothing new.
+router.subscribe('onResolved', stay);
 
 declare module '@tanstack/react-router' {
   interface Register {
