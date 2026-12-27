@@ -121,7 +121,7 @@ export function RotationList({
                   {tr('最近一次轮换')}
                 </th>
                 {actions && (
-                  <th scope="col" className={styles.colActions}>
+                  <th scope="col" className={styles.colActionsWide}>
                     <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}

@@ -104,7 +104,7 @@ export function CredentialList({
                 <th scope="col">{tr('申请时间')}</th>
                 <th scope="col">{tr('到期')}</th>
                 {actions && (
-                  <th scope="col" className={styles.colActions}>
+                  <th scope="col" className={styles.colActionsNarrow}>
                     <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}

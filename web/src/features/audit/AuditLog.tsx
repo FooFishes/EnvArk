@@ -243,42 +243,44 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
           {tr('导出')}
         </Button>
       </search>
-      <table className={`${layout.table} ${styles.table}`} aria-busy={query.isFetching || undefined}>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.colTime}>
-              {tr('时间')}
-            </th>
-            <th scope="col" className={styles.colActor}>
-              {tr('操作人')}
-            </th>
-            <th scope="col" className={styles.colAction}>
-              {tr('操作类型')}
-            </th>
-            <th scope="col" className={styles.colResource}>
-              {tr('资源')}
-            </th>
-            <th scope="col" className={styles.colResult}>
-              {tr('结果')}
-            </th>
-            <th scope="col" className={styles.colToggle}>
-              <span className="sr-only">{tr('详情')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((ev) => (
-            <EventRows key={ev.id} event={ev} open={expanded.has(ev.id)} onToggle={() => toggle(ev.id)} />
-          ))}
-          {events.length === 0 && !query.isPending && (
+      <div className={layout.scroll}>
+        <table className={`${layout.table} ${styles.table}`} aria-busy={query.isFetching || undefined}>
+          <thead>
             <tr>
-              <td colSpan={6} className={styles.none}>
-                {query.error ? errorMessage(query.error) : filtered ? tr('没有匹配的日志') : tr('暂无日志')}
-              </td>
+              <th scope="col" className={styles.colTime}>
+                {tr('时间')}
+              </th>
+              <th scope="col" className={styles.colActor}>
+                {tr('操作人')}
+              </th>
+              <th scope="col" className={styles.colAction}>
+                {tr('操作类型')}
+              </th>
+              <th scope="col" className={styles.colResource}>
+                {tr('资源')}
+              </th>
+              <th scope="col" className={styles.colResult}>
+                {tr('结果')}
+              </th>
+              <th scope="col" className={styles.colToggle}>
+                <span className="sr-only">{tr('详情')}</span>
+              </th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {events.map((ev) => (
+              <EventRows key={ev.id} event={ev} open={expanded.has(ev.id)} onToggle={() => toggle(ev.id)} />
+            ))}
+            {events.length === 0 && !query.isPending && (
+              <tr>
+                <td colSpan={6} className={styles.none}>
+                  {query.error ? errorMessage(query.error) : filtered ? tr('没有匹配的日志') : tr('暂无日志')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {(page > 1 || nextCursor) && (
         <div className={styles.pager}>
           <span>{tr('第 {page} 页', { page })}</span>

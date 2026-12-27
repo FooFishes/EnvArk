@@ -152,3 +152,34 @@
   background: var(--fill);
   color: var(--ink);
 }
+
+/* On a phone the folders are one line above the keys, which scrolls sideways. */
+@media (width < 640px) {
+  .folders {
+    flex-direction: row;
+    width: auto;
+    padding: var(--space-8);
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .head {
+    display: none;
+  }
+
+  .item,
+  .new {
+    flex: none;
+  }
+
+  .link {
+    padding-left: var(--space-8);
+  }
+
+  .new {
+    width: auto;
+    margin-top: 0;
+    white-space: nowrap;
+  }
+}

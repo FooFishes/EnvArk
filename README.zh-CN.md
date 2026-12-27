@@ -19,7 +19,7 @@
 
 [English](README.md) · 简体中文
 
-<img src="docs/images/secrets.png" alt="EnvArk 控制台：一个项目环境中的密钥" width="100%">
+<img src="docs/images/secrets-zh.png" alt="EnvArk 控制台：一个项目环境中的密钥" width="100%">
 
 </div>
 
@@ -105,19 +105,19 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/certs.png" alt="托管证书与到期标记"><p align="center"><b>证书</b></p></td>
-<td width="50%" valign="top"><img src="docs/images/kms.png" alt="开启了审批保护的 KMS 密钥"><p align="center"><b>KMS</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/certs-zh.png" alt="托管证书与到期标记"><p align="center"><b>证书</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/kms-zh.png" alt="开启了审批保护的 KMS 密钥"><p align="center"><b>KMS</b></p></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/sync.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"><p align="center"><b>同步与轮换</b></p></td>
-<td width="50%" valign="top"><img src="docs/images/approvals.png" alt="待审批的签名与密钥变更"><p align="center"><b>审批</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/sync-zh.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"><p align="center"><b>同步与轮换</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/approvals-zh.png" alt="待审批的签名与密钥变更"><p align="center"><b>审批</b></p></td>
 </tr>
 </table>
 
 <details>
 <summary>审计日志</summary>
 
-<img src="docs/images/audit.png" alt="带筛选与导出的审计日志">
+<img src="docs/images/audit-zh.png" alt="带筛选与导出的审计日志">
 
 </details>
 

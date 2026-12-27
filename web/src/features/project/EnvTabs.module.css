@@ -96,3 +96,10 @@
   margin-left: auto;
   padding-bottom: var(--space-4);
 }
+
+@media (width < 640px) {
+  .actions {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+}

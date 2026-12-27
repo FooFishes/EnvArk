@@ -83,7 +83,7 @@ export function JitList({ org }: { org: string }) {
                     {tr('授予人')}
                   </th>
                   {edit && (
-                    <th scope="col" className={styles.w10}>
+                    <th scope="col" className={styles.colAction}>
                       <span className="sr-only">{tr('操作')}</span>
                     </th>
                   )}

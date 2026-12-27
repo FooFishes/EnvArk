@@ -31,7 +31,8 @@ describe('数据库', () => {
     const tabs = await screen.findByRole('navigation', { name: '同步与轮换' });
     for (const name of ['同步目标', '数据库', '自动轮换', '动态凭据'])
       expect(within(tabs).getByRole('link', { name })).toBeTruthy();
-    expect(within(tabs).getByRole('link', { name: '数据库' }).getAttribute('aria-current')).toBe('page');
+    const current = () => within(tabs).getAllByRole('link', { current: 'page' });
+    expect(current().map((a) => a.textContent)).toEqual(['数据库']);
   });
 
   it('adds a connection after testing it', async () => {

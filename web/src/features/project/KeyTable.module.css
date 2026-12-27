@@ -1,5 +1,12 @@
 .table {
+  min-width: 0;
   font: var(--text-body-sm);
+}
+
+@media (width < 640px) {
+  .table {
+    min-width: 520px;
+  }
 }
 
 .cKey {
@@ -196,6 +203,10 @@
   transition:
     opacity var(--duration-fast) var(--ease-out),
     translate var(--spring-snappy);
+}
+
+.valueButton:lang(en)::after {
+  content: "Edit";
 }
 
 .valueButton:is(:hover, :focus-visible)::after {

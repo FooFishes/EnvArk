@@ -156,3 +156,28 @@
 .none {
   color: var(--ink-3);
 }
+
+/* On a phone the value goes below its label, and the reset below the value. */
+@media (width < 640px) {
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .itemAction {
+    margin-left: calc(-1 * var(--space-10));
+    text-align: left;
+  }
+
+  .itemAction:empty {
+    display: none;
+  }
+
+  .hookRow {
+    flex-wrap: wrap;
+  }
+
+  .hookRow .hookUrl {
+    flex-basis: 100%;
+  }
+}

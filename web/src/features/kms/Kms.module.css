@@ -20,7 +20,7 @@
 }
 
 .table {
-  min-width: 640px;
+  min-width: 760px;
 }
 
 .table tbody th {
@@ -51,8 +51,10 @@
 
 .description {
   display: block;
+  overflow: hidden;
   color: var(--ink-3);
   font: var(--text-caption);
+  text-overflow: ellipsis;
 }
 
 .value {

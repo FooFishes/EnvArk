@@ -19,7 +19,7 @@
 }
 
 .colAction {
-  width: 17%;
+  width: 176px;
 }
 
 /* A batch is one tbody: rows inside it share a time, so only the last row draws a line. */

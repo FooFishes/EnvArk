@@ -7,6 +7,7 @@
   color: var(--ink-3);
   font: var(--text-ui);
   font-weight: 500;
+  white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),

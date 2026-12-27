@@ -115,27 +115,29 @@ function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
                 {differing ? tr('{differing} 项不同', { differing }) : tr('没有不同')}
               </Tag>
             </div>
-            <table className={clsx(layout.table, layout.dense, styles.compare)}>
-              <thead>
-                <tr>
-                  <th scope="col">{tr('解析项')}</th>
-                  <th scope="col">{tr('当前版本 v{version}', { version: cert.current.version })}</th>
-                  <th scope="col">{tr('新版本 v{nextVersion}', { nextVersion })}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const changed = r.current !== r.next;
-                  return (
-                    <tr key={r.label}>
-                      <th scope="row">{r.label}</th>
-                      <td className={clsx(changed && styles.changed)}>{r.current}</td>
-                      <td className={clsx(changed && styles.changed)}>{r.next}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className={layout.scroll}>
+              <table className={clsx(layout.table, layout.dense, styles.compare)}>
+                <thead>
+                  <tr>
+                    <th scope="col">{tr('解析项')}</th>
+                    <th scope="col">{tr('当前版本 v{version}', { version: cert.current.version })}</th>
+                    <th scope="col">{tr('新版本 v{nextVersion}', { nextVersion })}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const changed = r.current !== r.next;
+                    return (
+                      <tr key={r.label}>
+                        <th scope="row">{r.label}</th>
+                        <td className={clsx(changed && styles.changed)}>{r.current}</td>
+                        <td className={clsx(changed && styles.changed)}>{r.next}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </div>

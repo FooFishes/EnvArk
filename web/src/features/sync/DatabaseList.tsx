@@ -104,14 +104,14 @@ export function DatabaseList({
                 <th scope="col" className={styles.colName}>
                   {tr('名称')}
                 </th>
-                <th scope="col" className={styles.colProvider}>
+                <th scope="col" className={styles.colType}>
                   {tr('类型')}
                 </th>
                 <th scope="col">{tr('地址')}</th>
                 <th scope="col">{tr('临时账号的权限')}</th>
                 <th scope="col">{tr('使用中')}</th>
                 {actions && (
-                  <th scope="col" className={styles.colActions}>
+                  <th scope="col" className={styles.colActionsWide}>
                     <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}

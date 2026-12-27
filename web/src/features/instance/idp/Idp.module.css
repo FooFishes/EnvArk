@@ -42,8 +42,8 @@
   width: 14%;
 }
 
-.w12 {
-  width: 12%;
+.colAction {
+  width: 136px;
 }
 
 .name {
@@ -53,8 +53,10 @@
 
 .meta {
   display: block;
+  overflow: hidden;
   color: var(--ink-3);
   font: var(--text-caption);
+  text-overflow: ellipsis;
 }
 
 .mono {

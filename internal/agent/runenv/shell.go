@@ -33,7 +33,9 @@ type Shell struct {
 
 // ParseShell reads a --shell value: a kind, or a path whose name is one.
 func ParseShell(s string) (Shell, error) {
-	base := strings.ToLower(strings.TrimSuffix(filepath.Base(s), ".exe"))
+	// A Windows path is cut at its backslashes on every system.
+	name := s[strings.LastIndexAny(s, `/\`)+1:]
+	base := strings.TrimSuffix(strings.ToLower(name), ".exe")
 	switch base {
 	case Bash, Zsh, Fish, Sh, Pwsh, PowerShell:
 		return Shell{Kind: base, Path: s}, nil

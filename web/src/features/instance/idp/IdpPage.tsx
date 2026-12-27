@@ -113,7 +113,7 @@ export function IdpPage({ org }: { org: string }) {
                   <th scope="col" className={styles.w14}>
                     {tr('最后修改')}
                   </th>
-                  <th scope="col" className={styles.w12}>
+                  <th scope="col" className={styles.colAction}>
                     <span className="sr-only">{tr('操作')}</span>
                   </th>
                 </tr>
