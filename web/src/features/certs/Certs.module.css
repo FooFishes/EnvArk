@@ -515,26 +515,6 @@
   letter-spacing: normal;
 }
 
-/* The notice after login --------------------------------------------------- */
-
-.notice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  margin-bottom: var(--space-8);
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
-  border: 1px solid var(--env-gamboge);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--env-gamboge) 18%, var(--surface));
-  color: var(--on-env-gamboge);
-  font: var(--text-ui);
-}
-
-.notice a {
-  color: inherit;
-  font-weight: 600;
-}
-
 .project {
   color: var(--ink-2);
   font: var(--text-value-sm);

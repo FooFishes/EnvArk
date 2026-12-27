@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { tr } from '@/i18n';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
@@ -20,7 +21,7 @@ interface TopBarProps {
 }
 
 /**
- * The row above the page: organization, page name, search and the user menu.
+ * The row above the page: organization, page name, search, notifications and the user menu.
  * While the server cannot be reached, a notice follows the row; so does one
  * when the latest snapshot failed.
  */
@@ -112,9 +113,10 @@ export function TopBar({ org, title }: TopBarProps) {
         <h1 className={styles.title}>{title}</h1>
         <button type="button" className={styles.search} onClick={() => setSearchOpen(true)}>
           <Search size={15} strokeWidth={2.2} aria-hidden />
-          {tr('搜索')}
+          <span className={styles.searchText}>{tr('搜索')}</span>
           <kbd className={styles.kbd}>Ctrl K</kbd>
         </button>
+        <InboxBell org={org} />
         <Menu
           align="end"
           trigger={

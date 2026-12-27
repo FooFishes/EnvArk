@@ -300,6 +300,7 @@
 
 .avatar {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -418,6 +419,29 @@
     transition:
       opacity var(--duration-base) var(--ease-out),
       visibility 0s;
+  }
+}
+
+/* On a phone the search is a round button, so the page name keeps its line. */
+@media (width < 640px) {
+  .search {
+    flex: none;
+    justify-content: center;
+    width: 34px;
+    padding: 0;
+  }
+
+  .searchText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kbd {
+    display: none;
   }
 }
 
