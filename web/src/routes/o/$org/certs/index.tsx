@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { type CertFilter, CertList, type CertListSearch, type CertSort } from '@/features/certs/CertList';
 import { parseProjects } from '@/features/project/ProjectPicker';
 import { TopBar } from '@/features/shell/TopBar';
@@ -18,6 +19,14 @@ export const Route = createFileRoute('/o/$org/certs/')({
         ? search.page
         : undefined,
   }),
+  // Opens with its rows in place; choosing other projects later loads inside the page.
+  loader: ({ context, params, location }) =>
+    context.queryClient.prefetchQuery(
+      listCertificatesOptions({
+        path: { org: params.org },
+        query: { project: parseProjects((location.search as CertListSearch).projects) ?? [] },
+      }),
+    ),
   component: Page,
 });
 

@@ -50,6 +50,8 @@ interface AuditEventsProps {
   scope: AuditScope;
   search: AuditSearch;
   onSearchChange: (next: Partial<AuditSearch>) => void;
+  /** When the page was loaded, if its events were loaded ahead. */
+  openedAt?: Date;
 }
 
 type EventsQuery = NonNullable<ListAuditEventsData['query']>;
@@ -68,6 +70,20 @@ function eventsOptions(scope: AuditScope, query: EventsQuery) {
           : await listInstanceAuditEvents({ query, signal, throwOnError: true });
       return data;
     },
+  });
+}
+
+function filtersOf(search: AuditSearch, now: Date) {
+  const { from, to } = resolveRange(search.range ?? DEFAULT_RANGE, search.from, search.to, now);
+  return { actor: search.actor, resource: search.resource, action: search.action, from, to };
+}
+
+/** The page of events the address names, for a range that ends at `now`. */
+export function pageEventsOptions(scope: AuditScope, search: AuditSearch, now: Date) {
+  return eventsOptions(scope, {
+    ...filtersOf(search, now),
+    cursor: search.pages?.at(-1),
+    limit: PAGE_SIZE,
   });
 }
 
@@ -91,28 +107,21 @@ export function AuditLog({ org, ...rest }: Omit<AuditEventsProps, 'scope'> & { o
  * The filter bar, events and pages of an audit log, for an island or the
  * frame of 实例设置 to hold.
  */
-export function AuditEvents({ scope, search, onSearchChange: changeSearch }: AuditEventsProps) {
+export function AuditEvents({ scope, search, openedAt, onSearchChange: changeSearch }: AuditEventsProps) {
   // Another filter starts again from the first page.
   const onSearchChange = (next: Partial<AuditSearch>) => changeSearch({ ...next, pages: undefined });
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => openedAt ?? new Date());
   const range = search.range ?? DEFAULT_RANGE;
   const resolved = resolveRange(range, search.from, search.to, now);
-  const filters = {
-    actor: search.actor,
-    resource: search.resource,
-    action: search.action,
-    from: resolved.from,
-    to: resolved.to,
-  };
+  const filters = filtersOf(search, now);
 
   // Cursor paging, kept in the address: the cursor of every page after the first.
   const stack = search.pages ?? [];
   const setPages = (pages: string[]) => changeSearch({ pages: pages.length > 0 ? pages : undefined });
-  const cursor = stack.at(-1);
   const page = stack.length + 1;
 
   const query = useQuery({
-    ...eventsOptions(scope, { ...filters, cursor, limit: PAGE_SIZE }),
+    ...pageEventsOptions(scope, search, now),
     placeholderData: keepPreviousData,
   });
   const events = query.data?.events ?? [];

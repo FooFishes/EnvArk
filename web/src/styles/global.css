@@ -172,7 +172,7 @@ table {
  *   pop      the reverse: going back up
  *   tab      the tab bar stays, the content under it slides toward the side
  *            of the chosen tab
- *   section  the old page fades, the new one rises a little
+ *   section  nothing moves: the old page blurs over into the new one in place
  */
 ::view-transition-group(*) {
   animation-duration: var(--duration-page);
@@ -231,6 +231,20 @@ html:active-view-transition-type(pop)::view-transition-old(*.slide) {
 html:active-view-transition-type(pop)::view-transition-new(*.slide) {
   --from-x: -56px;
   --from-y: 0;
+}
+
+/*
+ * A section change has no direction, so nothing travels. Both pictures fade
+ * with the same timing, so the page is never empty in between; the blur keeps
+ * two texts lying over each other from being read at once.
+ */
+html:active-view-transition-type(section)::view-transition-old(*.slide),
+html:active-view-transition-type(section)::view-transition-new(*.slide) {
+  animation: envark-vt-blur-in var(--duration-slow) ease both;
+}
+
+html:active-view-transition-type(section)::view-transition-old(*.slide) {
+  animation-name: envark-vt-blur-out;
 }
 
 /*
@@ -348,6 +362,15 @@ html:active-view-transition-type(pop)::view-transition-new(page-title) {
   --from-y: 0;
 }
 
+html:active-view-transition-type(section)::view-transition-old(page-title),
+html:active-view-transition-type(section)::view-transition-new(page-title) {
+  animation: envark-vt-blur-in var(--duration-slow) ease both;
+}
+
+html:active-view-transition-type(section)::view-transition-old(page-title) {
+  animation-name: envark-vt-blur-out;
+}
+
 /*
  * The name of the opened item and the page title are one thing: it travels
  * between the list row and the top bar, changing size on the way, while the
@@ -410,6 +433,20 @@ html:active-view-transition-type(backward)::view-transition-new(*.tab-content) {
 @keyframes envark-vt-fade-out {
   to {
     opacity: 0;
+  }
+}
+
+@keyframes envark-vt-blur-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+
+@keyframes envark-vt-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
   }
 }
 

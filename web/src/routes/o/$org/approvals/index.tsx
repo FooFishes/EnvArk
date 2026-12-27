@@ -1,5 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
-import { getApprovalProtectionOptions } from '@/api/gen/@tanstack/react-query.gen';
+import {
+  getApprovalProtectionOptions,
+  listApprovalRequestsInfiniteOptions,
+} from '@/api/gen/@tanstack/react-query.gen';
 import { ApprovalsFrame, RequestList } from '@/features/approvals/Approvals';
 import { type ApprovalTab, approvalTabs, requireApprovals } from '@/features/approvals/access';
 import { Protection } from '@/features/approvals/Protection';
@@ -22,7 +25,13 @@ export const Route = createFileRoute('/o/$org/approvals/')({
   loader: ({ context, params, deps }) =>
     deps.view === 'protection'
       ? context.queryClient.ensureQueryData(getApprovalProtectionOptions({ path: { org: params.org } }))
-      : undefined,
+      : context.queryClient.prefetchInfiniteQuery({
+          ...listApprovalRequestsInfiniteOptions({
+            path: { org: params.org },
+            query: { view: deps.view ?? 'mine' },
+          }),
+          initialPageParam: 0,
+        }),
   component: Page,
 });
 
