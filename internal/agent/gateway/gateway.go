@@ -30,6 +30,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FooFishes/EnvArk/internal/i18n"
+
 	"github.com/hashicorp/yamux"
 
 	"github.com/FooFishes/EnvArk/internal/gateway/wire"
@@ -137,7 +139,9 @@ func (g *Gateway) Run(ctx context.Context) error {
 	}
 }
 
-var errRefused = errors.New("the server refused this gateway's certificate; the gateway may have been deleted: register it again")
+var errRefused = i18n.NewError(
+	"the server refused this gateway's certificate; the gateway may have been deleted. Register it again",
+	"服务端拒绝了这个网关的证书，网关可能已被删除，请重新注册")
 
 func (g *Gateway) current() *Registration {
 	g.mu.Lock()
@@ -373,10 +377,10 @@ func pipe(a, b net.Conn) {
 func Register(ctx context.Context, serverURL, token string) (*Registration, error) {
 	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(serverURL), "/"))
 	if err != nil || base.Host == "" || (base.Scheme != "https" && base.Scheme != "http") {
-		return nil, fmt.Errorf("--server must be the address of the EnvArk server, such as https://envark.example.com")
+		return nil, i18n.NewError("--server must be the address of the EnvArk server, e.g. https://envark.example.com", "--server 要写 EnvArk 服务端的地址，例如 https://envark.example.com")
 	}
 	if base.Scheme == "http" && !loopback(base.Hostname()) {
-		return nil, fmt.Errorf("--server must use https: the registration token would travel in the clear")
+		return nil, i18n.NewError("--server must use https; otherwise the registration token would be sent in plain text", "--server 要用 https，否则注册令牌会以明文传输")
 	}
 	key, csr, err := NewKey()
 	if err != nil {
@@ -402,13 +406,13 @@ func Register(ctx context.Context, serverURL, token string) (*Registration, erro
 		_ = json.Unmarshal(raw, &p)
 		switch p.Code {
 		case "invalid_gateway_token":
-			return nil, errors.New("注册令牌无效、已使用或已过期，请在 Web 控制台重新生成")
+			return nil, i18n.NewError("the registration token is invalid, used or expired; generate a new one in the web console", "注册令牌无效、已使用或已过期，请在 Web 控制台重新生成")
 		case "gateway_port_off":
-			return nil, errors.New("服务端没有开启网关端口（ENVARK_GATEWAY_ADDR）")
+			return nil, i18n.NewError("the gateway port of the server is not enabled (ENVARK_GATEWAY_ADDR)", "服务端没有开启网关端口（ENVARK_GATEWAY_ADDR）")
 		case "name_taken":
-			return nil, errors.New("同名的内网网关已存在，请在 Web 控制台对它「重新注册」")
+			return nil, i18n.NewError("a gateway with this name already exists; choose “Register again” for it in the web console", "同名的内网网关已存在，请在 Web 控制台对它「重新注册」")
 		}
-		return nil, fmt.Errorf("register: %s %s", res.Status, p.Detail)
+		return nil, i18n.Errorf("registration failed: %s %s", "注册失败：%s %s", res.Status, p.Detail)
 	}
 	var out struct {
 		Name string `json:"name"`
@@ -446,7 +450,7 @@ func ParseAllow(values []string) ([]netip.Prefix, error) {
 			}
 			a, err := netip.ParseAddr(part)
 			if err != nil {
-				return nil, fmt.Errorf("--allow %q: a CIDR range or an IP address", part)
+				return nil, i18n.Errorf("--allow %q is not a CIDR range or an IP address", "--allow 的 %q 不是 CIDR 或 IP 地址", part)
 			}
 			out = append(out, netip.PrefixFrom(a, a.BitLen()))
 		}

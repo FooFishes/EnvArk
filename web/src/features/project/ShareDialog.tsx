@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { shareSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
 import { Button, CopyButton, copyText, Dialog, layout } from '@/ui';
@@ -36,7 +37,7 @@ export function ShareDialog({
   const link = share.data ? shareUrl(share.data.token) : '';
   const copy = async () => {
     const ok = await copyText(link);
-    setCopyError(ok ? undefined : '无法写入剪贴板');
+    setCopyError(ok ? undefined : tr('无法写入剪贴板'));
     return ok;
   };
 
@@ -44,12 +45,12 @@ export function ShareDialog({
     <Dialog
       open={secret !== null}
       onOpenChange={(o) => !o && onClose()}
-      title="一次性分享"
+      title={tr('一次性分享')}
       meta={secret && <span className={styles.inlineMono}>{secret.key}</span>}
       width={560}
       actions={
         <Button variant="primary" size="lg" onClick={onClose}>
-          完成
+          {tr('完成')}
         </Button>
       }
     >
@@ -61,13 +62,15 @@ export function ShareDialog({
         ) : (
           <>
             <div className={styles.shareLink}>
-              <span className={styles.shareUrl}>{share.data ? link : '正在生成链接'}</span>
+              <span className={styles.shareUrl}>{share.data ? link : tr('正在生成链接')}</span>
               <CopyButton size="sm" disabled={!share.data} onCopy={copy} />
             </div>
             {share.data && (
-              <p
-                className={layout.muted}
-              >{`打开一次后失效，${dateTime(share.data.expires_at)} 前没有打开也失效`}</p>
+              <p className={layout.muted}>
+                {tr('打开一次后失效，{expiresAt} 前没有打开也失效', {
+                  expiresAt: dateTime(share.data.expires_at),
+                })}
+              </p>
             )}
             {copyError && (
               <p role="alert" className={layout.errorText}>

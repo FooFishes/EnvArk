@@ -19,7 +19,7 @@ func Open() (*Store, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	return &Store{root: root, Notes: []string{"内存文件系统 " + dir}}, nil
+	return &Store{root: root, Notes: []string{"memory file system " + dir}}, nil
 }
 
 func replace(tmp, target string) error { return os.Rename(tmp, target) }

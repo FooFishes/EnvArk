@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Share2, Undo2, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type MouseEvent, useRef, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { useFlipRows } from '@/lib/flip';
 import { bytes, EMPTY, relativeTime } from '@/lib/format';
 import { Button, type ChangeMark, ChangeTag, IconButton, Input, layout, Tag, Textarea } from '@/ui';
@@ -36,9 +37,9 @@ interface KeyTableProps {
 type ValueType = 'text' | 'multiline' | 'file';
 
 const typeOptions: { value: ValueType; label: string }[] = [
-  { value: 'text', label: '单行' },
-  { value: 'multiline', label: '多行' },
-  { value: 'file', label: '文件' },
+  { value: 'text', label: tr('单行') },
+  { value: 'multiline', label: tr('多行') },
+  { value: 'file', label: tr('文件') },
 ];
 
 /** The keys of the selected folder, editable in place. */
@@ -66,10 +67,10 @@ export function KeyTable({
       </colgroup>
       <thead>
         <tr>
-          <th scope="col">键名</th>
-          <th scope="col">值</th>
-          <th scope="col">类型</th>
-          <th scope="col">最后修改</th>
+          <th scope="col">{tr('键名')}</th>
+          <th scope="col">{tr('值')}</th>
+          <th scope="col">{tr('类型')}</th>
+          <th scope="col">{tr('最后修改')}</th>
         </tr>
       </thead>
       <tbody ref={body}>
@@ -123,9 +124,9 @@ function PendingMark({ org, number }: { org: string; number: number }) {
       to="/o/$org/approvals/$number"
       params={{ org, number: String(number) }}
       className={styles.pendingMark}
-      aria-label={`待审批，请求 #${number}`}
+      aria-label={tr('待审批，请求 #{number}', { number })}
     >
-      <Tag variant="outline">待审批</Tag>
+      <Tag variant="outline">{tr('待审批')}</Tag>
     </Link>
   );
 }
@@ -159,7 +160,13 @@ function KeyRow({
   const edit = (patch: { key?: string; value?: ValueDraft | null }) =>
     dispatch({ type: 'edit', id: row.id, secret: s, ...patch });
 
-  const undoLabel = isNew ? '移除此行' : d?.deleted ? '撤销删除' : mark ? '撤销改动' : '取消修改';
+  const undoLabel = isNew
+    ? tr('移除此行')
+    : d?.deleted
+      ? tr('撤销删除')
+      : mark
+        ? tr('撤销改动')
+        : tr('取消修改');
 
   return (
     <tr
@@ -178,8 +185,8 @@ function KeyRow({
                 size="inline"
                 mono
                 value={d.key}
-                placeholder="键名"
-                aria-label={isNew ? '新密钥的键名' : `${s?.key} 的键名`}
+                placeholder={tr('键名')}
+                aria-label={isNew ? tr('新密钥的键名') : tr('{key} 的键名', { key: s?.key })}
                 invalid={Boolean(keyIssue)}
                 autoFocus={isNew && !d.key && !d.value}
                 onChange={(e) => edit({ key: e.target.value })}
@@ -212,9 +219,9 @@ function KeyRow({
                 <ChangeTag mark={mark} />
               </span>
             )}
-            {s?.ref?.broken && <Tag variant="danger">来源已删除</Tag>}
+            {s?.ref?.broken && <Tag variant="danger">{tr('来源已删除')}</Tag>}
             {s?.pending_request && <PendingMark org={org} number={s.pending_request} />}
-            {s?.rotated && <Tag variant="outline">自动轮换</Tag>}
+            {s?.rotated && <Tag variant="outline">{tr('自动轮换')}</Tag>}
           </div>
         )}
       </th>
@@ -261,7 +268,7 @@ function KeyRow({
           )}
           {s?.can.read && !d && !mark && (
             <IconButton
-              label={`分享 ${s.key}`}
+              label={tr('分享 {key}', { key: s.key })}
               size="sm"
               className={clsx(styles.undo, styles.onRow)}
               onClick={() => onShare(s)}
@@ -307,7 +314,7 @@ function ShowValue({
   onEdit?: () => void;
 }) {
   if (!s) return <Dots />;
-  if (!s.can.read) return <span className={layout.muted}>无权查看</span>;
+  if (!s.can.read) return <span className={layout.muted}>{tr('无权查看')}</span>;
   if (s.ref)
     return (
       <RefLink
@@ -329,14 +336,24 @@ function ShowValue({
     );
     if (!onEdit) return file;
     return (
-      <button type="button" className={styles.valueButton} aria-label={`修改 ${s.key} 的值`} onClick={onEdit}>
+      <button
+        type="button"
+        className={styles.valueButton}
+        aria-label={tr('修改 {key} 的值', { key: s.key })}
+        onClick={onEdit}
+      >
         {file}
       </button>
     );
   }
   if (!onEdit) return <Dots />;
   return (
-    <button type="button" className={styles.valueButton} aria-label={`修改 ${s.key} 的值`} onClick={onEdit}>
+    <button
+      type="button"
+      className={styles.valueButton}
+      aria-label={tr('修改 {key} 的值', { key: s.key })}
+      onClick={onEdit}
+    >
       <Dots />
     </button>
   );
@@ -367,7 +384,7 @@ function EditType({
       size="inline"
       value={type}
       options={typeOptions}
-      aria-label={`${d.key || '新密钥'} 的类型`}
+      aria-label={tr('{key} 的类型', { key: d.key || tr('新密钥') })}
       onChange={(t) => {
         if (s && t === s.value_type) return onChange(null);
         if (t === 'file') return onChange({ kind: 'file', data: '', name: '', size: 0 });
@@ -409,7 +426,7 @@ function EditValue({
         secretId={v.source.secretId}
       />
     );
-  if (v?.kind === 'localize') return <span className={layout.muted}>来源当前的值</span>;
+  if (v?.kind === 'localize') return <span className={layout.muted}>{tr('来源当前的值')}</span>;
   if (type === 'ref' && s?.ref)
     return (
       <RefLink
@@ -435,8 +452,8 @@ function EditValue({
 
   const text = v?.kind === 'text' ? v.value : '';
   const textType = type as TextType;
-  const placeholder = s ? '保持原值' : '值';
-  const label = `${d.key || '新密钥'} 的值`;
+  const placeholder = s ? tr('保持原值') : tr('值');
+  const label = tr('{key} 的值', { key: d.key || tr('新密钥') });
   const set = (next: string) => {
     if (s && next === '' && textType === s.value_type) onChange(null);
     else onChange({ kind: 'text', type: textType, value: next });
@@ -502,7 +519,7 @@ function FileValue({
     e.target.value = '';
     if (!file) return;
     if (file.size > limit) {
-      setError(`文件超过大小上限 ${bytes(limit)}`);
+      setError(tr('文件超过大小上限 {limit}', { limit: bytes(limit) }));
       return;
     }
     setError(undefined);
@@ -522,9 +539,9 @@ function FileValue({
           icon={<Upload size={13} strokeWidth={2.2} />}
           onClick={() => input.current?.click()}
         >
-          {name ? '重新选择' : '选择文件'}
+          {name ? tr('重新选择') : tr('选择文件')}
         </Button>
-        <input ref={input} type="file" hidden onChange={(e) => void pick(e)} aria-label="选择文件" />
+        <input ref={input} type="file" hidden onChange={(e) => void pick(e)} aria-label={tr('选择文件')} />
       </div>
       {message && <span className={layout.errorText}>{message}</span>}
     </div>

@@ -10,14 +10,15 @@ import {
   loginMutation,
   startSsoLoginMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
 import { browser, redirectSearch, rememberPendingLogin, resetSessionCache } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
 
 const schema = z.object({
-  username: z.string().trim().min(1, '账号不能为空'),
-  password: z.string().min(1, '密码不能为空'),
+  username: z.string().trim().min(1, tr('账号不能为空')),
+  password: z.string().min(1, tr('密码不能为空')),
 });
 
 const FIELDS = ['body.username', 'body.password'];
@@ -76,8 +77,8 @@ export function LoginPage({
   const idps = providers?.providers ?? [];
 
   return (
-    <EntryPage>
-      <h1 className={styles.title}>登录</h1>
+    <EntryPage language>
+      <h1 className={styles.title}>{tr('登录')}</h1>
       {locked && !login.isError && !sso.isError && <ErrorBanner>{messageFor('account_locked')}</ErrorBanner>}
       {showPassword && (
         <form className={styles.form} onSubmit={onSubmit} noValidate>
@@ -85,7 +86,10 @@ export function LoginPage({
             <ErrorBanner>{errorMessage(login.error)}</ErrorBanner>
           )}
           {sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>}
-          <Field label="账号" error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}>
+          <Field
+            label={tr('账号||login')}
+            error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -99,7 +103,10 @@ export function LoginPage({
               />
             )}
           </Field>
-          <Field label="密码" error={errors.password?.message ?? fieldMessage(login.error, 'body.password')}>
+          <Field
+            label={tr('密码')}
+            error={errors.password?.message ?? fieldMessage(login.error, 'body.password')}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -119,14 +126,14 @@ export function LoginPage({
             className={styles.submit}
             pending={login.isPending}
           >
-            登录
+            {tr('登录')}
           </Button>
         </form>
       )}
       {idps.length > 0 && (
         <>
           {showPassword ? (
-            <div className={styles.divider}>或</div>
+            <div className={styles.divider}>{tr('或')}</div>
           ) : (
             sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>
           )}
@@ -141,7 +148,7 @@ export function LoginPage({
                 disabled={ssoBusy}
                 onClick={() => sso.mutate({ path: { provider: p.id }, body: { redirect } })}
               >
-                使用 {p.name} 登录
+                {tr('使用 {name} 登录', { name: p.name })}
               </Button>
             ))}
           </div>

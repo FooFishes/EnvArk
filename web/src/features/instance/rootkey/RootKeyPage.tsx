@@ -5,29 +5,33 @@ import { getOrgAccessOptions, getRootKeyOptions } from '@/api/gen/@tanstack/reac
 import type { RootKey, RotationOutputBody } from '@/api/gen/types.gen';
 import { InstanceFrame } from '@/features/instance/InstanceFrame';
 import { permission } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { Button, Tag } from '@/ui';
 import styles from './RootKey.module.css';
 import { RotateDialog, RotateSaveDialog } from './RotateDialogs';
 import { AutoDialog, ManualDialog, type Prepared, SaveDialog } from './SwitchDialogs';
 
 const sourceNames: Record<RootKey['source'], string> = {
-  env: '环境变量 ENVARK_MASTER_KEY',
-  file: '文件 ENVARK_MASTER_KEY_FILE',
-  none: '解封页面输入',
+  env: tr('环境变量 ENVARK_MASTER_KEY'),
+  file: tr('文件 ENVARK_MASTER_KEY_FILE'),
+  none: tr('解封页面输入'),
 };
 
 /** What the deployment must change before the next restart, if anything. */
 function restartNotice(rk: RootKey): string | undefined {
   if (rk.deploy_stale) {
     const name = rk.source === 'file' ? 'ENVARK_MASTER_KEY_FILE' : 'ENVARK_MASTER_KEY';
-    return `根密钥已轮换，部署中的 ${name} 仍是原来的根密钥。重启服务端前，在部署中改为新根密钥，否则服务端无法启动。`;
+    return tr(
+      '根密钥已轮换，部署中的 {name} 仍是原来的根密钥。重启服务端前，在部署中改为新根密钥，否则服务端无法启动。',
+      { name },
+    );
   }
   if (rk.custody === 'manual' && rk.source !== 'none') {
     const name = rk.source === 'file' ? 'ENVARK_MASTER_KEY_FILE' : 'ENVARK_MASTER_KEY';
-    return `重启服务端前，从部署中删除 ${name}，否则服务端无法启动。`;
+    return tr('重启服务端前，从部署中删除 {name}，否则服务端无法启动。', { name });
   }
   if (rk.custody === 'auto' && rk.source === 'none') {
-    return '重启服务端前，在部署中设置 ENVARK_MASTER_KEY，否则服务端无法启动。';
+    return tr('重启服务端前，在部署中设置 ENVARK_MASTER_KEY，否则服务端无法启动。');
   }
   return undefined;
 }
@@ -46,14 +50,14 @@ export function RootKeyPage({ org }: { org: string }) {
   const action = editable ? (
     <div className={styles.actions}>
       <Button variant="secondary" onClick={() => setOpen('rotate')}>
-        轮换根密钥
+        {tr('轮换根密钥')}
       </Button>
       <Button variant="secondary" onClick={() => setOpen(manual ? 'auto' : 'manual')}>
-        {manual ? '切换为自动保管' : '切换为手动解封'}
+        {manual ? tr('切换为自动保管') : tr('切换为手动解封')}
       </Button>
     </div>
   ) : (
-    <Tag variant="weak">只读</Tag>
+    <Tag variant="weak">{tr('只读')}</Tag>
   );
 
   return (
@@ -66,15 +70,20 @@ export function RootKeyPage({ org }: { org: string }) {
           </p>
         )}
         <dl className={styles.props}>
-          <dt>保管方式</dt>
-          <dd>{manual ? '手动解封' : '自动'}</dd>
-          <dt>根密钥来源</dt>
+          <dt>{tr('保管方式')}</dt>
+          <dd>{manual ? tr('手动解封') : tr('自动')}</dd>
+          <dt>{tr('根密钥来源')}</dt>
           <dd>{manual ? sourceNames.none : sourceNames[rk.source === 'none' ? 'env' : rk.source]}</dd>
           {manual && (
             <>
-              <dt>解封方式</dt>
+              <dt>{tr('解封方式')}</dt>
               <dd>
-                {rk.shares > 0 ? `分片，共 ${rk.shares} 片，任意 ${rk.threshold} 片可以解封` : '完整根密钥'}
+                {rk.shares > 0
+                  ? tr('分片，共 {shares} 片，任意 {threshold} 片可以解封', {
+                      shares: rk.shares,
+                      threshold: rk.threshold,
+                    })
+                  : tr('完整根密钥')}
               </dd>
             </>
           )}

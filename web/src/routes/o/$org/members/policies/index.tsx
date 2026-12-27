@@ -3,6 +3,7 @@ import { listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireMembersItem } from '@/features/members/access';
 import { PolicyList, type PolicyListSearch, type PolicySubjectFilter } from '@/features/members/PolicyList';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const types: PolicySubjectFilter[] = ['group', 'user', 'machine'];
 
@@ -30,7 +31,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="成员与权限" />
+      <TopBar org={org} title={tr('成员与权限')} />
       <PolicyList
         org={org}
         search={search}

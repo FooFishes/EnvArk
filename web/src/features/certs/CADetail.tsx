@@ -12,6 +12,7 @@ import {
   revokeCaMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { useReauth } from '@/features/project/Reauth';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, layout, NativeSelect, Tag, useToast } from '@/ui';
@@ -57,12 +58,12 @@ export function CADetail({ org, name }: { org: string; name: string }) {
   const confirmDelete = async () => {
     setError(undefined);
     try {
-      const done = await guard(`删除 CA ${c.name}`, async () => {
+      const done = await guard(tr('删除 CA {name}', { name: c.name }), async () => {
         await remove.mutateAsync({ path: { org, ca: name } });
         qc.removeQueries({ queryKey: getCaQueryKey({ path: { org, ca: name } }) });
         void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
         if (c.parent) void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: c.parent } }) });
-        toast(`已删除 CA ${c.name}`);
+        toast(tr('已删除 CA {name}', { name: c.name }));
         void navigate({ to: '/o/$org/ca', params: { org } });
       });
       if (!done) setDeleting(false);
@@ -74,12 +75,12 @@ export function CADetail({ org, name }: { org: string; name: string }) {
   const confirmRevoke = async () => {
     setError(undefined);
     try {
-      const done = await guard(`吊销 CA ${c.name}`, async () => {
+      const done = await guard(tr('吊销 CA {name}', { name: c.name }), async () => {
         const next = await revoke.mutateAsync({ path: { org, ca: name }, body: { reason } });
         qc.setQueryData(getCaQueryKey({ path: { org, ca: name } }), next);
         void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
         if (c.parent) void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: c.parent } }) });
-        toast(`已吊销 CA ${c.name}`);
+        toast(tr('已吊销 CA {name}', { name: c.name }));
         setRevoking(false);
       });
       if (!done) setRevoking(false);
@@ -96,7 +97,7 @@ export function CADetail({ org, name }: { org: string; name: string }) {
           <h1 className={styles.title}>{c.name}</h1>
           <Tag variant="outline">{caKindLabels[c.kind]}</Tag>
           {revoked ? (
-            <Tag variant="danger">已吊销</Tag>
+            <Tag variant="danger">{tr('已吊销')}</Tag>
           ) : (
             <ExpiryMark status={expiry.status} daysLeft={expiry.days} />
           )}
@@ -106,16 +107,16 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             icon={<Download size={14} strokeWidth={2.2} />}
             onClick={() => void download(false)}
           >
-            下载证书
+            {tr('下载证书')}
           </Button>
           {c.parent && (
             <Button variant="secondary" onClick={() => void download(true)}>
-              下载证书链
+              {tr('下载证书链')}
             </Button>
           )}
           {c.manage && !expired && !revoked && (
             <Button variant="secondary" onClick={() => setCreating(true)}>
-              新建中间 CA
+              {tr('新建中间 CA')}
             </Button>
           )}
           {c.manage && c.parent && !revoked && (
@@ -126,22 +127,20 @@ export function CADetail({ org, name }: { org: string; name: string }) {
                 setRevoking(true);
               }}
             >
-              吊销
+              {tr('吊销')}
             </Button>
           )}
           {c.manage && (
             <Button variant="dangerText" onClick={() => setDeleting(true)}>
-              删除
+              {tr('删除')}
             </Button>
           )}
         </div>
-
-        <Section title="解析项">
+        <Section title={tr('解析项')}>
           <CertItems cert={x} />
         </Section>
-
         {x.extensions.length > 0 && (
-          <Section title="其他扩展">
+          <Section title={tr('其他扩展')}>
             <dl className={styles.dl}>
               {x.extensions.map((e) => (
                 <Extension key={e.oid} ext={e} />
@@ -149,19 +148,17 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             </dl>
           </Section>
         )}
-
         {c.kind === 'intermediate' && (
           <>
             <TemplatesSection org={org} ca={c} />
             <IssuedSection org={org} ca={c} />
           </>
         )}
-
         <Section
-          title="吊销列表"
+          title={tr('吊销列表')}
           actions={
             <a className={styles.link} href={`/api/v1${c.crl_path}`} download={`${c.name}.crl`}>
-              下载 CRL
+              {tr('下载 CRL')}
             </a>
           }
         >
@@ -172,10 +169,10 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               <table className={clsx(layout.table, layout.dense)}>
                 <thead>
                   <tr>
-                    <th scope="col">名称</th>
-                    <th scope="col">类型</th>
-                    <th scope="col">原因</th>
-                    <th scope="col">吊销</th>
+                    <th scope="col">{tr('名称')}</th>
+                    <th scope="col">{tr('类型')}</th>
+                    <th scope="col">{tr('原因')}</th>
+                    <th scope="col">{tr('吊销')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -184,7 +181,7 @@ export function CADetail({ org, name }: { org: string; name: string }) {
                       <th scope="row" className={styles.mono}>
                         {r.name}
                       </th>
-                      <td>{r.kind === 'ca' ? '中间 CA' : '证书'}</td>
+                      <td>{r.kind === 'ca' ? tr('中间 CA') : tr('证书||one')}</td>
                       <td>{revokeReasonLabel(r.reason)}</td>
                       <td>
                         {dateTime(r.revoked_at)} <span className={styles.caption}>{r.revoked_by}</span>
@@ -196,8 +193,7 @@ export function CADetail({ org, name }: { org: string; name: string }) {
             </div>
           )}
         </Section>
-
-        <Section title="下级 CA">
+        <Section title={tr('下级 CA')}>
           {c.children.length === 0 ? (
             <span className={styles.none}>{EMPTY}</span>
           ) : (
@@ -217,9 +213,8 @@ export function CADetail({ org, name }: { org: string; name: string }) {
           )}
         </Section>
       </section>
-
-      <aside className={clsx(layout.island, styles.aside)} aria-label="CA 概况">
-        <Section title="证书链">
+      <aside className={clsx(layout.island, styles.aside)} aria-label={tr('CA 概况')}>
+        <Section title={tr('证书链')}>
           <ol className={styles.chain}>
             {c.chain.map((n, i) => (
               <li key={n} className={styles.chainCard}>
@@ -237,40 +232,39 @@ export function CADetail({ org, name }: { org: string; name: string }) {
                     </Link>
                   )}
                   <span className={styles.caption}>
-                    {i === 0 ? '本 CA' : i === c.chain.length - 1 ? '根 CA' : '中间 CA'}
+                    {i === 0 ? tr('本 CA') : i === c.chain.length - 1 ? tr('根 CA') : tr('中间 CA')}
                   </span>
                 </span>
               </li>
             ))}
           </ol>
         </Section>
-        <Section title="概况">
+        <Section title={tr('概况')}>
           <dl className={styles.dl}>
-            <dt>密钥算法</dt>
+            <dt>{tr('密钥算法')}</dt>
             <dd>{caAlgorithmLabel(c.algorithm)}</dd>
-            <dt>私钥</dt>
-            <dd>用组织密钥加密保存，不能下载</dd>
-            <dt>说明</dt>
+            <dt>{tr('私钥')}</dt>
+            <dd>{tr('用组织密钥加密保存，不能下载')}</dd>
+            <dt>{tr('说明')}</dt>
             <dd className={c.description ? undefined : styles.none}>{c.description || EMPTY}</dd>
             {c.revocation && (
               <>
-                <dt>吊销</dt>
+                <dt>{tr('吊销')}</dt>
                 <dd>
                   {dateTime(c.revocation.revoked_at)}{' '}
                   <span className={styles.caption}>{c.revocation.revoked_by}</span>
                 </dd>
-                <dt>吊销原因</dt>
+                <dt>{tr('吊销原因')}</dt>
                 <dd>{revokeReasonLabel(c.revocation.reason)}</dd>
               </>
             )}
-            <dt>创建</dt>
+            <dt>{tr('创建')}</dt>
             <dd>
               {dateTime(c.created_at)} <span className={styles.caption}>{c.created_by}</span>
             </dd>
           </dl>
         </Section>
       </aside>
-
       {c.manage && (
         <>
           <NewCADialog
@@ -287,9 +281,12 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               if (!o) setError(undefined);
               setRevoking(o);
             }}
-            title={`吊销 CA ${c.name}？`}
-            description={`吊销后不能撤销，${c.parent} 的吊销列表立即列出这个 CA，它签发的证书都不再受信任。`}
-            confirmLabel="吊销"
+            title={tr('吊销 CA {name}？', { name: c.name })}
+            description={tr(
+              '吊销后不能撤销，{parent} 的吊销列表立即列出这个 CA，它签发的证书都不再受信任。',
+              { parent: c.parent },
+            )}
+            confirmLabel={tr('吊销')}
             danger
             confirmName={c.name}
             pending={revoke.isPending}
@@ -298,7 +295,7 @@ export function CADetail({ org, name }: { org: string; name: string }) {
           >
             <div className={styles.fieldRow}>
               <label className={styles.label} htmlFor={reasonId}>
-                吊销原因
+                {tr('吊销原因')}
               </label>
               <NativeSelect
                 id={reasonId}
@@ -319,13 +316,13 @@ export function CADetail({ org, name }: { org: string; name: string }) {
               if (!o) setError(undefined);
               setDeleting(o);
             }}
-            title={`删除 CA ${c.name}？`}
+            title={tr('删除 CA {name}？', { name: c.name })}
             description={
               c.children.length > 0
-                ? `先删除下级 CA：${c.children.join('、')}。`
-                : 'CA 私钥随之销毁，已签发的证书仍然有效，直到各自到期。'
+                ? tr('先删除下级 CA：{children}。', { children: c.children.join(tr('、')) })
+                : tr('CA 私钥随之销毁，已签发的证书仍然有效，直到各自到期。')
             }
-            confirmLabel="删除"
+            confirmLabel={tr('删除')}
             confirmDisabled={c.children.length > 0}
             danger
             confirmName={c.children.length > 0 ? undefined : c.name}

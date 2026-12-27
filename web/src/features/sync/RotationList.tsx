@@ -13,6 +13,7 @@ import {
 import type { Rotation } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
+import { tr } from '@/i18n';
 import { dateTime, EMPTY, keyPath, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import { useDatabaseProjects } from './access';
@@ -57,7 +58,7 @@ export function RotationList({
   const run = useMutation({
     ...runRotationMutation(),
     onSuccess: (r) => {
-      toast(`已轮换 ${r.key}`);
+      toast(tr('已轮换 {key}', { key: r.key }));
       refresh();
     },
     onError: (err) => {
@@ -70,25 +71,25 @@ export function RotationList({
     onSuccess: () => {
       const key = open?.type === 'delete' ? open.rotation.key : '';
       close();
-      toast(`已关闭自动轮换 ${key}`);
+      toast(tr('已关闭自动轮换 {key}', { key }));
       refresh();
     },
   });
 
   const add = managed.length > 0 && (
     <Button variant="primary" onClick={() => setOpen({ type: 'add' })}>
-      开启自动轮换
+      {tr('开启自动轮换')}
     </Button>
   );
   const actions = list.some((r) => r.can.manage);
 
   const rowsShown = useList(list, (r) => [r.key, r.project, r.environment, r.database, r.username]);
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="自动轮换" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('自动轮换')} data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="rotations" projects={names} />
         {list.length > 0 && (
-          <ListSearch inline label="搜索自动轮换" value={rowsShown.q} onChange={rowsShown.setQuery} />
+          <ListSearch inline label={tr('搜索自动轮换')} value={rowsShown.q} onChange={rowsShown.setQuery} />
         )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
@@ -98,12 +99,11 @@ export function RotationList({
           <ProjectPicker projects={projects.visible} value={selection} onChange={onSelect} />
         </div>
       )}
-
       {!isPending && list.length === 0 ? (
         <EmptyState
           icon={<KeyRound size={22} strokeWidth={1.6} />}
-          title="暂无自动轮换"
-          text="按周期修改数据库账号的密码，新密码写入密钥"
+          title={tr('暂无自动轮换')}
+          text={tr('按周期修改数据库账号的密码，新密码写入密钥')}
           action={add || undefined}
         />
       ) : (
@@ -111,18 +111,18 @@ export function RotationList({
           <table className={clsx(layout.table, styles.table)}>
             <thead>
               <tr>
-                {many && <th scope="col">项目</th>}
-                <th scope="col">密钥</th>
-                <th scope="col">数据库连接</th>
-                <th scope="col">账号</th>
-                <th scope="col">周期</th>
-                <th scope="col">下次轮换</th>
+                {many && <th scope="col">{tr('项目')}</th>}
+                <th scope="col">{tr('密钥||one')}</th>
+                <th scope="col">{tr('数据库连接||short')}</th>
+                <th scope="col">{tr('账号')}</th>
+                <th scope="col">{tr('周期')}</th>
+                <th scope="col">{tr('下次轮换')}</th>
                 <th scope="col" className={styles.colResult}>
-                  最近一次轮换
+                  {tr('最近一次轮换')}
                 </th>
                 {actions && (
                   <th scope="col" className={styles.colActions}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}
               </tr>
@@ -140,7 +140,7 @@ export function RotationList({
                   </th>
                   <td className={styles.mono}>{r.database}</td>
                   <td className={styles.mono}>{r.username}</td>
-                  <td>{`${r.period_days} 天`}</td>
+                  <td>{tr('{maxDays} 天', { maxDays: r.period_days })}</td>
                   <td title={dateTime(r.next_at)}>{untilLabel(r.next_at)}</td>
                   <td>
                     <Result rotation={r} onFailure={() => setOpen({ type: 'failure', rotation: r })} />
@@ -151,29 +151,29 @@ export function RotationList({
                         <div className={styles.rowActions}>
                           <Button
                             size="sm"
-                            aria-label={`立即轮换 ${r.key}`}
+                            aria-label={tr('立即轮换 {key}', { key: r.key })}
                             pending={run.isPending && run.variables?.path.id === r.id}
                             onClick={() => run.mutate({ path: { org, id: r.id } })}
                           >
-                            立即轮换
+                            {tr('立即轮换')}
                           </Button>
                           <Button
                             size="sm"
-                            aria-label={`修改 ${r.key} 的周期`}
+                            aria-label={tr('修改 {key} 的周期', { key: r.key })}
                             onClick={() => setOpen({ type: 'period', rotation: r })}
                           >
-                            修改周期
+                            {tr('修改周期')}
                           </Button>
                           <Button
                             size="sm"
                             variant="dangerText"
-                            aria-label={`关闭 ${r.key} 的自动轮换`}
+                            aria-label={tr('关闭 {key} 的自动轮换', { key: r.key })}
                             onClick={() => {
                               remove.reset();
                               setOpen({ type: 'delete', rotation: r });
                             }}
                           >
-                            关闭
+                            {tr('关闭||off')}
                           </Button>
                         </div>
                       )}
@@ -186,7 +186,6 @@ export function RotationList({
           <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
-
       <RotationDialog
         org={org}
         open={open?.type === 'add'}
@@ -201,9 +200,9 @@ export function RotationList({
       <ConfirmDialog
         open={open?.type === 'delete'}
         onOpenChange={(o) => !o && close()}
-        title={open?.type === 'delete' ? `关闭 ${open.rotation.key} 的自动轮换？` : ''}
-        description="数据库中的密码与密钥的值保持不变，之后可以手动修改这条密钥。"
-        confirmLabel="关闭"
+        title={open?.type === 'delete' ? tr('关闭 {key} 的自动轮换？', { key: open.rotation.key }) : ''}
+        description={tr('数据库中的密码与密钥的值保持不变，之后可以手动修改这条密钥。')}
+        confirmLabel={tr('关闭||off')}
         danger
         pending={remove.isPending}
         error={remove.isError ? dbError(remove.error) : undefined}
@@ -222,7 +221,7 @@ function Result({ rotation: r, onFailure }: { rotation: Rotation; onFailure: () 
   if (r.status === 'success')
     return (
       <span className={styles.result}>
-        <Tag>成功</Tag>
+        <Tag>{tr('成功')}</Tag>
         <span className={styles.meta}>{at}</span>
       </span>
     );
@@ -232,9 +231,9 @@ function Result({ rotation: r, onFailure }: { rotation: Rotation; onFailure: () 
         type="button"
         className={styles.failTag}
         onClick={onFailure}
-        aria-label={`查看 ${r.key} 的失败原因`}
+        aria-label={tr('查看 {username} 的失败原因', { username: r.key })}
       >
-        <Tag variant="danger">失败</Tag>
+        <Tag variant="danger">{tr('失败')}</Tag>
       </button>
       <span className={styles.meta}>{at}</span>
     </span>
@@ -253,27 +252,27 @@ function FailureDialog({
     <Dialog
       open={r !== undefined}
       onOpenChange={onOpenChange}
-      title={r ? `轮换失败：${r.key}` : ''}
+      title={r ? tr('轮换失败：{key}', { key: r.key }) : ''}
       width={520}
       actions={
         <Button variant="primary" size="lg" onClick={() => onOpenChange(false)}>
-          关闭
+          {tr('关闭')}
         </Button>
       }
     >
       {r && (
         <dl className={styles.fixed}>
-          <dt>原因</dt>
+          <dt>{tr('原因')}</dt>
           <dd>
             {r.error ? (gatewayProblem(r.error.detail) ?? dbMessage(r.error.code, r.error.detail)) : EMPTY}
           </dd>
           {r.error?.detail && (
             <>
-              <dt>数据库返回</dt>
+              <dt>{tr('数据库返回')}</dt>
               <dd className={styles.answer}>{r.error.detail}</dd>
             </>
           )}
-          <dt>下次重试</dt>
+          <dt>{tr('下次重试')}</dt>
           <dd>{untilLabel(r.next_at)}</dd>
         </dl>
       )}

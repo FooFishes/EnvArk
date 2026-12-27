@@ -1,4 +1,5 @@
 import type { KmsKey, KmsUsage } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 
 export type Algorithm = KmsKey['algorithm'];
 
@@ -17,15 +18,15 @@ export function algorithmLabel(id: string): string {
 }
 
 export const purposeLabels: Record<KmsKey['purpose'], string> = {
-  sign: '签名',
-  encrypt: '加解密',
+  sign: tr('签名'),
+  encrypt: tr('加解密'),
 };
 
 export const operationLabels: Record<KmsUsage['operation'], string> = {
-  sign: '签名',
-  verify: '验签',
-  encrypt: '加密',
-  decrypt: '解密',
+  sign: tr('签名'),
+  verify: tr('验签'),
+  encrypt: tr('加密'),
+  decrypt: tr('解密'),
 };
 
 /** A long digest shortened for a table cell: 3f9a…c21b. */

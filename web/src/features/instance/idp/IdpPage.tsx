@@ -15,6 +15,7 @@ import { ListPager, useListState } from '@/features/lists/list';
 import { paginate } from '@/features/members/ui';
 import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, SearchInput, Tag, useToast } from '@/ui';
 import { InstanceFrame } from '../InstanceFrame';
@@ -45,35 +46,35 @@ export function IdpPage({ org }: { org: string }) {
   const page = paginate(shown, list.page);
   const action = canEdit ? (
     <Button variant="primary" disabled={!available} onClick={() => setEditing('new')}>
-      新增身份提供方
+      {tr('新增身份提供方')}
     </Button>
   ) : (
-    <Tag variant="weak">只读</Tag>
+    <Tag variant="weak">{tr('只读')}</Tag>
   );
 
   return (
     <InstanceFrame org={org} current="idp" action={action}>
       {!available && (
         <p role="status" className={styles.notice}>
-          服务端未设置 ENVARK_PUBLIC_URL，单点登录与 Passkey 都不可用，也不能新增身份提供方
+          {tr('服务端未设置 ENVARK_PUBLIC_URL，单点登录与 Passkey 都不可用，也不能新增身份提供方')}
         </p>
       )}
       {data.providers.length === 0 ? (
         <EmptyState
           icon={<KeyRound size={20} strokeWidth={2} />}
-          title="暂无身份提供方"
-          text="接入 OIDC 身份提供方后，用户可以在登录页面通过它登录"
+          title={tr('暂无身份提供方')}
+          text={tr('接入 OIDC 身份提供方后，用户可以在登录页面通过它登录')}
         />
       ) : (
         <>
           <div className={styles.toolbar}>
             <label className="sr-only" htmlFor={filterId}>
-              筛选身份提供方
+              {tr('筛选身份提供方')}
             </label>
             <SearchInput
               id={filterId}
               className={styles.filter}
-              placeholder="筛选身份提供方"
+              placeholder={tr('筛选身份提供方')}
               autoComplete="off"
               value={text}
               onChange={(e) => {
@@ -81,17 +82,17 @@ export function IdpPage({ org }: { org: string }) {
                 list.setQuery(e.target.value);
               }}
             />
-            <span className={layout.muted}>{shown.length} 个身份提供方</span>
+            <span className={layout.muted}>{tr('{count} 个身份提供方', { count: shown.length })}</span>
           </div>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
                   <th scope="col" className={styles.w20}>
-                    名称
+                    {tr('名称')}
                   </th>
                   <th scope="col" className={styles.w8}>
-                    协议
+                    {tr('协议')}
                   </th>
                   <th scope="col" className={styles.w30}>
                     Issuer
@@ -100,10 +101,10 @@ export function IdpPage({ org }: { org: string }) {
                     Client ID
                   </th>
                   <th scope="col" className={styles.w14}>
-                    最后修改
+                    {tr('最后修改')}
                   </th>
                   <th scope="col" className={styles.w12}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 </tr>
               </thead>
@@ -113,7 +114,10 @@ export function IdpPage({ org }: { org: string }) {
                     <th scope="row">
                       <span className={styles.name}>{p.name}</span>
                       <span className={styles.meta}>
-                        使用 {p.name} 登录，{p.user_count} 名用户
+                        {tr('使用 {name} 登录，{userCount} 名用户', {
+                          name: p.name,
+                          userCount: p.user_count,
+                        })}
                       </span>
                     </th>
                     <td>
@@ -137,19 +141,19 @@ export function IdpPage({ org }: { org: string }) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`修改 ${p.name}`}
+                            aria-label={tr('修改 {name}', { name: p.name })}
                             disabled={!available}
                             onClick={() => setEditing(p)}
                           >
-                            修改
+                            {tr('修改')}
                           </Button>
                           <Button
                             size="sm"
                             variant="dangerText"
-                            aria-label={`移除 ${p.name}`}
+                            aria-label={tr('移除 {username}', { username: p.name })}
                             onClick={() => setRemoving(p)}
                           >
-                            移除
+                            {tr('移除')}
                           </Button>
                         </>
                       )}
@@ -159,7 +163,7 @@ export function IdpPage({ org }: { org: string }) {
                 {shown.length === 0 && (
                   <tr>
                     <td colSpan={6} className={layout.muted}>
-                      没有匹配的身份提供方
+                      {tr('没有匹配的身份提供方')}
                     </td>
                   </tr>
                 )}
@@ -211,11 +215,11 @@ function RemoveIdpDialog({
     const p = provider;
     setError(undefined);
     try {
-      const done = await guard(`移除身份提供方 ${p.name}`, async () => {
+      const done = await guard(tr('移除身份提供方 {name}', { name: p.name }), async () => {
         await remove.mutateAsync({ path: { id: p.id } });
         void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
         void qc.invalidateQueries({ queryKey: listLoginProvidersQueryKey() });
-        toast(`已移除身份提供方 ${p.name}`);
+        toast(tr('已移除身份提供方 {name}', { name: p.name }));
         close();
       });
       // While the identity is being confirmed, the confirmation steps aside.
@@ -229,17 +233,20 @@ function RemoveIdpDialog({
   const users = provider?.user_count ?? 0;
   const description =
     users > 0
-      ? `通过 ${name} 登录的 ${users} 名用户将无法登录，登录页面不再显示「使用 ${name} 登录」。`
-      : `登录页面不再显示「使用 ${name} 登录」。`;
+      ? tr('通过 {name} 登录的 {users} 名用户将无法登录，登录页面不再显示「使用 {name} 登录」。', {
+          name,
+          users,
+        })
+      : tr('登录页面不再显示「使用 {name} 登录」。', { name });
 
   return (
     <>
       <ConfirmDialog
         open={provider !== null}
         onOpenChange={(o) => !o && close()}
-        title={`移除身份提供方 ${name}？`}
+        title={tr('移除身份提供方 {name}？', { name })}
         description={description}
-        confirmLabel="移除"
+        confirmLabel={tr('移除')}
         confirmName={name}
         danger
         pending={remove.isPending}
@@ -259,7 +266,7 @@ function ProviderUsers({ org, users }: { org: string; users: ProviderUser[] }) {
   return (
     <section className={styles.users} aria-labelledby={headId}>
       <h3 id={headId} className={styles.usersHead}>
-        先在用户详情页更换这些用户的登录方式
+        {tr('先在用户详情页更换这些用户的登录方式')}
       </h3>
       <ul className={styles.userList}>
         {users.map((u) => (
@@ -278,7 +285,7 @@ function ProviderUsers({ org, users }: { org: string; users: ProviderUser[] }) {
             <span className={styles.userMeta}>
               {[u.display_name, u.org && u.org.slug !== org ? u.org.name : undefined]
                 .filter(Boolean)
-                .join('，') || EMPTY}
+                .join(tr('，')) || EMPTY}
             </span>
           </li>
         ))}

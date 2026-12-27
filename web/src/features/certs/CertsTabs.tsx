@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { useCertTabs } from './access';
 import styles from './Certs.module.css';
@@ -33,15 +34,15 @@ function Tab({
 export function CertsTabs({ org, current }: { org: string; current: 'hosted' | 'ca' }) {
   const tabs = useCertTabs(org);
   return (
-    <nav className={styles.tabs} aria-label="证书">
+    <nav className={styles.tabs} aria-label={tr('证书')}>
       {(tabs.hosted || current === 'hosted') && (
         <Tab to="/o/$org/certs" org={org} current={current === 'hosted'}>
-          托管证书
+          {tr('托管证书')}
         </Tab>
       )}
       {(tabs.ca || current === 'ca') && (
         <Tab to="/o/$org/ca" org={org} current={current === 'ca'}>
-          私有 CA
+          {tr('私有 CA')}
         </Tab>
       )}
     </nav>

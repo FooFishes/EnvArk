@@ -1172,7 +1172,7 @@ func blockingDAV(t *testing.T) (srv *httptest.Server, putStarted <-chan struct{}
 func recoveryCodeOf(t *testing.T, kit string) string {
 	t.Helper()
 	for line := range strings.Lines(kit) {
-		if code, ok := strings.CutPrefix(strings.TrimSpace(line), "根密钥恢复码"); ok {
+		if code, ok := strings.CutPrefix(strings.TrimSpace(line), "Root key recovery code"); ok {
 			return strings.TrimSpace(code)
 		}
 	}

@@ -54,7 +54,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getSyncTarget", Method: http.MethodGet, Path: b + "/{id}", Summary: "Get a sync target"}), s.get)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateSyncTarget", Method: http.MethodPatch, Path: b + "/{id}", Summary: "Change the name, platform settings or credential of a sync target"}), s.update)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteSyncTarget", Method: http.MethodDelete, Path: b + "/{id}", Summary: "Delete a sync target", Description: "With remove_pushed, the keys EnvArk pushed are deleted from the platform first; the target stays when that fails.", DefaultStatus: http.StatusNoContent}), s.delete)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "runSyncTarget", Method: http.MethodPost, Path: b + "/{id}/run", Summary: "Push every key in scope again now (立即同步)", DefaultStatus: http.StatusAccepted}), s.run)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "runSyncTarget", Method: http.MethodPost, Path: b + "/{id}/run", Summary: "Push every key in scope again now", DefaultStatus: http.StatusAccepted}), s.run)
 }
 
 // SyncSettings holds the platform settings; only the one of the target's provider applies.

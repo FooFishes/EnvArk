@@ -4,6 +4,7 @@ import { requireMembersItem } from '@/features/members/access';
 import { UserDetail } from '@/features/members/UserDetail';
 import { MembersCrumbs } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 import { morphPath } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/members/users/$user')({
@@ -22,7 +23,7 @@ function Page() {
         title={
           <MembersCrumbs
             org={org}
-            tab={{ label: '用户', to: '/o/$org/members/users' }}
+            tab={{ label: tr('用户'), to: '/o/$org/members/users' }}
             title={user}
             morph={morphPath(org, 'members', 'users', user)}
           />

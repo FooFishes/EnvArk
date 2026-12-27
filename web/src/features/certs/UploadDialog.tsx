@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { createCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { invalidateCerts } from './access';
 import styles from './Certs.module.css';
@@ -39,7 +40,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
     ...createCertificateMutation(),
     onSuccess: async (data) => {
       await invalidateCerts(qc, org);
-      toast(`已上传证书 ${data.certificate.name}`);
+      toast(tr('已上传证书 {name}', { name: data.certificate.name }));
       onOpenChange(false);
       onCreated(data.certificate.project, data.certificate.name);
     },
@@ -50,7 +51,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
   const shownCategory = category ?? result?.suggested_category ?? 'web';
   const nameProblem =
     shownName && !namePattern.test(shownName)
-      ? '仅限小写字母、数字与连字符（-），最长 63 位'
+      ? tr('仅限小写字母、数字与连字符（-），最长 63 位')
       : certFieldError(create.error, 'body.name');
   const errors = uploadErrors(upload, create.error);
   const ready = Boolean(upload.body && result && shownName && !nameProblem);
@@ -67,7 +68,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="上传证书"
+      title={tr('上传证书')}
       width={600}
       onSubmit={submit}
       summary={errors.form && <span className={styles.error}>{errors.form}</span>}
@@ -75,7 +76,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" disabled={!ready} pending={create.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -83,7 +84,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
       <div className={styles.form}>
         <div className={styles.section}>
           <label className={styles.label} htmlFor={projectId}>
-            项目
+            {tr('项目')}
           </label>
           <NativeSelect
             id={projectId}
@@ -103,7 +104,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
         <UploadFields upload={upload} submitError={create.error} />
         {upload.file && (
           <div className={styles.pair}>
-            <Field label="名称" hint="仅限小写字母、数字与连字符（-）" error={nameProblem}>
+            <Field label={tr('名称')} hint={tr('仅限小写字母、数字与连字符（-）')} error={nameProblem}>
               {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
@@ -122,7 +123,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
             </Field>
             <div className={styles.section}>
               <label className={styles.label} htmlFor={selectId}>
-                证书类别
+                {tr('证书类别')}
               </label>
               <NativeSelect
                 id={selectId}
@@ -138,7 +139,7 @@ function UploadForm({ org, open, projects, defaultProject, onOpenChange, onCreat
             </div>
           </div>
         )}
-        {upload.checking && <p className={styles.caption}>正在解析…</p>}
+        {upload.checking && <p className={styles.caption}>{tr('正在解析…')}</p>}
         {result && <ParseResult result={result} />}
       </div>
     </Dialog>

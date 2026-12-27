@@ -12,6 +12,7 @@ import {
   updateBackupTargetMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Target, TargetBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
@@ -25,7 +26,7 @@ function endpointProblem(raw: string, allowPath: boolean): string | undefined {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return messageFor('invalid_endpoint');
-    if (!allowPath && u.pathname.replace(/\/+$/, '') !== '') return '地址不能包含路径';
+    if (!allowPath && u.pathname.replace(/\/+$/, '') !== '') return tr('地址不能包含路径');
     return undefined;
   } catch {
     return messageFor('invalid_endpoint');
@@ -114,7 +115,7 @@ function toBody(v: Values): TargetBody {
 
 const endpointPlaceholder: Record<TargetKind, string> = {
   s3: 'https://s3.amazonaws.com',
-  r2: 'https://<账户 ID>.r2.cloudflarestorage.com',
+  r2: tr('https://<账户 ID>.r2.cloudflarestorage.com'),
   webdav: 'https://dav.example.com/backups',
   local: '',
 };
@@ -197,7 +198,11 @@ export function TargetDialog({
   const onSave = form.handleSubmit((v) => {
     const done = (t: Target) => {
       void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org } }) });
-      toast(target ? `已保存存储目标 ${t.name}` : `已添加存储目标 ${t.name}`);
+      toast(
+        target
+          ? tr('已保存存储目标 {name}', { name: t.name })
+          : tr('已添加存储目标 {name}', { name: t.name }),
+      );
       close();
     };
     const onError = (err: unknown) => void applyFieldErrors(err);
@@ -217,26 +222,26 @@ export function TargetDialog({
     test.isError && !(test.error instanceof ApiError && test.error.fields.length > 0)
       ? errorMessage(test.error)
       : undefined;
-  const secretLabel = kind === 'webdav' ? '密码' : 'Secret Access Key';
-  const secretHint = keepSecret ? '留空则保留已保存的值' : undefined;
+  const secretLabel = kind === 'webdav' ? tr('密码') : 'Secret Access Key';
+  const secretHint = keepSecret ? tr('留空则保留已保存的值') : undefined;
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={target ? '修改存储目标' : '添加存储目标'}
+      title={target ? tr('修改存储目标') : tr('添加存储目标')}
       width={560}
       onSubmit={() => void onSave()}
       summary={
         <div className={styles.test}>
           <Button variant="secondary" size="lg" pending={test.isPending} onClick={() => void onTest()}>
-            测试连接
+            {tr('测试连接')}
           </Button>
           <span role="status">
             {test.isSuccess && (
               <span className={styles.ok}>
                 <Check size={15} strokeWidth={2.4} aria-hidden />
-                连接成功，可以写入
+                {tr('连接成功，可以写入')}
               </span>
             )}
             {testFailed && (
@@ -252,7 +257,7 @@ export function TargetDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {target ? '保存' : '添加'}
+            {target ? tr('保存') : tr('添加')}
           </Button>
         </>
       }
@@ -264,7 +269,7 @@ export function TargetDialog({
         </p>
       )}
       <fieldset className={styles.kinds}>
-        <legend className={styles.kindLegend}>类型</legend>
+        <legend className={styles.kindLegend}>{tr('类型')}</legend>
         <div className={styles.kindOptions}>
           {targetKinds.map((k) => (
             <label key={k} className={styles.kind}>
@@ -274,7 +279,7 @@ export function TargetDialog({
           ))}
         </div>
       </fieldset>
-      <Field label="名称" hint={messageFor('invalid_target_name')} error={errors.name?.message}>
+      <Field label={tr('名称')} hint={messageFor('invalid_target_name')} error={errors.name?.message}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -289,8 +294,8 @@ export function TargetDialog({
       </Field>
       {kind !== 'local' && (
         <Field
-          label="地址"
-          hint={kind === 'webdav' ? '存放快照的目录的地址' : '不含存储桶'}
+          label={tr('地址')}
+          hint={kind === 'webdav' ? tr('存放快照的目录的地址') : tr('不含存储桶')}
           error={errors.endpoint?.message}
         >
           {({ id, describedBy, invalid }) => (
@@ -309,7 +314,11 @@ export function TargetDialog({
       )}
       {(kind === 's3' || kind === 'r2') && (
         <>
-          <Field label="存储桶与路径" hint="存储桶名，后面可接 /路径" error={errors.bucket?.message}>
+          <Field
+            label={tr('存储桶与路径')}
+            hint={tr('存储桶名，后面可接 /路径')}
+            error={errors.bucket?.message}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -352,12 +361,12 @@ export function TargetDialog({
               )}
             </Field>
           </div>
-          <p className={styles.pairHint}>需要该存储桶的写入权限</p>
+          <p className={styles.pairHint}>{tr('需要该存储桶的写入权限')}</p>
         </>
       )}
       {kind === 'webdav' && (
         <div className={styles.pair}>
-          <Field label="用户名" error={errors.username?.message}>
+          <Field label={tr('用户名')} error={errors.username?.message}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -387,7 +396,11 @@ export function TargetDialog({
         </div>
       )}
       {kind === 'local' && (
-        <Field label="目录" hint="服务端所在主机上的绝对路径，需要写入权限" error={errors.path?.message}>
+        <Field
+          label={tr('目录')}
+          hint={tr('服务端所在主机上的绝对路径，需要写入权限')}
+          error={errors.path?.message}
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

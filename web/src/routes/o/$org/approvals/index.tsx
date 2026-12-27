@@ -4,6 +4,7 @@ import { ApprovalsFrame, RequestList } from '@/features/approvals/Approvals';
 import { type ApprovalTab, approvalTabs, requireApprovals } from '@/features/approvals/access';
 import { Protection } from '@/features/approvals/Protection';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const views: ApprovalTab[] = ['pending', 'mine', 'done', 'protection'];
 
@@ -30,7 +31,7 @@ function Page() {
   const { view = 'mine' } = Route.useSearch();
   return (
     <>
-      <TopBar org={org} title="审批" />
+      <TopBar org={org} title={tr('审批')} />
       <ApprovalsFrame org={org} current={view}>
         {view === 'protection' ? <Protection org={org} /> : <RequestList key={view} org={org} view={view} />}
       </ApprovalsFrame>

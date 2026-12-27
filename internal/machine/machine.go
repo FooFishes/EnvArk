@@ -98,7 +98,7 @@ type OrgPath struct {
 type MachinePolicy struct {
 	ID        string      `json:"id"`
 	Project   members.Ref `json:"project"`
-	Scope     string      `json:"scope" doc:"环境:路径, e.g. prod:/ai/*"`
+	Scope     string      `json:"scope" doc:"environment:path, e.g. prod:/ai/*"`
 	Actions   []string    `json:"actions"`
 	CreatedAt time.Time   `json:"created_at"`
 }

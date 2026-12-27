@@ -161,7 +161,7 @@ func TestIntegrationDatabases(t *testing.T) {
 		t.Fatalf("after the first rotation the key holds %q", pw1)
 	}
 
-	// The rotated key cannot be edited by hand; history shows 自动轮换.
+	// The rotated key cannot be edited by hand; history names the automatic rotation.
 	var view envView
 	c.must("GET", prod, nil, &view)
 	id, version := view.secret("DB_PASSWORD")
@@ -175,7 +175,7 @@ func TestIntegrationDatabases(t *testing.T) {
 		} `json:"entries"`
 	}
 	c.must("GET", prod+"/history", nil, &history)
-	if history.Entries[0].Kind != "rotation" || history.Entries[0].By != "自动轮换" {
+	if history.Entries[0].Kind != "rotation" || history.Entries[0].By != "Automatic rotation" {
 		t.Fatalf("history %+v", history.Entries[0])
 	}
 	c.expect(http.StatusConflict, "rotations_bound", "DELETE", prod, nil)

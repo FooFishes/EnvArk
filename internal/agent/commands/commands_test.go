@@ -17,6 +17,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // TestMain doubles as the program envark run starts.
@@ -37,6 +38,8 @@ func TestMain(m *testing.M) {
 		code, _ := strconv.Atoi(os.Getenv("ENVARK_TEST_EXIT"))
 		os.Exit(code)
 	}
+	// The tests read the Chinese texts, whatever the language of the computer.
+	i18n.Set(i18n.Chinese)
 	keyring.MockInit()
 	os.Exit(m.Run())
 }

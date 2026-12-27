@@ -49,7 +49,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createRotation", Method: http.MethodPost, Path: d + "/{name}/rotations", Summary: "Turn automatic rotation on for a key", Description: "Rotates once right away; nothing is saved when that fails.", DefaultStatus: http.StatusCreated}), s.createRotation)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateRotation", Method: http.MethodPatch, Path: list + "/rotations/{id}", Summary: "Change the period of a rotation"}), s.updateRotation)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteRotation", Method: http.MethodDelete, Path: list + "/rotations/{id}", Summary: "Turn automatic rotation off; the key keeps its last value", DefaultStatus: http.StatusNoContent}), s.deleteRotation)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "runRotation", Method: http.MethodPost, Path: list + "/rotations/{id}/run", Summary: "Rotate now (立即轮换)"}), s.runRotation)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "runRotation", Method: http.MethodPost, Path: list + "/rotations/{id}/run", Summary: "Rotate now"}), s.runRotation)
 
 	huma.Register(api.V1, use(huma.Operation{OperationID: "listCredentials", Method: http.MethodGet, Path: list + "/credentials", Summary: "List temporary accounts not dropped yet"}), s.listCredentials)
 	huma.Register(api.V1, use(huma.Operation{OperationID: "createCredential", Method: http.MethodPost, Path: d + "/{name}/credentials", Summary: "Request dynamic credentials: a temporary account", Description: "The password is returned once.", DefaultStatus: http.StatusCreated}), s.createCredential)

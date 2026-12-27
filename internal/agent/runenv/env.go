@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/FooFishes/EnvArk/internal/i18n"
+
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/dotenv"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
@@ -158,14 +160,16 @@ func TempDir() (string, error) {
 
 // Warnings tells which keys did not become variables: those whose value did
 // not come back (unreadable names them) and those a shallower folder
-// shadowed. leftOut says what happened to them, for example 未注入.
-func Warnings(unreadable []string, skipped []Skipped, leftOut string) []string {
-	var out []string
+// shadowed. leftOut says what happened to them, for example "not injected".
+func Warnings(unreadable []string, skipped []Skipped, leftOut i18n.Text) []i18n.Text {
+	var out []i18n.Text
 	if n := len(unreadable); n > 0 {
-		out = append(out, fmt.Sprintf("%d 个键没有读取值的权限或引用已失效，%s：%s", n, leftOut, strings.Join(unreadable, "、")))
+		out = append(out, i18n.Textf(
+			i18n.Count(n, "secret", "secrets")+" %s (no permission to read the value, or a broken reference): %s",
+			fmt.Sprintf("%d 个键没有读取值的权限或引用已失效，", n)+"%s：%s", leftOut, i18n.List(unreadable)))
 	}
 	for _, s := range skipped {
-		out = append(out, fmt.Sprintf("%s%s 与 %s 中的同名键冲突，使用后者", folderPrefix(s.Folder), s.Key, s.ShadowedBy))
+		out = append(out, i18n.Textf("%s%s has the same name as a secret in %s, which is used instead", "%s%s 与 %s 中的同名键冲突，使用后者", folderPrefix(s.Folder), s.Key, s.ShadowedBy))
 	}
 	return out
 }

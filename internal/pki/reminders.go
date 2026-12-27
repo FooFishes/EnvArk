@@ -17,6 +17,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/notify"
 	"github.com/FooFishes/EnvArk/internal/policy"
@@ -454,21 +455,34 @@ func (c *EmailChannel) Deliver(ctx context.Context, _ gen.Org, target string, ev
 	if cfg == nil {
 		return fmt.Errorf("%w: email is not configured", errPermanent)
 	}
-	subject, text := ReminderMail(ev)
+	lang := i18n.English
+	if tag, err := c.DB.GetLanguageByEmail(ctx, target); err == nil {
+		lang, _ = i18n.Parse(tag)
+	} else if !db.IsNotFound(err) {
+		return err
+	}
+	subject, text := ReminderMail(lang, ev)
 	return cfg.Send(ctx, notify.Mail{To: []string{target}, Subject: subject, Text: text})
 }
 
-// ReminderMail writes the subject and text of a reminder email.
-func ReminderMail(ev ReminderEvent) (subject, text string) {
+// ReminderMail writes the subject and text of a reminder email in the
+// language of its reader.
+func ReminderMail(l i18n.Lang, ev ReminderEvent) (subject, text string) {
 	name := ev.Certificate.Project + "/" + ev.Certificate.Name
-	subject = fmt.Sprintf("证书 %s 将在 %d 天后到期", name, ev.DaysLeft)
+	left := i18n.Count(ev.DaysLeft, "day", "days")
+	at := ev.ExpiresAt.UTC()
+	subject = i18n.In(l,
+		fmt.Sprintf("Certificate %s expires in %s", name, left),
+		fmt.Sprintf("证书 %s 将在 %d 天后到期", name, ev.DaysLeft))
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s 的证书 %s 将于 %s（UTC）到期，还剩 %d 天。\n", ev.Org.Name, name, ev.ExpiresAt.UTC().Format("2006-01-02 15:04"), ev.DaysLeft)
+	b.WriteString(i18n.In(l,
+		fmt.Sprintf("Certificate %s in %s expires on %s UTC, in %s.\n", name, ev.Org.Name, at.Format("January 2, 2006 at 15:04"), left),
+		fmt.Sprintf("%s 的证书 %s 将于 %s（UTC）到期，还剩 %d 天。\n", ev.Org.Name, name, at.Format("2006-01-02 15:04"), ev.DaysLeft)))
 	if ev.Certificate.Subject != "" {
-		fmt.Fprintf(&b, "\n主题：%s\n", ev.Certificate.Subject)
+		fmt.Fprintf(&b, i18n.In(l, "\nSubject: %s\n", "\n主题：%s\n"), ev.Certificate.Subject)
 	}
 	if ev.URL != "" {
-		fmt.Fprintf(&b, "\n查看证书：%s\n", ev.URL)
+		fmt.Fprintf(&b, i18n.In(l, "\nView the certificate: %s\n", "\n查看证书：%s\n"), ev.URL)
 	}
 	return subject, b.String()
 }

@@ -164,3 +164,20 @@
 .tick {
   display: inline-flex;
 }
+
+/* The current choice of a setting, at the end of its line. */
+.value {
+  margin-left: auto;
+  padding-left: var(--space-20);
+  color: var(--ink-3);
+}
+
+.more {
+  flex: none;
+  margin-left: calc(-1 * var(--space-4));
+  color: var(--ink-4);
+}
+
+.submenu {
+  min-width: 160px;
+}

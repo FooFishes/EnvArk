@@ -83,7 +83,7 @@ type Policy struct {
 	ID      string   `json:"id"`
 	Subject Subject  `json:"subject"`
 	Project Ref      `json:"project"`
-	Scope   string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/*"`
+	Scope   string   `json:"scope" doc:"environment:path, e.g. prod:/ai/*"`
 	Actions []string `json:"actions"`
 	// ExpiresAt and SingleUse make a temporary grant (临时授权).
 	ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"The grant is taken back at this time"`

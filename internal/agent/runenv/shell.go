@@ -2,12 +2,13 @@ package runenv
 
 import (
 	"encoding/base64"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Shells envark activate can start.
@@ -39,7 +40,7 @@ func ParseShell(s string) (Shell, error) {
 	case "dash", "ash", "ksh", "mksh":
 		return Shell{Kind: Sh, Path: s}, nil
 	}
-	return Shell{}, fmt.Errorf("unsupported shell %q: use bash, zsh, fish, sh, pwsh or powershell", s)
+	return Shell{}, i18n.Errorf("unsupported shell %q; use bash, zsh, fish, sh, pwsh or powershell", "不支持 %q，可选 bash、zsh、fish、sh、pwsh、powershell", s)
 }
 
 // DetectShell picks the user's shell: $SHELL on Linux and macOS, PowerShell

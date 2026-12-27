@@ -200,6 +200,9 @@ Sign a release without the key leaving the server:
 envark kms sign android-release --file app-release.aab -o app-release.sig
 ```
 
+Messages follow the system language, English or Simplified Chinese; `ENVARK_LANG=en` or
+`ENVARK_LANG=zh-CN` overrides it.
+
 ### From Go
 
 ```go

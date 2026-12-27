@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import { loginTotpMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { loginPasskey, startPasskeyLogin } from '@/api/gen/sdk.gen';
 import { isLockedOut } from '@/features/session/lockout';
+import { tr, trNode } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button, Field, FilterChip } from '@/ui';
@@ -24,7 +25,7 @@ const LENGTH = 6;
 /** Slot numbers, counted from 1. */
 const SLOTS = Array.from({ length: LENGTH }, (_, i) => i + 1);
 
-const METHOD_LABELS: Record<MfaMethod, string> = { totp: 'TOTP 验证码', passkey: 'Passkey' };
+const METHOD_LABELS: Record<MfaMethod, string> = { totp: tr('TOTP 验证码'), passkey: 'Passkey' };
 
 /** The second login step: a code from the authenticator app, or a Passkey. */
 export function VerifyPage({ redirect }: { redirect?: string }) {
@@ -107,16 +108,16 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
   return (
     <EntryPage>
       <div className={styles.heading}>
-        <h1 className={styles.title}>两步验证</h1>
+        <h1 className={styles.title}>{tr('两步验证')}</h1>
         {username && (
           <span className={styles.subtitle}>
-            账号 <span className={styles.mono}>{username}</span>
+            {trNode('账号 {username}', { username: <span className={styles.mono}>{username}</span> })}
           </span>
         )}
       </div>
       {methods.length > 1 && (
         <fieldset className={styles.methods}>
-          <legend className="sr-only">验证方式</legend>
+          <legend className="sr-only">{tr('验证方式')}</legend>
           {methods.map((m) => (
             <FilterChip key={m} pressed={method === m} onClick={() => choose(m)}>
               {METHOD_LABELS[m]}
@@ -126,7 +127,7 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
       )}
       {method === 'totp' ? (
         <form className={styles.form} onSubmit={onSubmit} noValidate>
-          <Field label={`${LENGTH} 位验证码`} error={error}>
+          <Field label={tr('{length} 位验证码', { length: LENGTH })} error={error}>
             {({ id, describedBy, invalid }) => (
               <OTPField.Root
                 id={id}
@@ -143,7 +144,7 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
                     key={n}
                     ref={n === 1 ? first : undefined}
                     className={styles.slot}
-                    aria-label={n === 1 ? undefined : `第 ${n} 位`}
+                    aria-label={n === 1 ? undefined : tr('第 {n} 位', { n })}
                     aria-invalid={invalid || undefined}
                   />
                 ))}
@@ -158,7 +159,7 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
             pending={verify.isPending}
             disabled={code.length < LENGTH}
           >
-            验证
+            {tr('验证')}
           </Button>
         </form>
       ) : (
@@ -168,7 +169,7 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
               {fieldMessage(passkey.error, 'body.credential') ?? errorMessage(passkey.error)}
             </ErrorBanner>
           )}
-          <p className={styles.subtitle}>使用已绑定的 Passkey 完成验证。</p>
+          <p className={styles.subtitle}>{tr('使用已绑定的 Passkey 完成验证。')}</p>
           <Button
             variant="primary"
             size="lg"
@@ -177,12 +178,12 @@ export function VerifyPage({ redirect }: { redirect?: string }) {
             pending={passkey.isPending || passkey.isSuccess}
             onClick={() => passkey.mutate()}
           >
-            使用 Passkey 验证
+            {tr('使用 Passkey 验证')}
           </Button>
         </div>
       )}
       <Button className={styles.center} onClick={() => void backToLogin()}>
-        返回登录
+        {tr('返回登录')}
       </Button>
     </EntryPage>
   );

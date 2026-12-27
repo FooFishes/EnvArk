@@ -8,8 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/zalando/go-keyring"
 
@@ -22,9 +23,9 @@ const keychainService = "envark"
 var (
 	// ErrNoKeychain means the system has no usable keychain. The login is
 	// refused rather than written to a plain file.
-	ErrNoKeychain = errors.New("系统没有可用的钥匙串")
+	ErrNoKeychain = i18n.NewError("no usable system keychain", "系统没有可用的钥匙串")
 	// ErrNotLoggedIn means the keychain holds no login for the server.
-	ErrNotLoggedIn = errors.New("没有登录")
+	ErrNotLoggedIn = i18n.NewError("not logged in", "没有登录")
 )
 
 // Saved is what the keychain keeps for a server.
@@ -42,7 +43,7 @@ func Save(server string, s Saved) error {
 		return err
 	}
 	if err := keyring.Set(keychainService, server, string(data)); err != nil {
-		return fmt.Errorf("%w: %v", ErrNoKeychain, err)
+		return i18n.Errorf("%w: %v", "%w：%v", ErrNoKeychain, err)
 	}
 	return nil
 }
@@ -54,7 +55,7 @@ func Load(server string) (*Saved, error) {
 		return nil, ErrNotLoggedIn
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNoKeychain, err)
+		return nil, i18n.Errorf("%w: %v", "%w：%v", ErrNoKeychain, err)
 	}
 	var s Saved
 	if err := json.Unmarshal([]byte(data), &s); err != nil || s.Token == "" {
@@ -69,7 +70,7 @@ func Delete(server string) error {
 	if err == nil || errors.Is(err, keyring.ErrNotFound) {
 		return nil
 	}
-	return fmt.Errorf("%w: %v", ErrNoKeychain, err)
+	return i18n.Errorf("%w: %v", "%w：%v", ErrNoKeychain, err)
 }
 
 // Probe checks that the system keychain can store a login, before the
@@ -77,7 +78,7 @@ func Delete(server string) error {
 func Probe() error {
 	const probe = "envark-probe"
 	if err := keyring.Set(keychainService, probe, "probe"); err != nil {
-		return fmt.Errorf("%w: %v", ErrNoKeychain, err)
+		return i18n.Errorf("%w: %v", "%w：%v", ErrNoKeychain, err)
 	}
 	_ = keyring.Delete(keychainService, probe)
 	return nil

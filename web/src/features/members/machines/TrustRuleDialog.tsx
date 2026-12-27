@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { createTrustRuleMutation, updateTrustRuleMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { TrustRule, UpdateTrustRuleInputBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, fieldStyles, Input, layout, Tag, useToast } from '@/ui';
 import { invalidateMembers } from '../access';
@@ -22,24 +23,26 @@ const schema = z
     audience: z
       .string()
       .trim()
-      .refine((v) => v !== '' && !/\s/.test(v), '受众不能为空，也不能包含空格'),
+      .refine((v) => v !== '' && !/\s/.test(v), tr('受众不能为空，也不能包含空格')),
     repository: z
       .string()
       .trim()
-      .refine((v) => v !== '', '仓库不能为空')
-      .refine(validRepository, '格式为 owner/repo'),
+      .refine((v) => v !== '', tr('仓库不能为空'))
+      .refine(validRepository, tr('格式为 owner/repo')),
     branches: z.string().superRefine((v, ctx) => {
       const list = splitList(v);
       const bad = list.find((b) => !validBranch(b));
-      if (list.length === 0) ctx.addIssue({ code: 'custom', message: '至少填写一个分支' });
-      else if (bad) ctx.addIssue({ code: 'custom', message: `${bad} 不是有效的分支名，只有末尾可以使用 *` });
-      else if (new Set(list).size > MAX_BRANCHES) ctx.addIssue({ code: 'custom', message: '最多 20 个分支' });
+      if (list.length === 0) ctx.addIssue({ code: 'custom', message: tr('至少填写一个分支') });
+      else if (bad)
+        ctx.addIssue({ code: 'custom', message: tr('{bad} 不是有效的分支名，只有末尾可以使用 *', { bad }) });
+      else if (new Set(list).size > MAX_BRANCHES)
+        ctx.addIssue({ code: 'custom', message: tr('最多 20 个分支') });
     }),
     environment: z.string(),
   })
   .refine((v) => v.provider === 'github' || normalizeIssuer(v.issuer) !== null, {
     path: ['issuer'],
-    message: 'Issuer 须为 https 地址',
+    message: tr('Issuer 须为 https 地址'),
   });
 
 type FormValues = z.input<typeof schema>;
@@ -97,9 +100,9 @@ export function TrustRuleDialog({
   };
   const create = useMutation({
     ...createTrustRuleMutation(),
-    onSuccess: (r) => done(r.name, '已添加信任规则'),
+    onSuccess: (r) => done(r.name, tr('已添加信任规则')),
   });
-  const update = useMutation({ ...updateTrustRuleMutation(), onSuccess: (r) => done(r.name, '已保存') });
+  const update = useMutation({ ...updateTrustRuleMutation(), onSuccess: (r) => done(r.name, tr('已保存')) });
   const save = rule ? update : create;
   const version = useAtOpen(open, rule?.version);
 
@@ -156,7 +159,7 @@ export function TrustRuleDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={rule ? '编辑信任规则' : '添加信任规则'}
+      title={rule ? tr('编辑信任规则') : tr('添加信任规则')}
       meta={<Tag variant="quiet">OIDC</Tag>}
       width={560}
       onSubmit={() => void submit()}
@@ -164,7 +167,7 @@ export function TrustRuleDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {rule ? '保存' : '添加'}
+            {rule ? tr('保存') : tr('添加')}
           </Button>
         </>
       }
@@ -174,7 +177,7 @@ export function TrustRuleDialog({
           {formError}
         </p>
       )}
-      <Field label="名称" hint={NAME_RULE} error={nameError}>
+      <Field label={tr('名称')} hint={NAME_RULE} error={nameError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -192,12 +195,12 @@ export function TrustRuleDialog({
       <div className={styles.pair}>
         <div className={fieldStyles.field}>
           <span id={issuerLabel} className={fieldStyles.label}>
-            签发方
+            {tr('签发方')}
           </span>
           <Picker
             value={provider}
             aria-labelledby={issuerLabel}
-            placeholder="选择签发方"
+            placeholder={tr('选择签发方')}
             options={[
               { value: 'github', label: providerLabels.github },
               { value: 'custom', label: providerLabels.custom },
@@ -211,7 +214,7 @@ export function TrustRuleDialog({
             }}
           />
         </div>
-        <Field label="受众" hint="流水线申请 OIDC 令牌时填写的 audience" error={audienceError}>
+        <Field label={tr('受众')} hint={tr('流水线申请 OIDC 令牌时填写的 audience')} error={audienceError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -227,7 +230,7 @@ export function TrustRuleDialog({
       </div>
       <Field
         label="Issuer"
-        hint={provider === 'github' ? undefined : 'https 地址，与令牌的 iss 一致'}
+        hint={provider === 'github' ? undefined : tr('https 地址，与令牌的 iss 一致')}
         error={issuerError}
       >
         {({ id, describedBy, invalid }) => (
@@ -245,7 +248,7 @@ export function TrustRuleDialog({
           />
         )}
       </Field>
-      <Field label="仓库" hint="格式为 owner/repo" error={repositoryError}>
+      <Field label={tr('仓库')} hint={tr('格式为 owner/repo')} error={repositoryError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -260,7 +263,11 @@ export function TrustRuleDialog({
         )}
       </Field>
       <div className={styles.pair}>
-        <Field label="分支" hint="多个分支用逗号分隔；末尾 * 匹配同一前缀的分支" error={branchesError}>
+        <Field
+          label={tr('分支')}
+          hint={tr('多个分支用逗号分隔；末尾 * 匹配同一前缀的分支')}
+          error={branchesError}
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -274,7 +281,7 @@ export function TrustRuleDialog({
             />
           )}
         </Field>
-        <Field label="环境" hint="留空时不检查环境" error={environmentError}>
+        <Field label={tr('环境')} hint={tr('留空时不检查环境')} error={environmentError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

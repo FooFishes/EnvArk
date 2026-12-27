@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input } from '@/ui';
 import styles from './Profile.module.css';
@@ -56,7 +57,7 @@ export function ReauthDialog({
   const err = reauth.error;
   const wrong =
     err instanceof ApiError && (err.code === 'invalid_credentials' || err.code === 'invalid_mfa_code');
-  const fieldError = wrong ? (usePassword ? '密码不正确' : messageFor('invalid_mfa_code')) : undefined;
+  const fieldError = wrong ? (usePassword ? tr('密码不正确') : messageFor('invalid_mfa_code')) : undefined;
   const formError = err && !wrong ? errorMessage(err) : undefined;
   const name = user?.display_name || user?.username || '';
 
@@ -65,7 +66,7 @@ export function ReauthDialog({
       dirty={false}
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="重新验证身份"
+      title={tr('重新验证身份')}
       width={420}
       onSubmit={submit}
       actions={<CancelButton onClick={close} />}
@@ -84,7 +85,7 @@ export function ReauthDialog({
           </p>
         )}
         {useSecret && (
-          <Field label={usePassword ? '密码' : '验证码'} error={fieldError}>
+          <Field label={usePassword ? tr('密码') : tr('验证码')} error={fieldError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -107,7 +108,7 @@ export function ReauthDialog({
         )}
         {useSecret && (
           <Button type="submit" variant="primary" size="lg" pending={reauth.isPending} disabled={!secret}>
-            验证
+            {tr('验证')}
           </Button>
         )}
         {open && <OtherReauthMethods divider={useSecret} onVerified={onVerified} />}

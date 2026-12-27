@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { exportCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetailOutputBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { Button, CancelButton, Dialog, Field, Input, Tag, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { certFieldError, certFormError } from './errors';
@@ -47,7 +48,7 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
     ...exportCertificateMutation(),
     onSuccess: (data) => {
       saveFile(data.content, data.file_name);
-      toast(`已下载 ${data.file_name}`);
+      toast(tr('已下载 {fileName}', { fileName: data.file_name }));
       onOpenChange(false);
     },
   });
@@ -57,8 +58,8 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
   const formError = certFormError(run.error, ['body.password']);
 
   const submit = () => {
-    if (needsPassword && !password) return setProblem('PKCS#12 与 JKS 格式必须设置导出密码');
-    if (needsPassword && password.length < MIN_EXPORT_PASSWORD) return setProblem('导出密码至少 6 位');
+    if (needsPassword && !password) return setProblem(tr('PKCS#12 与 JKS 格式必须设置导出密码'));
+    if (needsPassword && password.length < MIN_EXPORT_PASSWORD) return setProblem(tr('导出密码至少 6 位'));
     run.mutate({
       path: { org, project, cert: name },
       body: { format, password: needsPassword ? password : undefined, version: version },
@@ -70,7 +71,7 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
       dirty={false}
       open={open}
       onOpenChange={onOpenChange}
-      title="下载证书"
+      title={tr('下载证书')}
       meta={
         <span className={styles.name}>
           {name}
@@ -84,14 +85,14 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={run.isPending}>
-            下载
+            {tr('下载')}
           </Button>
         </>
       }
     >
       <div className={styles.form}>
         <fieldset className={styles.formats}>
-          <legend>导出格式</legend>
+          <legend>{tr('导出格式')}</legend>
           {exportFormats.map((f) => {
             const available = cert.formats.includes(f.format);
             return (
@@ -112,28 +113,32 @@ function DownloadForm({ org, cert, version, open, onOpenChange }: Props) {
                   <b>
                     {f.label} {f.format !== 'base64' && <span className={styles.caption}>{f.ext}</span>}
                   </b>
-                  <span className={styles.caption}>{available ? f.use : '没有证书，不能导出为这种格式'}</span>
+                  <span className={styles.caption}>
+                    {available ? f.use : tr('没有证书，不能导出为这种格式')}
+                  </span>
                 </span>
               </label>
             );
           })}
         </fieldset>
-
         <div className={styles.section}>
-          <span className={styles.label}>导出内容</span>
+          <span className={styles.label}>{tr('导出内容')}</span>
           <span className={styles.tags}>
-            {hasCerts && <Tag>证书</Tag>}
-            {withKey && <Tag>私钥</Tag>}
-            {v.has_private_key && !withKey && <Tag variant="weak">不含私钥</Tag>}
-            {hasCerts && v.chain_complete === false && <Tag variant="outline">缺少中间证书</Tag>}
+            {hasCerts && <Tag>{tr('证书')}</Tag>}
+            {withKey && <Tag>{tr('私钥')}</Tag>}
+            {v.has_private_key && !withKey && <Tag variant="weak">{tr('不含私钥')}</Tag>}
+            {hasCerts && v.chain_complete === false && <Tag variant="outline">{tr('缺少中间证书')}</Tag>}
           </span>
           {v.has_private_key && !withKey && (
-            <span className={styles.caption}>只有查看权限时，下载的文件不包含私钥</span>
+            <span className={styles.caption}>{tr('只有查看权限时，下载的文件不包含私钥')}</span>
           )}
         </div>
-
         {needsPassword && (
-          <Field label="导出密码" hint="PKCS#12 与 JKS 格式必须设置导出密码" error={passwordError}>
+          <Field
+            label={tr('导出密码')}
+            hint={tr('PKCS#12 与 JKS 格式必须设置导出密码')}
+            error={passwordError}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}

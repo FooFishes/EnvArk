@@ -23,6 +23,7 @@ import type { Overview, Snapshot, Target } from '@/api/gen/types.gen';
 import { InstanceFrame } from '@/features/instance/InstanceFrame';
 import { ListSearch, matchesFilter, useListState } from '@/features/lists/list';
 import { permission } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -74,7 +75,7 @@ export function BackupPage({ org }: { org: string }) {
   const start = useMutation({
     ...startBackupMutation(),
     onSuccess: () => {
-      toast('已开始备份');
+      toast(tr('已开始备份'));
       void refresh();
     },
   });
@@ -83,7 +84,7 @@ export function BackupPage({ org }: { org: string }) {
     onSuccess: (_, v) => {
       const name = open?.type === 'remove' ? open.target.name : '';
       close();
-      toast(`已移除存储目标 ${name}`);
+      toast(tr('已移除存储目标 {name}', { name }));
       void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org: v.path.org } }) });
     },
   });
@@ -91,7 +92,7 @@ export function BackupPage({ org }: { org: string }) {
     ...clearBackupPublicKeyMutation(),
     onSuccess: () => {
       close();
-      toast('已清除备份公钥');
+      toast(tr('已清除备份公钥'));
       void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path }) });
     },
   });
@@ -103,10 +104,10 @@ export function BackupPage({ org }: { org: string }) {
       disabled={data.targets.length === 0}
       onClick={() => start.mutate({ path })}
     >
-      立即备份
+      {tr('立即备份')}
     </Button>
   ) : (
-    <Tag variant="weak">只读</Tag>
+    <Tag variant="weak">{tr('只读')}</Tag>
   );
 
   return (
@@ -139,7 +140,6 @@ export function BackupPage({ org }: { org: string }) {
         />
       </div>
       <Snapshots org={org} polling={data.running} />
-
       {edit && (
         <>
           <TargetDialog
@@ -165,9 +165,9 @@ export function BackupPage({ org }: { org: string }) {
           <ConfirmDialog
             open={open?.type === 'remove'}
             onOpenChange={(o) => !o && close()}
-            title={open?.type === 'remove' ? `移除存储目标 ${open.target.name}？` : ''}
-            description="已推送到这里的快照保留在原处，之后的快照不再推送到这里。"
-            confirmLabel="移除"
+            title={open?.type === 'remove' ? tr('移除存储目标 {name}？', { name: open.target.name }) : ''}
+            description={tr('已推送到这里的快照保留在原处，之后的快照不再推送到这里。')}
+            confirmLabel={tr('移除')}
             danger
             pending={remove.isPending}
             error={remove.isError ? errorMessage(remove.error) : undefined}
@@ -178,9 +178,9 @@ export function BackupPage({ org }: { org: string }) {
           <ConfirmDialog
             open={open?.type === 'clearKey'}
             onOpenChange={(o) => !o && close()}
-            title="清除备份公钥？"
-            description="之后的快照只由根密钥加密；已有快照仍需对应私钥才能恢复。"
-            confirmLabel="清除"
+            title={tr('清除备份公钥？')}
+            description={tr('之后的快照只由根密钥加密；已有快照仍需对应私钥才能恢复。')}
+            confirmLabel={tr('清除')}
             danger
             pending={clearKey.isPending}
             error={clearKey.isError ? errorMessage(clearKey.error) : undefined}
@@ -210,13 +210,15 @@ function Targets({
     <section className={styles.section} aria-labelledby={titleId}>
       <div className={styles.sectionHead}>
         <h2 id={titleId} className={styles.sectionTitle}>
-          存储目标
+          {tr('存储目标')}
         </h2>
-        {targets.length > 0 && <span className={styles.meta}>{targets.length} 个</span>}
+        {targets.length > 0 && (
+          <span className={styles.meta}>{tr('{count} 个', { count: targets.length })}</span>
+        )}
         <span className={layout.spacer} />
         {edit && targets.length > 0 && (
           <Button variant="secondary" size="sm" onClick={onAdd}>
-            添加存储目标
+            {tr('添加存储目标')}
           </Button>
         )}
       </div>
@@ -224,11 +226,11 @@ function Targets({
         <div className={styles.empty}>
           <EmptyState
             icon={<HardDrive size={22} strokeWidth={1.8} />}
-            title="暂无存储目标"
+            title={tr('暂无存储目标')}
             action={
               edit && (
                 <Button variant="primary" size="lg" onClick={onAdd}>
-                  添加存储目标
+                  {tr('添加存储目标')}
                 </Button>
               )
             }
@@ -240,15 +242,15 @@ function Targets({
             <thead>
               <tr>
                 <th scope="col" className={styles.colName}>
-                  名称
+                  {tr('名称')}
                 </th>
                 <th scope="col" className={styles.colKind}>
-                  类型
+                  {tr('类型')}
                 </th>
-                <th scope="col">位置</th>
+                <th scope="col">{tr('位置')}</th>
                 {edit && (
                   <th scope="col" className={styles.colActions}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}
               </tr>
@@ -266,16 +268,20 @@ function Targets({
                   {edit && (
                     <td>
                       <div className={styles.rowActions}>
-                        <Button size="sm" aria-label={`修改 ${t.name}`} onClick={() => onChange(t)}>
-                          修改
+                        <Button
+                          size="sm"
+                          aria-label={tr('修改 {name}', { name: t.name })}
+                          onClick={() => onChange(t)}
+                        >
+                          {tr('修改')}
                         </Button>
                         <Button
                           size="sm"
                           variant="dangerText"
-                          aria-label={`移除 ${t.name}`}
+                          aria-label={tr('移除 {username}', { username: t.name })}
                           onClick={() => onRemove(t)}
                         >
-                          移除
+                          {tr('移除')}
                         </Button>
                       </div>
                     </td>
@@ -309,22 +315,22 @@ function KeyAndSchedule({
     <section className={styles.section} aria-labelledby={titleId}>
       <div className={styles.sectionHead}>
         <h2 id={titleId} className={styles.sectionTitle}>
-          备份公钥与计划
+          {tr('备份公钥与计划')}
         </h2>
         <span className={layout.spacer} />
         {edit && key && (
           <Button variant="dangerText" size="sm" onClick={onClear}>
-            清除备份公钥
+            {tr('清除备份公钥||short')}
           </Button>
         )}
         {edit && (
           <Button variant="secondary" size="sm" onClick={onSet}>
-            {key ? '更换备份公钥' : '设置备份公钥'}
+            {key ? tr('更换备份公钥||short') : tr('设置备份公钥')}
           </Button>
         )}
       </div>
       <dl className={styles.props}>
-        <dt>备份公钥</dt>
+        <dt>{tr('备份公钥')}</dt>
         <dd>
           {key ? (
             <>
@@ -332,7 +338,9 @@ function KeyAndSchedule({
                 {shortKey(key)}
               </span>
               {overview.public_key_set_at && (
-                <span className={styles.meta}>{day(overview.public_key_set_at)}添加</span>
+                <span className={styles.meta}>
+                  {tr('{publicKeySetAt}添加', { publicKeySetAt: day(overview.public_key_set_at) })}
+                </span>
               )}
             </>
           ) : (
@@ -341,20 +349,20 @@ function KeyAndSchedule({
         </dd>
         {key && (
           <>
-            <dt>对应私钥</dt>
-            <dd>不在服务端保存</dd>
+            <dt>{tr('对应私钥')}</dt>
+            <dd>{tr('不在服务端保存')}</dd>
           </>
         )}
-        <dt>频率</dt>
-        <dd>每 {overview.interval_hours} 小时</dd>
-        <dt>下一次快照</dt>
+        <dt>{tr('频率')}</dt>
+        <dd>{tr('每 {intervalHours} 小时', { intervalHours: overview.interval_hours })}</dd>
+        <dt>{tr('下一次快照')}</dt>
         <dd>{overview.next_at ? snapshotTime(overview.next_at) : EMPTY}</dd>
-        <dt>保留份数</dt>
+        <dt>{tr('保留份数')}</dt>
         <dd>
-          <span>每个存储目标 {overview.retention} 份</span>
+          <span>{tr('每个存储目标 {retention} 份', { retention: overview.retention })}</span>
           {edit && (
-            <Button variant="link" size="sm" aria-label="修改保留份数" onClick={onRetention}>
-              修改
+            <Button variant="link" size="sm" aria-label={tr('修改保留份数')} onClick={onRetention}>
+              {tr('修改')}
             </Button>
           )}
         </dd>
@@ -364,20 +372,22 @@ function KeyAndSchedule({
 }
 
 function Result({ s }: { s: Snapshot }) {
-  if (s.status === 'running') return <Tag variant="quiet">进行中</Tag>;
-  if (s.status === 'success' && s.pruned_at) return <Tag variant="weak">已清理</Tag>;
+  if (s.status === 'running') return <Tag variant="quiet">{tr('进行中')}</Tag>;
+  if (s.status === 'success' && s.pruned_at) return <Tag variant="weak">{tr('已清理')}</Tag>;
   if (s.status === 'success')
     return (
       <span className={styles.result}>
-        <Tag>成功</Tag>
+        <Tag>{tr('成功')}</Tag>
         {s.prune_error_code && (
-          <span className={styles.reason}>旧快照未清理：{messageFor(s.prune_error_code)}</span>
+          <span className={styles.reason}>
+            {tr('旧快照未清理：{pruneErrorCode}', { pruneErrorCode: messageFor(s.prune_error_code) })}
+          </span>
         )}
       </span>
     );
   return (
     <span className={styles.result}>
-      <Tag variant="danger">失败</Tag>
+      <Tag variant="danger">{tr('失败')}</Tag>
       {s.error_code && <span className={styles.reason}>{messageFor(s.error_code)}</span>}
     </span>
   );
@@ -399,24 +409,24 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
   );
 
   let body: ReactNode;
-  if (list.isPending) body = <p className={styles.none}>正在加载</p>;
+  if (list.isPending) body = <p className={styles.none}>{tr('正在加载')}</p>;
   else if (list.isError)
     body = (
       <p role="alert" className={styles.alert}>
         {errorMessage(list.error)}
       </p>
     );
-  else if (loaded.length === 0) body = <p className={styles.none}>暂无快照</p>;
+  else if (loaded.length === 0) body = <p className={styles.none}>{tr('暂无快照')}</p>;
   else
     body = (
       <div className={styles.scroll}>
         <table className={clsx(layout.table, layout.dense, styles.table)}>
           <thead>
             <tr>
-              <th scope="col">时间</th>
-              <th scope="col">大小</th>
-              <th scope="col">存储目标</th>
-              <th scope="col">结果</th>
+              <th scope="col">{tr('时间')}</th>
+              <th scope="col">{tr('大小')}</th>
+              <th scope="col">{tr('存储目标')}</th>
+              <th scope="col">{tr('结果')}</th>
             </tr>
           </thead>
           <tbody>
@@ -439,10 +449,10 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
     <section className={styles.section} aria-labelledby={titleId}>
       <div className={styles.sectionHead}>
         <h2 id={titleId} className={styles.sectionTitle}>
-          快照记录
+          {tr('快照记录')}
         </h2>
       </div>
-      {loaded.length > 0 && <ListSearch label="搜索快照" value={search.q} onChange={search.setQuery} />}
+      {loaded.length > 0 && <ListSearch label={tr('搜索快照')} value={search.q} onChange={search.setQuery} />}
       {body}
       {list.hasNextPage && (
         <div className={styles.more}>
@@ -452,7 +462,7 @@ function Snapshots({ org, polling }: { org: string; polling: boolean }) {
             pending={list.isFetchingNextPage}
             onClick={() => void list.fetchNextPage()}
           >
-            加载更多
+            {tr('加载更多')}
           </Button>
         </div>
       )}

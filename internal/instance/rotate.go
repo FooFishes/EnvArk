@@ -20,6 +20,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
@@ -113,7 +114,7 @@ func (s *Service) prepareRotation(ctx context.Context, _ *struct{}) (*RotationOu
 	}
 	out.Body.RotationID = id
 	out.Body.KitName = "envark-recovery-kit.txt"
-	out.Body.Kit = RecoveryKitText(inst.Fingerprint, recovery, time.Now())
+	out.Body.Kit = RecoveryKitText(i18n.FromContext(ctx), inst.Fingerprint, recovery, time.Now())
 	return out, nil
 }
 

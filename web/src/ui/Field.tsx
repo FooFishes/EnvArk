@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { tr } from '@/i18n';
 import styles from './Field.module.css';
 import { Reveal } from './Reveal';
 
@@ -106,13 +107,13 @@ function PasswordInput({ size = 'md', mono, invalid, className, ...rest }: Input
       />
       {caps && (
         <span className={styles.caps} role="status">
-          大写锁定
+          {tr('大写锁定')}
         </span>
       )}
       <button
         type="button"
         className={styles.eye}
-        aria-label="显示明文"
+        aria-label={tr('显示明文')}
         aria-pressed={shown}
         // Kept out of the way of Tab: from the password to the next field is one step.
         tabIndex={-1}
@@ -188,7 +189,7 @@ export function SearchInput({ className, size = 'md', ...rest }: Omit<InputProps
         }}
       />
       {filled ? (
-        <button type="button" className={styles.clear} aria-label="清空" tabIndex={-1} onClick={clear}>
+        <button type="button" className={styles.clear} aria-label={tr('清空')} tabIndex={-1} onClick={clear}>
           <X size={12} strokeWidth={2.6} aria-hidden />
         </button>
       ) : (

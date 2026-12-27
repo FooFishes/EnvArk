@@ -5,6 +5,7 @@ import { requireMembersItem } from '@/features/members/access';
 import { AppRoleDetail } from '@/features/members/machines/MachineDetail';
 import { MembersCrumbs } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 import { morphPath } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/members/machines/approles/$approle')({
@@ -26,7 +27,7 @@ function Page() {
         title={
           <MembersCrumbs
             org={org}
-            tab={{ label: '机器身份', to: '/o/$org/members/machines' }}
+            tab={{ label: tr('机器身份'), to: '/o/$org/members/machines' }}
             title={data?.approle.name ?? ''}
             morph={morphPath(org, 'members', 'machines', 'approles', approle)}
           />

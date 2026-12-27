@@ -11,6 +11,7 @@ import {
   listProjectsQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { useReauth } from '@/features/project/Reauth';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, CopyButton, copyText, layout, Tag, useToast } from '@/ui';
@@ -30,7 +31,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
 
   const copy = async () => {
     const ok = await copyText(k.public_key ?? '');
-    if (!ok) toast('复制失败，浏览器没有授予剪贴板权限');
+    if (!ok) toast(tr('复制失败，浏览器没有授予剪贴板权限'));
     return ok;
   };
   const download = () => {
@@ -45,12 +46,12 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
   const confirmDelete = async () => {
     setError(undefined);
     try {
-      const done = await guard(`删除 KMS 密钥 ${k.name}`, async () => {
+      const done = await guard(tr('删除 KMS 密钥 {name}', { name: k.name }), async () => {
         await remove.mutateAsync({ path: { org, project, key: name } });
         qc.removeQueries({ queryKey: getKmsKeyQueryKey({ path: { org, project, key: name } }) });
         void qc.invalidateQueries({ queryKey: listKmsKeysQueryKey({ path: { org } }).slice(0, 1) });
         void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
-        toast(`已删除 KMS 密钥 ${k.name}`);
+        toast(tr('已删除 KMS 密钥 {name}', { name: k.name }));
         void navigate({ to: '/o/$org/kms', params: { org } });
       });
       if (!done) setDeleting(false);
@@ -61,9 +62,9 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
 
   // Only the rights the key's purpose puts to use.
   const can = [
-    k.purpose === 'sign' && k.can.sign && '签名',
-    k.purpose === 'encrypt' && k.can.crypt && '加解密',
-    k.can.manage && '管理密钥',
+    k.purpose === 'sign' && k.can.sign && tr('签名'),
+    k.purpose === 'encrypt' && k.can.crypt && tr('加解密'),
+    k.can.manage && tr('管理密钥'),
   ].filter(Boolean);
 
   return (
@@ -72,23 +73,22 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
         <div className={styles.head}>
           <h1 className={styles.title}>{k.name}</h1>
           <Tag variant="outline">{purposeLabels[k.purpose]}</Tag>
-          {k.protected && <Tag variant="ink">受保护</Tag>}
+          {k.protected && <Tag variant="ink">{tr('受保护')}</Tag>}
           <span className={layout.spacer} />
           {k.can.manage && (
             <Button variant="dangerText" onClick={() => setDeleting(true)}>
-              删除
+              {tr('删除')}
             </Button>
           )}
         </div>
-
         {k.public_key && (
           <Section
-            title="公钥"
+            title={tr('公钥')}
             actions={
               <>
                 <CopyButton size="sm" onCopy={copy} />
                 <Button size="sm" icon={<Download size={14} strokeWidth={2.2} />} onClick={download}>
-                  下载
+                  {tr('下载')}
                 </Button>
               </>
             }
@@ -96,8 +96,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
             <pre className={styles.pem}>{k.public_key}</pre>
           </Section>
         )}
-
-        <Section title="最近的使用记录">
+        <Section title={tr('最近的使用记录')}>
           {k.usage.length === 0 ? (
             <span className={styles.none}>{EMPTY}</span>
           ) : (
@@ -105,11 +104,11 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
               <table className={clsx(layout.table, layout.dense)}>
                 <thead>
                   <tr>
-                    <th scope="col">操作</th>
-                    <th scope="col">制品摘要</th>
-                    <th scope="col">调用方</th>
+                    <th scope="col">{tr('操作')}</th>
+                    <th scope="col">{tr('制品摘要')}</th>
+                    <th scope="col">{tr('调用方')}</th>
                     <th scope="col">IP</th>
-                    <th scope="col">时间</th>
+                    <th scope="col">{tr('时间')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -123,7 +122,7 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
                       <td>
                         <span className={styles.actor}>
                           {u.actor}
-                          {u.actor_type === 'machine' && <Tag variant="quiet">机器身份</Tag>}
+                          {u.actor_type === 'machine' && <Tag variant="quiet">{tr('机器身份||one')}</Tag>}
                         </span>
                       </td>
                       <td className={clsx(styles.value, !u.ip && styles.none)}>{u.ip || EMPTY}</td>
@@ -136,40 +135,38 @@ export function KeyDetail({ org, project, name }: { org: string; project: string
           )}
         </Section>
       </section>
-
-      <aside className={clsx(layout.island, styles.aside)} aria-label="密钥概况">
+      <aside className={clsx(layout.island, styles.aside)} aria-label={tr('密钥概况')}>
         <dl className={styles.dl}>
-          <dt>项目</dt>
+          <dt>{tr('项目')}</dt>
           <dd className={styles.mono}>{k.project}</dd>
-          <dt>算法</dt>
+          <dt>{tr('算法')}</dt>
           <dd>{algorithmLabel(k.algorithm)}</dd>
-          <dt>私钥</dt>
-          <dd>不可导出</dd>
-          <dt>说明</dt>
+          <dt>{tr('私钥')}</dt>
+          <dd>{tr('不可导出')}</dd>
+          <dt>{tr('说明')}</dt>
           <dd className={k.description ? undefined : styles.none}>{k.description || EMPTY}</dd>
-          <dt>创建</dt>
+          <dt>{tr('创建')}</dt>
           <dd>
             {dateTime(k.created_at)}
             <span className={styles.caption}>{k.created_by}</span>
           </dd>
-          <dt>最近使用</dt>
+          <dt>{tr('最近使用')}</dt>
           <dd className={k.last_used_at ? undefined : styles.none}>
             {k.last_used_at ? dateTime(k.last_used_at) : EMPTY}
           </dd>
-          <dt>我的权限</dt>
-          <dd className={can.length ? undefined : styles.none}>{can.length ? can.join('、') : EMPTY}</dd>
+          <dt>{tr('我的权限')}</dt>
+          <dd className={can.length ? undefined : styles.none}>{can.length ? can.join(tr('、')) : EMPTY}</dd>
         </dl>
       </aside>
-
       <ConfirmDialog
         open={deleting}
         onOpenChange={(o) => {
           if (!o) setError(undefined);
           setDeleting(o);
         }}
-        title={`删除 KMS 密钥 ${k.name}？`}
-        description="私钥随之销毁，已签名的制品仍可用公钥验签，已加密的数据无法再解密。"
-        confirmLabel="删除"
+        title={tr('删除 KMS 密钥 {name}？', { name: k.name })}
+        description={tr('私钥随之销毁，已签名的制品仍可用公钥验签，已加密的数据无法再解密。')}
+        confirmLabel={tr('删除')}
         danger
         confirmName={k.name}
         pending={remove.isPending}

@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { morphTitle } from '@/lib/morph';
 import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
@@ -35,15 +36,13 @@ export function Pager({
   if (pages <= 1) return null;
   return (
     <div className={styles.pager}>
-      <span>
-        第 {page} 页，共 {pages} 页
-      </span>
+      <span>{tr('第 {page} 页，共 {pages} 页', { page, pages })}</span>
       <span className={layout.spacer} />
       <Button size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        上一页
+        {tr('上一页')}
       </Button>
       <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        下一页
+        {tr('下一页')}
       </Button>
     </div>
   );
@@ -79,7 +78,7 @@ function Tab({
 export function MembersTabs({ org, current }: { org: string; current: MemberTab }) {
   const access = useMembersAccess(org);
   return (
-    <nav className={styles.tabs} aria-label="成员与权限" data-tabs>
+    <nav className={styles.tabs} aria-label={tr('成员与权限')} data-tabs>
       {memberTabs
         .filter((t) => access[t.key] !== 'none')
         .map((t) => (
@@ -135,7 +134,7 @@ export function MembersCrumbs({
   return (
     <>
       <Link to="/o/$org/members" params={{ org }} className={styles.crumb}>
-        成员与权限
+        {tr('成员与权限')}
       </Link>
       <span className={styles.crumbSep} aria-hidden>
         /
@@ -212,10 +211,10 @@ export function useEnvColors(org: string) {
 export function ScopeView({ scope, color }: { scope: string; color: (env: string) => string }) {
   const resource = parseResourceScope(scope);
   if (resource) {
-    const all = resource.kind === 'kms' ? '全部密钥' : '全部证书';
+    const all = resource.kind === 'kms' ? tr('全部密钥') : tr('全部证书');
     return (
       <span className={styles.scope}>
-        <Tag variant="outline">{resource.kind === 'kms' ? 'KMS' : '证书'}</Tag>
+        <Tag variant="outline">{resource.kind === 'kms' ? 'KMS' : tr('证书||one')}</Tag>
         <span className={styles.path}>{resource.name === '*' ? all : resource.name}</span>
       </span>
     );
@@ -223,7 +222,11 @@ export function ScopeView({ scope, color }: { scope: string; color: (env: string
   const { env, path } = splitScope(scope);
   return (
     <span className={styles.scope}>
-      {env === '*' ? <Tag variant="outline">全部环境</Tag> : <EnvChip name={env} color={color(env)} pill />}
+      {env === '*' ? (
+        <Tag variant="outline">{tr('全部环境')}</Tag>
+      ) : (
+        <EnvChip name={env} color={color(env)} pill />
+      )}
       <span className={styles.path}>{path}</span>
     </span>
   );
@@ -259,5 +262,5 @@ export function matchesFilter(filter: string, ...texts: (string | undefined)[]):
 
 /** A calendar date: 2025 年 3 月 4 日. */
 export function longDate(iso: string): string {
-  return format(new Date(iso), 'yyyy 年 M 月 d 日');
+  return format(new Date(iso), tr('yyyy 年 M 月 d 日'));
 }

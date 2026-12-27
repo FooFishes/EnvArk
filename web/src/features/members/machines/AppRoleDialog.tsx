@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { createAppRoleMutation, updateAppRoleMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { AppRole, AppRoleSecretOutputBody, UpdateAppRoleInputBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, Textarea, useToast } from '@/ui';
 import { invalidateMembers } from '../access';
@@ -30,21 +31,25 @@ function schemaFor(keepExpiry?: string) {
     allowlist: z.string().superRefine((v, ctx) => {
       const entries = splitAllowlist(v);
       const bad = firstInvalid(entries);
-      if (entries.length === 0) ctx.addIssue({ code: 'custom', message: '至少填写一个 CIDR 或 IP 地址' });
-      else if (bad) ctx.addIssue({ code: 'custom', message: `${bad.entry} 不是有效的 CIDR 或 IP 地址` });
+      if (entries.length === 0) ctx.addIssue({ code: 'custom', message: tr('至少填写一个 CIDR 或 IP 地址') });
+      else if (bad)
+        ctx.addIssue({
+          code: 'custom',
+          message: tr('{entry} 不是有效的 CIDR 或 IP 地址', { entry: bad.entry }),
+        });
       else if (entries.length > MAX_ALLOWLIST)
-        ctx.addIssue({ code: 'custom', message: 'IP 白名单最多 50 项' });
+        ctx.addIssue({ code: 'custom', message: tr('IP 白名单最多 50 项') });
     }),
     expires: z
       .string()
-      .refine((v) => dayEnd(v) !== null, '未选择有效期')
-      .refine((v) => v === keepExpiry || (dayEnd(v)?.getTime() ?? 0) > Date.now(), '有效期须晚于现在'),
+      .refine((v) => dayEnd(v) !== null, tr('未选择有效期'))
+      .refine((v) => v === keepExpiry || (dayEnd(v)?.getTime() ?? 0) > Date.now(), tr('有效期须晚于现在')),
     maxRenewals: z
       .string()
       .trim()
       .refine(
         (v) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_RENEWALS,
-        '填写 1 至 100000 的整数',
+        tr('填写 1 至 100000 的整数'),
       ),
   });
 }
@@ -104,7 +109,7 @@ export function AppRoleDialog({
     onSuccess: (r) => {
       void invalidateMembers(qc);
       close();
-      toast(`已保存 ${r.name}`);
+      toast(tr('已保存 {name}', { name: r.name }));
     },
   });
   const save = approle ? update : create;
@@ -158,7 +163,7 @@ export function AppRoleDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={approle ? '编辑 AppRole' : '新建 AppRole'}
+      title={approle ? tr('编辑 AppRole') : tr('新建 AppRole')}
       meta={approle && <span className={styles.mono}>{approle.name}</span>}
       width={560}
       onSubmit={() => void submit()}
@@ -166,7 +171,7 @@ export function AppRoleDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            {approle ? '保存' : '新建'}
+            {approle ? tr('保存') : tr('新建')}
           </Button>
         </>
       }
@@ -176,7 +181,7 @@ export function AppRoleDialog({
           {formError}
         </p>
       )}
-      <Field label="名称" hint={NAME_RULE} error={nameError}>
+      <Field label={tr('名称')} hint={NAME_RULE} error={nameError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -192,8 +197,8 @@ export function AppRoleDialog({
         )}
       </Field>
       <Field
-        label="IP 白名单"
-        hint="每行一个 CIDR 或 IP 地址；来源不在白名单内时认证失败"
+        label={tr('IP 白名单')}
+        hint={tr('每行一个 CIDR 或 IP 地址；来源不在白名单内时认证失败')}
         error={allowlistError}
       >
         {({ id, describedBy, invalid }) => (
@@ -209,7 +214,7 @@ export function AppRoleDialog({
         )}
       </Field>
       <div className={styles.pair}>
-        <Field label="有效期至" hint="当天结束时失效" error={expiresError}>
+        <Field label={tr('有效期至')} hint={tr('当天结束时失效')} error={expiresError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -221,7 +226,7 @@ export function AppRoleDialog({
             />
           )}
         </Field>
-        <Field label="最大续期次数" hint="用完后无法再登录与续期" error={renewalsError}>
+        <Field label={tr('最大续期次数')} hint={tr('用完后无法再登录与续期')} error={renewalsError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

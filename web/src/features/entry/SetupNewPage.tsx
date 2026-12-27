@@ -11,6 +11,7 @@ import {
   createRecoveryKitMutation,
   getMetaQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { optionalEmail } from '@/lib/email';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
@@ -18,7 +19,7 @@ import { Button, Field, Input, layout, Tag, useToast } from '@/ui';
 import { downloadText } from './download';
 import { EntryPage, ErrorBanner, Stepper, entryStyles as styles, useStep } from './EntryLayout';
 
-const STEPS = ['管理员账号', '第一个组织', '急救恢复卡'];
+const STEPS = [tr('管理员账号'), tr('第一个组织'), tr('急救恢复卡')];
 const LAST = STEPS.length - 1;
 const MIN_PASSWORD = 10;
 
@@ -26,11 +27,11 @@ const schema = z.object({
   username: z
     .string()
     .trim()
-    .min(1, '账号不能为空')
+    .min(1, tr('账号不能为空'))
     .regex(/^[A-Za-z0-9._-]+$/, messageFor('invalid_username')),
   password: z.string().min(MIN_PASSWORD, messageFor('password_too_short')),
   email: optionalEmail(),
-  orgName: z.string().trim().min(1, '组织名称不能为空'),
+  orgName: z.string().trim().min(1, tr('组织名称不能为空')),
 });
 
 type Name = keyof z.input<typeof schema>;
@@ -91,7 +92,7 @@ export function SetupNewPage() {
     ...completeSetupMutation(),
     onSuccess: async () => {
       qc.removeQueries({ queryKey: getMetaQueryKey() });
-      toast('已完成初始化');
+      toast(tr('已完成初始化'));
       await navigate({ to: '/login' });
     },
     onError: (err) => {
@@ -150,16 +151,20 @@ export function SetupNewPage() {
 
   return (
     <EntryPage wide>
-      <h1 className={styles.title}>新建实例</h1>
-      <Stepper label="初始化步骤" steps={STEPS} current={step} />
+      <h1 className={styles.title}>{tr('新建实例')}</h1>
+      <Stepper label={tr('初始化步骤')} steps={STEPS} current={step} />
       <form className={styles.flow} onSubmit={onSubmit} noValidate>
         <section className={styles.section} aria-labelledby={titleId}>
           {step === 0 && (
             <>
               <h2 id={titleId} className={styles.sectionTitle}>
-                设置管理员账号
+                {tr('设置管理员账号')}
               </h2>
-              <Field label="账号" hint={messageFor('invalid_username')} error={errors.username?.message}>
+              <Field
+                label={tr('账号||login')}
+                hint={messageFor('invalid_username')}
+                error={errors.username?.message}
+              >
                 {({ id, describedBy, invalid }) => (
                   <Input
                     id={id}
@@ -173,7 +178,11 @@ export function SetupNewPage() {
                   />
                 )}
               </Field>
-              <Field label="密码" hint={`至少 ${MIN_PASSWORD} 位`} error={errors.password?.message}>
+              <Field
+                label={tr('密码')}
+                hint={tr('至少 {min} 位', { min: MIN_PASSWORD })}
+                error={errors.password?.message}
+              >
                 {({ id, describedBy, invalid }) => (
                   <Input
                     id={id}
@@ -186,7 +195,7 @@ export function SetupNewPage() {
                   />
                 )}
               </Field>
-              <Field label="邮箱" hint="选填" error={errors.email?.message}>
+              <Field label={tr('邮箱')} hint={tr('选填')} error={errors.email?.message}>
                 {({ id, describedBy, invalid }) => (
                   <Input
                     id={id}
@@ -205,9 +214,9 @@ export function SetupNewPage() {
           {step === 1 && (
             <>
               <h2 id={titleId} className={styles.sectionTitle}>
-                创建第一个组织
+                {tr('创建第一个组织')}
               </h2>
-              <Field label="组织名称" error={errors.orgName?.message}>
+              <Field label={tr('组织名称')} error={errors.orgName?.message}>
                 {({ id, describedBy, invalid }) => (
                   <Input
                     id={id}
@@ -224,7 +233,7 @@ export function SetupNewPage() {
           {step === LAST && (
             <>
               <h2 id={titleId} className={styles.sectionTitle}>
-                下载急救恢复卡
+                {tr('下载急救恢复卡')}
               </h2>
               {formError && <ErrorBanner>{formError}</ErrorBanner>}
               {kit.isError && <ErrorBanner>{errorMessage(kit.error)}</ErrorBanner>}
@@ -233,22 +242,22 @@ export function SetupNewPage() {
                   <FileKey size={20} strokeWidth={1.8} />
                 </span>
                 <dl className={styles.kitProps}>
-                  <dt>内容</dt>
-                  <dd>根密钥恢复码、实例指纹</dd>
-                  <dt>实例指纹</dt>
+                  <dt>{tr('内容')}</dt>
+                  <dd>{tr('根密钥恢复码、实例指纹')}</dd>
+                  <dt>{tr('实例指纹')}</dt>
                   <dd className={styles.mono}>{kit.data?.fingerprint ?? EMPTY}</dd>
-                  <dt>状态</dt>
+                  <dt>{tr('状态')}</dt>
                   <dd>
                     {downloaded ? (
-                      <Tag icon={<Check size={12} strokeWidth={2.8} aria-hidden />}>已下载</Tag>
+                      <Tag icon={<Check size={12} strokeWidth={2.8} aria-hidden />}>{tr('已下载')}</Tag>
                     ) : (
-                      <Tag variant="quiet">未下载</Tag>
+                      <Tag variant="quiet">{tr('未下载')}</Tag>
                     )}
                   </dd>
                 </dl>
                 {kit.isError ? (
                   <Button variant="secondary" size="lg" onClick={() => kit.mutate({})}>
-                    重新生成
+                    {tr('重新生成')}
                   </Button>
                 ) : (
                   <Button
@@ -259,16 +268,16 @@ export function SetupNewPage() {
                     disabled={!kit.data}
                     onClick={download}
                   >
-                    下载急救恢复卡
+                    {tr('下载急救恢复卡')}
                   </Button>
                 )}
               </div>
               <dl className={styles.props}>
-                <dt>实例管理员</dt>
+                <dt>{tr('实例管理员')}</dt>
                 <dd className={styles.mono}>{values.username.trim()}</dd>
-                <dt>邮箱</dt>
+                <dt>{tr('邮箱')}</dt>
                 <dd>{values.email.trim() || EMPTY}</dd>
-                <dt>第一个组织</dt>
+                <dt>{tr('第一个组织')}</dt>
                 <dd>{values.orgName.trim()}</dd>
               </dl>
             </>
@@ -276,12 +285,12 @@ export function SetupNewPage() {
         </section>
         <div className={styles.footer}>
           <Button size="lg" onClick={back}>
-            上一步
+            {tr('上一步')}
           </Button>
           <span className={layout.spacer} />
           {missing && (
             <span id={hintId} className={styles.footerHint}>
-              需先下载急救恢复卡
+              {tr('需先下载急救恢复卡')}
             </span>
           )}
           <Button
@@ -292,7 +301,7 @@ export function SetupNewPage() {
             disabled={missing || (step === LAST && !kit.data)}
             aria-describedby={missing ? hintId : undefined}
           >
-            {step === LAST ? '完成' : '下一步'}
+            {step === LAST ? tr('完成') : tr('下一步')}
           </Button>
         </div>
       </form>

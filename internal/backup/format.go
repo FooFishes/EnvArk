@@ -439,11 +439,10 @@ func ParseKit(text string) (Kit, error) {
 	var code string
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "实例指纹"):
-			kit.Fingerprint = strings.TrimSpace(strings.TrimPrefix(line, "实例指纹"))
-		case strings.HasPrefix(line, "根密钥恢复码"):
-			code = strings.TrimSpace(strings.TrimPrefix(line, "根密钥恢复码"))
+		if v, ok := cutLabel(line, instance.KitFingerprintLabels); ok {
+			kit.Fingerprint = v
+		} else if v, ok := cutLabel(line, instance.KitCodeLabels); ok {
+			code = v
 		}
 	}
 	if !strings.HasPrefix(kit.Fingerprint, "SHA256:") || code == "" {
@@ -455,6 +454,16 @@ func ParseKit(text string) (Kit, error) {
 	}
 	kit.Recovery = k
 	return kit, nil
+}
+
+// cutLabel is what follows one of the labels at the start of a line.
+func cutLabel(line string, labels []string) (string, bool) {
+	for _, l := range labels {
+		if v, ok := strings.CutPrefix(line, l); ok {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
 }
 
 func normalizeFingerprint(s string) string {

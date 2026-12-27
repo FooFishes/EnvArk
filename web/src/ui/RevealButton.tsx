@@ -1,4 +1,5 @@
 import { Eye } from 'lucide-react';
+import { tr } from '@/i18n';
 import { Button, type ButtonProps } from './Button';
 import styles from './RevealButton.module.css';
 
@@ -36,7 +37,7 @@ export function RevealButton({ shown, what = '', ...rest }: RevealButtonProps) {
         </span>
       }
     >
-      {shown ? '隐藏' : '显示'}
+      {shown ? tr('隐藏') : tr('显示')}
       {what}
     </Button>
   );

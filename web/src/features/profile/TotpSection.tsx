@@ -10,6 +10,7 @@ import {
   startTotpMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { StartTotpOutputBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import {
@@ -50,7 +51,7 @@ export function TotpSection() {
       setRemoving(false);
       setReauthing(false);
       void refreshMe();
-      toast('已解绑 TOTP');
+      toast(tr('已解绑 TOTP'));
     },
     onError: (err) => {
       // The server wants a fresh verification first; ask for it, then try again.
@@ -68,19 +69,19 @@ export function TotpSection() {
   return (
     <section className={styles.mfa} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.sectionTitle}>
-        两步验证
+        {tr('两步验证')}
       </h2>
       <table className={layout.table}>
         <thead>
           <tr>
             <th scope="col" className={styles.colMethod}>
-              方式
+              {tr('方式')}
             </th>
             <th scope="col" className={styles.colState}>
-              绑定时间
+              {tr('绑定时间')}
             </th>
             <th scope="col" className={styles.colAction}>
-              <span className="sr-only">操作</span>
+              <span className="sr-only">{tr('操作')}</span>
             </th>
           </tr>
         </thead>
@@ -89,13 +90,13 @@ export function TotpSection() {
           <tr>
             <th scope="row" className={styles.method}>
               TOTP
-              <span className={styles.methodMeta}>验证器应用</span>
+              <span className={styles.methodMeta}>{tr('验证器应用')}</span>
             </th>
-            <td className={enabled ? undefined : layout.muted}>{enabled ? '已绑定' : EMPTY}</td>
+            <td className={enabled ? undefined : layout.muted}>{enabled ? tr('已绑定') : EMPTY}</td>
             <td className={styles.actionCell}>
               {enabled ? (
                 <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
-                  解绑
+                  {tr('解绑')}
                 </Button>
               ) : (
                 <Button
@@ -104,7 +105,7 @@ export function TotpSection() {
                   pending={start.isPending}
                   onClick={() => start.mutate({})}
                 >
-                  绑定
+                  {tr('绑定')}
                 </Button>
               )}
             </td>
@@ -117,14 +118,13 @@ export function TotpSection() {
         </p>
       )}
       {passkeys.footer}
-
       <TotpSetupDialog
         setup={setup}
         onClose={() => setSetup(null)}
         onDone={() => {
           setSetup(null);
           void refreshMe();
-          toast('已绑定 TOTP');
+          toast(tr('已绑定 TOTP'));
         }}
       />
       <ConfirmDialog
@@ -133,9 +133,9 @@ export function TotpSection() {
           setRemoving(o);
           if (!o) disable.reset();
         }}
-        title="解绑 TOTP？"
-        description="解绑后登录不再需要验证码"
-        confirmLabel="解绑"
+        title={tr('解绑 TOTP？')}
+        description={tr('解绑后登录不再需要验证码')}
+        confirmLabel={tr('解绑')}
         danger
         pending={disable.isPending}
         error={disable.error && !isReauth(disable.error) ? errorMessage(disable.error) : undefined}
@@ -147,7 +147,7 @@ export function TotpSection() {
           setReauthing(o);
           if (!o) disable.reset();
         }}
-        description="距上次验证已超过 10 分钟，解绑 TOTP 前需重新验证"
+        description={tr('距上次验证已超过 10 分钟，解绑 TOTP 前需重新验证')}
         onVerified={() => disable.mutate({})}
       />
     </section>
@@ -187,7 +187,7 @@ function TotpSetupDialog({
   const valid = /^\d{6}$/.test(code);
   const err = confirm.error;
   const codeError =
-    (submitted && !valid ? '仅限 6 位数字' : undefined) ??
+    (submitted && !valid ? tr('仅限 6 位数字') : undefined) ??
     fieldMessage(err, 'body.code') ??
     (err ? errorMessage(err) : undefined);
 
@@ -201,14 +201,14 @@ function TotpSetupDialog({
     <Dialog
       open={setup !== null}
       onOpenChange={(o) => !o && close()}
-      title="绑定 TOTP"
+      title={tr('绑定 TOTP')}
       width={480}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={confirm.isPending}>
-            绑定
+            {tr('绑定')}
           </Button>
         </>
       }
@@ -223,26 +223,26 @@ function TotpSetupDialog({
               marginSize={0}
               fgColor="currentColor"
               bgColor="transparent"
-              title="TOTP 二维码"
+              title={tr('TOTP 二维码')}
             />
           </div>
           <dl className={styles.secretRows}>
             <div className={styles.secretRow}>
-              <dt>密钥</dt>
+              <dt>{tr('密钥||totp')}</dt>
               <dd>
                 <code className={styles.secret}>{groupSecret(setup.secret)}</code>
-                <CopyButton size="sm" aria-label="复制密钥" onCopy={() => copyText(setup.secret)} />
+                <CopyButton size="sm" aria-label={tr('复制密钥')} onCopy={() => copyText(setup.secret)} />
               </dd>
             </div>
             <div className={styles.secretRow}>
-              <dt>链接</dt>
+              <dt>{tr('链接')}</dt>
               <dd>
                 <code className={styles.uri}>{setup.uri}</code>
-                <CopyButton size="sm" aria-label="复制链接" onCopy={() => copyText(setup.uri)} />
+                <CopyButton size="sm" aria-label={tr('复制链接')} onCopy={() => copyText(setup.uri)} />
               </dd>
             </div>
           </dl>
-          <Field label="验证码" hint="6 位数字" error={codeError}>
+          <Field label={tr('验证码')} hint={tr('6 位数字')} error={codeError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}

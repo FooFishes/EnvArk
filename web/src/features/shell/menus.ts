@@ -14,19 +14,20 @@ import {
   requireOrg,
 } from '@/features/session/session';
 import { canViewSync } from '@/features/sync/access';
+import { tr } from '@/i18n';
 import { canViewOrgSettings } from './access';
 
 /** The sidebar menus, top to bottom: the path under /o/$org and the label. */
 export const MENUS = [
-  { path: 'projects', label: '密钥' },
-  { path: 'certs', label: '证书' },
+  { path: 'projects', label: tr('密钥') },
+  { path: 'certs', label: tr('证书') },
   { path: 'kms', label: 'KMS' },
-  { path: 'sync', label: '同步与轮换' },
-  { path: 'approvals', label: '审批' },
-  { path: 'audit', label: '审计日志' },
-  { path: 'members', label: '成员与权限' },
-  { path: 'settings', label: '组织设置' },
-  { path: 'instance', label: '实例设置' },
+  { path: 'sync', label: tr('同步与轮换') },
+  { path: 'approvals', label: tr('审批') },
+  { path: 'audit', label: tr('审计日志') },
+  { path: 'members', label: tr('成员与权限') },
+  { path: 'settings', label: tr('组织设置') },
+  { path: 'instance', label: tr('实例设置') },
 ] as const;
 
 export type MenuPath = (typeof MENUS)[number]['path'];

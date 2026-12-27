@@ -30,6 +30,12 @@ describe('personal settings', () => {
     expect(db.users.find((u) => u.username === 'alice')?.password).toBe('a-new-password');
   });
 
+  it('shows the language, which the account learns from the first browser', async () => {
+    renderApp(`/o/${ORG}/profile`);
+    expect(((await screen.findByLabelText('语言')) as HTMLSelectElement).value).toBe('zh-CN');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['简体中文', 'English']);
+  });
+
   it('binds an authenticator app', async () => {
     const { user } = renderApp(`/o/${ORG}/profile`);
     await user.click(await screen.findByRole('button', { name: '绑定' }));

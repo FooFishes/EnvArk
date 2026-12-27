@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import { revealSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { RevealInputBody, RevealOutputBody, Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
 import { followHeight } from '@/lib/motion';
@@ -79,7 +80,7 @@ export function useReveal(org: string, secretId: string, version?: number) {
       const r = await read('copy');
       if (!r) return false;
       const ok = await copyText(r.value ?? '');
-      if (!ok) setError('无法写入剪贴板');
+      if (!ok) setError(tr('无法写入剪贴板'));
       return ok;
     },
     download: async () => {
@@ -95,7 +96,7 @@ export function SecretValue({ org, secret }: { org: string; secret: Secret }) {
   if (!secret.can.read) {
     return (
       <div className={styles.secret}>
-        <span className={layout.muted}>无权查看</span>
+        <span className={layout.muted}>{tr('无权查看')}</span>
       </div>
     );
   }
@@ -123,7 +124,7 @@ export function SecretValue({ org, secret }: { org: string; secret: Secret }) {
         <span className={styles.secretActions}>
           {isFile ? (
             <Button size="sm" pending={r.busy === 'download'} onClick={() => void r.download()}>
-              下载
+              {tr('下载')}
             </Button>
           ) : (
             <>

@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { CornerDownRight } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
+import { actorName } from '@/lib/format';
 import { layout } from '@/ui';
 import styles from './bits.module.css';
 
@@ -11,13 +13,17 @@ export const DOTS = '••••••••••••';
 
 export function Dots({ className }: { className?: string }) {
   return (
-    <span className={clsx(layout.dots, className)} role="img" aria-label="已隐藏">
+    <span className={clsx(layout.dots, className)} role="img" aria-label={tr('已隐藏')}>
       {DOTS}
     </span>
   );
 }
 
-const typeNames: Record<Secret['value_type'], string> = { text: '单行', multiline: '多行', file: '文件' };
+const typeNames: Record<Secret['value_type'], string> = {
+  text: tr('单行'),
+  multiline: tr('多行'),
+  file: tr('文件'),
+};
 
 /** Short value type for the table: 单行, 多行, 文件. */
 export function typeName(t: Secret['value_type']): string {
@@ -73,9 +79,9 @@ export function RefLink({
 export type Op = 'create' | 'update' | 'delete';
 
 const ops: Record<Op, [string, string]> = {
-  create: ['+', '新增'],
-  update: ['~', '修改'],
-  delete: ['−', '删除'],
+  create: ['+', tr('新增')],
+  update: ['~', tr('修改')],
+  delete: ['−', tr('删除')],
 };
 
 /** The kind of a change in a list of changes about to happen. */
@@ -94,7 +100,7 @@ export function Stamp({ time, by }: { time: string; by: string }) {
   return (
     <span className={styles.stamp}>
       {time}
-      <span className={layout.by}>{by}</span>
+      <span className={layout.by}>{actorName(by)}</span>
     </span>
   );
 }

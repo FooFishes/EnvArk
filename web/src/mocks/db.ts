@@ -11,6 +11,7 @@ export interface MUser {
   username: string;
   displayName: string;
   email: string | null;
+  language?: 'en' | 'zh-CN';
   password: string;
   totp: boolean;
   instanceAdmin: boolean;

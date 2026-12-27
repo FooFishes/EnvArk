@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
 import { layout } from '@/ui';
 import { type InstanceTabKey, instanceTabs, visibleInstanceTabs } from './access';
@@ -53,7 +54,7 @@ export function InstanceFrame({
   return (
     <section className={clsx(layout.island, styles.frame)} aria-label={label} data-surface>
       <div className={styles.frameHead}>
-        <nav className={styles.tabs} aria-label="实例设置" data-tabs>
+        <nav className={styles.tabs} aria-label={tr('实例设置')} data-tabs>
           {tabs.map((t) => (
             <Tab key={t.key} org={org} to={t.to} current={t.key === current}>
               {t.label}

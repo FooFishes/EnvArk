@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/agent/rundir"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // ramDiskSectors is the RAM disk size in 512-byte sectors: 32 MiB.
@@ -33,14 +34,14 @@ func Open() (*Store, error) {
 	device := ""
 	if !isMountPoint(mount) {
 		if device, err = attachRAMDisk(mount); err != nil {
-			return nil, fmt.Errorf("creating the RAM disk for secret files: %w", err)
+			return nil, i18n.Errorf("can't create the RAM disk for secret files: %w", "无法创建存放密钥文件的内存盘：%w", err)
 		}
 	}
 	root := filepath.Join(mount, "secrets")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{root: root, Notes: []string{"内存盘 " + mount}}
+	s := &Store{root: root, Notes: []string{"RAM disk " + mount}}
 	s.close = func() error {
 		if device == "" {
 			device = deviceOf(mount)

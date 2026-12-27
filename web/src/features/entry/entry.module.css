@@ -1,6 +1,7 @@
 /* Pages outside the organization shell: one centered island on the ground. */
 
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -8,6 +9,12 @@
   justify-content: center;
   min-height: 100vh;
   padding: var(--space-20);
+}
+
+.language {
+  position: absolute;
+  top: var(--space-16);
+  right: var(--space-16);
 }
 
 .card {

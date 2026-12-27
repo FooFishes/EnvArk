@@ -6,13 +6,13 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { changeMemberEmailMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { MemberSummary } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { optionalEmail } from '@/lib/email';
 import { EMPTY } from '@/lib/format';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import { invalidateMembers } from './access';
 import { memberError, memberFieldError } from './errors';
-import { sentence } from './labels';
 import styles from './Members.module.css';
 import d from './UserDetail.module.css';
 
@@ -22,7 +22,7 @@ type Values = z.input<typeof schema>;
 
 /** Where this dialog's errors need other words than the shared table. */
 const messages: Record<string, string> = {
-  self_not_allowed: '自己的邮箱在个人设置中修改',
+  self_not_allowed: tr('自己的邮箱在个人设置中修改'),
 };
 
 function emailError(err: unknown): string | undefined {
@@ -40,12 +40,12 @@ export function EmailRow({ org, member, canEdit }: { org: string; member: Member
   const email = member.email?.trim();
   return (
     <>
-      <dt>邮箱</dt>
+      <dt>{tr('邮箱')}</dt>
       <dd className={d.withAction}>
         <span className={email ? undefined : styles.none}>{email || EMPTY}</span>
         {canEdit && (
-          <Button size="sm" variant="link" aria-label="修改邮箱" onClick={() => setOpen(true)}>
-            修改
+          <Button size="sm" variant="link" aria-label={tr('修改邮箱')} onClick={() => setOpen(true)}>
+            {tr('修改')}
           </Button>
         )}
       </dd>
@@ -81,7 +81,11 @@ function EmailDialog({
     ...changeMemberEmailMutation(),
     onSuccess: (_, { body }) => {
       void invalidateMembers(qc);
-      toast(body.email ? sentence('已将', member.username, '的邮箱改为', body.email) : '已移除邮箱');
+      toast(
+        body.email
+          ? tr('已将{user}的邮箱改为{email}', { user: member.username, email: body.email })
+          : tr('已移除邮箱'),
+      );
       close();
     },
   });
@@ -94,7 +98,7 @@ function EmailDialog({
 
   const submit = form.handleSubmit((v) => {
     if (sso && !v.email) {
-      form.setError('email', { message: '单点登录用户需填写邮箱' });
+      form.setError('email', { message: tr('单点登录用户需填写邮箱') });
       return;
     }
     if (v.email === loaded.email) return close();
@@ -109,7 +113,7 @@ function EmailDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="修改邮箱"
+      title={tr('修改邮箱')}
       meta={member.username}
       width={460}
       onSubmit={() => void submit()}
@@ -117,7 +121,7 @@ function EmailDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={change.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -128,7 +132,7 @@ function EmailDialog({
             {formError}
           </p>
         )}
-        <Field label="邮箱" hint={sso ? undefined : '留空则移除邮箱'} error={fieldError}>
+        <Field label={tr('邮箱')} hint={sso ? undefined : tr('留空则移除邮箱')} error={fieldError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

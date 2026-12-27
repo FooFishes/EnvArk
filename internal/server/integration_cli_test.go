@@ -617,6 +617,7 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 	refused := []struct{ method, path string }{
 		{"POST", "/me/password"},
 		{"PUT", "/me/email"},
+		{"PUT", "/me/language"},
 		{"POST", "/me/totp"},
 		{"GET", "/me/passkeys"},
 		{"GET", "/me/cli-logins"},

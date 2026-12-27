@@ -359,12 +359,12 @@ function writeRotated(secretId: string) {
     envId: k.envId,
     kind: 'rotation',
     at,
-    by: '自动轮换',
+    by: 'Automatic rotation',
     rollbackTo: null,
     items: [],
   };
   db.changesets.push(cs);
-  updateKey(db, k, { value: newPassword() }, '自动轮换', at, 'update', cs);
+  updateKey(db, k, { value: newPassword() }, 'Automatic rotation', at, 'update', cs);
 }
 
 export const databaseHandlers = [

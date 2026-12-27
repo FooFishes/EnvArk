@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { changeEmailMutation, getMeOptions, getMeQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { optionalEmail } from '@/lib/email';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
@@ -38,7 +39,7 @@ export function EmailSetting() {
     onSuccess: (_, { body }) => {
       close();
       void qc.invalidateQueries({ queryKey: getMeQueryKey() });
-      toast(body.email ? '已修改邮箱' : '已移除邮箱');
+      toast(body.email ? tr('已修改邮箱') : tr('已移除邮箱'));
     },
     // The server wants a fresh verification first; ask for it, then try again.
     // Other failures show in the form, also after a verification.
@@ -65,14 +66,14 @@ export function EmailSetting() {
   const err = change.error;
   const emailError = form.formState.errors.email?.message ?? fieldMessage(err, 'body.email');
   const formError = err && !emailError && !isReauth(err) ? errorMessage(err) : undefined;
-  const title = current ? '修改邮箱' : '填写邮箱';
+  const title = current ? tr('修改邮箱') : tr('填写邮箱');
 
   return (
     <dd className={styles.withAction}>
       <span className={current ? undefined : layout.muted}>{current || EMPTY}</span>
       {canEdit && (
         <Button size="sm" variant="link" aria-label={title} onClick={open}>
-          {current ? '修改' : '填写'}
+          {current ? tr('修改') : tr('填写')}
         </Button>
       )}
       <Dialog
@@ -85,7 +86,7 @@ export function EmailSetting() {
           <>
             <CancelButton onClick={close} />
             <Button type="submit" variant="primary" size="lg" pending={change.isPending}>
-              保存
+              {tr('保存')}
             </Button>
           </>
         }
@@ -96,7 +97,7 @@ export function EmailSetting() {
               {formError}
             </p>
           )}
-          <Field label="邮箱" hint={current ? '留空则移除邮箱' : undefined} error={emailError}>
+          <Field label={tr('邮箱')} hint={current ? tr('留空则移除邮箱') : undefined} error={emailError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -118,7 +119,7 @@ export function EmailSetting() {
         onOpenChange={(o) => {
           if (!o) close();
         }}
-        description="距上次验证已超过 10 分钟，修改邮箱前需重新验证"
+        description={tr('距上次验证已超过 10 分钟，修改邮箱前需重新验证')}
         onVerified={() => {
           if (change.variables) change.mutate(change.variables);
         }}

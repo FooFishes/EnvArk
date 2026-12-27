@@ -131,6 +131,14 @@
   width: 16%;
 }
 
+.w20 {
+  width: 20%;
+}
+
+.w22 {
+  width: 22%;
+}
+
 .mark {
   display: flex;
   align-items: center;

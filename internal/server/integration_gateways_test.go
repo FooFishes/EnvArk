@@ -89,7 +89,7 @@ func TestIntegrationGateways(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := agentgw.Register(t.Context(), srv.URL, tok.Token); err == nil || !strings.Contains(err.Error(), "已使用") {
+	if _, err := agentgw.Register(t.Context(), srv.URL, tok.Token); err == nil || !strings.Contains(err.Error(), "used or expired") {
 		t.Fatalf("token used twice: %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "gateway.json")
@@ -143,7 +143,7 @@ func TestIntegrationGateways(t *testing.T) {
 	}
 	select {
 	case err := <-ran:
-		if err == nil || !strings.Contains(err.Error(), "register it again") {
+		if err == nil || !strings.Contains(err.Error(), "Register it again") {
 			t.Fatalf("old gateway: %v", err)
 		}
 	case <-time.After(15 * time.Second):

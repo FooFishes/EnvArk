@@ -3,6 +3,7 @@ import { notFound } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
 import type { MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import { tr } from '@/i18n';
 
 /**
  * The pages of 实例设置, with the capability that delivers each one and the
@@ -11,37 +12,49 @@ import { hasCapability, loadMeta, permission, requireOrg } from '@/features/sess
 export const instanceTabs = [
   {
     key: 'root-key',
-    label: '根密钥',
+    label: tr('根密钥'),
     capability: 'root_key',
     item: 'instance.root_key',
     to: '/o/$org/instance/root-key',
   },
   {
     key: 'backup',
-    label: '备份与恢复',
+    label: tr('备份与恢复'),
     capability: 'backup',
     item: 'instance.backup',
     to: '/o/$org/instance/backup',
   },
-  { key: 'idp', label: '身份提供方', capability: 'sso', item: 'instance.idp', to: '/o/$org/instance/idp' },
+  {
+    key: 'idp',
+    label: tr('身份提供方'),
+    capability: 'sso',
+    item: 'instance.idp',
+    to: '/o/$org/instance/idp',
+  },
   {
     key: 'admins',
-    label: '实例管理员',
+    label: tr('实例管理员||many'),
     capability: 'instance_admins',
     item: 'instance.admins',
     to: '/o/$org/instance/admins',
   },
   {
     key: 'limits',
-    label: '全局上限与默认值',
+    label: tr('全局上限与默认值'),
     capability: 'instance_limits',
     item: 'instance.limits',
     to: '/o/$org/instance/limits',
   },
-  { key: 'mail', label: '邮件发信', capability: 'mail', item: 'instance.mail', to: '/o/$org/instance/mail' },
+  {
+    key: 'mail',
+    label: tr('邮件发信'),
+    capability: 'mail',
+    item: 'instance.mail',
+    to: '/o/$org/instance/mail',
+  },
   {
     key: 'audit',
-    label: '实例审计',
+    label: tr('实例审计'),
     capability: 'instance_audit',
     item: 'instance.audit',
     to: '/o/$org/instance/audit',

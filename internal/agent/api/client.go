@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Version is reported in the User-Agent; set by the commands.
@@ -136,7 +138,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	}
 	if auth {
 		if c.Auth == nil {
-			return nil, errors.New("没有登录")
+			return nil, i18n.NewError("not logged in", "没有登录")
 		}
 		tok, err := c.Auth.Token(ctx)
 		if err != nil {

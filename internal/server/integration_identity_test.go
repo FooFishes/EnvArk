@@ -1953,6 +1953,21 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 		t.Fatalf("bob's email after removing it = %q", got)
 	}
 	bob.must("PUT", "/me/email", own(""), nil)
+	// The language needs no verification, also for users of an identity provider.
+	for _, l := range []string{"zh-CN", "en"} {
+		carol.must("PUT", "/me/language", map[string]string{"language": l}, nil)
+		var me struct {
+			User struct {
+				Language string `json:"language"`
+			} `json:"user"`
+		}
+		carol.must("GET", "/me", nil, &me)
+		if me.User.Language != l {
+			t.Fatalf("carol's language = %q, want %q", me.User.Language, l)
+		}
+	}
+	carol.expect(http.StatusUnprocessableEntity, "validation_failed", "PUT", "/me/language", map[string]string{"language": "de"})
+
 	// Users of an identity provider cannot change their own email.
 	carol.expect(http.StatusConflict, "email_managed_by_idp", "PUT", "/me/email", own("carol@new.example"))
 

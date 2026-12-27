@@ -1,13 +1,14 @@
 package commands
 
 import (
-	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 )
@@ -54,7 +55,7 @@ func startDaemon() (*started, error) {
 	if path == "" {
 		p, err := exec.LookPath("envarkd")
 		if err != nil {
-			return nil, errors.New("找不到 envarkd，把它安装在 envark 旁边或 PATH 中")
+			return nil, i18n.NewError("envarkd not found; install it next to envark or on your PATH", "找不到 envarkd，把它安装在 envark 旁边或 PATH 中")
 		}
 		path = p
 	}

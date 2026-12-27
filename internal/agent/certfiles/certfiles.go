@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 )
@@ -99,7 +100,7 @@ func newKey(alg string) (stdcrypto.Signer, error) {
 	case "rsa-4096":
 		return rsa.GenerateKey(rand.Reader, 4096)
 	}
-	return nil, fmt.Errorf("不支持的密钥算法 %s，可选 %s", alg, strings.Join(Algorithms, "、"))
+	return nil, i18n.Errorf("unsupported key algorithm %s; choose one of %s", "不支持的密钥算法 %s，可选 %s", alg, i18n.List(Algorithms))
 }
 
 // Issue asks the template for a certificate and writes the files. With
@@ -233,7 +234,7 @@ func (l *List) load() ([]Entry, error) {
 		Certificates []Entry `json:"certificates"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, fmt.Errorf("%s：%w", l.Path, err)
+		return nil, i18n.Errorf("%s: %w", "%s：%w", l.Path, err)
 	}
 	return out.Certificates, nil
 }

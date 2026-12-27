@@ -14,6 +14,7 @@ import {
   unsealMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { UnsealStatus } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
@@ -29,8 +30,8 @@ function fieldCode(err: unknown): string | undefined {
 }
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1, '账号不能为空'),
-  password: z.string().min(1, '密码不能为空'),
+  username: z.string().trim().min(1, tr('账号不能为空')),
+  password: z.string().min(1, tr('密码不能为空')),
 });
 
 /**
@@ -46,20 +47,22 @@ function UnsealLogin({ onDone }: { onDone: (s: UnsealStatus) => void }) {
   const login = useMutation({ ...unsealLoginMutation(), onSuccess: onDone });
   const failed =
     login.error instanceof ApiError && login.error.code === 'invalid_credentials'
-      ? '账号或密码不正确，或账号不是实例管理员'
+      ? tr('账号或密码不正确，或账号不是实例管理员')
       : login.isError
         ? errorMessage(login.error)
         : undefined;
 
   return (
-    <EntryPage>
+    <EntryPage language>
       <div className={styles.heading}>
-        <h1 className={styles.title}>解封</h1>
-        <span className={styles.subtitle}>服务端处于封存状态。实例管理员登录后输入根密钥或分片。</span>
+        <h1 className={styles.title}>{tr('解封')}</h1>
+        <span className={styles.subtitle}>
+          {tr('服务端处于封存状态。实例管理员登录后输入根密钥或分片。')}
+        </span>
       </div>
       <form className={styles.form} onSubmit={handleSubmit((v) => login.mutate({ body: v }))} noValidate>
         {failed && <ErrorBanner>{failed}</ErrorBanner>}
-        <Field label="账号" error={errors.username?.message}>
+        <Field label={tr('账号||login')} error={errors.username?.message}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -73,7 +76,7 @@ function UnsealLogin({ onDone }: { onDone: (s: UnsealStatus) => void }) {
             />
           )}
         </Field>
-        <Field label="密码" error={errors.password?.message}>
+        <Field label={tr('密码')} error={errors.password?.message}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -87,7 +90,7 @@ function UnsealLogin({ onDone }: { onDone: (s: UnsealStatus) => void }) {
           )}
         </Field>
         <Button type="submit" variant="primary" size="lg" className={styles.submit} pending={login.isPending}>
-          登录
+          {tr('登录')}
         </Button>
       </form>
     </EntryPage>
@@ -140,8 +143,8 @@ export function UnsealPage() {
   const code = fieldCode(unseal.error);
   const fieldError = empty
     ? shares
-      ? '分片不能为空'
-      : '根密钥不能为空'
+      ? tr('分片不能为空')
+      : tr('根密钥不能为空')
     : code
       ? messageFor(code)
       : undefined;
@@ -175,21 +178,21 @@ export function UnsealPage() {
   return (
     <EntryPage>
       <div className={styles.heading}>
-        <h1 className={styles.title}>解封</h1>
+        <h1 className={styles.title}>{tr('解封')}</h1>
         <span className={styles.subtitle}>
           {shares
-            ? '服务端处于封存状态。每名实例管理员输入自己保管的分片。'
-            : '服务端处于封存状态。输入根密钥后服务端开始提供服务。'}
+            ? tr('服务端处于封存状态。每名实例管理员输入自己保管的分片。')
+            : tr('服务端处于封存状态。输入根密钥后服务端开始提供服务。')}
         </span>
       </div>
       <form className={styles.form} onSubmit={onSubmit} noValidate>
         {formError && <ErrorBanner>{formError}</ErrorBanner>}
         {shares && threshold > 0 && (
           <p className={styles.progress} aria-live="polite">
-            已输入 {provided} / {threshold} 个分片
+            {tr('已输入 {provided} / {threshold} 个分片', { provided, threshold })}
           </p>
         )}
-        <Field label={shares ? '分片' : '根密钥'} error={fieldError}>
+        <Field label={shares ? tr('分片') : tr('根密钥')} error={fieldError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -215,15 +218,15 @@ export function UnsealPage() {
           className={styles.submit}
           pending={unseal.isPending}
         >
-          {shares ? '输入分片' : '解封'}
+          {shares ? tr('输入分片') : tr('解封')}
         </Button>
         <div className={styles.links}>
           <Button variant="link" size="sm" onClick={() => switchMode(shares ? 'key' : 'share')}>
-            {shares ? '改为输入完整根密钥' : '改为输入根密钥分片'}
+            {shares ? tr('改为输入完整根密钥') : tr('改为输入根密钥分片')}
           </Button>
           {shares && provided > 0 && (
             <Button variant="link" size="sm" pending={reset.isPending} onClick={() => reset.mutate({})}>
-              清除已输入的分片
+              {tr('清除已输入的分片')}
             </Button>
           )}
         </div>

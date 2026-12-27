@@ -5,6 +5,7 @@ import { PolicyForm, type PolicyFormInitial } from '@/features/members/PolicyFor
 import { MembersCrumbs } from '@/features/members/ui';
 import { permission } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
 
@@ -34,8 +35,8 @@ function Page() {
         title={
           <MembersCrumbs
             org={org}
-            tab={{ label: '路径策略', to: '/o/$org/members/policies' }}
-            title="新建路径策略"
+            tab={{ label: tr('路径策略'), to: '/o/$org/members/policies' }}
+            title={tr('新建路径策略')}
           />
         }
       />

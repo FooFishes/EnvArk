@@ -1,5 +1,6 @@
 import type { CatalogGroup, MetaOutputBody, RolePermissions } from '@/api/gen/types.gen';
 import { hasCapability } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { groupCapability, groupLabels, itemCapability, itemLabels, levelLabels } from './labels';
 
 export type Level = 'none' | 'view' | 'edit';
@@ -142,16 +143,16 @@ export function permissionSummary(p: RolePermissions, meta: MetaOutputBody | und
   for (const [g, v] of Object.entries(p.groups)) {
     const l = level(v);
     if (l === 'none' || !hasCapability(meta, groupCapability(g)) || !groupLabels[g]) continue;
-    parts.push(`${groupLabels[g]} ${levelLabels[l]}`);
+    parts.push(tr('{name} {level}', { name: groupLabels[g] ?? g, level: levelLabels[l] ?? l }));
   }
   for (const [item, v] of Object.entries(p.items)) {
     const l = level(v);
     if (l === 'none' || !hasCapability(meta, itemCapability(item)) || !itemLabels[item]) continue;
     // An item at or below its group's level adds nothing.
     if (rank[l] <= rank[groupLevel(p, groupOf(item))]) continue;
-    parts.push(`${itemLabels[item]} ${levelLabels[l]}`);
+    parts.push(tr('{name} {level}', { name: itemLabels[item] ?? item, level: levelLabels[l] ?? l }));
   }
-  return parts.join('，');
+  return parts.join(tr('，'));
 }
 
 /** Splits groups into two columns of about the same number of rows. */

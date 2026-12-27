@@ -18,6 +18,7 @@ import crumbs from '@/features/history/shared.module.css';
 import { useListState } from '@/features/lists/list';
 import { lastEnv } from '@/features/projects/lastEnv';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr, trNode } from '@/i18n';
 import { errorMessage, fieldErrorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import {
@@ -270,10 +271,10 @@ function EnvPage({
           if (out.approval) {
             // Nothing changed yet: the keys keep their values until approved.
             setSubmitted(out.approval.number);
-            toast(`已提交审批 #${out.approval.number}`);
+            toast(tr('已提交审批 #{number}', { number: out.approval.number }));
             void invalidateApprovals(qc, org);
           } else {
-            toast(`已保存 ${changes.length} 项改动`);
+            toast(tr('已保存 {count} 项改动', { count: changes.length }));
             if (removed) go({ folder });
           }
           void refresh();
@@ -285,7 +286,7 @@ function EnvPage({
                 <span className={styles.saveError}>
                   {messageFor('stale')}
                   <Button variant="link" onClick={reload}>
-                    重新加载
+                    {tr('重新加载')}
                   </Button>
                 </span>,
               );
@@ -300,7 +301,7 @@ function EnvPage({
               const message = fieldErrorMessage(f);
               mapped[id] = { field: fieldOf(loc.field), message };
               const item = saveItems.find((i) => i.id === id);
-              lines.push(`${item?.path ?? ''}：${message}`);
+              lines.push(tr('{label}：{text}', { label: item?.path ?? '', text: message }));
             }
             if (lines.length) {
               setServerIssues(mapped);
@@ -334,7 +335,7 @@ function EnvPage({
         title={
           <>
             <Link to="/o/$org/projects" params={{ org }} className={crumbs.crumb}>
-              密钥
+              {tr('密钥')}
             </Link>
             <span className={crumbs.crumbSep} aria-hidden>
               /
@@ -352,17 +353,17 @@ function EnvPage({
       />
       <Reveal show={submitted !== undefined}>
         <div role="status" className={styles.submitted}>
-          <strong>已提交审批</strong>
-          <span>改动经批准后生效</span>
+          <strong>{tr('已提交审批')}</strong>
+          <span>{tr('改动经批准后生效')}</span>
           <Link
             to="/o/$org/approvals/$number"
             params={{ org, number: String(submitted ?? '') }}
             className={styles.submittedLink}
           >
-            查看请求 #{submitted}
+            {tr('查看请求 #{submitted}', { submitted })}
           </Link>
           <span className={layout.spacer} />
-          <IconButton size="sm" label="关闭" onClick={() => setSubmitted(undefined)}>
+          <IconButton size="sm" label={tr('关闭')} onClick={() => setSubmitted(undefined)}>
             <X size={15} aria-hidden />
           </IconButton>
         </div>
@@ -381,7 +382,7 @@ function EnvPage({
         <div className={styles.row}>
           <section
             className={clsx(styles.panel, envClass(env.color))}
-            aria-label={`环境 ${env.name}`}
+            aria-label={tr('环境 {name}', { name: env.name })}
             data-surface
             data-surface-env={env.color}
           >
@@ -399,21 +400,19 @@ function EnvPage({
             <div className={styles.main} data-tab-content>
               <div className={styles.toolbar}>
                 <h2 className={clsx(styles.folderTitle, folder === undefined && styles.folderAll)}>
-                  {folder ?? '全部'}
+                  {folder ?? tr('全部')}
                 </h2>
                 <FilterChip pressed={filter === 'all'} onClick={() => setFilter('all')}>
-                  全部（
-                  <Count value={all.length} />）
+                  {trNode('全部（{count}）', { count: <Count value={all.length} /> })}
                 </FilterChip>
                 <FilterChip pressed={filter === 'changed'} onClick={() => setFilter('changed')}>
-                  有改动（
-                  <Count value={changedHere} />）
+                  {trNode('有改动（{count}）', { count: <Count value={changedHere} /> })}
                 </FilterChip>
                 <span className={layout.spacer} />
                 <SearchInput
                   className={styles.filterInput}
-                  aria-label="筛选键名"
-                  placeholder="筛选键名"
+                  aria-label={tr('筛选键名')}
+                  placeholder={tr('筛选键名')}
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
@@ -422,14 +421,16 @@ function EnvPage({
                 />
                 {canWrite && (
                   <>
-                    <Button onClick={() => setDialog({ type: 'import' })}>导入</Button>
-                    <Button onClick={() => setDialog({ type: 'refs', mode: { kind: 'add' } })}>引用</Button>
+                    <Button onClick={() => setDialog({ type: 'import' })}>{tr('导入')}</Button>
+                    <Button onClick={() => setDialog({ type: 'refs', mode: { kind: 'add' } })}>
+                      {tr('引用')}
+                    </Button>
                     <Button
                       variant="primary"
                       icon={<Plus size={15} strokeWidth={2.4} aria-hidden />}
                       onClick={addRow}
                     >
-                      添加密钥
+                      {tr('添加密钥')}
                     </Button>
                   </>
                 )}
@@ -448,15 +449,15 @@ function EnvPage({
                     dispatch={dispatch}
                   />
                 ) : all.length > 0 ? (
-                  <EmptyState icon={<SearchX size={22} strokeWidth={1.8} />} title="暂无匹配的密钥" />
+                  <EmptyState icon={<SearchX size={22} strokeWidth={1.8} />} title={tr('暂无匹配的密钥')} />
                 ) : (
                   <EmptyState
                     icon={<KeyRound size={22} strokeWidth={1.8} />}
-                    title="暂无密钥"
+                    title={tr('暂无密钥')}
                     action={
                       canWrite && (
                         <Button variant="primary" onClick={addRow}>
-                          添加密钥
+                          {tr('添加密钥')}
                         </Button>
                       )
                     }
@@ -501,7 +502,6 @@ function EnvPage({
           </Reveal>
         </div>
       </div>
-
       <SaveConfirm
         open={d?.type === 'save'}
         onOpenChange={(o) => !o && setDialog(null)}
@@ -582,7 +582,7 @@ function EnvPage({
           org={org}
           project={project}
           onCreated={(created) => {
-            toast(`已新建环境 ${created.name}`);
+            toast(tr('已新建环境 {name}', { name: created.name }));
             void refresh();
             void navigate({
               to: '/o/$org/projects/$project/e/$env',
@@ -600,7 +600,7 @@ function EnvPage({
         guard={guard}
         onDeleted={() => {
           setDialog(null);
-          toast(`已删除环境 ${envName}`);
+          toast(tr('已删除环境 {envName}', { envName }));
           qc.removeQueries({ queryKey: getProjectQueryKey({ path: { org, project: projectName } }) });
           void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
           leaveTo(
@@ -618,7 +618,7 @@ function EnvPage({
           folders={view.folders}
           defaultParent={target}
           onCreated={(path) => {
-            toast(`已新建文件夹 ${path}`);
+            toast(tr('已新建文件夹 {path}', { path }));
             void refresh();
             go({ folder: path });
           }}
@@ -635,7 +635,7 @@ function EnvPage({
         guard={guard}
         onDeleted={(path) => {
           setDialog(null);
-          toast(`已删除文件夹 ${path}`);
+          toast(tr('已删除文件夹 {path}', { path }));
           dispatch({
             type: 'drop',
             ids: Object.values(staged.drafts)
@@ -660,7 +660,7 @@ function EnvPage({
         guard={guard}
         onDeleted={() => {
           setDialog(null);
-          toast(`已删除项目 ${projectName}`);
+          toast(tr('已删除项目 {projectName}', { projectName }));
           recentProjects.remove(org, projectName);
           qc.removeQueries({ queryKey: getProjectQueryKey({ path: { org, project: projectName } }) });
           void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });

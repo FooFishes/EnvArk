@@ -3,6 +3,7 @@ import { getApprovalRequestOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { RequestDetail } from '@/features/approvals/RequestDetail';
 import styles from '@/features/history/shared.module.css';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/approvals/$number')({
   params: {
@@ -28,7 +29,7 @@ function Page() {
         title={
           <>
             <Link to="/o/$org/approvals" params={{ org }} className={styles.crumb}>
-              审批
+              {tr('审批')}
             </Link>
             <span className={styles.crumbSep} aria-hidden>
               /

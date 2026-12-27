@@ -24,10 +24,13 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/FooFishes/EnvArk/internal/i18n"
+
 	"github.com/spf13/cobra"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/certfiles"
+	"github.com/FooFishes/EnvArk/internal/agent/clilang"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/daemon"
 	"github.com/FooFishes/EnvArk/internal/agent/gateway"
@@ -41,7 +44,7 @@ func main() {
 	)
 	root := &cobra.Command{
 		Use:           "envarkd",
-		Short:         "EnvArk 本地守护进程：托管已绑定项目的 .env 并实时同步",
+		Short:         i18n.T("EnvArk local daemon: manages the .env files of linked projects and keeps them in sync", "EnvArk 本地守护进程：托管已绑定项目的 .env 并实时同步"),
 		Version:       api.Version,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -82,14 +85,15 @@ func main() {
 			return d.Run(ctx)
 		},
 	}
-	root.Flags().BoolVarP(&verbose, "verbose", "v", false, "输出调试日志")
-	root.Flags().BoolVar(&gw.on, "gateway", false, "作为内网网关运行，代服务端连接本网络中的数据库")
-	root.Flags().StringVar(&gw.server, "server", "", "注册时使用：EnvArk 服务端的地址，例如 https://envark.example.com")
-	root.Flags().StringVar(&gw.token, "token", "", "注册时使用：Web 控制台生成的一次性注册令牌；也可以用环境变量 ENVARK_GATEWAY_TOKEN")
-	root.Flags().StringSliceVar(&gw.allow, "allow", nil, "只允许连接这些地址，CIDR 或 IP，可重复；默认不限制")
-	root.Flags().StringVar(&gw.file, "file", "", "网关注册信息的保存位置，默认在 envarkd 的状态目录中")
+	root.Flags().BoolVarP(&verbose, "verbose", "v", false, i18n.T("Print debug logs", "输出调试日志"))
+	root.Flags().BoolVar(&gw.on, "gateway", false, i18n.T("Run as a gateway that connects to databases on this network for the server", "作为内网网关运行，代服务端连接本网络中的数据库"))
+	root.Flags().StringVar(&gw.server, "server", "", i18n.T("For registration: address of the EnvArk server, e.g. https://envark.example.com", "注册时使用：EnvArk 服务端的地址，例如 https://envark.example.com"))
+	root.Flags().StringVar(&gw.token, "token", "", i18n.T("For registration: one-time token from the web console; can also be set as ENVARK_GATEWAY_TOKEN", "注册时使用：Web 控制台生成的一次性注册令牌；也可以用环境变量 ENVARK_GATEWAY_TOKEN"))
+	root.Flags().StringSliceVar(&gw.allow, "allow", nil, i18n.T("Only connect to these addresses (CIDR or IP, repeatable); no restriction by default", "只允许连接这些地址，CIDR 或 IP，可重复；默认不限制"))
+	root.Flags().StringVar(&gw.file, "file", "", i18n.T("Where to keep the gateway registration (default: envarkd's state directory)", "网关注册信息的保存位置，默认在 envarkd 的状态目录中"))
+	clilang.Localize(root)
 	if err := root.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "envarkd:", err)
+		fmt.Fprintln(os.Stderr, "envarkd:", clilang.Error(err))
 		os.Exit(1)
 	}
 }
@@ -122,7 +126,7 @@ func runGateway(ctx context.Context, log *slog.Logger, f gatewayFlags) error {
 	}
 	if token != "" {
 		if f.server == "" {
-			return errors.New("注册时需要 --server")
+			return i18n.NewError("--server is required to register", "注册时需要 --server")
 		}
 		reg, err := gateway.Register(ctx, f.server, token)
 		if err != nil {
@@ -133,7 +137,7 @@ func runGateway(ctx context.Context, log *slog.Logger, f gatewayFlags) error {
 		}
 		log.Info("gateway registered", "name", reg.Name, "org", reg.Org, "file", path)
 	} else if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("还没有注册：先在 Web 控制台「同步与轮换 › 内网网关」添加网关，再带上 --server 与 --token 运行（注册信息保存在 %s）", path)
+		return i18n.Errorf("not registered yet: add a gateway in the web console under “Sync and rotation › Gateways”, then run again with --server and --token (the registration is kept in %s)", "还没有注册：先在 Web 控制台「同步与轮换 › 内网网关」添加网关，再带上 --server 与 --token 运行（注册信息保存在 %s）", path)
 	}
 	return (&gateway.Gateway{Path: path, Log: log, Version: api.Version, Allow: allow}).Run(ctx)
 }

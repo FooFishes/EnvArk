@@ -188,6 +188,8 @@ steps:
 envark kms sign android-release --file app-release.aab -o app-release.sig
 ```
 
+输出跟随系统语言，有 English 与简体中文；可以用 `ENVARK_LANG=en` 或 `ENVARK_LANG=zh-CN` 指定。
+
 ### 在 Go 程序中
 
 ```go

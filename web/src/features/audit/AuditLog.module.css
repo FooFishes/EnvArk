@@ -78,6 +78,10 @@
   width: 12%;
 }
 
+.colAction:lang(en) {
+  width: 17%;
+}
+
 .colResource {
   width: 44%;
 }

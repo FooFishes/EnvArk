@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { Button, type ButtonProps } from './Button';
 import styles from './CopyButton.module.css';
 
@@ -14,7 +15,7 @@ interface CopyButtonProps extends Omit<ButtonProps, 'icon' | 'children' | 'onCli
  * into a check that draws itself, and back after a moment. The button keeps
  * its width.
  */
-export function CopyButton({ onCopy, label = '复制', ...rest }: CopyButtonProps) {
+export function CopyButton({ onCopy, label = tr('复制'), ...rest }: CopyButtonProps) {
   const [done, setDone] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -34,9 +35,9 @@ export function CopyButton({ onCopy, label = '复制', ...rest }: CopyButtonProp
         timer.current = setTimeout(() => setDone(0), 1800);
       }}
     >
-      <span className={styles.label} data-widest="已复制" aria-live="polite">
+      <span className={styles.label} data-widest={tr('已复制')} aria-live="polite">
         <span key={done > 0 ? 'done' : 'idle'} className={done > 0 ? styles.turn : undefined}>
-          {done > 0 ? '已复制' : label}
+          {done > 0 ? tr('已复制') : label}
         </span>
       </span>
     </Button>

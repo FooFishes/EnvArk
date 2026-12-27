@@ -6,6 +6,7 @@ import { type CSSProperties, type MouseEvent, useState } from 'react';
 import { getMetaOptions, getOrgAccessOptions, listCasOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca, TemplateRef } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import { Button, EmptyState, ListSkeleton, layout, Tag } from '@/ui';
 import { canViewCA } from './access';
@@ -66,26 +67,27 @@ function CATree({ org }: { org: string }) {
 
   const create = data?.manage && (
     <Button variant="primary" onClick={() => setCreating(true)}>
-      新建 CA
+      {tr('新建 CA')}
     </Button>
   );
 
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="私有 CA" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('私有 CA')} data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="ca" />
-        {cas.length > 0 && <ListSearch inline label="搜索 CA" value={list.q} onChange={list.setQuery} />}
+        {cas.length > 0 && (
+          <ListSearch inline label={tr('搜索 CA')} value={list.q} onChange={list.setQuery} />
+        )}
         <span className={layout.spacer} />
         {create}
       </div>
-
       {isPending ? (
         <ListSkeleton />
       ) : cas.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
-          title="暂无 CA"
-          text="新建根 CA，再在根 CA 下新建中间 CA 签发内部服务的证书"
+          title={tr('暂无 CA')}
+          text={tr('新建根 CA，再在根 CA 下新建中间 CA 签发内部服务的证书')}
           action={create || undefined}
         />
       ) : (
@@ -93,20 +95,20 @@ function CATree({ org }: { org: string }) {
           <table className={clsx(layout.table, styles.table)}>
             <thead>
               <tr>
-                <th scope="col" className={styles.w24}>
-                  名称
+                <th scope="col" className={styles.w22}>
+                  {tr('名称')}
                 </th>
-                <th scope="col" className={styles.w14}>
-                  类型
+                <th scope="col" className={styles.w20}>
+                  {tr('类型')}
                 </th>
                 <th scope="col" className={styles.w30}>
-                  主题
+                  {tr('主题')}
                 </th>
                 <th scope="col" className={styles.w14}>
-                  到期时间
+                  {tr('到期时间')}
                 </th>
                 <th scope="col" className={styles.w16}>
-                  到期标记
+                  {tr('到期标记')}
                 </th>
               </tr>
             </thead>
@@ -131,8 +133,8 @@ function CATree({ org }: { org: string }) {
                           </Link>
                         </span>
                       </th>
-                      <td>签发模板</td>
-                      <td>项目 {t.project}</td>
+                      <td>{tr('签发模板||one')}</td>
+                      <td>{tr('项目 {project}', { project: t.project })}</td>
                       <td className={styles.none}>{EMPTY}</td>
                       <td className={styles.none}>{EMPTY}</td>
                     </tr>
@@ -163,7 +165,7 @@ function CATree({ org }: { org: string }) {
                     <td>{shortDate(ca.not_after)}</td>
                     <td>
                       {ca.revoked_at ? (
-                        <Tag variant="danger">已吊销</Tag>
+                        <Tag variant="danger">{tr('已吊销')}</Tag>
                       ) : (
                         <ExpiryMark status={e.status} daysLeft={e.days} />
                       )}
@@ -176,7 +178,6 @@ function CATree({ org }: { org: string }) {
           <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
         </div>
       )}
-
       {data?.manage && (
         <NewCADialog
           org={org}

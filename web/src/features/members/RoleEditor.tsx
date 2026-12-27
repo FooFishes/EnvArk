@@ -20,6 +20,7 @@ import type {
   RolePermissions,
   SubjectGrant,
 } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import {
   Button,
@@ -36,14 +37,7 @@ import {
 } from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { memberError, memberFieldError } from './errors';
-import {
-  builtinRoleNames,
-  builtinRoleScope,
-  groupLabels,
-  itemLabels,
-  sentence,
-  subjectTypeLabels,
-} from './labels';
+import { builtinRoleNames, builtinRoleScope, groupLabels, itemLabels, subjectTypeLabels } from './labels';
 import styles from './Members.module.css';
 import {
   type Cell,
@@ -110,7 +104,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
 
   const submit = () => {
     const n = [...name.trim()].length;
-    const problem = n === 0 ? '名称不能为空' : n > 64 ? '名称最多 64 个字符' : undefined;
+    const problem = n === 0 ? tr('名称不能为空') : n > 64 ? tr('名称最多 64 个字符') : undefined;
     setNameProblem(problem);
     if (problem) return;
     // The whole role is replaced: perms still hold every stored item, shown or not.
@@ -132,7 +126,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
             setName(next.name);
             setDescription(next.description);
             setPerms(next.permissions);
-            toast(`已保存 ${count} 项改动`);
+            toast(tr('已保存 {count} 项改动', { count }));
           },
         },
       );
@@ -142,7 +136,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
         {
           onSuccess: (created) => {
             void invalidateMembers(qc);
-            toast(`已新建身份 ${created.name}`);
+            toast(tr('已新建身份 {name}', { name: created.name }));
             void navigate({
               to: '/o/$org/members/roles/$role',
               params: { org, role: created.id },
@@ -157,40 +151,42 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
   const nameError =
     nameProblem ??
     (save.error instanceof ApiError && save.error.code === 'name_taken'
-      ? '名称已被占用'
+      ? tr('名称已被占用')
       : memberFieldError(save.error, 'body.name'));
   const formError = save.error && !nameError ? memberError(save.error) : undefined;
-  const title = role ? role.name : '新建身份';
+  const title = role ? role.name : tr('新建身份');
 
   return (
-    <section className={clsx(layout.island, r.page)} aria-label={role ? '编辑身份' : '新建身份'} data-surface>
+    <section
+      className={clsx(layout.island, r.page)}
+      aria-label={role ? tr('编辑身份') : tr('新建身份')}
+      data-surface
+    >
       <div className={r.head}>
         <h2 className={r.title}>{title}</h2>
-        {role && <Tag variant="quiet">自定义</Tag>}
-        {readOnly && <Tag variant="weak">只读</Tag>}
+        {role && <Tag variant="quiet">{tr('自定义')}</Tag>}
+        {readOnly && <Tag variant="weak">{tr('只读')}</Tag>}
         {role && role.grantees.length > 0 && <span className={styles.meta}>{granteeSummary(role)}</span>}
         <span className={layout.spacer} />
         {role && !readOnly && (
           <Button variant="dangerText" onClick={() => setDeleting(true)}>
-            删除身份
+            {tr('删除身份')}
           </Button>
         )}
       </div>
-
       {formError && (
         <p role="alert" className={layout.errorText}>
           {formError}
         </p>
       )}
-
       {readOnly ? (
         <dl className={r.attrs}>
-          <dt>说明</dt>
+          <dt>{tr('说明')}</dt>
           <dd className={role?.description ? undefined : styles.none}>{role?.description || EMPTY}</dd>
         </dl>
       ) : (
         <div className={r.fields}>
-          <Field label="名称" error={nameError}>
+          <Field label={tr('名称')} error={nameError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -208,7 +204,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
               />
             )}
           </Field>
-          <Field label="说明" error={memberFieldError(save.error, 'body.description')}>
+          <Field label={tr('说明')} error={memberFieldError(save.error, 'body.description')}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -226,9 +222,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
           </Field>
         </div>
       )}
-
       {role && <Grantees org={org} role={role} readOnly={readOnly} onRevoke={setRevoking} />}
-
       <PermissionSection
         groups={groups}
         perms={perms}
@@ -238,13 +232,12 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
           setPerms((p) => toggle(p, row, column, checked));
         }}
       />
-
       {!readOnly && (
         <div className={r.foot}>
-          {changes > 0 && <span className={styles.meta}>{changes} 项未保存的改动</span>}
+          {changes > 0 && <span className={styles.meta}>{tr('{changes} 项未保存的改动', { changes })}</span>}
           <span className={layout.spacer} />
           <Button size="lg" onClick={() => void toList()}>
-            取消
+            {tr('取消')}
           </Button>
           <Button
             variant="primary"
@@ -253,11 +246,10 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
             pending={save.isPending}
             onClick={submit}
           >
-            保存
+            {tr('保存')}
           </Button>
         </div>
       )}
-
       {role && (
         <ConfirmDialog
           open={deleting}
@@ -265,9 +257,9 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
             setDeleting(o);
             if (!o) del.reset();
           }}
-          title={`删除身份 ${role.name}？`}
+          title={tr('删除身份 {name}？', { name: role.name })}
           description={deleteDescription(role)}
-          confirmLabel="删除身份"
+          confirmLabel={tr('删除身份')}
           danger
           pending={del.isPending}
           error={memberError(del.error)}
@@ -278,7 +270,7 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
                 onSuccess: () => {
                   setDeleting(false);
                   void invalidateMembers(qc, getRoleOptions({ path: { org, role: role.id } }).queryKey);
-                  toast(`已删除身份 ${role.name}`);
+                  toast(tr('已删除身份 {name}', { name: role.name }));
                   void toList();
                 },
               },
@@ -286,17 +278,15 @@ export function CustomRoleEditor({ org, role, catalog }: CustomRoleEditorProps) 
           }
         />
       )}
-
       {role && <RevokeGrantDialog org={org} role={role} grant={revoking} onClose={() => setRevoking(null)} />}
-
       <ConfirmDialog
         open={blocker.status === 'blocked'}
         onOpenChange={(o) => {
           if (!o && blocker.status === 'blocked') blocker.reset();
         }}
-        title="放弃未保存的改动？"
-        description={`${changes} 项改动尚未保存`}
-        confirmLabel="放弃"
+        title={tr('放弃未保存的改动？')}
+        description={tr('{changes} 项改动尚未保存', { changes })}
+        confirmLabel={tr('放弃')}
         onConfirm={() => blocker.status === 'blocked' && blocker.proceed()}
       />
     </section>
@@ -308,24 +298,21 @@ function granteeSummary(role: CustomRole): string {
   const users = role.grantees.filter((g) => g.subject.type === 'user').length;
   const groups = role.grantees.filter((g) => g.subject.type === 'group').length;
   const parts: string[] = [];
-  if (users) parts.push(`${users} 名用户`);
-  if (groups) parts.push(`${groups} 个用户组`);
-  return sentence(
-    '授予',
-    ...parts.flatMap((x, i) => (i ? ['与', x] : [x])),
-    '，生效于',
-    role.user_count,
-    '名用户',
-  );
+  if (users) parts.push(tr('{users} 名用户', { users }));
+  if (groups) parts.push(tr('{count} 个用户组', { count: groups }));
+  return tr('授予{who}，生效于 {count} 名用户', {
+    who: parts[1] ? tr('{a}与{b}', { a: parts[0] ?? '', b: parts[1] }) : (parts[0] ?? ''),
+    count: role.user_count,
+  });
 }
 
 function deleteDescription(role: CustomRole): string {
-  const tail = '路径策略不受影响，删除后不可恢复。';
+  const tail = tr('路径策略不受影响，删除后不可恢复。');
   if (role.user_count === 0) return tail;
-  const names = role.grantees.map((g) => g.subject.name).join('、');
+  const names = role.grantees.map((g) => g.subject.name).join(tr('、'));
   const groups = role.grantees.some((g) => g.subject.type === 'group');
-  const who = groups ? sentence(names, '的', role.user_count, '名用户') : names;
-  return sentence(who, '将失去该身份的设置权限，', tail);
+  const who = groups ? tr('{names}的 {count} 名用户', { names, count: role.user_count }) : names;
+  return tr('{who}将失去该身份的设置权限，{tail}', { who, tail });
 }
 
 /** 授予对象: who holds the role, with 授予用户或用户组 and a remove button per grantee. */
@@ -360,18 +347,18 @@ function Grantees({
   const give = (type: 'user' | 'group', id: string, name: string) =>
     grant.mutate(
       { path: { org }, body: { role: role.id, subject_type: type, subject_id: id } },
-      { onSuccess: () => toast(`已把身份授予 ${name}`) },
+      { onSuccess: () => toast(tr('已把身份授予 {name}', { name })) },
     );
 
   return (
     <div className={r.grantees}>
-      <span className={r.label}>授予对象</span>
+      <span className={r.label}>{tr('授予对象')}</span>
       <div className={styles.chips}>
         {role.grantees.map((g) => (
           <Chip
             key={g.binding_id ?? `${g.subject.type}:${g.subject.id}`}
             kind={subjectTypeLabels[g.subject.type]}
-            removeLabel={readOnly ? undefined : `收回 ${g.subject.name} 的身份`}
+            removeLabel={readOnly ? undefined : tr('收回 {name} 的身份', { name: g.subject.name })}
             onRemove={readOnly || !g.binding_id ? undefined : () => onRevoke(g)}
           >
             {g.subject.name}
@@ -382,19 +369,21 @@ function Grantees({
           <Menu
             trigger={
               <Button size="sm" variant="secondary" pending={grant.isPending}>
-                授予用户或用户组
+                {tr('授予用户或用户组')}
               </Button>
             }
           >
-            {groupChoices.length > 0 && <div className={styles.menuLabel}>用户组</div>}
+            {groupChoices.length > 0 && <div className={styles.menuLabel}>{tr('用户组')}</div>}
             {groupChoices.map((g) => (
               <MenuItem key={g.id} onClick={() => give('group', g.id, g.name)}>
                 {g.name}
-                <span className={styles.menuSub}>{g.member_count} 名成员</span>
+                <span className={styles.menuSub}>
+                  {tr('{memberCount} 名成员', { memberCount: g.member_count })}
+                </span>
               </MenuItem>
             ))}
             {groupChoices.length > 0 && userChoices.length > 0 && <MenuSeparator />}
-            {userChoices.length > 0 && <div className={styles.menuLabel}>用户</div>}
+            {userChoices.length > 0 && <div className={styles.menuLabel}>{tr('用户')}</div>}
             {userChoices.map((m) => (
               <MenuItem key={m.id} onClick={() => give('user', m.id, m.username)}>
                 {m.username}
@@ -432,13 +421,13 @@ function RevokeGrantDialog({
           revoke.reset();
         }
       }}
-      title={`收回 ${name} 的身份 ${role.name}？`}
+      title={tr('收回 {name} 的身份 {role}？', { name, role: role.name })}
       description={
         grant?.subject.type === 'group'
-          ? sentence(name, '中的用户将失去该身份的设置权限')
-          : sentence(name, '将失去该身份的设置权限')
+          ? tr('{name}中的用户将失去该身份的设置权限', { name })
+          : tr('{name}将失去该身份的设置权限', { name })
       }
-      confirmLabel="收回"
+      confirmLabel={tr('收回')}
       danger
       pending={revoke.isPending}
       error={memberError(revoke.error)}
@@ -449,7 +438,7 @@ function RevokeGrantDialog({
           {
             onSuccess: () => {
               onClose();
-              toast(`已收回 ${name} 的身份`);
+              toast(tr('已收回 {name} 的身份', { name }));
             },
           },
         );
@@ -473,7 +462,7 @@ function PermissionSection({
   const [left, right] = splitColumns(groups);
   return (
     <div className={r.permissions}>
-      <span className={r.label}>设置权限</span>
+      <span className={r.label}>{tr('设置权限')}</span>
       <div className={r.columns}>
         {[left, right]
           .filter((col) => col.length > 0)
@@ -507,7 +496,7 @@ function PermissionTable({
         onCheckedChange={onChange}
         aria-label={label}
       />
-      {cell.followsEdit && !readOnly && <span className={styles.meta}>随「修改」勾选</span>}
+      {cell.followsEdit && !readOnly && <span className={styles.meta}>{tr('随「修改」勾选')}</span>}
     </span>
   );
   return (
@@ -516,13 +505,13 @@ function PermissionTable({
         <thead>
           <tr>
             <th scope="col" className={styles.w52}>
-              设置组与设置项
+              {tr('设置组与设置项')}
             </th>
             <th scope="col" className={styles.w28}>
-              查看
+              {tr('查看')}
             </th>
             <th scope="col" className={styles.w20}>
-              修改
+              {tr('修改')}
             </th>
           </tr>
         </thead>
@@ -533,15 +522,17 @@ function PermissionTable({
               <tr key={g.group} className={r.groupRow}>
                 <th scope="row">
                   {label}
-                  <span className={clsx(layout.count, r.itemCount)}>{g.items.length} 项</span>
+                  <span className={clsx(layout.count, r.itemCount)}>
+                    {tr('{plain} 项', { plain: g.items.length })}
+                  </span>
                 </th>
                 <td>
-                  {box(`${label} 查看`, groupCell(perms, g, 'view'), (c) =>
+                  {box(tr('{label} 查看', { label }), groupCell(perms, g, 'view'), (c) =>
                     onToggle?.({ group: g.group }, 'view', c),
                   )}
                 </td>
                 <td>
-                  {box(`${label} 修改`, groupCell(perms, g, 'edit'), (c) =>
+                  {box(tr('{label} 修改', { label }), groupCell(perms, g, 'edit'), (c) =>
                     onToggle?.({ group: g.group }, 'edit', c),
                   )}
                 </td>
@@ -555,12 +546,12 @@ function PermissionTable({
                     {itemLabel}
                   </th>
                   <td>
-                    {box(`${itemLabel} 查看`, itemCell(perms, item, 'view'), (c) =>
+                    {box(tr('{label} 查看', { label: itemLabel }), itemCell(perms, item, 'view'), (c) =>
                       onToggle?.({ item }, 'view', c),
                     )}
                   </td>
                   <td>
-                    {box(`${itemLabel} 修改`, itemCell(perms, item, 'edit'), (c) =>
+                    {box(tr('{label} 修改', { label: itemLabel }), itemCell(perms, item, 'edit'), (c) =>
                       onToggle?.({ item }, 'edit', c),
                     )}
                   </td>
@@ -588,15 +579,15 @@ export function BuiltinRoleView({ role, catalog }: { role: BuiltinRole; catalog:
     <section className={clsx(layout.island, r.page)} aria-label={name} data-surface>
       <div className={r.head}>
         <h2 className={r.title}>{name}</h2>
-        <Tag variant="quiet">内置</Tag>
-        <Tag variant="weak">只读</Tag>
+        <Tag variant="quiet">{tr('内置')}</Tag>
+        <Tag variant="weak">{tr('只读')}</Tag>
       </div>
       <dl className={r.attrs}>
-        <dt>可查看与可修改的范围</dt>
+        <dt>{tr('可查看与可修改的范围')}</dt>
         <dd>{builtinRoleScope[role.id]}</dd>
       </dl>
       <div className={r.grantees}>
-        <span className={r.label}>授予对象</span>
+        <span className={r.label}>{tr('授予对象')}</span>
         <div className={styles.chips}>
           {role.grantees.map((g) => (
             <Chip key={`${g.subject.type}:${g.subject.id}`} kind={subjectTypeLabels[g.subject.type]}>

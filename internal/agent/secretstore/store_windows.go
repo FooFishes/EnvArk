@@ -3,7 +3,6 @@
 package secretstore
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"unsafe"
@@ -12,6 +11,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/FooFishes/EnvArk/internal/agent/rundir"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Open prepares %LOCALAPPDATA%\EnvArk\secrets: only the current user may
@@ -26,13 +26,13 @@ func Open() (*Store, error) {
 		return nil, err
 	}
 	if err := rundir.RestrictToUser(root); err != nil {
-		return nil, fmt.Errorf("restricting %s to the current user: %w", root, err)
+		return nil, i18n.Errorf("can't restrict %s to the current user: %w", "无法把 %s 限制为仅当前用户可访问：%w", root, err)
 	}
-	notes := []string{"受保护目录 " + root + "（仅当前用户可访问）"}
+	notes := []string{"protected directory " + root + " (current user only)"}
 	if err := encrypt(root); err != nil {
-		notes = append(notes, "EFS 不可用："+err.Error())
+		notes = append(notes, "EFS unavailable: "+err.Error())
 	} else {
-		notes = append(notes, "EFS 加密已开启")
+		notes = append(notes, "EFS encryption on")
 	}
 	return &Store{root: root, Notes: notes}, nil
 }

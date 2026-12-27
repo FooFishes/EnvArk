@@ -91,6 +91,10 @@
   width: 11%;
 }
 
+.colKind:lang(en) {
+  width: 15%;
+}
+
 .colTarget {
   width: 20%;
 }

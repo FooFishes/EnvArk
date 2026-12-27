@@ -10,6 +10,7 @@ import {
   listLoginProvidersOptions,
   listRolesOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import {
   Button,
   CancelButton,
@@ -29,7 +30,7 @@ import { builtinRoleNames, grantableBuiltins } from './labels';
 import styles from './Members.module.css';
 import { Chip } from './ui';
 
-const USERNAME_RULE = '仅限字母、数字与 . _ -';
+const USERNAME_RULE = tr('仅限字母、数字与 . _ -');
 
 /** The login method: 本地账号, or the id of an identity provider. */
 const LOCAL = 'local';
@@ -39,22 +40,22 @@ const schema = z
     username: z
       .string()
       .trim()
-      .min(1, '用户名不能为空')
-      .max(64, '用户名最多 64 个字符')
+      .min(1, tr('用户名不能为空'))
+      .max(64, tr('用户名最多 64 个字符'))
       .regex(/^[A-Za-z0-9._-]+$/, USERNAME_RULE),
     email: z
       .string()
       .trim()
-      .max(254, '邮箱最多 254 个字符')
-      .refine((v) => v === '' || (v.includes('@') && !/\s/.test(v)), '邮箱格式不正确'),
+      .max(254, tr('邮箱最多 254 个字符'))
+      .refine((v) => v === '' || (v.includes('@') && !/\s/.test(v)), tr('邮箱格式不正确')),
     method: z.string(),
-    password: z.string().max(256, '密码最多 256 位'),
+    password: z.string().max(256, tr('密码最多 256 位')),
   })
   .superRefine((v, ctx) => {
     if (v.method === LOCAL && v.password.length < 10)
-      ctx.addIssue({ code: 'custom', path: ['password'], message: '密码至少 10 位' });
+      ctx.addIssue({ code: 'custom', path: ['password'], message: tr('密码至少 10 位') });
     if (v.method !== LOCAL && !v.email.trim())
-      ctx.addIssue({ code: 'custom', path: ['email'], message: '单点登录用户需填写邮箱' });
+      ctx.addIssue({ code: 'custom', path: ['email'], message: tr('单点登录用户需填写邮箱') });
   });
 
 type FormValues = z.input<typeof schema>;
@@ -100,7 +101,7 @@ export function AddUserDialog({
     onSuccess: (m) => {
       void invalidateMembers(qc);
       close();
-      toast(`已添加用户 ${m.username}`);
+      toast(tr('已添加用户 {username}', { username: m.username }));
     },
   });
 
@@ -139,7 +140,7 @@ export function AddUserDialog({
   const usernameError =
     form.formState.errors.username?.message ??
     (err instanceof ApiError && err.code === 'name_taken'
-      ? '用户名已被占用'
+      ? tr('用户名已被占用')
       : memberFieldError(err, 'body.username'));
   const emailError = form.formState.errors.email?.message ?? memberFieldError(err, 'body.email');
   const passwordError = form.formState.errors.password?.message ?? memberFieldError(err, 'body.password');
@@ -154,14 +155,14 @@ export function AddUserDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="添加用户"
+      title={tr('添加用户')}
       width={560}
       onSubmit={() => void submit()}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            添加
+            {tr('添加')}
           </Button>
         </>
       }
@@ -174,11 +175,11 @@ export function AddUserDialog({
         )}
         {idps.length > 0 && (
           <fieldset className={styles.fieldset}>
-            <legend className={fieldStyles.label}>登录方式</legend>
+            <legend className={fieldStyles.label}>{tr('登录方式')}</legend>
             <div className={styles.chips}>
               {[
-                { id: LOCAL, name: '本地账号' },
-                ...idps.map((p) => ({ id: p.id, name: `${p.name} 单点登录` })),
+                { id: LOCAL, name: tr('本地账号') },
+                ...idps.map((p) => ({ id: p.id, name: tr('{name} 单点登录', { name: p.name }) })),
               ].map((c) => (
                 <FilterChip
                   key={c.id}
@@ -197,7 +198,7 @@ export function AddUserDialog({
           </fieldset>
         )}
         <div className={styles.pair}>
-          <Field label="用户名" hint={USERNAME_RULE} error={usernameError}>
+          <Field label={tr('用户名')} hint={USERNAME_RULE} error={usernameError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -211,8 +212,8 @@ export function AddUserDialog({
             )}
           </Field>
           <Field
-            label="邮箱"
-            hint={sso ? '首次登录时用身份提供方核实过的邮箱对应此用户' : undefined}
+            label={tr('邮箱')}
+            hint={sso ? tr('首次登录时用身份提供方核实过的邮箱对应此用户') : undefined}
             error={emailError}
           >
             {({ id, describedBy, invalid }) => (
@@ -229,7 +230,7 @@ export function AddUserDialog({
           </Field>
         </div>
         {!sso && (
-          <Field label="初始密码" hint="至少 10 位" error={passwordError}>
+          <Field label={tr('初始密码')} hint={tr('至少 10 位')} error={passwordError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -246,11 +247,11 @@ export function AddUserDialog({
         )}
         {canRoles && (
           <ChoiceField
-            label="身份"
+            label={tr('身份')}
             chosen={chosenRoles}
             fixed={impliedMember ? builtinRoleNames.member : undefined}
             choices={roleChoices}
-            addLabel="添加身份"
+            addLabel={tr('添加身份')}
             error={rolesError}
             onChange={(next) => {
               create.reset();
@@ -260,10 +261,10 @@ export function AddUserDialog({
         )}
         {canGroups && (
           <ChoiceField
-            label="用户组"
+            label={tr('用户组')}
             chosen={chosenGroups}
             choices={groupChoices}
-            addLabel="加入用户组"
+            addLabel={tr('加入用户组')}
             error={groupsError}
             onChange={(next) => {
               create.reset();
@@ -303,7 +304,7 @@ function ChoiceField({
         {chosen.map((c) => (
           <Chip
             key={c.id}
-            removeLabel={`移除 ${c.name}`}
+            removeLabel={tr('移除 {username}', { username: c.name })}
             onRemove={() => onChange(chosen.filter((x) => x.id !== c.id))}
           >
             {c.name}

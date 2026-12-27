@@ -10,6 +10,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncTarget } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -52,7 +53,7 @@ export function SyncTargets({ org }: { org: string }) {
   const run = useMutation({
     ...runSyncTargetMutation(),
     onSuccess: (t) => {
-      toast(`已开始同步 ${t.name}`);
+      toast(tr('已开始同步 {name}', { name: t.name }));
       void refresh();
     },
     onError: (err) => toast(errorMessage(err)),
@@ -62,35 +63,34 @@ export function SyncTargets({ org }: { org: string }) {
     onSuccess: () => {
       const name = open?.type === 'delete' ? open.target.name : '';
       close();
-      toast(`已删除同步目标 ${name}`);
+      toast(tr('已删除同步目标 {name}', { name }));
       void refresh();
     },
   });
 
   const add = edit && (
     <Button variant="primary" onClick={() => setOpen({ type: 'target' })}>
-      添加同步目标
+      {tr('添加同步目标')}
     </Button>
   );
 
   const rowsShown = useList(data.targets, (t) => [t.name, t.project, t.environment, t.location]);
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="同步目标" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('同步目标')} data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="targets" />
-        {level === 'view' && <Tag variant="weak">只读</Tag>}
+        {level === 'view' && <Tag variant="weak">{tr('只读')}</Tag>}
         {data.targets.length > 0 && (
-          <ListSearch inline label="搜索同步目标" value={rowsShown.q} onChange={rowsShown.setQuery} />
+          <ListSearch inline label={tr('搜索同步目标')} value={rowsShown.q} onChange={rowsShown.setQuery} />
         )}
         <span className={layout.spacer} />
         {data.targets.length > 0 && add}
       </div>
-
       {data.targets.length === 0 ? (
         <EmptyState
           icon={<RefreshCw size={22} strokeWidth={1.6} />}
-          title="暂无同步目标"
-          text="密钥变更后自动推送到 GitHub Actions、Jenkins 或 Cloudflare Workers"
+          title={tr('暂无同步目标')}
+          text={tr('密钥变更后自动推送到 GitHub Actions、Jenkins 或 Cloudflare Workers')}
           action={add || undefined}
         />
       ) : (
@@ -99,19 +99,19 @@ export function SyncTargets({ org }: { org: string }) {
             <thead>
               <tr>
                 <th scope="col" className={styles.colName}>
-                  名称
+                  {tr('名称')}
                 </th>
                 <th scope="col" className={styles.colProvider}>
-                  平台
+                  {tr('平台')}
                 </th>
-                <th scope="col">位置</th>
-                <th scope="col">绑定范围</th>
+                <th scope="col">{tr('位置')}</th>
+                <th scope="col">{tr('绑定范围')}</th>
                 <th scope="col" className={styles.colResult}>
-                  最近一次同步
+                  {tr('最近一次同步')}
                 </th>
                 {edit && (
                   <th scope="col" className={styles.colActions}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}
               </tr>
@@ -137,30 +137,30 @@ export function SyncTargets({ org }: { org: string }) {
                       <div className={styles.rowActions}>
                         <Button
                           size="sm"
-                          aria-label={`立即同步 ${t.name}`}
+                          aria-label={tr('立即同步 {name}', { name: t.name })}
                           pending={run.isPending && run.variables?.path.id === t.id}
                           onClick={() => run.mutate({ path: { org, id: t.id } })}
                         >
-                          立即同步
+                          {tr('立即同步')}
                         </Button>
                         <Button
                           size="sm"
-                          aria-label={`修改 ${t.name}`}
+                          aria-label={tr('修改 {name}', { name: t.name })}
                           onClick={() => setOpen({ type: 'target', target: t })}
                         >
-                          修改
+                          {tr('修改')}
                         </Button>
                         <Button
                           size="sm"
                           variant="dangerText"
-                          aria-label={`删除 ${t.name}`}
+                          aria-label={tr('删除 {name}', { name: t.name })}
                           onClick={() => {
                             remove.reset();
                             setRemovePushed(true);
                             setOpen({ type: 'delete', target: t });
                           }}
                         >
-                          删除
+                          {tr('删除')}
                         </Button>
                       </div>
                     </td>
@@ -172,7 +172,6 @@ export function SyncTargets({ org }: { org: string }) {
           <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
-
       <FailureDialog
         target={open?.type === 'failure' ? open.target : undefined}
         onOpenChange={(o) => !o && close()}
@@ -189,13 +188,13 @@ export function SyncTargets({ org }: { org: string }) {
           <ConfirmDialog
             open={open?.type === 'delete'}
             onOpenChange={(o) => !o && close()}
-            title={open?.type === 'delete' ? `删除同步目标 ${open.target.name}？` : ''}
+            title={open?.type === 'delete' ? tr('删除同步目标 {name}？', { name: open.target.name }) : ''}
             description={
               removePushed
-                ? 'EnvArk 推送过的密钥从平台上删除，平台上原有的其他密钥不受影响。'
-                : 'EnvArk 推送过的密钥保留在平台上，之后不再更新。'
+                ? tr('EnvArk 推送过的密钥从平台上删除，平台上原有的其他密钥不受影响。')
+                : tr('EnvArk 推送过的密钥保留在平台上，之后不再更新。')
             }
-            confirmLabel="删除"
+            confirmLabel={tr('删除')}
             danger
             pending={remove.isPending}
             error={remove.isError ? errorMessage(remove.error) : undefined}
@@ -207,7 +206,7 @@ export function SyncTargets({ org }: { org: string }) {
             <Checkbox
               checked={removePushed}
               onCheckedChange={setRemovePushed}
-              label="同时删除 EnvArk 推送过的密钥"
+              label={tr('同时删除 EnvArk 推送过的密钥')}
             />
           </ConfirmDialog>
         </>
@@ -217,12 +216,12 @@ export function SyncTargets({ org }: { org: string }) {
 }
 
 function Result({ target: t, onFailure }: { target: SyncTarget; onFailure: () => void }) {
-  if (t.status === 'pending') return <Tag variant="quiet">同步中</Tag>;
+  if (t.status === 'pending') return <Tag variant="quiet">{tr('同步中')}</Tag>;
   const at = t.last_run_at ? relativeTime(t.last_run_at) : EMPTY;
   if (t.status === 'success')
     return (
       <span className={styles.result}>
-        <Tag>成功</Tag>
+        <Tag>{tr('成功')}</Tag>
         <span className={styles.meta}>{at}</span>
       </span>
     );
@@ -232,9 +231,9 @@ function Result({ target: t, onFailure }: { target: SyncTarget; onFailure: () =>
         type="button"
         className={styles.failTag}
         onClick={onFailure}
-        aria-label={`查看 ${t.name} 的失败原因`}
+        aria-label={tr('查看 {username} 的失败原因', { username: t.name })}
       >
-        <Tag variant="danger">失败</Tag>
+        <Tag variant="danger">{tr('失败')}</Tag>
       </button>
       <span className={styles.meta}>{at}</span>
     </span>
@@ -253,29 +252,29 @@ function FailureDialog({
     <Dialog
       open={t !== undefined}
       onOpenChange={onOpenChange}
-      title={t ? `同步失败：${t.name}` : ''}
+      title={t ? tr('同步失败：{name}', { name: t.name }) : ''}
       width={520}
       actions={
         <Button variant="primary" size="lg" onClick={() => onOpenChange(false)}>
-          关闭
+          {tr('关闭')}
         </Button>
       }
     >
       {t && (
         <dl className={styles.fixed}>
-          <dt>原因</dt>
+          <dt>{tr('原因')}</dt>
           <dd>{messageFor(t.error_code ?? 'internal')}</dd>
           {t.error && (
             <>
-              <dt>平台返回</dt>
+              <dt>{tr('平台返回')}</dt>
               <dd className={styles.answer}>{t.error}</dd>
             </>
           )}
-          <dt>时间</dt>
+          <dt>{tr('时间')}</dt>
           <dd>{t.last_run_at ? dateTime(t.last_run_at) : EMPTY}</dd>
           {t.next_run_at && (
             <>
-              <dt>下一次重试</dt>
+              <dt>{tr('下一次重试')}</dt>
               <dd>{dateTime(t.next_run_at)}</dd>
             </>
           )}
@@ -283,11 +282,11 @@ function FailureDialog({
       )}
       {t && t.skipped.length > 0 && (
         <table className={clsx(layout.table, layout.dense, styles.skipped)}>
-          <caption className="sr-only">未推送的键</caption>
+          <caption className="sr-only">{tr('未推送的键')}</caption>
           <thead>
             <tr>
-              <th scope="col">未推送的键</th>
-              <th scope="col">原因</th>
+              <th scope="col">{tr('未推送的键')}</th>
+              <th scope="col">{tr('原因')}</th>
             </tr>
           </thead>
           <tbody>

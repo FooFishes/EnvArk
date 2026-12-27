@@ -19,12 +19,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Store is the directory secret files live in.
 type Store struct {
 	root string
-	// Notes describes the protection in place, for `envark status`.
+	// Notes describes the protection in place, for the log of envarkd.
 	Notes []string
 	close func() error
 }
@@ -216,11 +218,11 @@ func randomSuffix() string {
 
 // ErrDevModeOff means Windows Developer Mode is off, so a normal user
 // cannot create the .env link.
-var ErrDevModeOff = errors.New("Windows Developer Mode is off")
+var ErrDevModeOff = i18n.NewError("Windows Developer Mode is off", "Windows 未开启开发者模式")
 
 // ErrFileInTheWay means the project already has a regular file where the
 // link should go; envarkd does not overwrite it.
-var ErrFileInTheWay = errors.New("a file that is not a link to envarkd already exists there")
+var ErrFileInTheWay = i18n.NewError("a regular file is already there", "已有同名的普通文件")
 
 // Link points link at target, replacing an older link but never a regular
 // file or directory.
@@ -235,7 +237,7 @@ func Link(target, link string) error {
 			return err
 		}
 	case err == nil:
-		return fmt.Errorf("%s: %w", link, ErrFileInTheWay)
+		return i18n.Errorf("%s: %w", "%s：%w", link, ErrFileInTheWay)
 	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}

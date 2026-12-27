@@ -6,6 +6,7 @@ import { builtinRoleNames, isBuiltinId } from '@/features/members/labels';
 import { BuiltinRoleView, CustomRoleEditor } from '@/features/members/RoleEditor';
 import { MembersCrumbs } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 import { morphPath } from '@/lib/morph';
 
 export const Route = createFileRoute('/o/$org/members/roles/$role')({
@@ -38,7 +39,7 @@ function Page() {
         title={
           <MembersCrumbs
             org={org}
-            tab={{ label: '身份', to: '/o/$org/members/roles' }}
+            tab={{ label: tr('身份'), to: '/o/$org/members/roles' }}
             title={title}
             morph={morphPath(org, 'members', 'roles', role)}
           />

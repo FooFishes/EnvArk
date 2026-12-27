@@ -1,3 +1,5 @@
+import { tr } from '@/i18n';
+
 /** A key and value read from one line (or one quoted block) of a .env file. */
 export interface DotenvEntry {
   /** 1-based line where the entry starts. */
@@ -21,7 +23,7 @@ export const keyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The error line shown under the import box: 第 6 行无法解析：缺少「=」. */
 export function dotenvErrorText(e: DotenvError): string {
-  return `第 ${e.line} 行无法解析：${e.reason}`;
+  return tr('第 {line} 行无法解析：{reason}', { line: e.line, reason: e.reason });
 }
 
 const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
@@ -44,16 +46,16 @@ export function parseDotenv(text: string): DotenvResult {
     const body = raw.replace(/^export\s+/, '');
     const eq = body.indexOf('=');
     if (eq < 0) {
-      errors.push({ line: lineNo, reason: '缺少「=」' });
+      errors.push({ line: lineNo, reason: tr('缺少「=」') });
       continue;
     }
     const key = body.slice(0, eq).trim();
     if (!key) {
-      errors.push({ line: lineNo, reason: '键名为空' });
+      errors.push({ line: lineNo, reason: tr('键名为空') });
       continue;
     }
     if (!keyPattern.test(key)) {
-      errors.push({ line: lineNo, reason: '键名无效' });
+      errors.push({ line: lineNo, reason: tr('键名无效') });
       continue;
     }
 
@@ -70,7 +72,7 @@ export function parseDotenv(text: string): DotenvResult {
         end = findClose(content, quote);
       }
       if (end < 0) {
-        errors.push({ line: lineNo, reason: '引号未闭合' });
+        errors.push({ line: lineNo, reason: tr('引号未闭合') });
         i = j;
         continue;
       }

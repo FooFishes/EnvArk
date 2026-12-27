@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client';
 import { openShare } from '@/api/gen/sdk.gen';
 import { EntryPage, entryStyles } from '@/features/entry/EntryLayout';
 import { saveFile } from '@/features/project/SecretValue';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, CopyButton, copyText, layout } from '@/ui';
@@ -29,8 +30,8 @@ export function SharePage({ token }: { token: string }) {
     return (
       <EntryPage>
         <div className={entryStyles.heading}>
-          <h1 className={entryStyles.title}>一次性分享</h1>
-          <span className={entryStyles.subtitle}>正在打开</span>
+          <h1 className={entryStyles.title}>{tr('一次性分享')}</h1>
+          <span className={entryStyles.subtitle}>{tr('正在打开')}</span>
         </div>
       </EntryPage>
     );
@@ -40,7 +41,7 @@ export function SharePage({ token }: { token: string }) {
     return (
       <EntryPage>
         <div className={entryStyles.heading}>
-          <h1 className={entryStyles.title}>{gone ? '链接已失效' : '无法打开链接'}</h1>
+          <h1 className={entryStyles.title}>{gone ? tr('链接已失效') : tr('无法打开链接')}</h1>
           {!gone && <span className={entryStyles.subtitle}>{errorMessage(error)}</span>}
         </div>
       </EntryPage>
@@ -49,7 +50,7 @@ export function SharePage({ token }: { token: string }) {
 
   const copy = async () => {
     const ok = await copyText(data.value ?? '');
-    setCopyError(ok ? undefined : '无法写入剪贴板');
+    setCopyError(ok ? undefined : tr('无法写入剪贴板'));
     return ok;
   };
   const isFile = data.value_type === 'file';
@@ -59,7 +60,9 @@ export function SharePage({ token }: { token: string }) {
         <h1 className={entryStyles.title}>
           <span className={entryStyles.mono}>{data.key}</span>
         </h1>
-        <span className={entryStyles.subtitle}>{`${data.shared_by} 分享，关闭页面后无法再次打开`}</span>
+        <span className={entryStyles.subtitle}>
+          {tr('{sharedBy} 分享，关闭页面后无法再次打开', { sharedBy: data.shared_by })}
+        </span>
       </div>
       <div className={styles.value}>
         {isFile ? (
@@ -73,7 +76,7 @@ export function SharePage({ token }: { token: string }) {
         <span className={styles.actions}>
           {isFile ? (
             <Button size="sm" onClick={() => saveFile(data.file ?? '', data.file_name ?? data.key)}>
-              下载
+              {tr('下载')}
             </Button>
           ) : (
             <CopyButton size="sm" onCopy={copy} />
