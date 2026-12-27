@@ -21,7 +21,6 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
-import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
 import { hasCapability } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
@@ -251,7 +250,6 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             ))}
           </nav>
           <div className={styles.main} data-page-content>
-            <ExpiryNotice org={org} />
             {children}
           </div>
         </div>

@@ -229,28 +229,6 @@ describe('certificate detail', () => {
   });
 });
 
-describe('expiry notice', () => {
-  it('links to the expiring certificates and can be closed', async () => {
-    const { user, router } = renderApp(`/o/${ORG}/projects`);
-    const link = await screen.findByRole('link', { name: '2 张证书即将到期' });
-    await user.click(link);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/certs`));
-    expect(router.state.location.search).toEqual({ filter: 'expiring' });
-    expect(screen.queryByRole('link', { name: '2 张证书即将到期' })).toBeNull();
-
-    await user.click(screen.getByRole('link', { name: '密钥' }));
-    await user.click(await screen.findByRole('button', { name: '关闭提醒' }));
-    expect(screen.queryByRole('link', { name: '2 张证书即将到期' })).toBeNull();
-  });
-
-  it('is not shown to members who cannot see certificates', async () => {
-    withoutHosted();
-    renderApp(`/o/${ORG}/projects`, 'bob');
-    expect(await screen.findByRole('navigation', { name: '菜单' })).toBeTruthy();
-    expect(screen.queryByText(/张证书即将到期/)).toBeNull();
-  });
-});
-
 describe('certificate policies', () => {
   it('grants a certificate with a path policy', async () => {
     const { user } = renderApp(`/o/${ORG}/members/policies/new?project=web-app`);
