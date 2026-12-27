@@ -69,7 +69,7 @@ describe('overview', () => {
     );
     renderApp('/', 'bob');
     expect(await screen.findByText('暂无组织')).toBeTruthy();
-    expect(screen.getByText('组织管理员邀请你后，邀请会显示在这里')).toBeTruthy();
+    expect(screen.getByText('收到组织的邀请邮件后，打开其中的链接即可加入')).toBeTruthy();
     expect(screen.getByRole('button', { name: '用户菜单' })).toBeTruthy();
   });
 });

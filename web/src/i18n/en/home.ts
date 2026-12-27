@@ -1,7 +1,8 @@
 /** English for texts used only in features/home. */
 export const home = {
   暂无组织: 'No organizations yet',
-  '组织管理员邀请你后，邀请会显示在这里': 'Invitations from organization admins show up here',
+  '收到组织的邀请邮件后，打开其中的链接即可加入':
+    'When an organization invites you, open the link in its email to join',
   组织邀请: 'Invitations',
   '组织邀请（{count}）': 'Invitations ({count})',
   '{user} 邀请你加入 {org}': '{user} invited you to join {org}',

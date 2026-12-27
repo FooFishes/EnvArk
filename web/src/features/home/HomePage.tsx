@@ -40,7 +40,7 @@ export function HomePage() {
         <EmptyState
           icon={<Building2 size={22} strokeWidth={1.8} />}
           title={tr('暂无组织')}
-          text={create || invited ? undefined : tr('组织管理员邀请你后，邀请会显示在这里')}
+          text={create || invited ? undefined : tr('收到组织的邀请邮件后，打开其中的链接即可加入')}
           action={
             create && (
               <Button variant="primary" size="lg" onClick={() => setCreating(true)}>
