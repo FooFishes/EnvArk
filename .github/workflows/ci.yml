@@ -1,0 +1,99 @@
+# Tests and linting.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-lint:
+    name: Go lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "Not formatted with gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go vet ./...
+        working-directory: sdk/go
+      - name: api/openapi.json is up to date
+        run: |
+          go generate ./api
+          git diff --exit-code -- api/openapi.json
+
+  go-test:
+    name: Go test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: envark
+          POSTGRES_PASSWORD: envark
+          POSTGRES_DB: envark_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U envark -d envark_test"
+          --health-interval 2s
+          --health-retries 30
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      ENVARK_TEST_DATABASE_URL: postgres://envark:envark@127.0.0.1:5432/envark_test?sslmode=disable
+      ENVARK_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Packages share one database, so they run one at a time.
+      - run: go test -p 1 ./...
+      - run: go test ./...
+        working-directory: sdk/go
+
+  web:
+    name: Web console
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      # A build also generates the route tree, which the type check needs.
+      - run: pnpm build
+      - run: pnpm test
