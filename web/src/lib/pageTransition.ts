@@ -10,10 +10,11 @@ import { recentPressTarget, reducedMotion } from './motion';
  *   pop      back up to a page above (the crumbs, the menu, browser back)
  *   tab      another tab of the same frame (环境, 成员与权限, 实例设置);
  *            with forward or backward for the side the tab is on
- *   section  anything else (another menu entry, another project)
  *
- * Every type comes with `page`. Filters and other search-only changes, and
- * everything under reduced motion, get no transition at all.
+ * Every type comes with `page`. Anything else (another menu entry, another
+ * project) is a section: no view transition, which would hold the page back
+ * while it is captured, but a short fade of the new page (arrive). Filters and
+ * other search-only changes, and everything under reduced motion, get neither.
  */
 export function pageTransitionTypes({
   fromLocation,
@@ -25,17 +26,39 @@ export function pageTransitionTypes({
   pathChanged: boolean;
 }): string[] | false {
   pairMorph(null);
+  arriving = false;
   if (!pathChanged || reducedMotion()) return false;
   const from = trim(decode(fromLocation?.pathname ?? '/'));
   const to = trim(decode(toLocation.pathname));
   const types = relation(from, to);
+  if (!types) {
+    arriving = true;
+    return false;
+  }
   // Going in or back out, the item's name and the page title become one another.
   const kind = types[1];
   if (kind === 'push' || kind === 'pop') pairMorph(findMorph(kind, from, to));
   return types;
 }
 
-function relation(from: string, to: string): string[] {
+// The page being opened is another section, and has yet to be drawn.
+let arriving = false;
+
+/**
+ * Lets a page of another section settle in. Call when it is in the document
+ * and not yet painted. Panel and top bar stand still; what they hold starts
+ * already visible, so nothing blinks, and it takes clicks from the start.
+ */
+export function arrive() {
+  if (!arriving) return;
+  arriving = false;
+  const page = document.querySelector('[data-page-content]');
+  if (!page) return;
+  for (const el of page.querySelectorAll('h1, [data-surface] > *'))
+    el.animate?.([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+}
+
+function relation(from: string, to: string): string[] | null {
   const tab = tabDirection(to);
   if (tab) return ['page', 'tab', tab];
 
@@ -44,7 +67,7 @@ function relation(from: string, to: string): string[] {
   if (to === '/' && from.startsWith('/o/')) return ['page', 'pop'];
   if (to.startsWith(`${from}/`)) return ['page', 'push'];
   if (from.startsWith(`${to}/`)) return ['page', 'pop'];
-  if (section(from) !== section(to)) return ['page', 'section'];
+  if (section(from) !== section(to)) return null;
 
   // Within one section: a link or row inside the page leads further in, as
   // 对比环境 or 环境历史 do; otherwise the deeper path decides.
@@ -53,7 +76,7 @@ function relation(from: string, to: string): string[] {
   const depth = to.split('/').length - from.split('/').length;
   if (depth > 0) return ['page', 'push'];
   if (depth < 0) return ['page', 'pop'];
-  return ['page', 'section'];
+  return null;
 }
 
 const decode = (path: string) => {

@@ -5,12 +5,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api/query';
 import { markViewTransitionUpdates } from './lib/motion';
-import { pageTransitionTypes } from './lib/pageTransition';
+import { arrive, pageTransitionTypes } from './lib/pageTransition';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
 
 // Moving to another page moves the page area in the direction of the new page
-// (lib/pageTransition.ts, global.css). Filters and other search-only changes
+// (lib/pageTransition.ts, global.css); another menu entry takes effect at once. Filters and other search-only changes
 // stay instant; so does everything under reduced motion. Browsers that cannot
 // tell the kinds apart get no page transition at all.
 markViewTransitionUpdates();
@@ -27,6 +27,8 @@ const router = createRouter({
   defaultViewTransition: pageTransition,
   scrollRestoration: true,
 });
+
+router.subscribe('onRendered', arrive);
 
 declare module '@tanstack/react-router' {
   interface Register {

@@ -15,11 +15,7 @@
   view-transition-class: slide;
 }
 
-/* The menu and the top bar stay put while the page under them changes. */
-.nav {
-  view-transition-name: nav;
-}
-
+/* The top bar stays put while the page under it changes. */
 .topbar {
   view-transition-name: topbar;
 }

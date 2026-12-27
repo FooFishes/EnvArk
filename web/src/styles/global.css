@@ -172,20 +172,24 @@ table {
  *   pop      the reverse: going back up
  *   tab      the tab bar stays, the content under it slides toward the side
  *            of the chosen tab
- *   section  nothing moves: the old page blurs over into the new one in place
+ * Another menu entry is no view transition: it takes effect at once (arrive).
  */
 ::view-transition-group(*) {
   animation-duration: var(--duration-page);
   animation-timing-function: var(--ease-page);
 }
 
-/* The menu is drawn live: its highlight is already gliding to the new entry. */
-::view-transition-old(nav) {
-  display: none;
+/* The pictures lie over the whole window; without this they swallow every click until they are gone. */
+::view-transition {
+  pointer-events: none;
 }
 
-::view-transition-new(nav) {
-  animation: none;
+/*
+ * The window, and so the menu, takes no part and stays live: the highlight glides
+ * on to the new entry, and a click on another one counts while the page moves.
+ */
+html:active-view-transition-type(page) {
+  view-transition-name: none;
 }
 
 ::view-transition-old(root),
@@ -234,20 +238,6 @@ html:active-view-transition-type(pop)::view-transition-new(*.slide) {
 }
 
 /*
- * A section change has no direction, so nothing travels. Both pictures fade
- * with the same timing, so the page is never empty in between; the blur keeps
- * two texts lying over each other from being read at once.
- */
-html:active-view-transition-type(section)::view-transition-old(*.slide),
-html:active-view-transition-type(section)::view-transition-new(*.slide) {
-  animation: envark-vt-blur-in var(--duration-slow) ease both;
-}
-
-html:active-view-transition-type(section)::view-transition-old(*.slide) {
-  animation-name: envark-vt-blur-out;
-}
-
-/*
  * The white panel a page sits on (data-surface) is not part of what changes:
  * it stays, or glides to its new place and size, and only the content moves
  * inside it, clipped to it. Its background is drawn by the transition, so the
@@ -268,8 +258,7 @@ html:active-view-transition-type(section)::view-transition-old(*.slide) {
  * left every panel without its background for good.
  */
 html[data-vt-new]:active-view-transition-type(push) [data-surface],
-html[data-vt-new]:active-view-transition-type(pop) [data-surface],
-html[data-vt-new]:active-view-transition-type(section) [data-surface] {
+html[data-vt-new]:active-view-transition-type(pop) [data-surface] {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -362,15 +351,6 @@ html:active-view-transition-type(pop)::view-transition-new(page-title) {
   --from-y: 0;
 }
 
-html:active-view-transition-type(section)::view-transition-old(page-title),
-html:active-view-transition-type(section)::view-transition-new(page-title) {
-  animation: envark-vt-blur-in var(--duration-slow) ease both;
-}
-
-html:active-view-transition-type(section)::view-transition-old(page-title) {
-  animation-name: envark-vt-blur-out;
-}
-
 /*
  * The name of the opened item and the page title are one thing: it travels
  * between the list row and the top bar, changing size on the way, while the
@@ -433,20 +413,6 @@ html:active-view-transition-type(backward)::view-transition-new(*.tab-content) {
 @keyframes envark-vt-fade-out {
   to {
     opacity: 0;
-  }
-}
-
-@keyframes envark-vt-blur-out {
-  to {
-    opacity: 0;
-    filter: blur(4px);
-  }
-}
-
-@keyframes envark-vt-blur-in {
-  from {
-    opacity: 0;
-    filter: blur(4px);
   }
 }
 
