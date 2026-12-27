@@ -13,7 +13,17 @@ import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
-import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, layout, Tag, useToast } from '@/ui';
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  layout,
+  ProductName,
+  Tag,
+  useToast,
+} from '@/ui';
 import { useSyncLevel } from './access';
 import { providerLabels, scopeLabel, skipReason } from './labels';
 import styles from './Sync.module.css';
@@ -122,7 +132,9 @@ export function SyncTargets({ org }: { org: string }) {
                   <th scope="row" className={styles.name}>
                     {t.name}
                   </th>
-                  <td>{providerLabels[t.provider]}</td>
+                  <td>
+                    <ProductName product={t.provider}>{providerLabels[t.provider]}</ProductName>
+                  </td>
                   <td className={styles.value} title={t.location}>
                     {t.location}
                   </td>

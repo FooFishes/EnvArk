@@ -19,9 +19,11 @@ import {
   FilterChip,
   fieldStyles,
   Input,
+  identityProduct,
   layout,
   Menu,
   MenuItem,
+  ProductName,
   useToast,
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -178,8 +180,12 @@ export function AddUserDialog({
             <legend className={fieldStyles.label}>{tr('登录方式')}</legend>
             <div className={styles.chips}>
               {[
-                { id: LOCAL, name: tr('本地账号') },
-                ...idps.map((p) => ({ id: p.id, name: tr('{name} 单点登录', { name: p.name }) })),
+                { id: LOCAL, name: tr('本地账号'), idp: undefined },
+                ...idps.map((p) => ({
+                  id: p.id,
+                  name: tr('{name} 单点登录', { name: p.name }),
+                  idp: p.name,
+                })),
               ].map((c) => (
                 <FilterChip
                   key={c.id}
@@ -190,7 +196,7 @@ export function AddUserDialog({
                     form.clearErrors(['password', 'email']);
                   }}
                 >
-                  {c.name}
+                  <ProductName product={identityProduct(c.idp)}>{c.name}</ProductName>
                 </FilterChip>
               ))}
             </div>

@@ -87,7 +87,11 @@
 }
 
 .colProvider {
-  width: 15%;
+  width: 18%;
+}
+
+.colDatabase {
+  width: 24%;
 }
 
 .colResult {

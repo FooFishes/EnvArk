@@ -17,7 +17,8 @@ import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
 import styles from './Backup.module.css';
-import { kindLabels, type TargetKind, targetKinds } from './labels';
+import { type TargetKind, targetKinds } from './labels';
+import { TargetKindName } from './TargetKindName';
 
 const namePattern = /^[A-Za-z0-9._-]{1,64}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -274,7 +275,7 @@ export function TargetDialog({
           {targetKinds.map((k) => (
             <label key={k} className={styles.kind}>
               <input type="radio" value={k} {...register('kind')} />
-              {kindLabels[k]}
+              <TargetKindName kind={k} />
             </label>
           ))}
         </div>

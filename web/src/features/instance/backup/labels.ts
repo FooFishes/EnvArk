@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import type { Target } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
+import type { Product } from '@/ui';
 
 export type TargetKind = Target['kind'];
 
@@ -13,6 +14,9 @@ export const kindLabels: Record<TargetKind, string> = {
   webdav: 'WebDAV',
   local: tr('服务器本地目录'),
 };
+
+/** The product behind a kind; the others are no particular product. */
+export const kindProducts: Partial<Record<TargetKind, Product>> = { s3: 's3', r2: 'cloudflare' };
 
 /** A long age key shortened for display: age1qz8x…7k3vx. */
 export function shortKey(key: string): string {

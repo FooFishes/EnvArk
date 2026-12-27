@@ -17,7 +17,17 @@ import { useReauth } from '@/features/project/Reauth';
 import { permission } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
-import { Button, ConfirmDialog, EmptyState, layout, SearchInput, Tag, useToast } from '@/ui';
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  identityProduct,
+  layout,
+  ProductName,
+  SearchInput,
+  Tag,
+  useToast,
+} from '@/ui';
 import { InstanceFrame } from '../InstanceFrame';
 import { removeError } from './errors';
 import styles from './Idp.module.css';
@@ -112,7 +122,14 @@ export function IdpPage({ org }: { org: string }) {
                 {page.rows.map((p) => (
                   <tr key={p.id}>
                     <th scope="row">
-                      <span className={styles.name}>{p.name}</span>
+                      <span className={styles.name}>
+                        <ProductName
+                          product={identityProduct(p.name)}
+                          icon={<KeyRound size={16} strokeWidth={1.8} aria-hidden />}
+                        >
+                          {p.name}
+                        </ProductName>
+                      </span>
                       <span className={styles.meta}>
                         {tr('使用 {name} 登录，{userCount} 名用户', {
                           name: p.name,

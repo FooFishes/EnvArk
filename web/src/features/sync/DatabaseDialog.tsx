@@ -17,7 +17,7 @@ import type { Database } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, ProductName, useToast } from '@/ui';
 import { dbError, type Kind, kindLabels, kinds, type TLS, tlsLabels, tlsModes } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -302,7 +302,9 @@ export function DatabaseDialog({
           <dt>{tr('项目')}</dt>
           <dd className={styles.mono}>{database.project}</dd>
           <dt>{tr('类型')}</dt>
-          <dd>{kindLabels[database.kind]}</dd>
+          <dd>
+            <ProductName product={database.kind}>{kindLabels[database.kind]}</ProductName>
+          </dd>
         </dl>
       ) : (
         <>
@@ -312,7 +314,7 @@ export function DatabaseDialog({
               {kinds.map((k) => (
                 <label key={k} className={styles.kind}>
                   <input type="radio" value={k} {...register('kind')} />
-                  {kindLabels[k]}
+                  <ProductName product={k}>{kindLabels[k]}</ProductName>
                 </label>
               ))}
             </div>

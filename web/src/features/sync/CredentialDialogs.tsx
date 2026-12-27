@@ -19,6 +19,7 @@ import {
   Field,
   layout,
   NativeSelect,
+  ProductName,
   REVEAL_FOR,
   RevealButton,
 } from '@/ui';
@@ -209,7 +210,9 @@ export function NewCredentialDialog({
           </div>
           <dl className={styles.fixed}>
             <dt>{tr('类型')}</dt>
-            <dd>{kindLabels[c.database_kind]}</dd>
+            <dd>
+              <ProductName product={c.database_kind}>{kindLabels[c.database_kind]}</ProductName>
+            </dd>
             <dt>{tr('地址')}</dt>
             <dd className={styles.mono}>{`${host}:${c.port}`}</dd>
             {c.dbname && (

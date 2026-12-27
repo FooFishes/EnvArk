@@ -13,7 +13,7 @@ import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { ProjectPicker, type Selection } from '@/features/project/ProjectPicker';
 import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
-import { Button, ConfirmDialog, EmptyState, layout, useToast } from '@/ui';
+import { Button, ConfirmDialog, EmptyState, layout, ProductName, useToast } from '@/ui';
 import { useDatabaseProjects } from './access';
 import { NewCredentialDialog, useRequestCredential } from './CredentialDialogs';
 import { DatabaseDialog } from './DatabaseDialog';
@@ -127,7 +127,9 @@ export function DatabaseList({
                     <th scope="row" className={styles.name}>
                       {d.name}
                     </th>
-                    <td>{kindLabels[d.kind]}</td>
+                    <td>
+                      <ProductName product={d.kind}>{kindLabels[d.kind]}</ProductName>
+                    </td>
                     <td className={styles.value} title={addressOf(d)}>
                       {addressOf(d)}
                       {d.gateway && (

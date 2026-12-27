@@ -1,0 +1,19 @@
+.logo {
+  flex: none;
+  object-fit: contain;
+}
+
+/* A product's name with its logo before it. */
+.product {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  /* Keeps the name level with plain text beside it: the logo does not set the baseline. */
+  vertical-align: bottom;
+  min-width: 0;
+}
+
+.product > svg {
+  flex: none;
+  color: var(--ink-3);
+}

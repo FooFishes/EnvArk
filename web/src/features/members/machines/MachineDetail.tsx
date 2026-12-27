@@ -21,7 +21,8 @@ import styles from '../Members.module.css';
 import { ActionTags, longDate, ScopeView, SectionHead, useEnvColors } from '../ui';
 import { AppRoleDialog } from './AppRoleDialog';
 import { machineError } from './errors';
-import { branchesText, machineKindLabels, providerLabels } from './labels';
+import { IssuerName } from './IssuerName';
+import { branchesText, machineKindLabels } from './labels';
 import { AppRoleStatusTag } from './MachineList';
 import m from './Machines.module.css';
 import { SecretDialog } from './SecretDialog';
@@ -184,7 +185,9 @@ export function TrustRuleDetail({ org, id }: { org: string; id: string }) {
       />
       <dl className={m.attrs}>
         <dt>{tr('签发方')}</dt>
-        <dd>{providerLabels[r.provider]}</dd>
+        <dd>
+          <IssuerName provider={r.provider} />
+        </dd>
         <dt>Issuer</dt>
         <dd className={m.mono}>{r.issuer}</dd>
         <dt>{tr('受众')}</dt>
