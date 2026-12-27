@@ -422,8 +422,51 @@
   }
 }
 
-/* On a phone the search is a round button, so the page name keeps its line. */
+/*
+ * On a phone the search is a round button, and the page name has the second
+ * line to itself. The pages above it give way first when they do not all fit.
+ */
 @media (width < 640px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .topbar > .sep {
+    display: none;
+  }
+
+  .title {
+    order: 1;
+    width: 100%;
+    white-space: nowrap;
+  }
+
+  .title > * {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .title > a {
+    display: block;
+    line-height: var(--size-control-sm);
+  }
+
+  .title > [aria-hidden] {
+    flex: none;
+  }
+
+  .title > :last-child {
+    flex-shrink: 0;
+    max-width: 75%;
+  }
+
+  .title > :only-child {
+    max-width: 100%;
+  }
+
   .search {
     flex: none;
     justify-content: center;

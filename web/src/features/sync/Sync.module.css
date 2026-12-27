@@ -90,6 +90,10 @@
   width: 18%;
 }
 
+.colType {
+  width: 12%;
+}
+
 .colDatabase {
   width: 24%;
 }
@@ -98,8 +102,25 @@
   width: 16%;
 }
 
+/* As wide as the row's buttons: the columns are fixed, so nothing widens them later. */
 .colActions {
-  width: 1%;
+  width: 208px;
+}
+
+.colActionsNarrow {
+  width: 120px;
+}
+
+.colActionsWide {
+  width: 308px;
+}
+
+.colActionsWide:lang(zh) {
+  width: 216px;
+}
+
+.table:has(.colActionsWide) {
+  min-width: 1000px;
 }
 
 .name {

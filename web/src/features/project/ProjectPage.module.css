@@ -29,6 +29,21 @@
     var(--surface);
 }
 
+/* On a phone the folders go above the keys. */
+@media (width < 640px) {
+  .panel {
+    flex-direction: column;
+  }
+
+  :global(html:active-view-transition-type(tab)) .panel {
+    background: var(--surface);
+  }
+
+  .panel .tableWrap {
+    overflow-x: auto;
+  }
+}
+
 .main {
   display: flex;
   flex: 1;

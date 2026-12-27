@@ -276,3 +276,16 @@
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
+
+/* No room beside the keys: the details cover the page until they are closed. */
+@media (width < 768px) {
+  .inspector {
+    position: fixed;
+    inset: var(--space-8);
+    align-self: stretch;
+    z-index: 40;
+    width: auto;
+    height: auto;
+    box-shadow: var(--overlay);
+  }
+}

@@ -45,51 +45,53 @@ export function CliLogins() {
         </h2>
         <p className={styles.sectionHint}>{tr('通过 envark login 登录的设备')}</p>
       </div>
-      <table className={layout.table}>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.colDevice}>
-              {tr('设备')}
-            </th>
-            <th scope="col" className={styles.colTime}>
-              {tr('登录时间')}
-            </th>
-            <th scope="col" className={styles.colTime}>
-              {tr('最近使用')}
-            </th>
-            <th scope="col" className={styles.colAction}>
-              <span className="sr-only">{tr('操作')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {logins.map((d) => (
-            <tr key={d.id}>
-              <th scope="row" className={`${styles.method} ${layout.mono}`} title={d.name}>
-                {d.name}
-              </th>
-              <td>{dateTime(d.created_at)}</td>
-              <td>
-                <time dateTime={d.last_used_at} title={dateTime(d.last_used_at)}>
-                  {relativeTime(d.last_used_at)}
-                </time>
-              </td>
-              <td className={styles.actionCell}>
-                <Button size="sm" variant="dangerText" onClick={() => setRevoking(d)}>
-                  {tr('吊销')}
-                </Button>
-              </td>
-            </tr>
-          ))}
-          {placeholder && (
+      <div className={layout.scroll}>
+        <table className={layout.table}>
+          <thead>
             <tr>
-              <td colSpan={4} className={layout.muted}>
-                {placeholder}
-              </td>
+              <th scope="col" className={styles.colDevice}>
+                {tr('设备')}
+              </th>
+              <th scope="col" className={styles.colTime}>
+                {tr('登录时间')}
+              </th>
+              <th scope="col" className={styles.colTime}>
+                {tr('最近使用')}
+              </th>
+              <th scope="col" className={styles.colAction}>
+                <span className="sr-only">{tr('操作')}</span>
+              </th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {logins.map((d) => (
+              <tr key={d.id}>
+                <th scope="row" className={`${styles.method} ${layout.mono}`} title={d.name}>
+                  {d.name}
+                </th>
+                <td>{dateTime(d.created_at)}</td>
+                <td>
+                  <time dateTime={d.last_used_at} title={dateTime(d.last_used_at)}>
+                    {relativeTime(d.last_used_at)}
+                  </time>
+                </td>
+                <td className={styles.actionCell}>
+                  <Button size="sm" variant="dangerText" onClick={() => setRevoking(d)}>
+                    {tr('吊销')}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {placeholder && (
+              <tr>
+                <td colSpan={4} className={layout.muted}>
+                  {placeholder}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {

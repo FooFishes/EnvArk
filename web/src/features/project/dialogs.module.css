@@ -432,3 +432,21 @@
   font: var(--text-value-sm);
   font-family: var(--font-mono);
 }
+
+/* On a phone the folders go above the keys to pick from. */
+@media (width < 640px) {
+  .refBody {
+    flex-direction: column;
+  }
+
+  .refFolders {
+    width: auto;
+    max-height: 132px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .refTable {
+    overflow-x: auto;
+  }
+}

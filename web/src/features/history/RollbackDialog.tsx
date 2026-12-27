@@ -104,28 +104,30 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
                   count: changes.length,
                 })}
           </p>
-          <table className={clsx(layout.table, layout.dense, r.table)}>
-            <colgroup>
-              <col className={r.colKey} />
-              <col />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">{tr('键名')}</th>
-                <th scope="col">{tr('改动')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changes.map((c) => (
-                <tr key={c.secret_id ?? `folder:${c.folder}`}>
-                  <th scope="row" title={c.key ? keyPath(c.folder, c.key) : c.folder}>
-                    {c.key ? keyPath(c.folder, c.key) : c.folder}
-                  </th>
-                  <td>{rollbackChangeLabels[c.change]}</td>
+          <div className={layout.scroll}>
+            <table className={clsx(layout.table, layout.dense, r.table)}>
+              <colgroup>
+                <col className={r.colKey} />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">{tr('键名')}</th>
+                  <th scope="col">{tr('改动')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {changes.map((c) => (
+                  <tr key={c.secret_id ?? `folder:${c.folder}`}>
+                    <th scope="row" title={c.key ? keyPath(c.folder, c.key) : c.folder}>
+                      {c.key ? keyPath(c.folder, c.key) : c.folder}
+                    </th>
+                    <td>{rollbackChangeLabels[c.change]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {review && (
             <Field label={tr('变更说明')}>
               {(f) => (

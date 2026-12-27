@@ -38,6 +38,9 @@ function Tab({
         tab === 'targets' || tab === 'gateways' ? {} : { projects: projects?.length ? projects : undefined }
       }
       className={styles.tab}
+      // 同步目标 is the parent path of the other tabs: without exact, the
+      // router marks it as the current page on theirs too.
+      activeOptions={{ exact: true, includeSearch: false }}
       aria-current={current ? 'page' : undefined}
     >
       {children}

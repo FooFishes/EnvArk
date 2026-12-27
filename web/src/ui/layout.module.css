@@ -18,9 +18,27 @@
   flex: 1;
 }
 
+/* Around a table: what does not fit scrolls sideways, inside the page. */
+.scroll {
+  overflow-x: auto;
+}
+
 .table {
+  /* Holds hidden labels in its cells, so they scroll with it instead of widening the page. */
+  position: relative;
   width: 100%;
   table-layout: fixed;
+}
+
+/* Columns keep a readable width in a small window; a list can set its own. */
+@media (width < 1024px) {
+  :where(.table) {
+    min-width: 860px;
+  }
+
+  :where(.dense) {
+    min-width: 440px;
+  }
 }
 
 .table th,

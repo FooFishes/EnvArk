@@ -85,77 +85,79 @@ export function ProjectList({ org, q, page, onSearchChange }: ProjectListProps) 
           />
         </div>
       ) : (
-        <table className={`${layout.table} ${styles.table}`}>
-          <thead>
-            <tr>
-              <th scope="col" className={styles.colProject}>
-                {tr('项目')}
-              </th>
-              <th scope="col" className={styles.colEnvs}>
-                {tr('环境||many')}
-              </th>
-              <th scope="col" className={styles.colKeys}>
-                {tr('密钥')}
-              </th>
-              <th scope="col" className={styles.colChange}>
-                {tr('最近改动')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} className={layout.rowLink} onClick={(e) => onRowClick(e, p.name)}>
-                <th scope="row">
-                  <Link
-                    to="/o/$org/projects/$project"
-                    params={{ org, project: p.name }}
-                    className={styles.proj}
-                  >
-                    <span className={styles.nameLine}>
-                      <span
-                        className={clsx(styles.name, p.display_name && styles.titled)}
-                        {...morphSource(morphPath(org, 'projects', p.name))}
-                      >
-                        {projectTitle(p)}
-                      </span>
-                      {p.display_name && <span className={styles.slug}>{p.name}</span>}
-                      {p.referrer_count > 0 && (
-                        <Tag>{tr('被引用（{referrerCount}）', { referrerCount: p.referrer_count })}</Tag>
-                      )}
-                    </span>
-                    {p.description && <span className={styles.desc}>{p.description}</span>}
-                  </Link>
-                </th>
-                <td>
-                  <span className={styles.envs}>
-                    {sortEnvironments(p.environments).map((e) => (
-                      <EnvChip key={e.name} name={e.name} color={e.color} protectedEnv={e.protected} />
-                    ))}
-                    {p.environments.length === 0 && <span className={layout.muted}>{EMPTY}</span>}
-                  </span>
-                </td>
-                <td className={layout.mono}>{p.key_count}</td>
-                <td>
-                  {p.last_change ? (
-                    <>
-                      {relativeTime(p.last_change.at)}
-                      <span className={layout.by}>{actorName(p.last_change.by)}</span>
-                    </>
-                  ) : (
-                    <span className={layout.muted}>{EMPTY}</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
+        <div className={layout.scroll}>
+          <table className={`${layout.table} ${styles.table}`}>
+            <thead>
               <tr>
-                <td colSpan={4} className={styles.none}>
-                  {tr('没有匹配的项目')}
-                </td>
+                <th scope="col" className={styles.colProject}>
+                  {tr('项目')}
+                </th>
+                <th scope="col" className={styles.colEnvs}>
+                  {tr('环境||many')}
+                </th>
+                <th scope="col" className={styles.colKeys}>
+                  {tr('密钥')}
+                </th>
+                <th scope="col" className={styles.colChange}>
+                  {tr('最近改动')}
+                </th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id} className={layout.rowLink} onClick={(e) => onRowClick(e, p.name)}>
+                  <th scope="row">
+                    <Link
+                      to="/o/$org/projects/$project"
+                      params={{ org, project: p.name }}
+                      className={styles.proj}
+                    >
+                      <span className={styles.nameLine}>
+                        <span
+                          className={clsx(styles.name, p.display_name && styles.titled)}
+                          {...morphSource(morphPath(org, 'projects', p.name))}
+                        >
+                          {projectTitle(p)}
+                        </span>
+                        {p.display_name && <span className={styles.slug}>{p.name}</span>}
+                        {p.referrer_count > 0 && (
+                          <Tag>{tr('被引用（{referrerCount}）', { referrerCount: p.referrer_count })}</Tag>
+                        )}
+                      </span>
+                      {p.description && <span className={styles.desc}>{p.description}</span>}
+                    </Link>
+                  </th>
+                  <td>
+                    <span className={styles.envs}>
+                      {sortEnvironments(p.environments).map((e) => (
+                        <EnvChip key={e.name} name={e.name} color={e.color} protectedEnv={e.protected} />
+                      ))}
+                      {p.environments.length === 0 && <span className={layout.muted}>{EMPTY}</span>}
+                    </span>
+                  </td>
+                  <td className={layout.mono}>{p.key_count}</td>
+                  <td>
+                    {p.last_change ? (
+                      <>
+                        {relativeTime(p.last_change.at)}
+                        <span className={layout.by}>{actorName(p.last_change.by)}</span>
+                      </>
+                    ) : (
+                      <span className={layout.muted}>{EMPTY}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={4} className={styles.none}>
+                    {tr('没有匹配的项目')}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
       {pages > 1 && (
         <div className={styles.pager}>

@@ -434,3 +434,7 @@
   gap: var(--space-8);
   min-width: 0;
 }
+
+.colAction {
+  width: 120px;
+}

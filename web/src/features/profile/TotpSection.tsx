@@ -71,47 +71,49 @@ export function TotpSection() {
       <h2 id={headingId} className={styles.sectionTitle}>
         {tr('两步验证')}
       </h2>
-      <table className={layout.table}>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.colMethod}>
-              {tr('方式')}
-            </th>
-            <th scope="col" className={styles.colState}>
-              {tr('绑定时间')}
-            </th>
-            <th scope="col" className={styles.colAction}>
-              <span className="sr-only">{tr('操作')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {passkeys.rows}
-          <tr>
-            <th scope="row" className={styles.method}>
-              TOTP
-              <span className={styles.methodMeta}>{tr('验证器应用')}</span>
-            </th>
-            <td className={enabled ? undefined : layout.muted}>{enabled ? tr('已绑定') : EMPTY}</td>
-            <td className={styles.actionCell}>
-              {enabled ? (
-                <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
-                  {tr('解绑')}
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  pending={start.isPending}
-                  onClick={() => start.mutate({})}
-                >
-                  {tr('绑定')}
-                </Button>
-              )}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div className={layout.scroll}>
+        <table className={layout.table}>
+          <thead>
+            <tr>
+              <th scope="col" className={styles.colMethod}>
+                {tr('方式')}
+              </th>
+              <th scope="col" className={styles.colState}>
+                {tr('绑定时间')}
+              </th>
+              <th scope="col" className={styles.colAction}>
+                <span className="sr-only">{tr('操作')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {passkeys.rows}
+            <tr>
+              <th scope="row" className={styles.method}>
+                TOTP
+                <span className={styles.methodMeta}>{tr('验证器应用')}</span>
+              </th>
+              <td className={enabled ? undefined : layout.muted}>{enabled ? tr('已绑定') : EMPTY}</td>
+              <td className={styles.actionCell}>
+                {enabled ? (
+                  <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
+                    {tr('解绑')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    pending={start.isPending}
+                    onClick={() => start.mutate({})}
+                  >
+                    {tr('绑定')}
+                  </Button>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       {start.error && (
         <p role="alert" className={layout.errorText}>
           {errorMessage(start.error)}

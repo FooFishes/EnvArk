@@ -293,25 +293,27 @@ function FailureDialog({
         </dl>
       )}
       {t && t.skipped.length > 0 && (
-        <table className={clsx(layout.table, layout.dense, styles.skipped)}>
-          <caption className="sr-only">{tr('未推送的键')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{tr('未推送的键')}</th>
-              <th scope="col">{tr('原因')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {t.skipped.map((s) => (
-              <tr key={`${s.folder}/${s.key}`}>
-                <th scope="row" className={styles.mono}>
-                  {s.folder === '/' ? s.key : `${s.folder}/${s.key}`}
-                </th>
-                <td>{skipReason(s.reason)}</td>
+        <div className={layout.scroll}>
+          <table className={clsx(layout.table, layout.dense, styles.skipped)}>
+            <caption className="sr-only">{tr('未推送的键')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{tr('未推送的键')}</th>
+                <th scope="col">{tr('原因')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {t.skipped.map((s) => (
+                <tr key={`${s.folder}/${s.key}`}>
+                  <th scope="row" className={styles.mono}>
+                    {s.folder === '/' ? s.key : `${s.folder}/${s.key}`}
+                  </th>
+                  <td>{skipReason(s.reason)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Dialog>
   );

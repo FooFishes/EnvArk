@@ -11,6 +11,7 @@
 }
 
 .meta {
+  white-space: nowrap;
   color: var(--ink-3);
   font: var(--text-caption);
 }
@@ -37,6 +38,13 @@
 
 .colChange {
   width: 18%;
+}
+
+/* On a phone the environments start beside the names, so it shows that the list goes on. */
+@media (width < 640px) {
+  .table {
+    min-width: 600px;
+  }
 }
 
 .table tbody th,
