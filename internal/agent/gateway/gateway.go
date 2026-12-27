@@ -123,7 +123,7 @@ func (g *Gateway) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if errors.Is(err, errRefused) {
+		if errors.Is(err, ErrRefused) {
 			return err
 		}
 		if time.Since(start) > time.Minute {
@@ -139,7 +139,8 @@ func (g *Gateway) Run(ctx context.Context) error {
 	}
 }
 
-var errRefused = i18n.NewError(
+// ErrRefused ends Run: the server no longer accepts the gateway's certificate.
+var ErrRefused = i18n.NewError(
 	"the server refused this gateway's certificate; the gateway may have been deleted. Register it again",
 	"服务端拒绝了这个网关的证书，网关可能已被删除，请重新注册")
 
@@ -194,7 +195,7 @@ func (g *Gateway) session(ctx context.Context) error {
 	// connection when it refuses it: the hello is where that shows.
 	if err := g.hello(mux); err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, yamux.ErrSessionShutdown) {
-			return errRefused
+			return ErrRefused
 		}
 		return err
 	}

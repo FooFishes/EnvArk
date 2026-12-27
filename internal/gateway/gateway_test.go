@@ -231,7 +231,7 @@ func TestGatewayCarriesConnections(t *testing.T) {
 	r.hub.Drop(id)
 	select {
 	case err := <-ran:
-		if err == nil || !strings.Contains(err.Error(), "register it again") {
+		if !errors.Is(err, agentgw.ErrRefused) {
 			t.Fatalf("Run after delete: %v", err)
 		}
 	case <-time.After(15 * time.Second):
@@ -259,7 +259,7 @@ func expectStopped(t *testing.T, ran <-chan error, within time.Duration) {
 	t.Helper()
 	select {
 	case err := <-ran:
-		if err == nil || !strings.Contains(err.Error(), "register it again") {
+		if !errors.Is(err, agentgw.ErrRefused) {
 			t.Fatalf("Run: %v", err)
 		}
 	case <-time.After(within):
