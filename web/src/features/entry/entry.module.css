@@ -1,6 +1,7 @@
 /* Pages outside the organization shell: one centered island on the ground. */
 
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -8,6 +9,12 @@
   justify-content: center;
   min-height: 100vh;
   padding: var(--space-20);
+}
+
+.language {
+  position: absolute;
+  top: var(--space-16);
+  right: var(--space-16);
 }
 
 .card {
@@ -29,18 +36,6 @@
   align-items: center;
   gap: var(--space-8);
   font: var(--text-section);
-}
-
-.mark {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: var(--on-ink);
-  font: var(--text-label);
-  line-height: 1;
 }
 
 .heading {
@@ -186,6 +181,32 @@
   box-shadow: inset 0 0 0 1.5px var(--danger);
 }
 
+/* Each digit lands in its place; a wrong code shakes along the row. */
+.slot:not([value=""]) {
+  animation: land var(--spring-bouncy);
+}
+
+.slot[aria-invalid="true"] {
+  animation: var(--enter-nudge);
+}
+
+.slot:nth-child(2n) {
+  animation-delay: 25ms;
+}
+
+@keyframes land {
+  from {
+    font-size: 30px;
+    color: var(--ink-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot:not([value=""]) {
+    animation: none;
+  }
+}
+
 .slot:disabled {
   color: var(--disabled-text);
   cursor: not-allowed;
@@ -221,6 +242,10 @@
 }
 
 .choiceIcon {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    scale var(--spring-bouncy);
   display: grid;
   place-items: center;
   width: var(--size-control-lg);
@@ -228,6 +253,12 @@
   border-radius: var(--radius-lg);
   background: var(--chip);
   color: var(--ink-2);
+}
+
+.choice:hover .choiceIcon {
+  background: var(--ink);
+  color: var(--on-ink);
+  scale: 1.05;
 }
 
 .choiceTitle {

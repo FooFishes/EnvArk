@@ -4,15 +4,16 @@ import { ApiError } from '@/api/client';
 import { getMetaOptions, getOrgAccessOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { MetaOutputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { hasCapability, loadMeta, permission, requireOrg } from '@/features/session/session';
+import { tr } from '@/i18n';
 
 /** The tabs of 成员与权限, with the settings item each one needs. */
 export const memberTabs = [
-  { key: 'users', label: '用户', item: 'members.users', to: '/o/$org/members/users' },
-  { key: 'groups', label: '用户组', item: 'members.groups', to: '/o/$org/members/groups' },
-  { key: 'roles', label: '身份', item: 'members.roles', to: '/o/$org/members/roles' },
-  { key: 'machines', label: '机器身份', item: 'members.machine', to: '/o/$org/members/machines' },
-  { key: 'policies', label: '路径策略', item: 'members.policies', to: '/o/$org/members/policies' },
-  { key: 'jit', label: '临时授权', item: 'members.jit', to: '/o/$org/members/jit' },
+  { key: 'users', label: tr('用户'), item: 'members.users', to: '/o/$org/members/users' },
+  { key: 'groups', label: tr('用户组'), item: 'members.groups', to: '/o/$org/members/groups' },
+  { key: 'roles', label: tr('身份'), item: 'members.roles', to: '/o/$org/members/roles' },
+  { key: 'machines', label: tr('机器身份'), item: 'members.machine', to: '/o/$org/members/machines' },
+  { key: 'policies', label: tr('路径策略'), item: 'members.policies', to: '/o/$org/members/policies' },
+  { key: 'jit', label: tr('临时授权'), item: 'members.jit', to: '/o/$org/members/jit' },
 ] as const;
 
 export type MemberTab = (typeof memberTabs)[number]['key'];
@@ -76,6 +77,7 @@ export async function requireMembersItem(
 
 const memberQueries = new Set([
   'listMembers',
+  'listInvitations',
   'getMember',
   'listGroups',
   'getGroup',

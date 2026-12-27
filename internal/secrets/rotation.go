@@ -20,7 +20,7 @@ import (
 const KindRotation = "rotation"
 
 // RotationActor is the name history shows for versions automatic rotation wrote.
-const RotationActor = "自动轮换"
+const RotationActor = "Automatic rotation"
 
 // Error codes of keys automatic rotation cannot use.
 const (

@@ -62,6 +62,7 @@
 }
 
 .crumbSep {
+  margin-right: var(--space-6);
   color: var(--ink-4);
   font: var(--text-ui);
 }

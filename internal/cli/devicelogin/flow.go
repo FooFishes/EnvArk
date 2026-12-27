@@ -20,7 +20,7 @@ const ConfirmPath = "/cli/confirm"
 // StartCLILoginInput names the device.
 type StartCLILoginInput struct {
 	Body struct {
-		DeviceName string `json:"device_name" minLength:"1" maxLength:"256" doc:"Shown on the confirmation page and in 个人设置; envark sends the host name. At most 64 characters."`
+		DeviceName string `json:"device_name" minLength:"1" maxLength:"256" doc:"Shown on the confirmation page and in the personal settings; envark sends the host name. At most 64 characters."`
 	}
 }
 

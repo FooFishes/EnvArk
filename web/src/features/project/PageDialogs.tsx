@@ -9,6 +9,7 @@ import {
   updateProjectMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Project } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { dialogPopup } from '@/lib/motion';
 import { useAtOpen } from '@/lib/version';
@@ -38,7 +39,9 @@ export function DeleteProjectDialog({
   const [error, setError] = useState<string>();
   const envs = project.environments.length;
   const keys = project.environments.reduce((n, e) => n + e.key_count, 0);
-  const parts = [envs ? `${envs} 个环境` : '', keys ? `${keys} 个密钥` : ''].filter(Boolean);
+  const parts = [envs ? tr('{envs} 个环境', { envs }) : '', keys ? tr('{keys} 个密钥', { keys }) : ''].filter(
+    Boolean,
+  );
   return (
     <ConfirmDialog
       open={open}
@@ -46,9 +49,13 @@ export function DeleteProjectDialog({
         if (!o) setError(undefined);
         onOpenChange(o);
       }}
-      title={`删除项目 ${project.name}？`}
-      description={parts.length ? `将同时删除 ${parts.join('、')}，删除后不可恢复。` : '删除后不可恢复。'}
-      confirmLabel="删除项目"
+      title={tr('删除项目 {name}？', { name: project.name })}
+      description={
+        parts.length
+          ? tr('将同时删除 {parts}，删除后不可恢复。', { parts: parts.join(tr('、')) })
+          : tr('删除后不可恢复。')
+      }
+      confirmLabel={tr('删除项目')}
       danger
       confirmName={project.name}
       pending={del.isPending}
@@ -56,7 +63,7 @@ export function DeleteProjectDialog({
       onConfirm={async () => {
         setError(undefined);
         try {
-          const done = await guard(`删除项目 ${project.name}`, async () => {
+          const done = await guard(tr('删除项目 {name}', { name: project.name }), async () => {
             await del.mutateAsync({ path: { org, project: project.name } });
             onDeleted();
           });
@@ -89,21 +96,23 @@ export function LeaveDialog({ open, count, env, onStay, onLeave }: LeaveDialogPr
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogStyles.backdrop} />
         <AlertDialog.Popup ref={dialogPopup} className={clsx(dialogStyles.popup, dialogStyles.confirm)}>
-          <div className={dialogStyles.confirmBody}>
-            <AlertDialog.Title className={dialogStyles.title}>
-              放弃 {count} 项未保存的改动？
-            </AlertDialog.Title>
-            <AlertDialog.Description className={dialogStyles.confirmText}>
-              离开后，{env} 中的这 {count} 项改动不会保留。
-            </AlertDialog.Description>
-          </div>
-          <div className={dialogStyles.confirmFoot}>
-            <Button variant="secondary" size="lg" onClick={onStay}>
-              继续编辑
-            </Button>
-            <Button variant="danger" size="lg" onClick={onLeave}>
-              放弃改动
-            </Button>
+          <div className={dialogStyles.content}>
+            <div className={dialogStyles.confirmBody}>
+              <AlertDialog.Title className={dialogStyles.title}>
+                {tr('放弃 {count} 项未保存的改动？', { count })}
+              </AlertDialog.Title>
+              <AlertDialog.Description className={dialogStyles.confirmText}>
+                {tr('离开后，{env} 中的这 {count} 项改动不会保留。', { env, count })}
+              </AlertDialog.Description>
+            </div>
+            <div className={dialogStyles.confirmFoot}>
+              <Button variant="secondary" size="lg" onClick={onStay}>
+                {tr('继续编辑')}
+              </Button>
+              <Button variant="danger" size="lg" onClick={onLeave}>
+                {tr('放弃改动')}
+              </Button>
+            </div>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>
@@ -147,18 +156,18 @@ export function EditProjectDialog({
   }, [open, loaded, reset]);
   const titleError =
     title.trim().length > TITLE_MAX
-      ? `项目名称最多 ${TITLE_MAX} 个字符`
+      ? tr('项目名称最多 {max} 个字符', { max: TITLE_MAX })
       : fieldMessage(update.error, 'body.display_name');
   const tooLong = value.trim().length > DESCRIPTION_MAX;
   const fieldError = tooLong
-    ? `说明最多 ${DESCRIPTION_MAX} 个字符`
+    ? tr('说明最多 {max} 个字符', { max: DESCRIPTION_MAX })
     : fieldMessage(update.error, 'body.description');
   const formError = update.isError && !fieldError && !titleError ? errorMessage(update.error) : undefined;
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="修改名称与说明"
+      title={tr('修改名称与说明')}
       meta={<span className={layout.mono}>{project.name}</span>}
       width={480}
       onSubmit={() => {
@@ -174,7 +183,7 @@ export function EditProjectDialog({
                 queryKey: getProjectQueryKey({ path: { org, project: project.name } }),
               });
               void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
-              toast('已保存');
+              toast(tr('已保存'));
               onOpenChange(false);
             },
           },
@@ -184,7 +193,7 @@ export function EditProjectDialog({
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={update.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -194,7 +203,7 @@ export function EditProjectDialog({
           {formError}
         </p>
       )}
-      <Field label="项目名称" error={titleError}>
+      <Field label={tr('项目名称')} error={titleError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -210,7 +219,7 @@ export function EditProjectDialog({
           />
         )}
       </Field>
-      <Field label="说明" error={fieldError}>
+      <Field label={tr('说明')} error={fieldError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}

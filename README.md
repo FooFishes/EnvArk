@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="88" alt="EnvArk logo">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo.png" width="112" alt="EnvArk logo">
+</picture>
 
 # EnvArk
 
@@ -197,6 +200,9 @@ Sign a release without the key leaving the server:
 envark kms sign android-release --file app-release.aab -o app-release.sig
 ```
 
+Messages follow the system language, English or Simplified Chinese; `ENVARK_LANG=en` or
+`ENVARK_LANG=zh-CN` overrides it.
+
 ### From Go
 
 ```go
@@ -243,7 +249,7 @@ The server reads its settings from environment variables:
 | `ENVARK_DATABASE_URL` | — | PostgreSQL connection URL |
 | `ENVARK_REDIS_URL` | — | Redis connection URL (Redis 7 or later) |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | Root key, or a file holding it; leave both unset to unseal by hand |
-| `ENVARK_PUBLIC_URL` | — | Address users open the console at; needed for links in notifications, SSO and Passkeys |
+| `ENVARK_PUBLIC_URL` | — | Address users open the console at; needed for links in notifications and invitation emails, SSO, Passkeys and open registration |
 | `ENVARK_HTTP_ADDR` | `:8080` | Listen address of the API |
 | `ENVARK_COOKIE_SECURE` | `true` | Mark session cookies Secure; set `false` only for plain-HTTP trials |
 | `ENVARK_TRUSTED_PROXIES` | — | CIDRs whose `X-Forwarded-For` is trusted |

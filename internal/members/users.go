@@ -37,13 +37,14 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "listMembers", Method: http.MethodGet, Path: o + "/members", Summary: "List the users of an organization"}), s.listMembers)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createMember", Method: http.MethodPost, Path: o + "/members", Summary: "Add a user to an organization", DefaultStatus: http.StatusCreated}), s.createMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getMember", Method: http.MethodGet, Path: o + "/members/{user}", Summary: "Get a user with roles, groups and effective permissions"}), s.getMember)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "disableMember", Method: http.MethodPost, Path: o + "/members/{user}/disable", Summary: "Disable a user and end their sessions", DefaultStatus: http.StatusNoContent}), s.disableMember)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "disableMember", Method: http.MethodPost, Path: o + "/members/{user}/disable", Summary: "Disable a user and end their sessions; a user of several organizations is only barred from this one", DefaultStatus: http.StatusNoContent}), s.disableMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "enableMember", Method: http.MethodPost, Path: o + "/members/{user}/enable", Summary: "Enable a disabled user", DefaultStatus: http.StatusNoContent}), s.enableMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "changeMemberLoginMethod", Method: http.MethodPut, Path: o + "/members/{user}/login-method", Summary: "Switch a user to a local account or an identity provider and end their logins"}), s.changeLoginMethod)
 	registerGroups(api, reg, s)
 	registerRoles(api, reg, s)
 	registerPolicies(api, reg, s)
 	registerEmail(api, reg, s)
+	registerInvitations(api, reg, s)
 	registerInstanceAdmins(api, s)
 }
 
@@ -70,6 +71,7 @@ type MemberSummary struct {
 	LoginMethod string     `json:"login_method" enum:"local,sso,none" doc:"local: username and password; sso: an identity provider; none: neither is left, e.g. after the provider was removed"`
 	IdP         *Ref       `json:"idp,omitempty" doc:"The identity provider of an sso user"`
 	Disabled    bool       `json:"disabled"`
+	Shared      bool       `json:"shared" doc:"The account also belongs to other organizations: only the user or an instance administrator changes its email and login method, and disabling it bars it from this organization alone"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	JoinedAt    time.Time  `json:"joined_at"`
 	version.Field
@@ -85,11 +87,15 @@ func memberVersion(m MemberSummary) string {
 	return version.Of(m.Email, m.LoginMethod, idp)
 }
 
+// disabled tells whether a user cannot enter the organization: their account
+// is disabled, or only their membership here.
+func disabled(m gen.ListOrgMembersRow) bool { return m.DisabledAt != nil || m.MemberDisabledAt != nil }
+
 func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
 	out := MemberSummary{
 		ID: m.ID.String(), Username: m.Username, DisplayName: m.DisplayName,
 		Roles: v.userGrants(m.ID), Groups: []Ref{}, MFA: []string{},
-		Disabled: m.DisabledAt != nil, LastLoginAt: m.LastLoginAt, JoinedAt: m.JoinedAt,
+		Disabled: disabled(m), Shared: m.OrgCount > 1, LastLoginAt: m.LastLoginAt, JoinedAt: m.JoinedAt,
 	}
 	if m.Email != nil {
 		out.Email = *m.Email
@@ -183,15 +189,8 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 	if err := acc.Require("members.users", policy.Edit); err != nil {
 		return nil, err
 	}
-	if len(in.Body.Roles) > 0 {
-		if err := acc.Require("members.roles", policy.Edit); err != nil {
-			return nil, err
-		}
-	}
-	if len(in.Body.Groups) > 0 {
-		if err := acc.Require("members.groups", policy.Edit); err != nil {
-			return nil, err
-		}
+	if err := requireGrants(acc, in.Body.Roles, in.Body.Groups); err != nil {
+		return nil, err
 	}
 	b := in.Body
 	username := strings.TrimSpace(b.Username)
@@ -242,15 +241,8 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 	}
 	roles, roleFields := v.parseRoles(b.Roles, "body.roles")
 	fields = append(fields, roleFields...)
-	var groups []uuid.UUID
-	for i, g := range b.Groups {
-		id, err := uuid.Parse(g)
-		if _, ok := v.groupByID[id]; err != nil || !ok {
-			fields = append(fields, apierr.Field("body.groups["+strconv.Itoa(i)+"]", "group_not_found", "no such user group"))
-			continue
-		}
-		groups = append(groups, id)
-	}
+	groups, groupFields := v.parseGroups(b.Groups, "body.groups")
+	fields = append(fields, groupFields...)
 	if len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}
@@ -308,6 +300,35 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 		return nil, apierr.Internal(err)
 	}
 	return &MemberOutput{Body: v.memberSummary(v.memberByID[uid])}, nil
+}
+
+// requireGrants checks that the caller may give a new user the roles and
+// user groups.
+func requireGrants(acc *policy.Access, roles, groups []string) error {
+	if len(roles) > 0 {
+		if err := acc.Require("members.roles", policy.Edit); err != nil {
+			return err
+		}
+	}
+	if len(groups) > 0 {
+		return acc.Require("members.groups", policy.Edit)
+	}
+	return nil
+}
+
+// parseGroups resolves user group ids, with a field error for each unknown one.
+func (v *orgView) parseGroups(ids []string, loc string) ([]uuid.UUID, []apierr.FieldError) {
+	out := []uuid.UUID{}
+	var fields []apierr.FieldError
+	for i, g := range ids {
+		id, err := uuid.Parse(g)
+		if _, ok := v.groupByID[id]; err != nil || !ok {
+			fields = append(fields, apierr.Field(loc+"["+strconv.Itoa(i)+"]", "group_not_found", "no such user group"))
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, fields
 }
 
 // GroupSummary is one row of the user group list.
@@ -399,7 +420,7 @@ func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool)
 	if err := guardTarget(acc.Principal, m, "cannot disable yourself"); err != nil {
 		return err
 	}
-	if (m.DisabledAt != nil) == disable {
+	if disabled(m) == disable {
 		return nil
 	}
 	var at *time.Time
@@ -409,9 +430,29 @@ func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool)
 		at = &now
 		action = audit.ActionMemberDisable
 	}
+	shared := false
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
-		if err := q.SetUserDisabled(ctx, gen.SetUserDisabledParams{ID: m.ID, DisabledAt: at}); err != nil {
+		if err := q.LockUser(ctx, m.ID); err != nil {
 			return err
+		}
+		orgs, err := q.CountUserOrgs(ctx, m.ID)
+		if err != nil {
+			return err
+		}
+		shared = orgs > 1
+		// An account of several organizations is only barred from this one.
+		if shared || !disable {
+			if err := q.SetOrgMemberDisabled(ctx, gen.SetOrgMemberDisabledParams{OrgID: acc.Org.ID, UserID: m.ID, DisabledAt: at}); err != nil {
+				return err
+			}
+		}
+		if !shared || (!disable && m.DisabledAt != nil) {
+			if err := guardShared(acc.Principal, orgs); err != nil {
+				return err
+			}
+			if err := q.SetUserDisabled(ctx, gen.SetUserDisabledParams{ID: m.ID, DisabledAt: at}); err != nil {
+				return err
+			}
 		}
 		if disable {
 			if err := checkAdmins(ctx, q, acc.Org.ID); err != nil {
@@ -423,7 +464,7 @@ func (s *Service) setDisabled(ctx context.Context, in *MemberPath, disable bool)
 	if err != nil {
 		return fail(err)
 	}
-	if disable {
+	if disable && !shared {
 		s.endAllLogins(ctx, m.ID, m.Username)
 	}
 	return nil

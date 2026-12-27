@@ -17,6 +17,7 @@ import type {
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
+import { recoveryKit } from './kit';
 import { account } from './membersDb';
 
 const API = '/api/v1';
@@ -246,7 +247,7 @@ export const rootKeyHandlers = [
     });
     return HttpResponse.json<RootKey>(view());
   }),
-  http.post(`${API}/instance/root-key/rotation`, () => {
+  http.post(`${API}/instance/root-key/rotation`, ({ request }) => {
     const u = admin();
     if (u instanceof Response) return u;
     const reauth = requireRecentAuth();
@@ -261,7 +262,7 @@ export const rootKeyHandlers = [
     const out: RotationOutputBody = {
       rotation_id: id,
       kit_file_name: 'envark-recovery-kit.txt',
-      kit: `EnvArk 急救恢复卡\n\n实例指纹      SHA256:9c41 7ad2 03fe 6b18\n根密钥恢复码  ${id}\n`,
+      kit: recoveryKit(request, 'SHA256:9c41 7ad2 03fe 6b18', id),
     };
     if (shares.length > 0) {
       out.shares = shares;

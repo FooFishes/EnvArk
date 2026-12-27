@@ -5,6 +5,7 @@ import {
   getCertificateQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetailOutputBody, CertDetails, CertInspection } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import { Button, CancelButton, Dialog, layout, Tag, useToast } from '@/ui';
 import { invalidateCerts } from './access';
@@ -35,13 +36,13 @@ function values(d: CertDetails, notAfter: string | undefined) {
   return {
     主题: leaf?.subject.text || EMPTY,
     签发者: leaf?.issuer.text || EMPTY,
-    到期时间: notAfter ? shortDate(notAfter) : '无到期时间',
+    到期时间: notAfter ? shortDate(notAfter) : tr('无到期时间'),
     SAN: leaf
-      ? [...leaf.san.dns, ...leaf.san.ip, ...leaf.san.email, ...leaf.san.uri].join('、') || EMPTY
+      ? [...leaf.san.dns, ...leaf.san.ip, ...leaf.san.email, ...leaf.san.uri].join(tr('、')) || EMPTY
       : EMPTY,
     公钥: leaf?.public_key ?? d.private_key?.algorithm ?? EMPTY,
     证书链: chainText(d),
-    私钥: d.private_key ? '已包含' : '未包含',
+    私钥: d.private_key ? tr('已包含') : tr('未包含'),
   };
 }
 
@@ -66,7 +67,7 @@ function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
     onSuccess: async (data) => {
       qc.setQueryData(getCertificateQueryKey({ path: { org, project, cert: name } }), data);
       await invalidateCerts(qc, org, { project, name });
-      toast(`已上传 v${data.current.version}`);
+      toast(tr('已上传 v{version}', { version: data.current.version }));
       onOpenChange(false);
     },
   });
@@ -80,7 +81,7 @@ function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="上传新版本"
+      title={tr('上传新版本')}
       meta={<span className={styles.name}>{name}</span>}
       width={760}
       onSubmit={() =>
@@ -97,44 +98,46 @@ function NewVersionForm({ org, cert, open, onOpenChange }: Props) {
             disabled={!upload.body || !result}
             pending={save.isPending}
           >
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
     >
       <div className={styles.form}>
         <UploadFields upload={upload} submitError={save.error} />
-        {upload.checking && <p className={styles.caption}>正在解析…</p>}
+        {upload.checking && <p className={styles.caption}>{tr('正在解析…')}</p>}
         {result && (
           <>
             <ParseResult result={result} />
             <div className={styles.resultHead}>
-              与当前版本对比
+              {tr('与当前版本对比')}
               <Tag variant={differing ? 'outline' : 'weak'}>
-                {differing ? `${differing} 项不同` : '没有不同'}
+                {differing ? tr('{differing} 项不同', { differing }) : tr('没有不同')}
               </Tag>
             </div>
-            <table className={clsx(layout.table, layout.dense, styles.compare)}>
-              <thead>
-                <tr>
-                  <th scope="col">解析项</th>
-                  <th scope="col">当前版本 v{cert.current.version}</th>
-                  <th scope="col">新版本 v{nextVersion}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const changed = r.current !== r.next;
-                  return (
-                    <tr key={r.label}>
-                      <th scope="row">{r.label}</th>
-                      <td className={clsx(changed && styles.changed)}>{r.current}</td>
-                      <td className={clsx(changed && styles.changed)}>{r.next}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className={layout.scroll}>
+              <table className={clsx(layout.table, layout.dense, styles.compare)}>
+                <thead>
+                  <tr>
+                    <th scope="col">{tr('解析项')}</th>
+                    <th scope="col">{tr('当前版本 v{version}', { version: cert.current.version })}</th>
+                    <th scope="col">{tr('新版本 v{nextVersion}', { nextVersion })}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const changed = r.current !== r.next;
+                    return (
+                      <tr key={r.label}>
+                        <th scope="row">{r.label}</th>
+                        <td className={clsx(changed && styles.changed)}>{r.current}</td>
+                        <td className={clsx(changed && styles.changed)}>{r.next}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </div>

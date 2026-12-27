@@ -10,6 +10,7 @@ import {
   startRestoreMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { RestoreStatus } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, dateTime, EMPTY } from '@/lib/format';
 import { swapInPlace } from '@/lib/motion';
@@ -27,9 +28,9 @@ import {
 } from './restore';
 import styles from './restore.module.css';
 
-const STEPS = ['上传快照包', '上传急救恢复卡', '恢复数据'];
+const STEPS = [tr('上传快照包'), tr('上传急救恢复卡'), tr('恢复数据')];
 const POLL_MS = 500;
-const CODE_INVALID = '根密钥恢复码格式不正确';
+const CODE_INVALID = tr('根密钥恢复码格式不正确');
 
 interface Kit {
   file: File;
@@ -103,7 +104,7 @@ export function SetupRestorePage() {
 
   const snapshotError = snapshot?.info.error
     ? snapshot.info.error === 'file_too_large'
-      ? `快照包超过 ${bytes(MAX_SNAPSHOT)} 的上限`
+      ? tr('快照包超过 {max} 的上限', { max: bytes(MAX_SNAPSHOT) })
       : messageFor(snapshot.info.error)
     : undefined;
   const kitError = !kit
@@ -123,7 +124,7 @@ export function SetupRestorePage() {
     if (!snapshot || snapshotError) return;
     if (snapshot.info.encrypted && !hasPrivateKey(backupKey)) {
       setKeyError(
-        backupKey.trim() ? messageFor('backup_key_invalid') : '快照包已用备份公钥加密，需要对应私钥',
+        backupKey.trim() ? messageFor('backup_key_invalid') : tr('快照包已用备份公钥加密，需要对应私钥'),
       );
       return;
     }
@@ -180,30 +181,34 @@ export function SetupRestorePage() {
 
   return (
     <EntryPage wide>
-      <h1 className={entryStyles.title}>从快照恢复</h1>
-      <Stepper label="恢复步骤" steps={STEPS} current={done ? STEPS.length : step} />
+      <h1 className={entryStyles.title}>{tr('从快照恢复')}</h1>
+      <Stepper label={tr('恢复步骤')} steps={STEPS} current={done ? STEPS.length : step} />
       <form className={entryStyles.flow} onSubmit={onSubmit} noValidate>
         <section className={entryStyles.section} aria-labelledby={titleId}>
           {step === 0 && (
             <>
               <h2 id={titleId} className={entryStyles.sectionTitle}>
-                选择快照包
+                {tr('选择快照包')}
               </h2>
               {stepError && <ErrorBanner>{stepError}</ErrorBanner>}
               <FilePicker
-                label="快照包"
+                label={tr('快照包')}
                 accept=".snap,.age,application/octet-stream"
                 icon={<FileArchive size={20} strokeWidth={1.8} />}
                 file={snapshot?.file}
-                hint={`从存储目标取回的 .snap 或 .snap.age 文件，最大 ${bytes(MAX_SNAPSHOT)}`}
+                hint={tr('从存储目标取回的 .snap 或 .snap.age 文件，最大 {max}', {
+                  max: bytes(MAX_SNAPSHOT),
+                })}
                 meta={snapshot && !snapshotError ? describeSnapshot(snapshot.info) : undefined}
                 error={snapshotError}
                 onChoose={(f) => void chooseSnapshot(f)}
               />
               {snapshot?.info.encrypted && (
                 <Field
-                  label="备份私钥"
-                  hint="与设置的备份公钥成对的 age 私钥，以 AGE-SECRET-KEY- 开头；只用于本次恢复，不保存"
+                  label={tr('备份私钥')}
+                  hint={tr(
+                    '与设置的备份公钥成对的 age 私钥，以 AGE-SECRET-KEY- 开头；只用于本次恢复，不保存',
+                  )}
                   error={keyError}
                 >
                   {({ id, describedBy, invalid }) => (
@@ -228,13 +233,13 @@ export function SetupRestorePage() {
           {step === 1 && (
             <>
               <h2 id={titleId} className={entryStyles.sectionTitle}>
-                {typing ? '输入根密钥恢复码' : '选择急救恢复卡'}
+                {typing ? tr('输入根密钥恢复码') : tr('选择急救恢复卡')}
               </h2>
               {(stepError || otherError) && <ErrorBanner>{stepError ?? otherError}</ErrorBanner>}
               {typing ? (
                 <Field
-                  label="根密钥恢复码"
-                  hint="急救恢复卡上的根密钥恢复码，不区分大小写，可以省略分隔符"
+                  label={tr('根密钥恢复码')}
+                  hint={tr('急救恢复卡上的根密钥恢复码，不区分大小写，可以省略分隔符')}
                   error={codeError}
                 >
                   {({ id, describedBy, invalid }) => (
@@ -257,26 +262,30 @@ export function SetupRestorePage() {
                 </Field>
               ) : (
                 <FilePicker
-                  label="急救恢复卡"
+                  label={tr('急救恢复卡')}
                   accept=".txt,text/plain"
                   icon={<FileKey size={20} strokeWidth={1.8} />}
                   file={kit?.file}
-                  hint="初始化源实例时下载的 envark-recovery-kit.txt"
-                  meta={kit?.fingerprint && !kitError ? `急救恢复卡，实例指纹 ${kit.fingerprint}` : undefined}
+                  hint={tr('初始化源实例时下载的 envark-recovery-kit.txt')}
+                  meta={
+                    kit?.fingerprint && !kitError
+                      ? tr('急救恢复卡，实例指纹 {fingerprint}', { fingerprint: kit.fingerprint })
+                      : undefined
+                  }
                   error={kitError}
                   onChoose={(f) => void chooseKit(f)}
                 />
               )}
               <div className={styles.alternative}>
                 <Button variant="link" size="sm" onClick={switchKit} disabled={start.isPending}>
-                  {typing ? '改为上传急救恢复卡' : '改为输入根密钥恢复码'}
+                  {typing ? tr('改为上传急救恢复卡') : tr('改为输入根密钥恢复码')}
                 </Button>
               </div>
               {snapshot && (
                 <dl className={entryStyles.props}>
-                  <dt>快照包</dt>
+                  <dt>{tr('快照包')}</dt>
                   <dd className={entryStyles.mono}>{snapshot.file.name}</dd>
-                  <dt>实例指纹</dt>
+                  <dt>{tr('实例指纹')}</dt>
                   <dd className={entryStyles.mono}>{snapshot.info.fingerprint ?? EMPTY}</dd>
                 </dl>
               )}
@@ -287,10 +296,12 @@ export function SetupRestorePage() {
         {step < 2 && (
           <div className={entryStyles.footer}>
             <Button size="lg" onClick={back} disabled={start.isPending}>
-              上一步
+              {tr('上一步')}
             </Button>
             <span className={layout.spacer} />
-            {step === 1 && start.isPending && <span className={entryStyles.footerHint}>正在上传并校验</span>}
+            {step === 1 && start.isPending && (
+              <span className={entryStyles.footerHint}>{tr('正在上传并校验')}</span>
+            )}
             {step === 0 ? (
               <Button
                 type="submit"
@@ -298,7 +309,7 @@ export function SetupRestorePage() {
                 size="lg"
                 disabled={!snapshot || Boolean(snapshotError)}
               >
-                下一步
+                {tr('下一步')}
               </Button>
             ) : (
               <Button
@@ -308,7 +319,7 @@ export function SetupRestorePage() {
                 pending={start.isPending}
                 disabled={typing ? !code.trim() || Boolean(codeError) : !kit || Boolean(kitError)}
               >
-                开始恢复
+                {tr('开始恢复')}
               </Button>
             )}
           </div>
@@ -317,7 +328,7 @@ export function SetupRestorePage() {
           <div className={entryStyles.footer}>
             {failed && (
               <Button size="lg" onClick={again}>
-                重新选择文件
+                {tr('重新选择文件')}
               </Button>
             )}
             <span className={layout.spacer} />
@@ -330,7 +341,7 @@ export function SetupRestorePage() {
                   void navigate({ to: '/login' });
                 }}
               >
-                前往登录
+                {tr('前往登录')}
               </Button>
             )}
           </div>
@@ -341,10 +352,12 @@ export function SetupRestorePage() {
 }
 
 function describeSnapshot(info: SnapshotInfo): string {
-  if (info.encrypted) return '快照包，已用备份公钥加密';
-  const parts = [info.version ? `快照包，来自 EnvArk ${info.version}` : '快照包'];
-  if (info.createdAt) parts.push(`生成于 ${dateTime(info.createdAt)}`);
-  return parts.join('，');
+  if (info.encrypted) return tr('快照包，已用备份公钥加密');
+  const parts = [
+    info.version ? tr('快照包，来自 EnvArk {version}', { version: info.version }) : tr('快照包'),
+  ];
+  if (info.createdAt) parts.push(tr('生成于 {createdAt}', { createdAt: dateTime(info.createdAt) }));
+  return parts.join(tr('，'));
 }
 
 /** A file to upload, picked with the button. */
@@ -375,7 +388,7 @@ function FilePicker({
         {icon}
       </span>
       <div className={styles.fileText}>
-        <span className={styles.fileName}>{file ? file.name : `未选择${label}`}</span>
+        <span className={styles.fileName}>{file ? file.name : tr('未选择{label}', { label })}</span>
         {error ? (
           <span id={errorId} className={styles.fileError} role="alert">
             {error}
@@ -400,7 +413,7 @@ function FilePicker({
         }}
       />
       <Button variant={file ? 'secondary' : 'primary'} size="lg" onClick={() => input.current?.click()}>
-        {file ? '更换' : `选择${label}`}
+        {file ? tr('更换') : tr('选择{label}', { label })}
       </Button>
     </div>
   );
@@ -413,7 +426,7 @@ function Progress({ titleId, status }: { titleId: string; status?: RestoreStatus
   const percent =
     state === 'succeeded' ? 100 : total > 0 ? Math.min(99, Math.floor((written / total) * 100)) : 0;
   const writing = state === 'running';
-  const title = state === 'succeeded' ? '恢复完成' : state === 'failed' ? '恢复失败' : '正在恢复';
+  const title = state === 'succeeded' ? tr('恢复完成') : state === 'failed' ? tr('恢复失败') : tr('正在恢复');
   return (
     <>
       <div className={styles.progressHead}>
@@ -426,7 +439,7 @@ function Progress({ titleId, status }: { titleId: string; status?: RestoreStatus
       <div
         className={styles.bar}
         role="progressbar"
-        aria-label="恢复进度"
+        aria-label={tr('恢复进度')}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -434,36 +447,36 @@ function Progress({ titleId, status }: { titleId: string; status?: RestoreStatus
         <div className={styles.barFill} style={{ width: `${percent}%` }} />
       </div>
       <ol className={styles.tasks}>
-        <Task done>校验快照包与急救恢复卡</Task>
+        <Task done>{tr('校验快照包与急救恢复卡')}</Task>
         {status?.upgrade && (
           <Task
             done={state === 'succeeded'}
             active={writing}
             detail={`${status.source_version ?? EMPTY} → ${status.target_version ?? EMPTY}`}
           >
-            迁移到 {status.target_version ?? '当前版本'}
+            {tr('迁移到 {targetVersion}', { targetVersion: status.target_version ?? tr('当前版本') })}
           </Task>
         )}
         <Task
           done={state === 'succeeded'}
           active={writing}
-          detail={total > 0 ? `已写入 ${written} 行，共 ${total} 行` : undefined}
+          detail={total > 0 ? tr('已写入 {written} 行，共 {total} 行', { written, total }) : undefined}
         >
-          写入数据
+          {tr('写入数据')}
         </Task>
       </ol>
       {state === 'succeeded' && (
         <>
           <dl className={entryStyles.props}>
-            <dt>实例指纹</dt>
+            <dt>{tr('实例指纹')}</dt>
             <dd className={entryStyles.mono}>{status?.fingerprint ?? EMPTY}</dd>
-            <dt>快照时间</dt>
+            <dt>{tr('快照时间')}</dt>
             <dd>{status?.snapshot_created_at ? dateTime(status.snapshot_created_at) : EMPTY}</dd>
           </dl>
-          <p className={styles.note}>用快照中的账号登录。原有的急救恢复卡继续有效。</p>
+          <p className={styles.note}>{tr('用快照中的账号登录。原有的急救恢复卡继续有效。')}</p>
         </>
       )}
-      {state === 'failed' && <p className={styles.note}>没有写入任何数据，可以重新选择文件。</p>}
+      {state === 'failed' && <p className={styles.note}>{tr('没有写入任何数据，可以重新选择文件。')}</p>}
     </>
   );
 }
@@ -486,7 +499,7 @@ function Task({
       </span>
       <span>
         {children}
-        {done && <span className="sr-only">（已完成）</span>}
+        {done && <span className="sr-only">{tr('（已完成）')}</span>}
       </span>
       {detail && <span className={styles.taskDetail}>{detail}</span>}
     </li>

@@ -3,7 +3,12 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-16);
+  align-self: flex-start;
+  position: sticky;
+  top: var(--space-8);
   width: var(--size-inspector);
+  /* As tall as the panel beside it at the least; what does not fit scrolls, with 删除 in view. */
+  height: calc(100vh - 106px);
   padding: var(--space-16);
   overflow-y: auto;
 }
@@ -70,14 +75,29 @@
   background: var(--fill);
 }
 
+/* A shown value takes the whole width, line under line, with the buttons below it. */
 .secretOpen {
-  align-items: flex-start;
-  padding-top: var(--space-6);
-  padding-bottom: var(--space-6);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-4) var(--space-4) var(--space-12);
+}
+
+.secretOpen .secretText {
+  flex: none;
+  max-height: 200px;
+  padding-right: var(--space-8);
+  overflow: auto;
+  white-space: normal;
+  word-break: break-all;
+}
+
+.secretOpen .secretActions {
+  align-self: flex-end;
 }
 
 .secretText {
-  animation: var(--enter-fade);
+  animation: uncover var(--duration-slow) var(--ease-out);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -100,7 +120,7 @@
 }
 
 .secretPre {
-  animation: var(--enter-fade);
+  animation: uncover var(--duration-slow) var(--ease-out);
   flex: 1;
   min-width: 0;
   max-height: 200px;
@@ -116,6 +136,25 @@
   display: flex;
   flex: none;
   gap: var(--space-2);
+}
+
+/* A value is uncovered from its first letter to its last; the dots cover it the same way. */
+@keyframes uncover {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.2;
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .secretText,
+  .secretPre {
+    animation: none;
+  }
 }
 
 /* Sections */
@@ -230,6 +269,23 @@
   display: flex;
   justify-content: flex-end;
   margin-top: auto;
-  padding-top: var(--space-14);
+  position: sticky;
+  bottom: calc(-1 * var(--space-16));
+  margin-bottom: calc(-1 * var(--space-16));
+  padding: var(--space-12) 0;
+  background: var(--surface);
   border-top: 1px solid var(--line);
+}
+
+/* No room beside the keys: the details cover the page until they are closed. */
+@media (width < 768px) {
+  .inspector {
+    position: fixed;
+    inset: var(--space-8);
+    align-self: stretch;
+    z-index: 40;
+    width: auto;
+    height: auto;
+    box-shadow: var(--overlay);
+  }
 }

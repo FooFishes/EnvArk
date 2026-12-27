@@ -2,12 +2,13 @@ package runenv
 
 import (
 	"encoding/base64"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Shells envark activate can start.
@@ -32,14 +33,16 @@ type Shell struct {
 
 // ParseShell reads a --shell value: a kind, or a path whose name is one.
 func ParseShell(s string) (Shell, error) {
-	base := strings.ToLower(strings.TrimSuffix(filepath.Base(s), ".exe"))
+	// A Windows path is cut at its backslashes on every system.
+	name := s[strings.LastIndexAny(s, `/\`)+1:]
+	base := strings.TrimSuffix(strings.ToLower(name), ".exe")
 	switch base {
 	case Bash, Zsh, Fish, Sh, Pwsh, PowerShell:
 		return Shell{Kind: base, Path: s}, nil
 	case "dash", "ash", "ksh", "mksh":
 		return Shell{Kind: Sh, Path: s}, nil
 	}
-	return Shell{}, fmt.Errorf("unsupported shell %q: use bash, zsh, fish, sh, pwsh or powershell", s)
+	return Shell{}, i18n.Errorf("unsupported shell %q; use bash, zsh, fish, sh, pwsh or powershell", "不支持 %q，可选 bash、zsh、fish、sh、pwsh、powershell", s)
 }
 
 // DetectShell picks the user's shell: $SHELL on Linux and macOS, PowerShell

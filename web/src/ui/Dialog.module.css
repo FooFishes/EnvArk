@@ -15,56 +15,60 @@
   transition-timing-function: var(--ease-in);
 }
 
+/*
+ * The dialog moves as one piece, complete from its first frame: it comes a
+ * short way from the side of the control that opened it (--from-x, --from-y,
+ * set by comeFromPress in lib/motion.ts) and leaves the same way, quicker.
+ */
 .popup {
+  --rest-y: -50%;
   position: fixed;
   top: 50%;
   left: 50%;
-  translate: -50% -50%;
+  translate: -50% var(--rest-y);
   display: flex;
   flex-direction: column;
   width: min(var(--dialog-width, 520px), calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   border-radius: var(--radius-2xl);
   background: var(--surface);
+  box-shadow: var(--overlay);
   color: var(--ink);
-  box-shadow:
-    var(--island),
-    0 12px 40px rgb(30 31 34 / 0.08);
-  /*
-   * The popup grows out of the control that opened it: transform-origin is set
-   * on that control's position when the popup mounts (lib/motion.ts). It
-   * arrives on a spring and leaves quicker, shrinking back the same way.
-   */
+  outline: none;
   transition:
-    opacity var(--duration-base) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
     scale var(--spring-bouncy),
-    translate var(--spring-smooth),
+    translate var(--spring-bouncy),
     filter var(--duration-base) var(--ease-out);
 }
 
-.popup[data-starting-style] {
-  opacity: 0;
-  scale: 0.9;
-  translate: -50% calc(-50% + 6px);
-}
-
+.popup[data-starting-style],
 .popup[data-ending-style] {
   opacity: 0;
   scale: 0.94;
+  translate: calc(-50% + var(--from-x, 0px)) calc(var(--rest-y) + var(--from-y, 0px));
+}
+
+.popup[data-ending-style] {
   transition:
     opacity var(--exit),
     scale var(--exit),
     translate var(--exit);
 }
 
-.pinTop {
-  top: 14vh;
-  max-height: calc(86vh - 24px);
-  translate: -50% 0;
+/* Clips to the corners, also while the dialog follows its content's height. */
+.content {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  clip-path: inset(0 round var(--radius-2xl));
 }
 
-.pinTop[data-starting-style] {
-  translate: -50% 6px;
+.pinTop {
+  --rest-y: 0%;
+  top: 14vh;
+  max-height: calc(86vh - 24px);
 }
 
 /* A dialog stacked on top of this one pushes it back a step. */
@@ -102,7 +106,57 @@
   flex-direction: column;
   gap: var(--space-16);
   padding: 0 var(--space-20) var(--space-20);
+  min-height: 0;
   overflow: auto;
+}
+
+/* Where content goes on above or below, the edge fades; at the end it is plain. */
+@supports (animation-timeline: scroll()) {
+  .body {
+    mask: linear-gradient(
+      transparent,
+      #000 var(--fade-top),
+      #000 calc(100% - var(--fade-bottom)),
+      transparent
+    );
+    animation:
+      fade-top 1ms linear both,
+      fade-bottom 1ms linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 24px,
+      calc(100% - 24px) 100%;
+  }
+}
+
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-top {
+  to {
+    --fade-top: 20px;
+  }
+}
+
+@keyframes fade-bottom {
+  from {
+    --fade-bottom: 28px;
+  }
+}
+
+.bare {
+  gap: 0;
+  padding: 0;
+  mask: none;
 }
 
 .ruled {
@@ -114,8 +168,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-16) var(--space-20) var(--space-20);
-  border-top: 1px solid var(--line-soft);
+  padding: 0 var(--space-20) var(--space-20);
 }
 
 .summary {
@@ -153,4 +206,58 @@
   color: var(--danger-text);
   font: var(--text-caption);
   animation: var(--enter-drop);
+}
+
+/* Typing the name of what is about to be deleted, over the name itself. */
+.trace {
+  position: relative;
+  display: block;
+}
+
+.trace > input:is(:hover, :focus, [aria-invalid], *):is(:enabled, :disabled) {
+  position: relative;
+  background: transparent;
+}
+
+.trace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.trace:focus-within::before {
+  background: var(--surface);
+}
+
+.traceName {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-12);
+  overflow: hidden;
+  color: var(--ink-4);
+  font: var(--text-key);
+  font-weight: 400;
+  white-space: pre;
+  opacity: 0.75;
+}
+
+.traceDone {
+  visibility: hidden;
+}
+
+.traceOk {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: var(--space-12);
+  color: var(--ink);
+}
+
+.traceOk * {
+  stroke-dasharray: 24;
+  animation: var(--enter-draw);
 }

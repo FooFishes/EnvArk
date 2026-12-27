@@ -1,0 +1,21 @@
+.trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-6);
+  height: 34px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-2);
+  font: var(--text-ui);
+  transition:
+    background-color var(--duration-instant) var(--ease-out),
+    color var(--duration-instant) var(--ease-out);
+}
+
+.trigger:is(:hover, [data-popup-open]) {
+  background: var(--island-edge);
+  color: var(--ink);
+}

@@ -1,4 +1,5 @@
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -59,6 +60,7 @@
 }
 
 .primary {
+  box-shadow: var(--lit);
   background: var(--ink);
   color: var(--on-ink);
   font-weight: 600;
@@ -75,6 +77,15 @@
   color: var(--disabled-text);
 }
 
+/* Its own shadow would replace the page's focus ring. */
+.button:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.button:disabled {
+  box-shadow: none;
+}
+
 .secondary {
   background: var(--fill);
   color: var(--ink);
@@ -85,6 +96,7 @@
 }
 
 .accent {
+  box-shadow: var(--lit);
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
@@ -106,6 +118,7 @@
 }
 
 .danger {
+  box-shadow: var(--lit);
   background: var(--danger);
   color: var(--on-danger);
   font-weight: 600;
@@ -157,6 +170,43 @@
 
 .icon.lg {
   width: var(--size-control-lg);
+}
+
+.lead,
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy);
+}
+
+.spinner {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  animation: var(--enter-pop);
+}
+
+.overLabel {
+  inset: 0;
+}
+
+.overIcon {
+  top: 0;
+  bottom: 0;
+  left: var(--space-12);
+}
+
+.lg > .overIcon {
+  left: var(--space-16);
+}
+
+.button[aria-busy="true"]:not(:has(.lead)) > .label,
+.button[aria-busy="true"] > .lead {
+  opacity: 0;
+  scale: 0.8;
 }
 
 .spin {

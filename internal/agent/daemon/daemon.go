@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/certfiles"
@@ -88,7 +89,7 @@ type link struct {
 	live     bool
 	// hosted is what was written for each hosted certificate, by path.
 	hosted  map[string]hostedWritten
-	notices []string
+	notices []i18n.Text
 }
 
 func (l *link) config() *project.Config {
@@ -184,47 +185,53 @@ func (d *Daemon) stop() {
 
 // handle answers envark.
 func (d *Daemon) handle(ctx context.Context, req ipc.Request) ipc.Response {
+	lang := i18n.Current()
+	if l, ok := i18n.Parse(req.Lang); ok {
+		lang = l
+	}
 	switch req.Op {
 	case ipc.OpStatus:
-		return d.status()
+		return d.status(lang)
 	case ipc.OpLink, ipc.OpSync:
 		dir, err := filepath.Abs(req.Dir)
 		if err != nil || req.Dir == "" {
-			return ipc.Response{Code: ipc.CodeBadRequest, Error: "没有给出项目目录"}
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: i18n.In(lang, "no project directory given", "没有给出项目目录")}
 		}
 		l, err := d.link(ctx, dir)
 		if err != nil {
-			return failure(err)
+			return failure(err, lang)
 		}
 		d.saveState()
-		res := d.status()
+		res := d.status(lang)
 		res.Links = slices.DeleteFunc(res.Links, func(s ipc.LinkStatus) bool { return s.Dir != l.dir })
 		return res
 	case ipc.OpUnlink:
 		dir, err := filepath.Abs(req.Dir)
 		if err != nil || req.Dir == "" {
-			return ipc.Response{Code: ipc.CodeBadRequest, Error: "没有给出项目目录"}
+			return ipc.Response{Code: ipc.CodeBadRequest, Error: i18n.In(lang, "no project directory given", "没有给出项目目录")}
 		}
 		if !d.unlink(dir) {
-			return ipc.Response{Code: ipc.CodeNotLinked, Error: dir + " 的 .env 没有由 envarkd 托管"}
+			return ipc.Response{Code: ipc.CodeNotLinked, Error: i18n.In(lang, "envarkd is not managing a .env in "+dir, dir+" 的 .env 没有由 envarkd 托管")}
 		}
 		d.saveState()
 		return ipc.Response{OK: true}
 	}
-	return ipc.Response{Code: ipc.CodeBadRequest, Error: "envarkd 不认识这个请求：" + req.Op + "，envark 与 envarkd 的版本可能不一致"}
+	return ipc.Response{Code: ipc.CodeBadRequest, Error: i18n.In(lang,
+		"envarkd doesn't know the request "+req.Op+"; envark and envarkd may be different versions",
+		"envarkd 不认识这个请求："+req.Op+"，envark 与 envarkd 的版本可能不一致")}
 }
 
-func failure(err error) ipc.Response {
+func failure(err error, lang i18n.Lang) ipc.Response {
 	switch {
 	case errors.Is(err, secretstore.ErrDevModeOff):
-		return ipc.Response{Code: ipc.CodeDevModeRequired, Error: err.Error()}
+		return ipc.Response{Code: ipc.CodeDevModeRequired, Error: i18n.Render(err, lang)}
 	case errors.Is(err, creds.ErrNotLoggedIn), api.Status(err) == 401:
-		return ipc.Response{Code: ipc.CodeNotLoggedIn, Error: err.Error()}
+		return ipc.Response{Code: ipc.CodeNotLoggedIn, Error: i18n.Render(err, lang)}
 	}
-	return ipc.Response{Code: ipc.CodeFailed, Error: err.Error()}
+	return ipc.Response{Code: ipc.CodeFailed, Error: i18n.Render(err, lang)}
 }
 
-func (d *Daemon) status() ipc.Response {
+func (d *Daemon) status(lang i18n.Lang) ipc.Response {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	res := ipc.Response{OK: true, Daemon: &ipc.DaemonInfo{
@@ -236,21 +243,24 @@ func (d *Daemon) status() ipc.Response {
 			Dir: l.dir, Server: l.cfg.Server, Org: l.cfg.Org, Project: l.cfg.Project,
 			Environment: l.cfg.Environment, Folder: l.cfg.FolderOrRoot(),
 			EnvFile: filepath.Join(l.dir, filepath.FromSlash(l.cfg.EnvFileOrDefault())),
-			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live, Notices: l.notices,
+			Target:  d.Store.Path(l.id, ".env"), Keys: l.keys, Live: l.live,
+		}
+		for _, n := range l.notices {
+			s.Notices = append(s.Notices, n.In(lang))
 		}
 		if l.cfg.SecretsDir != "" {
 			s.SecretsDir = filepath.Join(l.dir, filepath.FromSlash(l.cfg.SecretsDir))
 			s.SecretsTarget = d.Store.Path(l.id, composeDir)
 		}
 		if c := d.clients[l.cfg.Server]; c != nil {
-			s.Credentials = string(c.kind)
+			s.Credentials = c.kind.In(lang)
 		}
 		if !l.syncedAt.IsZero() {
 			at := l.syncedAt
 			s.SyncedAt = &at
 		}
 		if l.err != nil {
-			s.Error = l.err.Error()
+			s.Error = i18n.Render(l.err, lang)
 		}
 		l.mu.Unlock()
 		res.Links = append(res.Links, s)
@@ -362,12 +372,12 @@ func (d *Daemon) placeLinks(l *link) error {
 // linkFailed words a link that could not be made in the project directory.
 func linkFailed(err error, path string) error {
 	if errors.Is(err, secretstore.ErrFileInTheWay) {
-		return usererr.Wrapf(err, "项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", path)
+		return usererr.Wrapf(err, "a regular file is in the way and envarkd won't overwrite it: %s. Move it, then run envark link again", "项目中已有同名的普通文件，envarkd 不会覆盖它：%s。移走该文件后重新执行 envark link", path)
 	}
 	if errors.Is(err, secretstore.ErrDevModeOff) {
 		return err
 	}
-	return usererr.Wrapf(err, "无法在项目目录创建软链接 %s：%v", path, err)
+	return usererr.Wrapf(err, "can't create the link %s in the project directory: %v", "无法在项目目录创建软链接 %s：%v", path, err)
 }
 
 // certFile is the stored file of a file value.
@@ -376,7 +386,7 @@ func (d *Daemon) certFile(l *link, key string) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		cfg := l.config()
-		return "", fmt.Errorf(".envark.yaml 中 certs 的 %s 不在 %s/%s 环境中，或不是可以读取的文件类型的值", key, cfg.Project, cfg.Environment)
+		return "", i18n.Errorf("%s, listed under certs in .envark.yaml, is not in environment %s/%s or is not a file value you can read", ".envark.yaml 中 certs 的 %s 不在 %s/%s 环境中，或不是可以读取的文件类型的值", key, cfg.Project, cfg.Environment)
 	}
 	return filepath.Join(dir, entries[0].Name()), nil
 }

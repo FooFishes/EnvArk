@@ -74,6 +74,9 @@ func (s *Service) changeLoginMethod(ctx context.Context, in *ChangeLoginMethodIn
 	if err := guardAdminLogin(v, acc.Principal, m); err != nil {
 		return nil, err
 	}
+	if err := guardShared(acc.Principal, m.OrgCount); err != nil {
+		return nil, err
+	}
 	if err := version.Check(in.Body.Version, v.memberSummary(m).Version); err != nil {
 		return nil, err
 	}
@@ -108,6 +111,9 @@ func (s *Service) changeLoginMethod(ctx context.Context, in *ChangeLoginMethodIn
 		return nil, apierr.Internal(err)
 	}
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		if err := lockUnshared(ctx, q, acc.Principal, m.ID); err != nil {
+			return err
+		}
 		var err error
 		if idp != nil {
 			err = q.SetUserProviderLogin(ctx, gen.SetUserProviderLoginParams{ID: m.ID, IdpID: idp.ID})
@@ -228,6 +234,30 @@ func guardAdminLogin(v *orgView, p *auth.Principal, m gen.ListOrgMembersRow) err
 		return apierr.New(http.StatusForbidden, apierr.CodeForbidden, "only an organization administrator can change an organization administrator's login method")
 	}
 	return nil
+}
+
+// guardShared refuses to change the email or the login method of an account
+// that belongs to several organizations: whoever changes them can take the
+// account over, and with it what the user reaches in the other organizations.
+// The user changes their own; instance administrators answer for all of them.
+func guardShared(p *auth.Principal, orgs int32) error {
+	if orgs > 1 && !p.IsInstanceAdmin {
+		return apierr.Conflict(CodeAccountShared, "the account also belongs to other organizations")
+	}
+	return nil
+}
+
+// lockUnshared is guardShared inside the transaction of the change: the user
+// may have joined another organization since the page was loaded.
+func lockUnshared(ctx context.Context, q *gen.Queries, p *auth.Principal, uid uuid.UUID) error {
+	if err := q.LockUser(ctx, uid); err != nil {
+		return err
+	}
+	n, err := q.CountUserOrgs(ctx, uid)
+	if err != nil {
+		return err
+	}
+	return guardShared(p, n)
 }
 
 // endAllLogins ends every browser session of a user after their account

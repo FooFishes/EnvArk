@@ -19,6 +19,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/version"
 )
@@ -97,7 +98,7 @@ func (st *storedMail) config(inst gen.Instance, keys *seal.Keyring) (*MailConfig
 	return c, nil
 }
 
-// MailService serves the 邮件发信 page of 实例设置.
+// MailService serves the Email page of the instance settings.
 type MailService struct {
 	DB   *db.DB
 	Keys *seal.Keyring
@@ -332,10 +333,13 @@ func (s *MailService) test(ctx context.Context, in *TestMailInput) (*struct{}, e
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	lang := i18n.FromContext(ctx)
 	err = cfg.Send(ctx, Mail{
 		To:      []string{*user.Email},
-		Subject: "EnvArk 测试邮件",
-		Text:    "这是一封测试邮件。收到这封邮件说明 EnvArk 可以通过 " + cfg.Host + " 发信。\n",
+		Subject: i18n.In(lang, "EnvArk test email", "EnvArk 测试邮件"),
+		Text: i18n.In(lang,
+			"This is a test email. If you can read it, EnvArk can send mail through "+cfg.Host+".\n",
+			"这是一封测试邮件。收到这封邮件说明 EnvArk 可以通过 "+cfg.Host+" 发信。\n"),
 	})
 	if err != nil {
 		if s.Log != nil {

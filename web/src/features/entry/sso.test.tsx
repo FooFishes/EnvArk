@@ -72,7 +72,7 @@ describe('single sign-on', () => {
 
   it('logs in through the provider and returns to the requested page', async () => {
     setLoginIdp(userNamed('bob').id, authentik().id);
-    const target = `/o/${db.org.slug}/profile`;
+    const target = '/profile';
     const url = await startAt('Authentik', target);
     expect(url).toMatch(/^\/auth\/oidc\/callback\?state=.+&code=.+/);
 
@@ -116,7 +116,7 @@ describe('single sign-on', () => {
 
 describe('two-step verification with a Passkey', () => {
   async function passwordStep(username: string) {
-    const target = `/o/${db.org.slug}/profile`;
+    const target = '/profile';
     const view = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
     await view.user.type(await screen.findByLabelText('账号'), username);
     await view.user.type(screen.getByLabelText('密码'), 'envark-demo');

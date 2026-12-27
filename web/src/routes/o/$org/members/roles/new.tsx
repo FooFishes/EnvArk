@@ -7,6 +7,7 @@ import { CustomRoleEditor } from '@/features/members/RoleEditor';
 import { MembersCrumbs } from '@/features/members/ui';
 import { permission } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/members/roles/new')({
   beforeLoad: async ({ context, params }) => {
@@ -26,7 +27,11 @@ function Page() {
       <TopBar
         org={org}
         title={
-          <MembersCrumbs org={org} tab={{ label: '身份', to: '/o/$org/members/roles' }} title="新建身份" />
+          <MembersCrumbs
+            org={org}
+            tab={{ label: tr('身份'), to: '/o/$org/members/roles' }}
+            title={tr('新建身份')}
+          />
         }
       />
       <CustomRoleEditor org={org} catalog={data.catalog} />

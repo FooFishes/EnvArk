@@ -38,18 +38,23 @@ const (
 	// ActionInstanceLimits records changing the limits and defaults for every organization.
 	ActionInstanceLimits      = "instance.limits_update"
 	ActionInstanceAdminRevoke = "instance.admin_revoke"
-	ActionProjectCreate       = "project.create"
-	ActionProjectDelete       = "project.delete"
-	ActionProjectUpdate       = "project.update"
-	ActionEnvCreate           = "environment.create"
-	ActionEnvDelete           = "environment.delete"
-	ActionFolderCreate        = "folder.create"
-	ActionFolderDelete        = "folder.delete"
-	ActionSecretRead          = "secret.read"
-	ActionSecretCreate        = "secret.create"
-	ActionSecretUpdate        = "secret.update"
-	ActionSecretDelete        = "secret.delete"
-	ActionSecretRollback      = "secret.rollback"
+	ActionOrgCreate           = "org.create"
+	// ActionInstanceRegistration records opening or closing registration.
+	ActionInstanceRegistration = "instance.registration_update"
+	// ActionUserRegister records a person registering their own account.
+	ActionUserRegister   = "user.register"
+	ActionProjectCreate  = "project.create"
+	ActionProjectDelete  = "project.delete"
+	ActionProjectUpdate  = "project.update"
+	ActionEnvCreate      = "environment.create"
+	ActionEnvDelete      = "environment.delete"
+	ActionFolderCreate   = "folder.create"
+	ActionFolderDelete   = "folder.delete"
+	ActionSecretRead     = "secret.read"
+	ActionSecretCreate   = "secret.create"
+	ActionSecretUpdate   = "secret.update"
+	ActionSecretDelete   = "secret.delete"
+	ActionSecretRollback = "secret.rollback"
 	// ActionSecretShare records making a one-time share link, and
 	// ActionSecretShareOpen the link being opened.
 	ActionSecretShare     = "secret.share"
@@ -107,6 +112,10 @@ const (
 	ActionCLILogout               = "cli.logout"
 	ActionCLIRevoke               = "cli.revoke"
 	ActionMemberEmailChange       = "member.email_change"
+	ActionMemberInvite            = "member.invite"
+	ActionMemberInviteWithdraw    = "member.invite_withdraw"
+	ActionMemberInviteDecline     = "member.invite_decline"
+	ActionMemberJoin              = "member.join"
 	ActionSyncTargetCreate        = "sync.target_create"
 	ActionSyncTargetUpdate        = "sync.target_update"
 	ActionSyncTargetDelete        = "sync.target_delete"
@@ -163,11 +172,11 @@ var AllActions = []string{
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
-	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits,
+	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionUserRegister, ActionOrgCreate,
 	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
-	ActionMemberEmailChange,
+	ActionMemberEmailChange, ActionMemberInvite, ActionMemberInviteWithdraw, ActionMemberInviteDecline, ActionMemberJoin,
 	ActionSyncTargetCreate, ActionSyncTargetUpdate, ActionSyncTargetDelete, ActionSyncRun, ActionSyncPush,
 	ActionKMSKeyCreate, ActionKMSKeyDelete, ActionKMSSign, ActionKMSVerify, ActionKMSEncrypt, ActionKMSDecrypt,
 	ActionApprovalSubmit, ActionApprovalApprove, ActionApprovalReject, ActionApprovalWithdraw, ActionApprovalFail,
@@ -185,7 +194,7 @@ var AllActions = []string{
 // recorded without an organization belongs here as well as in AllActions.
 var InstanceActions = []string{
 	ActionBackupSnapshot, ActionInstanceRestore, ActionInstanceUnseal, ActionInstanceCustody,
-	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits,
+	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionUserRegister, ActionOrgCreate,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,

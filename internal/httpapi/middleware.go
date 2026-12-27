@@ -16,6 +16,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/audit"
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // RequestLogger logs one line per request. A request that failed with an
@@ -195,13 +196,14 @@ func accepts(op *huma.Operation, scheme string) bool {
 }
 
 // Middleware is a Huma middleware that records the client address for audit
-// records and, for operations with a security requirement, loads the caller:
+// records and the language asked for, and, for operations with a security requirement, loads the caller:
 // the user of a command-line login token or the machine identity of another
 // bearer token, else the session and its user. Operations that do not list
 // the machine or CLI scheme refuse those callers.
 func (a *Authenticator) Middleware(ctx huma.Context, next func(huma.Context)) {
 	ip := a.Proxies.ClientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
-	ctx = huma.WithContext(ctx, audit.WithRequest(ctx.Context(), audit.RequestInfo{IP: ip}))
+	reqCtx := i18n.WithLang(ctx.Context(), i18n.ParseAccept(ctx.Header("Accept-Language")))
+	ctx = huma.WithContext(ctx, audit.WithRequest(reqCtx, audit.RequestInfo{IP: ip}))
 
 	op := ctx.Operation()
 	if len(op.Security) == 0 {

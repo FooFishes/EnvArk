@@ -10,10 +10,11 @@ import {
   updateRotationMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Database, Rotation } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
@@ -26,7 +27,7 @@ export const PERIOD = { initial: 30, min: 1, max: 365 };
 function periodError(raw: string): string | undefined {
   const n = Number(raw);
   if (!/^\d+$/.test(raw.trim()) || n < PERIOD.min || n > PERIOD.max)
-    return `${PERIOD.min} 至 ${PERIOD.max} 天`;
+    return tr('{min} 至 {max} 天', { min: PERIOD.min, max: PERIOD.max });
   return undefined;
 }
 
@@ -117,7 +118,7 @@ export function RotationDialog({
       {
         onSuccess: (r) => {
           refresh();
-          toast(`已开启自动轮换 ${r.key}`);
+          toast(tr('已开启自动轮换 {key}', { key: r.key }));
           onOpenChange(false);
         },
       },
@@ -128,14 +129,14 @@ export function RotationDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="开启自动轮换"
+      title={tr('开启自动轮换')}
       width={560}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            开启
+            {tr('开启')}
           </Button>
         </>
       }
@@ -147,11 +148,10 @@ export function RotationDialog({
         </p>
       )}
       <div className={styles.pair}>
-        <Field label="数据库连接" error={shown(errors.conn)}>
+        <Field label={tr('数据库连接||one')} error={shown(errors.conn)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
               value={conn}
@@ -162,17 +162,21 @@ export function RotationDialog({
               }}
             >
               <option value="" disabled>
-                选择数据库连接
+                {tr('选择数据库连接')}
               </option>
               {databases.map((d) => (
                 <option key={id(d)} value={id(d)}>
-                  {d.project} / {d.name}（{kindLabels[d.kind]}）
+                  {tr('{project} / {name}（{kind}）', {
+                    project: d.project,
+                    name: d.name,
+                    kind: kindLabels[d.kind],
+                  })}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
-        <Field label="账号" hint="密码被轮换的数据库账号" error={shown(errors.username)}>
+        <Field label={tr('账号')} hint={tr('密码被轮换的数据库账号')} error={shown(errors.username)}>
           {({ id: fieldId, describedBy, invalid }) => (
             <Input
               id={fieldId}
@@ -188,11 +192,10 @@ export function RotationDialog({
         </Field>
       </div>
       <div className={styles.pair}>
-        <Field label="环境" error={shown(errors.env)}>
+        <Field label={tr('环境')} error={shown(errors.env)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               disabled={!project}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
@@ -203,21 +206,20 @@ export function RotationDialog({
               }}
             >
               <option value="" disabled>
-                选择环境
+                {tr('选择环境')}
               </option>
               {envs.map((e) => (
                 <option key={e.name} value={e.name}>
                   {e.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
-        <Field label="密钥" hint="单行文本，新密码写入这里" error={shown(errors.secret)}>
+        <Field label={tr('密钥||one')} hint={tr('单行文本，新密码写入这里')} error={shown(errors.secret)}>
           {({ id: fieldId, describedBy, invalid }) => (
-            <select
+            <NativeSelect
               id={fieldId}
-              className={styles.select}
               disabled={!env}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
@@ -225,14 +227,14 @@ export function RotationDialog({
               onChange={(e) => setSecret(e.target.value)}
             >
               <option value="" disabled>
-                {env && detail.isSuccess && keys.length === 0 ? '没有可用的密钥' : '选择密钥'}
+                {env && detail.isSuccess && keys.length === 0 ? tr('没有可用的密钥') : tr('选择密钥')}
               </option>
               {keys.map((s) => (
                 <option key={s.id} value={s.id}>
                   {keyPath(s.folder, s.key)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
         </Field>
       </div>
@@ -251,7 +253,7 @@ function PeriodField({
   error?: string;
 }) {
   return (
-    <Field label="轮换周期（天）" hint={error ? undefined : '开启时立即轮换一次'} error={error}>
+    <Field label={tr('轮换周期（天）')} hint={error ? undefined : tr('开启时立即轮换一次')} error={error}>
       {({ id, describedBy, invalid }) => (
         <Input
           id={id}
@@ -296,7 +298,7 @@ export function PeriodDialog({
     <Dialog
       open={r !== undefined}
       onOpenChange={(o) => !o && onClose()}
-      title="修改轮换周期"
+      title={tr('修改轮换周期')}
       meta={r && <span className={styles.mono}>{r.key}</span>}
       width={420}
       onSubmit={() =>
@@ -307,7 +309,7 @@ export function PeriodDialog({
           {
             onSuccess: () => {
               refresh();
-              toast(`已修改 ${r.key} 的轮换周期`);
+              toast(tr('已修改 {key} 的轮换周期', { key: r.key }));
               onClose();
             },
           },
@@ -317,7 +319,7 @@ export function PeriodDialog({
         <>
           <CancelButton onClick={onClose} />
           <Button type="submit" variant="primary" size="lg" disabled={!!error} pending={update.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -328,7 +330,11 @@ export function PeriodDialog({
           {dbError(update.error)}
         </p>
       )}
-      <Field label="轮换周期（天）" hint="从最近一次轮换算起" error={period && error ? error : undefined}>
+      <Field
+        label={tr('轮换周期（天）')}
+        hint={tr('从最近一次轮换算起')}
+        error={period && error ? error : undefined}
+      >
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}

@@ -3,6 +3,7 @@ import { parseProjects, projectsParam, selectionOf } from '@/features/project/Pr
 import { TopBar } from '@/features/shell/TopBar';
 import { requireDatabases } from '@/features/sync/access';
 import { CredentialList } from '@/features/sync/CredentialList';
+import { tr } from '@/i18n';
 
 interface Search {
   /** Projects to list; absent lists every project. */
@@ -21,7 +22,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="同步与轮换" />
+      <TopBar org={org} title={tr('同步与轮换')} />
       <CredentialList
         org={org}
         selection={selectionOf(search.projects)}

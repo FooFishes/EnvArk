@@ -1,0 +1,92 @@
+/*
+ * One of a few, all in view: the options sit in one track and a raised thumb
+ * marks the chosen one. The thumb is a single box anchored to the checked
+ * option, so choosing another slides it there, also onto another line.
+ * Modules use these through `composes`, around their own radio inputs.
+ */
+.options {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  anchor-scope: --picked;
+}
+
+.option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 30px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-chip);
+  color: var(--ink-3);
+  font: var(--text-ui);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    scale var(--spring-bouncy);
+}
+
+.option:hover {
+  color: var(--ink);
+}
+
+.option:active {
+  scale: 0.97;
+}
+
+.option:has(input:checked) {
+  color: var(--ink);
+  anchor-name: --picked;
+}
+
+.option:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+.option:has(input:disabled) {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+@supports (anchor-scope: --picked) {
+  .options:has(input:checked)::before {
+    content: "";
+    position: absolute;
+    position-anchor: --picked;
+    top: anchor(top);
+    left: anchor(left);
+    z-index: -1;
+    width: anchor-size(width);
+    height: anchor-size(height);
+    border-radius: var(--radius-chip);
+    background: var(--surface);
+    box-shadow: var(--raised);
+    transition:
+      top var(--spring-snappy),
+      left var(--spring-snappy),
+      width var(--spring-snappy);
+  }
+}
+
+@supports not (anchor-scope: --picked) {
+  .option:has(input:checked) {
+    background: var(--surface);
+    box-shadow: var(--raised);
+  }
+}

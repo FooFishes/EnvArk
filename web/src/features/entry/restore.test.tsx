@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { db, resetDB } from '@/mocks/handlers';
 import { server } from '@/test/setup';
 
@@ -66,7 +66,7 @@ describe('从快照恢复', () => {
     await user.type(await screen.findByLabelText('账号'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('restores with the recovery code typed in place of the kit', async () => {
@@ -107,6 +107,15 @@ describe('从快照恢复', () => {
     await user.upload(input, snapshotFile(FINGERPRINT, 2));
     expect(await screen.findByText('快照包来自更新版本的 EnvArk，需要先升级服务端')).toBeTruthy();
     expect(screen.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
+  });
+
+  it('reads a kit written in English', async () => {
+    const { user } = open();
+    await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    const kit = `EnvArk recovery kit\n\nInstance fingerprint    ${FINGERPRINT}\nRoot key recovery code  ${CODE}\n`;
+    await user.upload(await screen.findByLabelText('急救恢复卡'), new File([kit], 'envark-recovery-kit.txt'));
+    expect(await screen.findByText(`急救恢复卡，实例指纹 ${FINGERPRINT}`)).toBeTruthy();
   });
 
   it('rejects a kit that is not one, or one of another instance', async () => {

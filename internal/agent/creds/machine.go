@@ -2,13 +2,13 @@ package creds
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 )
@@ -47,8 +47,25 @@ const (
 	KindAppRole Kind = "AppRole"
 	KindGitHub  Kind = "GitHub Actions OIDC"
 	KindOIDC    Kind = "OIDC"
-	KindLogin   Kind = "命令行登录"
+	KindLogin   Kind = "login"
 )
+
+// String names the kind for the terminal.
+func (k Kind) String() string { return k.In(i18n.Current()) }
+
+// In names the kind in the language l.
+func (k Kind) In(l i18n.Lang) string {
+	if k == KindLogin {
+		return i18n.In(l, "command-line login", "命令行登录")
+	}
+	return string(k)
+}
+
+// errNoOrg: an OIDC login names its organization.
+func errNoOrg(token i18n.Text) error {
+	return i18n.Errorf("%s need an organization: use --org, set %s, or commit .envark.yaml",
+		"使用 %s 需要组织：用 --org 指定，或设置 %s，或提交 .envark.yaml", token, EnvOrg)
+}
 
 // Machine picks machine-mode credentials from the environment, in this
 // order: ENVARK_TOKEN, then ENVARK_CLIENT_ID with ENVARK_CLIENT_SECRET,
@@ -63,7 +80,7 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	id, secret := getenv(EnvClientID), getenv(EnvClientSecret)
 	if id != "" || secret != "" {
 		if id == "" || secret == "" {
-			return nil, "", false, errors.New(EnvClientID + " 与 " + EnvClientSecret + " 要同时设置")
+			return nil, "", false, i18n.Errorf("%s and %s must be set together", "%s 与 %s 要同时设置", EnvClientID, EnvClientSecret)
 		}
 		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
 			return client.LoginAppRole(ctx, id, secret)
@@ -78,17 +95,17 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	jwt, jwtFile := getenv(EnvOIDCToken), getenv(EnvOIDCTokenFile)
 	if jwt != "" || jwtFile != "" {
 		if jwt != "" && jwtFile != "" {
-			return nil, "", false, errors.New(EnvOIDCToken + " 与 " + EnvOIDCTokenFile + " 只能设置一个")
+			return nil, "", false, i18n.Errorf("set only one of %s and %s", "%s 与 %s 只能设置一个", EnvOIDCToken, EnvOIDCTokenFile)
 		}
 		if org == "" {
-			return nil, "", false, errors.New("使用 OIDC 令牌需要组织：用 --org 指定，或设置 " + EnvOrg + "，或提交 .envark.yaml")
+			return nil, "", false, errNoOrg(i18n.Textf("OIDC tokens", "OIDC 令牌"))
 		}
 		return &expiring{login: func(ctx context.Context) (*api.MachineToken, error) {
 			t := jwt
 			if jwtFile != "" {
 				data, err := os.ReadFile(jwtFile)
 				if err != nil {
-					return nil, fmt.Errorf("读取 %s 失败：%w", EnvOIDCTokenFile, err)
+					return nil, i18n.Errorf("reading %s failed: %w", "读取 %s 失败：%w", EnvOIDCTokenFile, err)
 				}
 				t = strings.TrimSpace(string(data))
 			}
@@ -98,7 +115,7 @@ func Machine(getenv func(string) string, client *api.Client, org string) (src ap
 	reqURL, reqToken := getenv(envGitHubRequestURL), getenv(envGitHubRequestToken)
 	if reqURL != "" && reqToken != "" {
 		if org == "" {
-			return nil, "", false, errors.New("使用 GitHub Actions 的 OIDC 令牌需要组织：用 --org 指定，或设置 " + EnvOrg + "，或提交 .envark.yaml")
+			return nil, "", false, errNoOrg(i18n.Textf("GitHub Actions OIDC tokens", "GitHub Actions 的 OIDC 令牌"))
 		}
 		audience := getenv(EnvOIDCAudience)
 		if audience == "" {

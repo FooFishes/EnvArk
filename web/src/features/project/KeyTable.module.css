@@ -1,5 +1,12 @@
 .table {
+  min-width: 0;
   font: var(--text-body-sm);
+}
+
+@media (width < 640px) {
+  .table {
+    min-width: 520px;
+  }
 }
 
 .cKey {
@@ -12,6 +19,10 @@
 
 .cType {
   width: 10%;
+}
+
+.cType:lang(en) {
+  width: 13%;
 }
 
 .cTime {
@@ -178,7 +189,29 @@
 }
 
 .valueButton:hover {
-  background: var(--fill);
+  background: var(--fill-active);
+}
+
+/* A word says that the dots can be typed over. */
+.valueButton::after {
+  content: "修改";
+  margin-left: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-caption);
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    translate var(--spring-snappy);
+}
+
+.valueButton:lang(en)::after {
+  content: "Edit";
+}
+
+.valueButton:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  translate: 0 0;
 }
 
 .file {
@@ -205,7 +238,31 @@
   min-width: 0;
 }
 
+/* Comes in when its row is pointed at, reached by keyboard, or selected. */
+@media (hover: hover) {
+  .onRow {
+    opacity: 0;
+    translate: 4px 0;
+  }
+
+  .row:is(:hover, :focus-within, .selected) .onRow {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 .undo {
   flex: none;
   margin-right: calc(-1 * var(--space-6));
+}
+
+/* Little room: the type gives way (the inspector shows it), unless a row is being edited. */
+@container (width <= 640px) {
+  .table:not(:has(.editCell)) :is(.cType, th:nth-child(3), td:nth-child(3)) {
+    display: none;
+  }
+
+  .table:not(:has(.editCell)) .cTime {
+    width: 28%;
+  }
 }

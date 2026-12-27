@@ -27,13 +27,14 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 // Capabilities delivered in this release. The Web console hides the menus and
 // pages of capabilities that are not listed.
-var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits"}
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits", "orgs", "registration"}
 
 // Service implements the instance endpoints.
 type Service struct {
@@ -49,6 +50,8 @@ type Service struct {
 	DeployedKey *crypto.Key
 	// CookieSecure marks the unseal page's cookie Secure.
 	CookieSecure bool
+	// PublicURL is the Web console address; registration needs it for its mails.
+	PublicURL string
 
 	unseal unsealProgress
 }
@@ -95,6 +98,8 @@ type MetaOutput struct {
 		Initialized  bool     `json:"initialized" doc:"Whether first-run setup has completed"`
 		Sealed       bool     `json:"sealed" doc:"Whether the root key is not loaded"`
 		Capabilities []string `json:"capabilities" doc:"Capabilities delivered by this server"`
+		// Registration is off unless an instance administrator opens it.
+		Registration bool `json:"registration" doc:"Whether anyone may register an account; otherwise accounts come from invitations and administrators"`
 	}
 }
 
@@ -103,10 +108,11 @@ func (s *Service) meta(ctx context.Context, _ *struct{}) (*MetaOutput, error) {
 	out.Body.Version = s.Version
 	out.Body.APIVersion = httpapi.APIVersion
 	out.Body.Capabilities = Capabilities
-	_, err := s.DB.GetInstance(ctx)
+	inst, err := s.DB.GetInstance(ctx)
 	switch {
 	case err == nil:
 		out.Body.Initialized = true
+		out.Body.Registration = s.PublicURL != "" && RegistrationOpen(inst.Settings)
 	case db.IsNotFound(err):
 	default:
 		return nil, apierr.Internal(err)
@@ -144,23 +150,37 @@ func (s *Service) recoveryKit(ctx context.Context, _ *struct{}) (*RecoveryKitOut
 	out.Body.SetupID = id
 	out.Body.Fingerprint = fp
 	out.Body.FileName = "envark-recovery-kit.txt"
-	out.Body.Content = RecoveryKitText(fp, recovery, time.Now())
+	out.Body.Content = RecoveryKitText(i18n.FromContext(ctx), fp, recovery, time.Now())
 	return out, nil
 }
 
-// RecoveryKitText renders the recovery kit file.
-func RecoveryKitText(fingerprint string, recovery crypto.Key, at time.Time) string {
-	code := FormatRecoveryCode(recovery)
-	return strings.Join([]string{
-		"EnvArk 急救恢复卡",
-		"",
-		"实例指纹      " + fingerprint,
-		"根密钥恢复码  " + code,
-		"生成时间      " + at.UTC().Format(time.RFC3339),
-		"",
-		"在新实例的初始化页面选择「从快照恢复」时，上传快照包与本文件。",
-		"",
-	}, "\n")
+// The lines of a recovery kit that are read back, in each language a kit
+// may be written in.
+var (
+	KitFingerprintLabels = []string{"Instance fingerprint", "实例指纹"}
+	KitCodeLabels        = []string{"Root key recovery code", "根密钥恢复码"}
+)
+
+// RecoveryKitText renders the recovery kit file in the language l. A kit
+// restores an instance whatever its language.
+func RecoveryKitText(l i18n.Lang, fingerprint string, recovery crypto.Key, at time.Time) string {
+	code, time := FormatRecoveryCode(recovery), at.UTC().Format(time.RFC3339)
+	return i18n.In(l, `EnvArk recovery kit
+
+Instance fingerprint    `+fingerprint+`
+Root key recovery code  `+code+`
+Generated               `+time+`
+
+To restore: on the setup page of a new instance, choose “Restore from a snapshot”,
+then upload the snapshot and this file.
+`, `EnvArk 急救恢复卡
+
+实例指纹      `+fingerprint+`
+根密钥恢复码  `+code+`
+生成时间      `+time+`
+
+在新实例的初始化页面选择「从快照恢复」时，上传快照包与本文件。
+`)
 }
 
 var recoveryEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -334,6 +354,22 @@ func ValidUsername(s string) bool {
 // confirm it.
 func ValidEmail(s string) bool {
 	return s != "" && utf8.RuneCountInString(s) <= 254 && strings.Contains(s, "@") && !strings.ContainsAny(s, " \t\r\n")
+}
+
+// RegistrationOpen reads from the instance settings whether anyone may
+// register. Registering starts with a mail, so it is closed without a mail
+// server whatever the setting says.
+func RegistrationOpen(settings json.RawMessage) bool {
+	var all struct {
+		Registration struct {
+			Open bool `json:"open"`
+		} `json:"registration"`
+		Mail json.RawMessage `json:"mail"`
+	}
+	if err := json.Unmarshal(settings, &all); err != nil {
+		return false
+	}
+	return all.Registration.Open && len(all.Mail) > 0
 }
 
 // NewOrgSlug returns a short random identifier used in organization URLs.

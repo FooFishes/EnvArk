@@ -3,14 +3,13 @@ import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import { revealSecretMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { RevealInputBody, RevealOutputBody, Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { bytes, EMPTY } from '@/lib/format';
-import { Button, layout, useToast } from '@/ui';
+import { followHeight } from '@/lib/motion';
+import { Button, CopyButton, copyText, layout, REVEAL_FOR, RevealButton } from '@/ui';
 import { Dots } from './bits';
 import styles from './Inspector.module.css';
-
-/** Shown values go back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 
 type Purpose = RevealInputBody['purpose'];
 
@@ -31,7 +30,6 @@ export function saveFile(base64: string, name: string) {
  * audited request; nothing is fetched to draw the page.
  */
 export function useReveal(org: string, secretId: string, version?: number) {
-  const toast = useToast();
   const reveal = useMutation(revealSecretMutation());
   const [shown, setShown] = useState<RevealOutputBody | null>(null);
   const [busy, setBusy] = useState<Purpose | null>(null);
@@ -45,7 +43,7 @@ export function useReveal(org: string, secretId: string, version?: number) {
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(null), SHOW_FOR);
+    const timer = setTimeout(() => setShown(null), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(null);
     };
@@ -80,13 +78,10 @@ export function useReveal(org: string, secretId: string, version?: number) {
     hide: () => setShown(null),
     copy: async () => {
       const r = await read('copy');
-      if (!r) return;
-      try {
-        await navigator.clipboard.writeText(r.value ?? '');
-        toast('已复制');
-      } catch {
-        setError('无法写入剪贴板');
-      }
+      if (!r) return false;
+      const ok = await copyText(r.value ?? '');
+      if (!ok) setError(tr('无法写入剪贴板'));
+      return ok;
     },
     download: async () => {
       const r = await read('download');
@@ -101,7 +96,7 @@ export function SecretValue({ org, secret }: { org: string; secret: Secret }) {
   if (!secret.can.read) {
     return (
       <div className={styles.secret}>
-        <span className={layout.muted}>无权查看</span>
+        <span className={layout.muted}>{tr('无权查看')}</span>
       </div>
     );
   }
@@ -109,7 +104,7 @@ export function SecretValue({ org, secret }: { org: string; secret: Secret }) {
   const multiline = r.shown?.value_type === 'multiline';
   return (
     <div className={styles.secretWrap}>
-      <div className={clsx(styles.secret, multiline && styles.secretOpen)}>
+      <div ref={followHeight} className={clsx(styles.secret, r.shown && !isFile && styles.secretOpen)}>
         {isFile ? (
           <span className={styles.secretFile}>
             <span className={styles.secretText}>{secret.file_name ?? EMPTY}</span>
@@ -129,20 +124,17 @@ export function SecretValue({ org, secret }: { org: string; secret: Secret }) {
         <span className={styles.secretActions}>
           {isFile ? (
             <Button size="sm" pending={r.busy === 'download'} onClick={() => void r.download()}>
-              下载
+              {tr('下载')}
             </Button>
           ) : (
             <>
-              <Button
+              <RevealButton
                 size="sm"
+                shown={r.shown !== null}
                 pending={r.busy === 'show'}
                 onClick={() => (r.shown ? r.hide() : void r.show())}
-              >
-                {r.shown ? '隐藏' : '显示'}
-              </Button>
-              <Button size="sm" pending={r.busy === 'copy'} onClick={() => void r.copy()}>
-                复制
-              </Button>
+              />
+              <CopyButton size="sm" pending={r.busy === 'copy'} onCopy={r.copy} />
             </>
           )}
         </span>

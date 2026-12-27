@@ -4,8 +4,9 @@ import { useEffect, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { createCaMutation, getCaQueryKey, listCasQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import type { Ca } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { type CAAlgorithm, caAlgorithms } from './labels';
@@ -73,7 +74,7 @@ export function NewCADialog({
   };
   const message = (code: string | undefined) => (code ? messageFor(code) : undefined);
   const nameError = message(local.name ?? fieldCode('body.name'));
-  const cnError = local.cn ? '填写通用名称' : message(fieldCode('body.common_name'));
+  const cnError = local.cn ? tr('填写通用名称') : message(fieldCode('body.common_name'));
   const daysError = message(local.days ?? fieldCode('body.validity_days'));
   const parentError = message(fieldCode('body.parent'));
   const formError =
@@ -104,7 +105,7 @@ export function NewCADialog({
           void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
           if (c.parent)
             void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: c.parent } }) });
-          toast(`已新建 CA ${c.name}`);
+          toast(tr('已新建 CA {name}', { name: c.name }));
           onOpenChange(false);
           onCreated(c.name);
         },
@@ -116,14 +117,14 @@ export function NewCADialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="新建 CA"
+      title={tr('新建 CA')}
       width={560}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
@@ -136,11 +137,10 @@ export function NewCADialog({
       )}
       <div className={styles.fieldRow}>
         <label className={styles.label} htmlFor={parentId}>
-          上级 CA
+          {tr('上级 CA')}
         </label>
-        <select
+        <NativeSelect
           id={parentId}
-          className={styles.select}
           value={parent}
           aria-invalid={parentError ? true : undefined}
           onChange={(e) => {
@@ -148,16 +148,16 @@ export function NewCADialog({
             create.reset();
           }}
         >
-          <option value="">无，新建根 CA</option>
+          <option value="">{tr('无，新建根 CA')}</option>
           {parents.map((c) => (
             <option key={c.name} value={c.name}>
               {c.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {parentError && <p className={styles.error}>{parentError}</p>}
       </div>
-      <Field label="名称" hint="小写字母、数字与连字符（-），例如 acme-root" error={nameError}>
+      <Field label={tr('名称')} hint={tr('小写字母、数字与连字符（-），例如 acme-root')} error={nameError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -174,7 +174,11 @@ export function NewCADialog({
           />
         )}
       </Field>
-      <Field label="通用名称（CN）" hint="写进证书主题，例如 Acme Internal Root CA" error={cnError}>
+      <Field
+        label={tr('通用名称（CN）')}
+        hint={tr('写进证书主题，例如 Acme Internal Root CA')}
+        error={cnError}
+      >
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -187,7 +191,7 @@ export function NewCADialog({
           />
         )}
       </Field>
-      <Field label="组织（O）" error={undefined}>
+      <Field label={tr('组织（O）')} error={undefined}>
         {({ id, describedBy }) => (
           <Input
             id={id}
@@ -199,7 +203,7 @@ export function NewCADialog({
           />
         )}
       </Field>
-      <Field label="说明" error={undefined}>
+      <Field label={tr('说明')} error={undefined}>
         {({ id, describedBy }) => (
           <Input
             id={id}
@@ -212,7 +216,7 @@ export function NewCADialog({
         )}
       </Field>
       <fieldset className={styles.kinds}>
-        <legend className={styles.kindLegend}>密钥算法</legend>
+        <legend className={styles.kindLegend}>{tr('密钥算法')}</legend>
         <div className={styles.kindOptions}>
           {caAlgorithms.map((a) => (
             <label key={a.id} className={styles.kind}>
@@ -229,9 +233,13 @@ export function NewCADialog({
         </div>
       </fieldset>
       <Field
-        label="有效期（天）"
+        label={tr('有效期（天）')}
         hint={
-          upper ? `留空为 1825 天；不超过上级 CA 的到期时间 ${shortDate(upper.not_after)}` : '留空为 3650 天'
+          upper
+            ? tr('留空为 1825 天；不超过上级 CA 的到期时间 {notAfter}', {
+                notAfter: shortDate(upper.not_after),
+              })
+            : tr('留空为 3650 天')
         }
         error={daysError}
       >

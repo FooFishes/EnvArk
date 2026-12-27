@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { db } from '@/mocks/handlers';
 import { setLoginIdp, ssoState } from '@/mocks/sso';
 
@@ -12,7 +12,7 @@ const userNamed = (name: string) => {
 
 describe('邮箱 in personal settings', () => {
   it('changes the email after the identity is confirmed', async () => {
-    const { user } = renderApp(`/o/${ORG}/profile`, 'bob');
+    const { user } = renderApp('/profile', 'bob');
     expect(await screen.findByText('bob@acme.example')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '修改邮箱' }));
     const dialog = await screen.findByRole('dialog', { name: '修改邮箱' });
@@ -45,7 +45,7 @@ describe('邮箱 in personal settings', () => {
   });
 
   it('fills in a missing email and removes it again', async () => {
-    const { user } = renderApp(`/o/${ORG}/profile`, 'dave');
+    const { user } = renderApp('/profile', 'dave');
     await user.click(await screen.findByRole('button', { name: '填写邮箱' }));
     let dialog = await screen.findByRole('dialog', { name: '填写邮箱' });
     await user.type(within(dialog).getByLabelText('邮箱'), 'dave@acme.example');
@@ -72,7 +72,7 @@ describe('邮箱 in personal settings', () => {
     if (!idp) throw new Error('no provider');
     carol.password = '';
     setLoginIdp(carol.id, idp.id);
-    renderApp(`/o/${ORG}/profile`, 'carol');
+    renderApp('/profile', 'carol');
     expect(await screen.findByText('carol@acme.example')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '修改邮箱' })).toBeNull();
   });

@@ -24,3 +24,6 @@ select settings from instance where singleton;
 
 -- name: SetInstanceLimits :exec
 update instance set settings = jsonb_set(settings, '{limits}', sqlc.arg(limits)::jsonb) where singleton;
+
+-- name: SetInstanceRegistration :exec
+update instance set settings = jsonb_set(settings, '{registration}', sqlc.arg(registration)::jsonb) where singleton;

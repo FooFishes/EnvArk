@@ -7,7 +7,7 @@ import { server } from '@/test/setup';
 import { ORG, renderApp } from './testing';
 
 describe('shell', () => {
-  it('opens the user menu with name, email and the two entries', async () => {
+  it('opens the user menu with name, email, settings, language and logout', async () => {
     const { user, router } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('button', { name: '用户菜单' }));
     const menu = await screen.findByRole('menu');
@@ -17,9 +17,20 @@ describe('shell', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['个人设置', '退出登录']);
+    ).toEqual(['个人设置', '语言简体中文', '退出登录']);
     await user.click(within(menu).getByRole('menuitem', { name: '个人设置' }));
-    expect(router.state.location.pathname).toBe(`/o/${ORG}/profile`);
+    expect(router.state.location.pathname).toBe('/profile');
+  });
+
+  it('offers the languages from the user menu', async () => {
+    const { user } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: '用户菜单' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^语言/ }));
+    const options = await screen.findAllByRole('menuitemradio');
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-checked')])).toEqual([
+      ['简体中文', 'true'],
+      ['English', 'false'],
+    ]);
   });
 
   it('logs out to the login page without a way back into the console', async () => {
@@ -33,23 +44,50 @@ describe('shell', () => {
     expect(router.state.location.search).toEqual({});
   });
 
-  it('lists organizations with the current one marked', async () => {
-    const { user } = renderApp(`/o/${ORG}/projects`);
-    await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
-    const item = await screen.findByRole('menuitem');
-    expect(item.getAttribute('aria-current')).toBe('true');
+  it('lists the user and every organization in the switcher, with the open one marked', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    await user.click(await screen.findByRole('button', { name: /^Acme，切换组织/ }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((i) => [i.textContent, i.getAttribute('aria-current')])).toEqual([
+      ['A个人总览1，1 个组织邀请', null],
+      ['AAcme', 'true'],
+      ['HHarbor Labs', null],
+      ['新建组织', null],
+    ]);
+    await user.click(items[2] as HTMLElement);
+    expect(await screen.findByText('field-notes')).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/^\/o\/h4rb0rx2\/projects/);
+    expect(screen.getByRole('button', { name: /^Harbor Labs，切换组织/ })).toBeTruthy();
+    expect(screen.queryByText('payment-api')).toBeNull();
+  });
+
+  it('goes back to the overview from the switcher', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/audit`);
+    await user.click(await screen.findByRole('button', { name: /切换组织/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^个人总览/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(await screen.findByRole('button', { name: /^Alice Chen，切换组织/ })).toBeTruthy();
+    // Search is about one organization.
+    expect(screen.queryByRole('button', { name: /^搜索/ })).toBeNull();
   });
 
   it('opens the first menu the user sees when switching organization', async () => {
     const { db } = await import('@/mocks/handlers');
     db.memberAccess = {};
-    const { user, router } = renderApp(`/o/${ORG}/profile`, 'bob');
-    await user.click(await screen.findByRole('button', { name: /切换组织$/ }));
-    await user.click(await screen.findByRole('menuitem'));
-    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/o/${ORG}/profile`));
+    const { user, router } = renderApp('/profile', 'bob');
+    await user.click(await screen.findByRole('button', { name: /切换组织/ }));
+    expect(screen.queryByRole('menuitem', { name: '新建组织' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Acme' }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/o\//));
     // bob sees no project, so 密钥 is not the first menu.
     expect(router.state.location.pathname).not.toBe(`/o/${ORG}/projects`);
     expect(screen.queryByText('无权访问')).toBeNull();
+  });
+
+  it('keeps old links to 个人设置 working', async () => {
+    const { router } = renderApp(`/o/${ORG}/profile`);
+    expect(await screen.findByRole('region', { name: '个人设置' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/profile');
   });
 
   it('returns to the same page, search included, after the session expires', async () => {

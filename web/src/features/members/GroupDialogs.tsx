@@ -7,6 +7,8 @@ import {
   updateGroupMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { GroupDetailOutputBody } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
+import { isImeKey } from '@/lib/ime';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -15,17 +17,17 @@ import styles from './Members.module.css';
 import { UserSuggest } from './UserSuggest';
 import { Chip } from './ui';
 
-const NAME_HINT = '1 至 64 个字符';
+const NAME_HINT = tr('1 至 64 个字符');
 
 function nameProblem(name: string): string | undefined {
   const n = [...name.trim()].length;
-  if (n === 0) return '名称不能为空';
-  if (n > 64) return '名称最多 64 个字符';
+  if (n === 0) return tr('名称不能为空');
+  if (n > 64) return tr('名称最多 64 个字符');
   return undefined;
 }
 
 function nameServerError(err: unknown): string | undefined {
-  if (err instanceof ApiError && err.code === 'name_taken') return '名称已被占用';
+  if (err instanceof ApiError && err.code === 'name_taken') return tr('名称已被占用');
   return memberFieldError(err, 'body.name');
 }
 
@@ -59,7 +61,7 @@ export function NewGroupDialog({
     onSuccess: (g) => {
       void invalidateMembers(qc);
       close();
-      toast(`已新建用户组 ${g.group.name}`);
+      toast(tr('已新建用户组 {name}', { name: g.group.name }));
       onCreated(g);
     },
   });
@@ -83,7 +85,7 @@ export function NewGroupDialog({
     if (!u) return true;
     const match = known?.find((k) => k.toLowerCase() === u.toLowerCase());
     if (known && !match) {
-      setMemberProblem(`${u} 不是本组织的用户`);
+      setMemberProblem(tr('{u} 不是本组织的用户', { u }));
       return false;
     }
     const final = match ?? u;
@@ -94,6 +96,8 @@ export function NewGroupDialog({
   }
 
   const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Enter that takes a candidate word is for the input method.
+    if (isImeKey(e)) return;
     if (e.key === 'Enter' && draft.trim()) {
       // Enter adds the member; it does not submit the dialog.
       e.preventDefault();
@@ -122,14 +126,14 @@ export function NewGroupDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="新建用户组"
+      title={tr('新建用户组')}
       width={500}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
@@ -140,7 +144,7 @@ export function NewGroupDialog({
             {formError}
           </p>
         )}
-        <Field label="名称" hint={NAME_HINT} error={nameError}>
+        <Field label={tr('名称')} hint={NAME_HINT} error={nameError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -158,13 +162,13 @@ export function NewGroupDialog({
             />
           )}
         </Field>
-        <Field label="成员" error={membersError}>
+        <Field label={tr('成员')} error={membersError}>
           {({ id, describedBy, invalid }) => (
             <div className={styles.chips}>
               {chosen.map((u) => (
                 <Chip
                   key={u}
-                  removeLabel={`移除 ${u}`}
+                  removeLabel={tr('移除 {username}', { username: u })}
                   onRemove={() => setChosen(chosen.filter((x) => x !== u))}
                 >
                   {u}
@@ -177,7 +181,7 @@ export function NewGroupDialog({
                 users={suggestions}
                 invalid={invalid}
                 aria-describedby={describedBy}
-                placeholder="输入用户名"
+                placeholder={tr('输入用户名')}
                 onChange={(v) => {
                   setDraft(v);
                   setMemberProblem(undefined);
@@ -216,7 +220,7 @@ export function RenameGroupDialog({
     onSuccess: (g) => {
       void invalidateMembers(qc);
       close();
-      toast(`已重命名为 ${g.group.name}`);
+      toast(tr('已重命名为 {name}', { name: g.group.name }));
     },
   });
 
@@ -250,14 +254,14 @@ export function RenameGroupDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="重命名用户组"
+      title={tr('重命名用户组')}
       width={440}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={update.isPending}>
-            重命名
+            {tr('重命名')}
           </Button>
         </>
       }
@@ -268,7 +272,7 @@ export function RenameGroupDialog({
             {formError}
           </p>
         )}
-        <Field label="名称" hint={NAME_HINT} error={nameError}>
+        <Field label={tr('名称')} hint={NAME_HINT} error={nameError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

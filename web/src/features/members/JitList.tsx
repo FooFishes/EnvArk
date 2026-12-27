@@ -5,11 +5,12 @@ import { useState } from 'react';
 import { deletePolicyMutation, listPoliciesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Policy } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { dateTime, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError } from './errors';
-import { actionLabels, sentence } from './labels';
+import { actionLabels } from './labels';
 import styles from './Members.module.css';
 import { SubjectLink, subjectMeta, termLabel } from './PolicyList';
 import { ActionTags, MembersFrame, ScopeView, useEnvColors } from './ui';
@@ -17,8 +18,8 @@ import { ActionTags, MembersFrame, ScopeView, useEnvColors } from './ui';
 /** The expiry time and the objects a single-use grant was used on, on hover. */
 function termTitle(p: Policy): string | undefined {
   const lines = [];
-  if (p.expires_at) lines.push(`${dateTime(p.expires_at)} 到期`);
-  if (p.used?.length) lines.push(`已使用：${p.used.join('、')}`);
+  if (p.expires_at) lines.push(tr('{expiresAt} 到期', { expiresAt: dateTime(p.expires_at) }));
+  if (p.used?.length) lines.push(tr('已使用：{used}', { used: p.used.join(tr('、')) }));
   return lines.length ? lines.join('\n') : undefined;
 }
 
@@ -46,39 +47,44 @@ export function JitList({ org }: { org: string }) {
   const list = useList(rows, (p) => [p.subject.name, p.project.name, p.scope]);
 
   return (
-    <MembersFrame org={org} current="jit" label="临时授权" action={!edit && <Tag variant="weak">只读</Tag>}>
+    <MembersFrame
+      org={org}
+      current="jit"
+      label={tr('临时授权')}
+      action={!edit && <Tag variant="weak">{tr('只读')}</Tag>}
+    >
       {rows.length === 0 ? (
         <div className={styles.empty}>
-          <EmptyState icon={<Hourglass size={22} strokeWidth={1.8} />} title="暂无临时授权" />
+          <EmptyState icon={<Hourglass size={22} strokeWidth={1.8} />} title={tr('暂无临时授权')} />
         </div>
       ) : (
         <>
-          <ListSearch label="搜索临时授权" value={list.q} onChange={list.setQuery} />
+          <ListSearch label={tr('搜索临时授权')} value={list.q} onChange={list.setQuery} />
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table, styles.tallRows)}>
               <thead>
                 <tr>
                   <th scope="col" className={styles.w16}>
-                    授权对象
+                    {tr('授权对象')}
                   </th>
                   <th scope="col" className={styles.w14}>
-                    项目
+                    {tr('项目')}
                   </th>
                   <th scope="col" className={styles.w20}>
-                    授权范围
+                    {tr('授权范围')}
                   </th>
                   <th scope="col" className={styles.w22}>
-                    动作权限
+                    {tr('动作权限')}
                   </th>
                   <th scope="col" className={styles.w16}>
-                    收回
+                    {tr('收回||term')}
                   </th>
                   <th scope="col" className={styles.w10}>
-                    授予人
+                    {tr('授予人')}
                   </th>
                   {edit && (
-                    <th scope="col" className={styles.w10}>
-                      <span className="sr-only">操作</span>
+                    <th scope="col" className={styles.colAction}>
+                      <span className="sr-only">{tr('操作')}</span>
                     </th>
                   )}
                 </tr>
@@ -106,10 +112,10 @@ export function JitList({ org }: { org: string }) {
                         <Button
                           size="sm"
                           variant="dangerText"
-                          aria-label={sentence('提前收回', p.subject.name, '的临时授权')}
+                          aria-label={tr('提前收回{name}的临时授权', { name: p.subject.name })}
                           onClick={() => setRevoking(p)}
                         >
-                          提前收回
+                          {tr('提前收回')}
                         </Button>
                       </td>
                     )}
@@ -121,7 +127,6 @@ export function JitList({ org }: { org: string }) {
           <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
         </>
       )}
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {
@@ -130,22 +135,18 @@ export function JitList({ org }: { org: string }) {
             del.reset();
           }
         }}
-        title={revoking ? sentence('提前收回', revoking.subject.name, '的临时授权？') : ''}
+        title={revoking ? tr('提前收回{name}的临时授权？', { name: revoking.subject.name }) : ''}
         description={
           revoking
-            ? sentence(
-                revoking.subject.name,
-                '将立即失去',
-                revoking.project.name,
-                '中',
-                revoking.scope,
-                '的',
-                actionLabels(revoking.scope, revoking.actions).join('、'),
-                '权限。',
-              )
+            ? tr('{name}将立即失去{project}中{scope}的{actions}权限。', {
+                name: revoking.subject.name,
+                project: revoking.project.name,
+                scope: revoking.scope,
+                actions: actionLabels(revoking.scope, revoking.actions).join(tr('、')),
+              })
             : undefined
         }
-        confirmLabel="收回"
+        confirmLabel={tr('收回')}
         danger
         pending={del.isPending}
         error={memberError(del.error)}
@@ -157,7 +158,7 @@ export function JitList({ org }: { org: string }) {
             {
               onSuccess: () => {
                 setRevoking(null);
-                toast(sentence('已收回', name, '的临时授权'));
+                toast(tr('已收回{name}的临时授权', { name }));
               },
             },
           );

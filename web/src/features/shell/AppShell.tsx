@@ -1,15 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Building2,
   FileBadge,
   KeyRound,
+  LayoutList,
   type LucideIcon,
   RefreshCw,
   ScrollText,
   Server,
   ShieldCheck,
   Stamp,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { createContext, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
@@ -21,27 +23,33 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
-import { ExpiryNotice } from '@/features/certs/ExpiryNotice';
+import { useMyInvitations } from '@/features/home/Invitations';
 import { hasCapability } from '@/features/session/session';
+import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
-import { Count, layout } from '@/ui';
+import { Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
 import styles from './AppShell.module.css';
 import { visibleMenus } from './menus';
+import { OrgSwitcher } from './OrgSwitcher';
 
 interface NavEntry {
   to: string;
   label: string;
   icon: LucideIcon;
+  /** What the icon does when pointed at: a key turns, a stamp comes down. */
+  move?: 'turn' | 'spin' | 'press' | 'unroll';
   /** Starts a new group in the menu. */
   group?: boolean;
   visible: boolean;
   /** Items waiting, such as requests for approval; shown when above zero. */
   count?: number;
+  /** The count for screen readers. */
+  countLabel?: string;
   /** Other pages that belong to the entry, such as 私有 CA under 证书. */
   also?: string[];
 }
 
-/** True below an AppShell; error pages use it to avoid drawing a second frame. */
+/** True below an AppShell or PersonalShell; error pages use it to avoid drawing a second frame. */
 export const ShellContext = createContext(false);
 
 interface NavControl {
@@ -65,32 +73,33 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
       className={`${styles.item} ${gap ? styles.group : ''}`}
       aria-current={current ? 'page' : undefined}
     >
-      <Icon size={17} strokeWidth={1.7} aria-hidden />
+      <Icon size={17} strokeWidth={1.8} data-move={entry.move ?? 'lift'} aria-hidden />
       {entry.label}
       {Boolean(entry.count) && (
         <>
           <span className={styles.count} aria-hidden>
             <Count value={entry.count ?? 0} />
           </span>
-          <span className="sr-only">，{entry.count} 条待审批</span>
+          <span className="sr-only">{entry.countLabel}</span>
         </>
       )}
     </Link>
   );
 }
 
+/** Another page, or the first data of this one, is on its way. */
+function Progress() {
+  const routing = useRouterState({ select: (s) => s.status === 'pending' });
+  const first = useIsFetching({ predicate: (q) => q.state.status === 'pending' });
+  return <LoadingLine active={routing || first > 0} />;
+}
+
 /** The page frame: the menu island on the left, the page on the right. */
-export function AppShell({ org, children }: { org: string; children: ReactNode }) {
+function Frame({ org, entries, children }: { org?: string; entries: NavEntry[]; children: ReactNode }) {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   // The whole address, search included, to come back to after signing in again.
   const href = useRouterState({ select: (s) => s.location.href });
-  const { data: meta } = useQuery(getMetaOptions());
-  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
-  // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
-  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
-  const shown = visibleMenus(meta, access, projects);
-  const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(path);
   const navRef = useRef<HTMLElement>(null);
@@ -134,58 +143,6 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     [navigate, path, href],
   );
 
-  const base = `/o/${org}`;
-  const entries: NavEntry[] = [
-    { to: `${base}/projects`, label: '密钥', icon: KeyRound, visible: shown.has('projects') },
-    {
-      to: `${base}/certs`,
-      label: '证书',
-      icon: FileBadge,
-      visible: shown.has('certs'),
-      also: [`${base}/ca`],
-    },
-    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: shown.has('kms') },
-    {
-      to: `${base}/sync`,
-      label: '同步与轮换',
-      icon: RefreshCw,
-      group: true,
-      visible: shown.has('sync'),
-    },
-    {
-      to: `${base}/approvals`,
-      label: '审批',
-      icon: Stamp,
-      visible: shown.has('approvals'),
-      count: approvals?.pending,
-    },
-    {
-      to: `${base}/audit`,
-      label: '审计日志',
-      icon: ScrollText,
-      visible: shown.has('audit'),
-    },
-    {
-      to: `${base}/members`,
-      label: '成员与权限',
-      icon: Users,
-      group: true,
-      visible: shown.has('members'),
-    },
-    {
-      to: `${base}/settings`,
-      label: '组织设置',
-      icon: Building2,
-      visible: shown.has('settings'),
-    },
-    {
-      to: `${base}/instance`,
-      label: '实例设置',
-      icon: Server,
-      visible: shown.has('instance'),
-    },
-  ];
-
   // A group gap applies to the first visible entry after a hidden group start.
   let pendingGap = false;
   const visible = entries.flatMap((e, i) => {
@@ -200,6 +157,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
     <ShellContext value={true}>
       <NavContext value={{ open: navOpen, setOpen: setNavOpen, toggleRef }}>
         <div className={styles.shell}>
+          <Progress />
           {/* Always there below 1024px, so it can fade out as the menu slides away. */}
           <button
             type="button"
@@ -207,7 +165,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             data-open={navOpen || undefined}
             tabIndex={-1}
             aria-hidden={!navOpen}
-            aria-label="收起菜单"
+            aria-label={tr('收起菜单')}
             onClick={() => setNavOpen(false)}
           />
           <nav
@@ -215,14 +173,13 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             id="app-nav"
             className={`${styles.nav} ${layout.island}`}
             data-open={navOpen || undefined}
-            aria-label="菜单"
+            aria-label={tr('菜单')}
           >
             <Link to="/" className={styles.brand}>
-              <span className={styles.mark} aria-hidden>
-                E
-              </span>
-              EnvArk
+              <Mark />
+              <Wordmark />
             </Link>
+            <OrgSwitcher org={org} />
             {visible.map((e, i) => (
               <NavItem
                 key={e.to}
@@ -233,11 +190,105 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
             ))}
           </nav>
           <div className={styles.main} data-page-content>
-            <ExpiryNotice org={org} />
             {children}
           </div>
         </div>
       </NavContext>
     </ShellContext>
   );
+}
+
+/** The frame of an organization's pages, with the menus the user sees there. */
+export function AppShell({ org, children }: { org: string; children: ReactNode }) {
+  const { data: meta } = useQuery(getMetaOptions());
+  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  // 密钥, 证书 and KMS show for whoever sees some project, its certificates or keys.
+  const { data: projects } = useQuery(listProjectsOptions({ path: { org } }));
+  const shown = visibleMenus(meta, access, projects);
+  const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
+
+  const base = `/o/${org}`;
+  const entries: NavEntry[] = [
+    {
+      to: `${base}/projects`,
+      label: tr('密钥'),
+      icon: KeyRound,
+      move: 'turn',
+      visible: shown.has('projects'),
+    },
+    {
+      to: `${base}/certs`,
+      label: tr('证书'),
+      icon: FileBadge,
+      visible: shown.has('certs'),
+      also: [`${base}/ca`],
+    },
+    { to: `${base}/kms`, label: 'KMS', icon: ShieldCheck, visible: shown.has('kms') },
+    {
+      to: `${base}/sync`,
+      label: tr('同步与轮换'),
+      icon: RefreshCw,
+      move: 'spin',
+      group: true,
+      visible: shown.has('sync'),
+    },
+    {
+      to: `${base}/approvals`,
+      label: tr('审批'),
+      icon: Stamp,
+      move: 'press',
+      visible: shown.has('approvals'),
+      count: approvals?.pending,
+      countLabel: tr('，{count} 条待审批', { count: approvals?.pending ?? 0 }),
+    },
+    {
+      to: `${base}/audit`,
+      label: tr('审计日志'),
+      icon: ScrollText,
+      move: 'unroll',
+      visible: shown.has('audit'),
+    },
+    {
+      to: `${base}/members`,
+      label: tr('成员与权限'),
+      icon: Users,
+      group: true,
+      visible: shown.has('members'),
+    },
+    {
+      to: `${base}/settings`,
+      label: tr('组织设置'),
+      icon: Building2,
+      visible: shown.has('settings'),
+    },
+    {
+      to: `${base}/instance`,
+      label: tr('实例设置'),
+      icon: Server,
+      visible: shown.has('instance'),
+    },
+  ];
+
+  return (
+    <Frame org={org} entries={entries}>
+      {children}
+    </Frame>
+  );
+}
+
+/** The frame of the user's own pages, which belong to no organization. */
+export function PersonalShell({ children }: { children: ReactNode }) {
+  const count = useMyInvitations().length;
+  const entries: NavEntry[] = [
+    {
+      to: '/',
+      label: tr('总览'),
+      icon: LayoutList,
+      visible: true,
+      count,
+      countLabel: tr('，{count} 个组织邀请', { count }),
+    },
+    { to: '/profile', label: tr('个人设置'), icon: UserRound, visible: true },
+  ];
+  return <Frame entries={entries}>{children}</Frame>;
 }

@@ -52,6 +52,9 @@ type Service struct {
 	Passkeys *Passkeys
 	// SSO is whether single sign-on can be offered (the public address is configured).
 	SSO bool
+	// PublicURL is the Web console address mailed links open, without a
+	// trailing slash; empty when not configured.
+	PublicURL string
 }
 
 // Register adds the operations to api.
@@ -110,10 +113,13 @@ func Register(api *httpapi.API, s *Service) {
 		OperationID: "getOrgAccess", Method: http.MethodGet, Path: "/orgs/{org}",
 		Summary: "The organization and the caller's permissions in it", Tags: []string{"orgs"}, Security: httpapi.SessionAuth,
 	}, s.orgAccess)
+	registerOrgs(api, s)
 	registerOrgSettings(api, s)
 	registerInstanceLimits(api, s)
 	registerPasskeys(api, s)
 	registerEmail(api, s)
+	registerLanguage(api, s)
+	registerRegistration(api, s)
 }
 
 // SessionCookieOutput sets or clears the session cookie.
@@ -492,6 +498,7 @@ type User struct {
 	TOTPEnabled     bool    `json:"totp_enabled"`
 	PasskeyEnabled  bool    `json:"passkey_enabled" doc:"At least one Passkey is bound"`
 	HasPassword     bool    `json:"has_password"`
+	Language        *string `json:"language,omitempty" enum:"en,zh-CN" doc:"The language of the console and of mails; absent until one is set"`
 	// IdP is the identity provider the user logs in with, when not a local account.
 	IdP *Provider `json:"idp,omitempty" doc:"The identity provider the user logs in with; absent for local accounts"`
 }
@@ -520,7 +527,7 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	out.Body.User = User{
 		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
 		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, PasskeyEnabled: passkeys > 0,
-		HasPassword: user.PasswordHash != nil,
+		HasPassword: user.PasswordHash != nil, Language: user.Language,
 	}
 	if user.IdpID != nil {
 		idp, err := s.DB.GetIdentityProvider(ctx, *user.IdpID)

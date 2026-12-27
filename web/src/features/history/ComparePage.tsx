@@ -3,9 +3,10 @@ import { useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Check, KeyRound, Layers, SearchX } from 'lucide-react';
 import { compareEnvironmentsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
-import { Button, EmptyState, EnvChip, FilterChip, Input, layout } from '@/ui';
+import { Button, EmptyState, EnvChip, FilterChip, layout, SearchInput } from '@/ui';
 import c from './ComparePage.module.css';
 import { FolderSelect } from './FolderSelect';
 import { matches } from './format';
@@ -51,11 +52,11 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
   if (isError) {
     body = <p className={layout.errorText}>{errorMessage(error)}</p>;
   } else if (data && envs.length === 0) {
-    body = <EmptyState icon={<Layers size={22} strokeWidth={2} />} title="暂无环境" />;
+    body = <EmptyState icon={<Layers size={22} strokeWidth={2} />} title={tr('暂无环境')} />;
   } else if (data && all.length === 0) {
-    body = <EmptyState icon={<KeyRound size={22} strokeWidth={2} />} title="暂无密钥" />;
+    body = <EmptyState icon={<KeyRound size={22} strokeWidth={2} />} title={tr('暂无密钥')} />;
   } else if (data && rows.length === 0) {
-    body = <EmptyState icon={<SearchX size={22} strokeWidth={2} />} title="暂无匹配的键名" />;
+    body = <EmptyState icon={<SearchX size={22} strokeWidth={2} />} title={tr('暂无匹配的键名')} />;
   } else if (data) {
     body = (
       <div className={s.scroll}>
@@ -68,14 +69,16 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">键名</th>
+              <th scope="col">{tr('键名')}</th>
               {envs.map((e) => {
                 const lacking = inScope.filter((r) => !r.present.includes(e.name)).length;
                 return (
                   <th key={e.name} scope="col">
                     <span className={c.envHead}>
                       <EnvChip pill name={e.name} color={e.color} protectedEnv={e.protected} />
-                      {lacking > 0 && <span className={c.lacking}>缺少 {lacking} 项</span>}
+                      {lacking > 0 && (
+                        <span className={c.lacking}>{tr('缺少 {lacking} 项', { lacking })}</span>
+                      )}
                     </span>
                   </th>
                 );
@@ -93,11 +96,17 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
                   {envs.map((e) =>
                     r.present.includes(e.name) ? (
                       <td key={e.name}>
-                        <Check size={16} strokeWidth={2.4} className={c.present} role="img" aria-label="有" />
+                        <Check
+                          size={16}
+                          strokeWidth={2.4}
+                          className={c.present}
+                          role="img"
+                          aria-label={tr('有')}
+                        />
                       </td>
                     ) : (
                       <td key={e.name} data-missing="">
-                        缺少
+                        <span className={c.missing}>{tr('缺少')}</span>
                       </td>
                     ),
                   )}
@@ -111,16 +120,16 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
   }
 
   return (
-    <section className={clsx(layout.island, s.panel)} aria-label="对比环境" data-surface>
+    <section className={clsx(layout.island, s.panel)} aria-label={tr('对比环境')} data-surface>
       <div className={s.toolbar}>
         <FolderSelect folders={folders} value={search.folder} onChange={(folder) => filter({ folder })} />
         <label className="sr-only" htmlFor="compare-q">
-          筛选键名
+          {tr('筛选键名')}
         </label>
-        <Input
+        <SearchInput
           id="compare-q"
           className={s.filter}
-          placeholder="筛选键名"
+          placeholder={tr('筛选键名')}
           autoComplete="off"
           value={search.q ?? ''}
           onChange={(e) => filter({ q: e.target.value })}
@@ -128,10 +137,10 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
         {data && (
           <>
             <FilterChip pressed={!search.missing} onClick={() => filter({ missing: undefined })}>
-              全部（{inScope.length}）
+              {tr('全部（{count}）', { count: inScope.length })}
             </FilterChip>
             <FilterChip pressed={Boolean(search.missing)} onClick={() => filter({ missing: true })}>
-              有缺失（{withMissing.length}）
+              {tr('有缺失（{count}）', { count: withMissing.length })}
             </FilterChip>
           </>
         )}
@@ -140,17 +149,15 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
           variant="secondary"
           onClick={() => navigate({ to: '/o/$org/projects/$project', params: { org, project } })}
         >
-          返回项目
+          {tr('返回项目')}
         </Button>
       </div>
       {body}
       {data && pages > 1 && (
         <div className={s.foot}>
-          <span className={s.pageInfo}>
-            第 {page} 页，共 {pages} 页
-          </span>
+          <span className={s.pageInfo}>{tr('第 {page} 页，共 {pages} 页', { page, pages })}</span>
           <Button size="sm" disabled={page <= 1} onClick={() => onSearch({ ...search, page: page - 1 })}>
-            上一页
+            {tr('上一页')}
           </Button>
           <Button
             variant="secondary"
@@ -158,7 +165,7 @@ export function ComparePage({ org, project, search, onSearch }: ComparePageProps
             disabled={page >= pages}
             onClick={() => onSearch({ ...search, page: page + 1 })}
           >
-            下一页
+            {tr('下一页')}
           </Button>
         </div>
       )}

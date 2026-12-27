@@ -2,11 +2,12 @@ package daemon
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
@@ -45,8 +46,8 @@ func (d *Daemon) certTarget(l *link, ce project.CertExport) (string, error) {
 // writeHosted writes the hosted certificates the binding names, each time
 // one has a new version. Every download is recorded in the audit log, so an
 // unchanged certificate is not downloaded again.
-func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *project.Config, text map[string]string) ([]string, error) {
-	var notices []string
+func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *project.Config, text map[string]string) ([]i18n.Text, error) {
+	var notices []i18n.Text
 	written := map[string]hostedWritten{}
 	l.mu.Lock()
 	prev := l.hosted
@@ -60,7 +61,7 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 		if ce.PasswordKey != "" {
 			v, ok := text[ce.PasswordKey]
 			if !ok {
-				return nil, fmt.Errorf(".envark.yaml 中证书 %s 的 password_key %s 不在 %s/%s 环境中，或不是可以读取的文本值", ce.Cert, ce.PasswordKey, cfg.Project, cfg.Environment)
+				return nil, i18n.Errorf("password_key %[2]s of certificate %[1]s in .envark.yaml is not in environment %[3]s/%[4]s or is not a text value you can read", ".envark.yaml 中证书 %s 的 password_key %s 不在 %s/%s 环境中，或不是可以读取的文本值", ce.Cert, ce.PasswordKey, cfg.Project, cfg.Environment)
 			}
 			password = v
 		}
@@ -88,7 +89,7 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 			return nil, certFailed(err, ce, cfg)
 		}
 		if err := d.Store.Write(filepath.Join(l.id, hostedDir, filepath.Base(file)), out.Content); err != nil {
-			return nil, fmt.Errorf("写入托管证书 %s 失败：%v", ce.Cert, err)
+			return nil, i18n.Errorf("writing hosted certificate %s failed: %v", "写入托管证书 %s 失败：%v", ce.Cert, err)
 		}
 		w = hostedWritten{version: cur.Current.Version, password: password, keyless: !out.PrivateKey}
 		written[id] = w
@@ -110,19 +111,19 @@ func (d *Daemon) writeHosted(ctx context.Context, l *link, c *api.Client, cfg *p
 func certFailed(err error, ce project.CertExport, cfg *project.Config) error {
 	switch api.Code(err) {
 	case "not_found":
-		return fmt.Errorf("找不到项目 %s 中的托管证书 %s，或没有查看权限：检查 .envark.yaml 的 certs", cfg.Project, ce.Cert)
+		return i18n.Errorf("project %s has no hosted certificate %s, or you don't have permission to view it: check certs in .envark.yaml", "找不到项目 %s 中的托管证书 %s，或没有查看权限：检查 .envark.yaml 的 certs", cfg.Project, ce.Cert)
 	case "forbidden":
-		return fmt.Errorf("没有下载托管证书 %s 的权限", ce.Cert)
+		return i18n.Errorf("you don't have permission to download hosted certificate %s", "没有下载托管证书 %s 的权限", ce.Cert)
 	case "format_unavailable":
-		return fmt.Errorf("托管证书 %s 不能导出为 %s：只有私钥的证书只能导出为 pem 或 base64", ce.Cert, ce.FormatOrDefault())
+		return i18n.Errorf("hosted certificate %s can't be exported as %s: a private key without a certificate can only be exported as pem or base64", "托管证书 %s 不能导出为 %s：只有私钥的证书只能导出为 pem 或 base64", ce.Cert, ce.FormatOrDefault())
 	case "export_password_required":
-		return fmt.Errorf("托管证书 %s 导出为 %s 需要导出密码：在 .envark.yaml 中用 password_key 写明存放密码的键", ce.Cert, ce.FormatOrDefault())
+		return i18n.Errorf("exporting hosted certificate %s as %s needs a password: name the secret that holds it with password_key in .envark.yaml", "托管证书 %s 导出为 %s 需要导出密码：在 .envark.yaml 中用 password_key 写明存放密码的键", ce.Cert, ce.FormatOrDefault())
 	case "export_password_too_short":
-		return fmt.Errorf("托管证书 %s 的导出密码至少 6 位：%s 的值太短", ce.Cert, ce.PasswordKey)
+		return i18n.Errorf("the export password of hosted certificate %s must be at least 6 characters: the value of %s is too short", "托管证书 %s 的导出密码至少 6 位：%s 的值太短", ce.Cert, ce.PasswordKey)
 	case "export_password_invalid":
-		return fmt.Errorf("托管证书 %s 的导出密码不能包含非 ASCII 字符：检查 %s 的值", ce.Cert, ce.PasswordKey)
+		return i18n.Errorf("the export password of hosted certificate %s can only contain ASCII characters: check the value of %s", "托管证书 %s 的导出密码不能包含非 ASCII 字符：检查 %s 的值", ce.Cert, ce.PasswordKey)
 	}
-	return fmt.Errorf("下载托管证书 %s 失败：%s", ce.Cert, usererr.Server(err, nil).Error())
+	return i18n.Errorf("downloading hosted certificate %s failed: %v", "下载托管证书 %s 失败：%v", ce.Cert, usererr.Server(err, nil))
 }
 
 // wipeLostCert wipes a hosted certificate the credentials may no longer
@@ -142,8 +143,8 @@ func (d *Daemon) wipeLostCert(l *link, file string, err error) {
 	}
 }
 
-func keylessNotice(ce project.CertExport) string {
-	return fmt.Sprintf("%s 只包含证书 %s：没有「下载私钥」权限，或证书没有私钥", ce.Path, ce.Cert)
+func keylessNotice(ce project.CertExport) i18n.Text {
+	return i18n.Textf("%s contains only certificate %s: you don't have the “Download private key” permission, or it has no private key", "%s 只包含证书 %s：没有「下载私钥」权限，或证书没有私钥", ce.Path, ce.Cert)
 }
 
 // hostedLoop kicks a link whose hosted certificate has a new version.

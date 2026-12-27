@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { createProjectMutation, listProjectsQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import type { NewEnvironment } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { useFlipChips } from '@/lib/flip';
 import {
@@ -18,10 +19,13 @@ import {
   Dialog,
   defaultEnvColor,
   envClass,
+  envColors,
   Field,
   fieldStyles,
   Input,
   layout,
+  Menu,
+  MenuItem,
   useToast,
 } from '@/ui';
 import styles from './NewProjectDialog.module.css';
@@ -31,14 +35,14 @@ const namePattern = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_ENVIRONMENTS = 20;
 
 const schema = z.object({
-  title: z.string().trim().min(1, '项目名称不能为空').max(64, '项目名称最多 64 个字符'),
+  title: z.string().trim().min(1, tr('项目名称不能为空')).max(64, tr('项目名称最多 64 个字符')),
   name: z
     .string()
     .trim()
-    .min(1, '标识符不能为空')
-    .max(63, '标识符最多 63 个字符')
+    .min(1, tr('标识符不能为空'))
+    .max(63, tr('标识符最多 63 个字符'))
     .regex(namePattern, NAME_RULE),
-  description: z.string().trim().max(500, '说明最多 500 个字符'),
+  description: z.string().trim().max(500, tr('说明最多 500 个字符')),
 });
 
 type FormValues = z.input<typeof schema>;
@@ -98,7 +102,7 @@ export function NewProjectDialog({
     onSuccess: (project) => {
       void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
       close();
-      toast(`已新建项目 ${project.display_name || project.name}`);
+      toast(tr('已新建项目 {displayName}', { displayName: project.display_name || project.name }));
       void navigate({ to: '/o/$org/projects/$project', params: { org, project: project.name } });
     },
   });
@@ -116,8 +120,8 @@ export function NewProjectDialog({
   /** Why a typed environment name cannot be added, if it cannot. */
   function envProblem(name: string, list: NewEnvironment[]): string | undefined {
     if (!namePattern.test(name) || name.length > 63) return NAME_RULE;
-    if (list.some((e) => e.name === name)) return `环境 ${name} 已存在`;
-    if (list.length >= MAX_ENVIRONMENTS) return `最多 ${MAX_ENVIRONMENTS} 个环境`;
+    if (list.some((e) => e.name === name)) return tr('环境 {name} 已存在', { name });
+    if (list.length >= MAX_ENVIRONMENTS) return tr('最多 {max} 个环境', { max: MAX_ENVIRONMENTS });
     return undefined;
   }
 
@@ -151,12 +155,15 @@ export function NewProjectDialog({
     });
   });
 
+  // The identifier shown follows the name for as long as nobody types their own.
+  const filled = !typedIdentifier && form.watch('name') !== '';
   const err = create.error;
   const titleError = form.formState.errors.title?.message ?? fieldMessage(err, 'body.display_name');
   const nameTaken =
     err instanceof ApiError && err.fields.some((f) => f.location === 'body.name' && f.code === 'name_taken');
   const nameError =
-    form.formState.errors.name?.message ?? (nameTaken ? '标识符已被占用' : fieldMessage(err, 'body.name'));
+    form.formState.errors.name?.message ??
+    (nameTaken ? tr('标识符已被占用') : fieldMessage(err, 'body.name'));
   const descError = form.formState.errors.description?.message ?? fieldMessage(err, 'body.description');
   const envServerError =
     err instanceof ApiError
@@ -170,14 +177,14 @@ export function NewProjectDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="新建项目"
+      title={tr('新建项目')}
       width={480}
       onSubmit={() => void submit()}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
@@ -188,7 +195,7 @@ export function NewProjectDialog({
             {formError}
           </p>
         )}
-        <Field label="项目名称" error={titleError}>
+        <Field label={tr('项目名称')} error={titleError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -210,26 +217,29 @@ export function NewProjectDialog({
             />
           )}
         </Field>
-        <Field label="项目标识符" hint={NAME_RULE} error={nameError}>
+        <Field label={tr('项目标识符')} hint={NAME_RULE} error={nameError}>
           {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              size="lg"
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('name', {
-                onChange: (e) => {
-                  create.reset();
-                  setTypedIdentifier(e.target.value !== '');
-                },
-              })}
-            />
+            <span className={styles.identifier}>
+              <Input
+                id={id}
+                size="lg"
+                mono
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('name', {
+                  onChange: (e) => {
+                    create.reset();
+                    setTypedIdentifier(e.target.value !== '');
+                  },
+                })}
+              />
+              {filled && <span className={styles.filled}>{tr('自动填写')}</span>}
+            </span>
           )}
         </Field>
-        <Field label="说明" error={descError}>
+        <Field label={tr('说明')} error={descError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -242,15 +252,38 @@ export function NewProjectDialog({
           )}
         </Field>
         <fieldset className={clsx(fieldStyles.field, styles.fieldset)}>
-          <legend className={clsx(fieldStyles.label, styles.legend)}>初始环境</legend>
+          <legend className={clsx(fieldStyles.label, styles.legend)}>{tr('初始环境')}</legend>
           <div ref={envList} className={styles.envs}>
             {envs.map((e) => (
               <span key={e.name} className={clsx(styles.env, envClass(e.color))} data-flip={e.name}>
-                {e.name}
+                <Menu
+                  trigger={
+                    <button
+                      type="button"
+                      className={styles.color}
+                      aria-label={tr('{name} 的颜色', { name: e.name })}
+                    >
+                      {e.name}
+                    </button>
+                  }
+                >
+                  {envColors.map((c) => (
+                    <MenuItem
+                      key={c.color}
+                      current={c.color === e.color}
+                      icon={<span className={clsx(styles.swatch, envClass(c.color))} aria-hidden />}
+                      onClick={() =>
+                        setEnvs(envs.map((x) => (x.name === e.name ? { ...x, color: c.color } : x)))
+                      }
+                    >
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </Menu>
                 <button
                   type="button"
                   className={styles.remove}
-                  aria-label={`移除 ${e.name}`}
+                  aria-label={tr('移除 {username}', { username: e.name })}
                   onClick={() => setEnvs(envs.filter((x) => x.name !== e.name))}
                 >
                   <X size={12} strokeWidth={2.6} aria-hidden />
@@ -263,8 +296,8 @@ export function NewProjectDialog({
                 data-flip="+add"
                 autoComplete="off"
                 spellCheck={false}
-                aria-label="环境名称"
-                placeholder="环境名称"
+                aria-label={tr('环境名称')}
+                placeholder={tr('环境名称')}
                 invalid={Boolean(envError)}
                 value={draft}
                 onChange={(e) => {

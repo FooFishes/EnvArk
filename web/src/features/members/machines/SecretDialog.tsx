@@ -2,26 +2,19 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import type { AppRole } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
-import { Button, buttonClass, Dialog, layout, useToast } from '@/ui';
+import { Button, buttonClass, CopyButton, copyText, Dialog, layout, REVEAL_FOR, RevealButton } from '@/ui';
 import { useMembersAccess } from '../access';
 import { longDate } from '../ui';
 import styles from './Machines.module.css';
 
-/** A shown Secret goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
-
 function useCopy() {
-  const toast = useToast();
   const [error, setError] = useState<string>();
   const copy = async (text: string) => {
-    setError(undefined);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('已复制');
-    } catch {
-      setError('无法写入剪贴板');
-    }
+    const ok = await copyText(text);
+    setError(ok ? undefined : tr('无法写入剪贴板'));
+    return ok;
   };
   return { copy, error };
 }
@@ -51,7 +44,7 @@ export function SecretDialog({
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -78,11 +71,11 @@ export function SecretDialog({
               search={{ subject_type: 'machine', subject: approle.id }}
               className={buttonClass({ variant: 'secondary', size: 'lg' })}
             >
-              新建路径策略
+              {tr('新建路径策略')}
             </Link>
           )}
           <Button variant="primary" size="lg" onClick={onClose}>
-            关闭
+            {tr('关闭')}
           </Button>
         </>
       }
@@ -92,9 +85,7 @@ export function SecretDialog({
           <span className={styles.credentialLabel}>Client ID</span>
           <span className={styles.credentialValue}>{approle.client_id}</span>
           <span className={styles.credentialActions}>
-            <Button size="sm" aria-label="复制 Client ID" onClick={() => void copy(approle.client_id)}>
-              复制
-            </Button>
+            <CopyButton size="sm" aria-label={tr('复制 Client ID')} onCopy={() => copy(approle.client_id)} />
           </span>
         </div>
         <div className={styles.credential}>
@@ -105,19 +96,16 @@ export function SecretDialog({
             <Dots className={styles.credentialValue} />
           )}
           <span className={styles.credentialActions}>
-            <Button
+            <RevealButton
               size="sm"
-              aria-label={shown ? '隐藏 Secret' : '显示 Secret'}
+              shown={shown}
+              aria-label={shown ? tr('隐藏 Secret') : tr('显示 Secret')}
               onClick={() => setShown(!shown)}
-            >
-              {shown ? '隐藏' : '显示'}
-            </Button>
-            <Button size="sm" aria-label="复制 Secret" onClick={() => void copy(secret)}>
-              复制
-            </Button>
+            />
+            <CopyButton size="sm" aria-label={tr('复制 Secret')} onCopy={() => copy(secret)} />
           </span>
         </div>
-        <p className={styles.once}>关闭后无法再次查看 Secret</p>
+        <p className={styles.once}>{tr('关闭后无法再次查看 Secret')}</p>
         {error && (
           <p role="alert" className={layout.errorText}>
             {error}
@@ -125,14 +113,14 @@ export function SecretDialog({
         )}
       </div>
       <dl className={styles.attrs}>
-        <dt>IP 白名单</dt>
-        <dd className={styles.mono}>{approle.ip_allowlist.join('、')}</dd>
-        <dt>有效期至</dt>
+        <dt>{tr('IP 白名单')}</dt>
+        <dd className={styles.mono}>{approle.ip_allowlist.join(tr('、'))}</dd>
+        <dt>{tr('有效期至')}</dt>
         <dd>{longDate(approle.expires_at)}</dd>
-        <dt>最大续期次数</dt>
-        <dd>{approle.max_renewals} 次</dd>
-        <dt>路径策略</dt>
-        <dd>{approle.policy_count > 0 ? `${approle.policy_count} 条` : EMPTY}</dd>
+        <dt>{tr('最大续期次数')}</dt>
+        <dd>{tr('{plain} 次', { plain: approle.max_renewals })}</dd>
+        <dt>{tr('路径策略')}</dt>
+        <dd>{approle.policy_count > 0 ? tr('{plain} 条', { plain: approle.policy_count }) : EMPTY}</dd>
       </dl>
     </Dialog>
   );

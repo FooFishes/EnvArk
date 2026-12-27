@@ -51,14 +51,24 @@ export async function readSnapshot(file: Blob): Promise<SnapshotInfo> {
   }
 }
 
+/** The labels of a recovery kit, in each language the server writes one in (internal/instance). */
+const FINGERPRINT = ['Instance fingerprint', '实例指纹'];
+const CODE = ['Root key recovery code', '根密钥恢复码'];
+
+/** What follows one of the labels at the start of a line. */
+function after(line: string, labels: string[]): string | undefined {
+  const label = labels.find((l) => line.startsWith(l));
+  return label && line.slice(label.length).trim();
+}
+
 /** The instance fingerprint printed on a recovery kit, or undefined when it is not one. */
 export function kitFingerprint(text: string): string | undefined {
   let fingerprint: string | undefined;
   let code = false;
   for (const raw of text.split('\n')) {
     const line = raw.trim();
-    if (line.startsWith('实例指纹')) fingerprint = line.slice('实例指纹'.length).trim();
-    else if (line.startsWith('根密钥恢复码')) code = line.slice('根密钥恢复码'.length).trim() !== '';
+    fingerprint ??= after(line, FINGERPRINT);
+    code ||= Boolean(after(line, CODE));
   }
   return fingerprint?.startsWith('SHA256:') && code ? fingerprint : undefined;
 }

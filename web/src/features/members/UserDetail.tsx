@@ -15,13 +15,26 @@ import {
   revokeRoleMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant, MemberSummary, PolicyGrant, RolesOutputBody } from '@/api/gen/types.gen';
+import { tr, trNode } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
-import { Button, buttonClass, ConfirmDialog, FilterChip, layout, Menu, MenuItem, Tag, useToast } from '@/ui';
+import {
+  Button,
+  buttonClass,
+  ConfirmDialog,
+  FilterChip,
+  identityProduct,
+  layout,
+  Menu,
+  MenuItem,
+  ProductName,
+  Tag,
+  useToast,
+} from '@/ui';
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { EmailRow } from './EmailDialog';
 import { memberError } from './errors';
 import { hasOtherLogin, LoginMethodDialog, useLoginOptions, useMayChangeLogin } from './LoginMethodDialog';
-import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName, sentence } from './labels';
+import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName } from './labels';
 import styles from './Members.module.css';
 import { visibleMenus } from './menus';
 import { permissionSummary } from './permissions';
@@ -82,10 +95,12 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const instanceAdmin = m.roles.some((g) => g.role.id === 'instance_admin');
   const canManage =
     access.users === 'edit' && !data.is_self && (!instanceAdmin || Boolean(me?.user.is_instance_admin));
-  const loginOptions = useLoginOptions(canManage);
+  // An account of several organizations is not one organization's to change.
+  const canChangeAccount = canManage && (!m.shared || Boolean(me?.user.is_instance_admin));
+  const loginOptions = useLoginOptions(canChangeAccount);
   // An organization administrator's login method is changed only by another one.
-  const mayChangeLogin = useMayChangeLogin(org, m, canManage);
-  const canChangeLogin = canManage && mayChangeLogin && hasOtherLogin(m, loginOptions);
+  const mayChangeLogin = useMayChangeLogin(org, m, canChangeAccount);
+  const canChangeLogin = canChangeAccount && mayChangeLogin && hasOtherLogin(m, loginOptions);
 
   const roleRows = m.roles.filter((g) => source === 'all' || (source === 'self' ? !g.via : Boolean(g.via)));
   const policyRows = data.policies.filter(
@@ -98,53 +113,57 @@ export function UserDetail({ org, username }: { org: string; username: string })
 
   return (
     <div className={d.layout}>
-      <section className={clsx(layout.island, d.info)} aria-label="用户信息" data-surface>
+      <section className={clsx(layout.island, d.info)} aria-label={tr('用户信息')} data-surface>
         <div className={d.head}>
           <Avatar name={m.username} large muted={m.disabled} />
           <div className={d.headText}>
             <h2 className={d.title}>{m.username}</h2>
             {(m.email || m.display_name) && <span className={styles.meta}>{m.email || m.display_name}</span>}
           </div>
-          {m.disabled ? <Tag variant="weak">已停用</Tag> : <Tag>正常</Tag>}
+          {m.disabled ? <Tag variant="weak">{tr('已停用')}</Tag> : <Tag>{tr('正常')}</Tag>}
         </div>
-
         <dl className={d.attrs}>
-          <EmailRow org={org} member={m} canEdit={canManage} />
-          <dt>登录方式</dt>
+          <EmailRow org={org} member={m} canEdit={canChangeAccount} />
+          <dt>{tr('登录方式')}</dt>
           <dd className={d.withAction}>
-            <span className={m.login_method === 'none' ? styles.none : undefined}>{loginMethodText(m)}</span>
+            <span className={m.login_method === 'none' ? styles.none : undefined}>
+              <ProductName product={identityProduct(m.idp?.name)}>{loginMethodText(m)}</ProductName>
+            </span>
             {canChangeLogin && (
               <Button
                 size="sm"
                 variant="link"
-                aria-label="更换登录方式"
+                aria-label={tr('更换登录方式')}
                 onClick={() => setChangingLogin(true)}
               >
-                更换
+                {tr('更换')}
               </Button>
             )}
           </dd>
-          <dt>两步验证</dt>
-          <dd className={m.mfa.length ? undefined : styles.none}>{mfaText(m.mfa) ?? '未绑定'}</dd>
-          <dt>加入时间</dt>
+          <dt>{tr('两步验证||short')}</dt>
+          <dd className={m.mfa.length ? undefined : styles.none}>{mfaText(m.mfa) ?? tr('未绑定')}</dd>
+          <dt>{tr('加入时间')}</dt>
           <dd>{longDate(m.joined_at)}</dd>
-          <dt>最近登录</dt>
+          <dt>{tr('最近登录')}</dt>
           <dd className={m.last_login_at ? undefined : styles.none}>{relativeTime(m.last_login_at)}</dd>
         </dl>
-
+        {canManage && !canChangeAccount && (
+          <p className={styles.meta}>
+            {tr('该账号还属于其他组织，邮箱与登录方式只能由本人或实例管理员修改。')}
+          </p>
+        )}
         {sectionError && (
           <p role="alert" className={styles.error}>
             {sectionError}
           </p>
         )}
-
         <div className={d.section}>
           <SectionHead
-            label="身份"
+            label={tr('身份')}
             action={
               access.roles === 'edit' &&
               roleChoices.length > 0 && (
-                <Menu align="end" trigger={<Button size="sm">授予身份</Button>}>
+                <Menu align="end" trigger={<Button size="sm">{tr('授予身份')}</Button>}>
                   {roleChoices.map((r) => (
                     <MenuItem
                       key={r.id}
@@ -152,7 +171,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
                         resetActions();
                         grant.mutate(
                           { path: { org }, body: { role: r.id, subject_type: 'user', subject_id: m.id } },
-                          { onSuccess: () => toast(`已授予身份 ${r.name}`) },
+                          { onSuccess: () => toast(tr('已授予身份 {name}', { name: r.name })) },
                         );
                       }}
                     >
@@ -169,31 +188,38 @@ export function UserDetail({ org, username }: { org: string; username: string })
               <span className={styles.meta}>
                 {g.via ? (
                   <>
-                    来自{' '}
-                    <GroupLink org={org} id={g.via.id} name={g.via.name} canOpen={access.groups !== 'none'} />
+                    {trNode('来自 {group}', {
+                      group: (
+                        <GroupLink
+                          org={org}
+                          id={g.via.id}
+                          name={g.via.name}
+                          canOpen={access.groups !== 'none'}
+                        />
+                      ),
+                    })}
                   </>
                 ) : (
-                  '用户自身'
+                  tr('用户自身')
                 )}
               </span>
               <span className={d.rowAction}>
                 {access.roles === 'edit' && g.binding_id && !g.via && (
                   <Button size="sm" variant="dangerText" onClick={() => setRevoking(g)}>
-                    收回
+                    {tr('收回')}
                   </Button>
                 )}
               </span>
             </div>
           ))}
         </div>
-
         <div className={d.section}>
           <SectionHead
-            label="所属用户组"
+            label={tr('所属用户组')}
             action={
               access.groups === 'edit' &&
               groupChoices.length > 0 && (
-                <Menu align="end" trigger={<Button size="sm">加入用户组</Button>}>
+                <Menu align="end" trigger={<Button size="sm">{tr('加入用户组')}</Button>}>
                   {groupChoices.map((g) => (
                     <MenuItem
                       key={g.id}
@@ -201,7 +227,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
                         resetActions();
                         join.mutate(
                           { path: { org, group: g.id }, body: { user: m.username } },
-                          { onSuccess: () => toast(`已加入用户组 ${g.name}`) },
+                          { onSuccess: () => toast(tr('已加入用户组 {name}', { name: g.name })) },
                         );
                       }}
                     >
@@ -216,7 +242,9 @@ export function UserDetail({ org, username }: { org: string; username: string })
           {data.groups.map((g) => (
             <div key={g.id} className={d.row}>
               <GroupLink org={org} id={g.id} name={g.name} canOpen={access.groups !== 'none'} strong />
-              <span className={styles.meta}>{g.member_count} 名成员</span>
+              <span className={styles.meta}>
+                {tr('{memberCount} 名成员', { memberCount: g.member_count })}
+              </span>
               <span className={d.rowAction}>
                 {access.groups === 'edit' && (
                   <Button
@@ -226,18 +254,17 @@ export function UserDetail({ org, username }: { org: string; username: string })
                       resetActions();
                       leave.mutate(
                         { path: { org, group: g.id, user: m.username } },
-                        { onSuccess: () => toast(`已移出用户组 ${g.name}`) },
+                        { onSuccess: () => toast(tr('已移出用户组 {name}', { name: g.name })) },
                       );
                     }}
                   >
-                    移出
+                    {tr('移出')}
                   </Button>
                 )}
               </span>
             </div>
           ))}
         </div>
-
         {access.users === 'edit' && !data.is_self && (
           <div className={d.foot}>
             <span className={layout.spacer} />
@@ -250,57 +277,60 @@ export function UserDetail({ org, username }: { org: string; username: string })
                   resetActions();
                   enable.mutate(
                     { path: { org, user: m.username } },
-                    { onSuccess: () => toast(`已启用用户 ${m.username}`) },
+                    { onSuccess: () => toast(tr('已启用用户 {username}', { username: m.username })) },
                   );
                 }}
               >
-                启用用户
+                {tr('启用用户')}
               </Button>
             ) : (
               canManage && (
                 <Button variant="dangerText" size="lg" onClick={() => setDisabling(true)}>
-                  停用用户
+                  {tr('停用用户')}
                 </Button>
               )
             )}
           </div>
         )}
       </section>
-
       <section className={clsx(layout.island, d.effective)} aria-labelledby={effectiveId}>
         <div className={d.effectiveHead}>
           <h2 id={effectiveId} className={d.title}>
-            生效权限
+            {tr('生效权限')}
           </h2>
           <span className={styles.meta}>
-            {m.roles.length} 个身份，{data.policies.length} 条路径策略
+            {tr('{roles} 个身份，{policies} 条路径策略', {
+              roles: m.roles.length,
+              policies: data.policies.length,
+            })}
           </span>
           <span className={layout.spacer} />
           <FilterChip pressed={source === 'all'} onClick={() => setSource('all')}>
-            全部（{m.roles.length + data.policies.length}）
+            {tr('全部（{count}）', { count: m.roles.length + data.policies.length })}
           </FilterChip>
           <FilterChip pressed={source === 'self'} onClick={() => setSource('self')}>
-            用户自身（{selfCount}）
+            {tr('用户自身（{selfCount}）', { selfCount })}
           </FilterChip>
           <FilterChip pressed={source === 'group'} onClick={() => setSource('group')}>
-            来自用户组（{groupCount}）
+            {tr('来自用户组（{groupCount}）', { groupCount })}
           </FilterChip>
         </div>
-
         <div className={d.block}>
-          <h3 className={clsx(layout.sectionLabel, d.blockLabel)}>身份（{roleRows.length}）</h3>
+          <h3 className={clsx(layout.sectionLabel, d.blockLabel)}>
+            {tr('身份（{count}）', { count: roleRows.length })}
+          </h3>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
                   <th scope="col" className={styles.w36}>
-                    名称
+                    {tr('名称')}
                   </th>
                   <th scope="col" className={styles.w40}>
-                    可查看与可修改的设置项
+                    {tr('可查看与可修改的设置项')}
                   </th>
                   <th scope="col" className={styles.w24}>
-                    来源
+                    {tr('来源')}
                   </th>
                 </tr>
               </thead>
@@ -332,24 +362,25 @@ export function UserDetail({ org, username }: { org: string; username: string })
             </table>
           </div>
         </div>
-
         <div className={d.block}>
-          <h3 className={clsx(layout.sectionLabel, d.blockLabel)}>路径策略（{policyRows.length}）</h3>
+          <h3 className={clsx(layout.sectionLabel, d.blockLabel)}>
+            {tr('路径策略（{count}）', { count: policyRows.length })}
+          </h3>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
                   <th scope="col" className={styles.w16}>
-                    项目
+                    {tr('项目')}
                   </th>
                   <th scope="col" className={styles.w20}>
-                    授权范围
+                    {tr('授权范围')}
                   </th>
                   <th scope="col" className={styles.w40}>
-                    动作权限
+                    {tr('动作权限')}
                   </th>
                   <th scope="col" className={styles.w24}>
-                    来源
+                    {tr('来源')}
                   </th>
                 </tr>
               </thead>
@@ -374,20 +405,18 @@ export function UserDetail({ org, username }: { org: string; username: string })
             </table>
           </div>
         </div>
-
         <div className={d.menus}>
-          <h3 className={layout.sectionLabel}>Web 控制台中可见的菜单</h3>
+          <h3 className={layout.sectionLabel}>{tr('Web 控制台中可见的菜单')}</h3>
           <div className={styles.tags}>
             {menus.map((x) => (
               <Tag key={x.label}>
                 {x.label}
-                {x.readOnly && <span className={styles.chipKind}>只读</span>}
+                {x.readOnly && <span className={styles.chipKind}>{tr('只读')}</span>}
               </Tag>
             ))}
             {menus.length === 0 && <span className={styles.none}>{EMPTY}</span>}
           </div>
         </div>
-
         {access.policies === 'edit' && (
           <div className={d.effectiveFoot}>
             <span className={layout.spacer} />
@@ -397,12 +426,11 @@ export function UserDetail({ org, username }: { org: string; username: string })
               search={{ subject_type: 'user', subject: m.id }}
               className={buttonClass({ variant: 'secondary' })}
             >
-              新建路径策略
+              {tr('新建路径策略')}
             </Link>
           </div>
         )}
       </section>
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {
@@ -411,9 +439,9 @@ export function UserDetail({ org, username }: { org: string; username: string })
             revoke.reset();
           }
         }}
-        title={revoking ? `收回身份 ${roleName(revoking.role)}？` : ''}
-        description={sentence(m.username, '将失去该身份的设置权限')}
-        confirmLabel="收回"
+        title={revoking ? tr('收回身份 {role}？', { role: roleName(revoking.role) }) : ''}
+        description={tr('{name}将失去该身份的设置权限', { name: m.username })}
+        confirmLabel={tr('收回')}
         danger
         pending={revoke.isPending}
         error={memberError(revoke.error)}
@@ -425,13 +453,12 @@ export function UserDetail({ org, username }: { org: string; username: string })
             {
               onSuccess: () => {
                 setRevoking(null);
-                toast(`已收回身份 ${name}`);
+                toast(tr('已收回身份 {name}', { name }));
               },
             },
           );
         }}
       />
-
       <ConfirmDialog
         open={disabling}
         onOpenChange={(o) => {
@@ -440,9 +467,17 @@ export function UserDetail({ org, username }: { org: string; username: string })
             disable.reset();
           }
         }}
-        title={`停用用户 ${m.username}？`}
-        description={sentence(m.username, '将无法登录，已登录的会话立即失效；身份、用户组与路径策略保留。')}
-        confirmLabel="停用用户"
+        title={tr('停用用户 {username}？', { username: m.username })}
+        description={
+          m.shared
+            ? tr('{user}将无法进入本组织，在其他组织中不受影响；身份、用户组与路径策略保留。', {
+                user: m.username,
+              })
+            : tr('{user}将无法登录，已登录的会话立即失效；身份、用户组与路径策略保留。', {
+                user: m.username,
+              })
+        }
+        confirmLabel={tr('停用用户')}
         danger
         pending={disable.isPending}
         error={memberError(disable.error)}
@@ -452,14 +487,13 @@ export function UserDetail({ org, username }: { org: string; username: string })
             {
               onSuccess: () => {
                 setDisabling(false);
-                toast(`已停用用户 ${m.username}`);
+                toast(tr('已停用用户 {username}', { username: m.username }));
               },
             },
           )
         }
       />
-
-      {canManage && (
+      {canChangeAccount && (
         <LoginMethodDialog org={org} member={m} open={changingLogin} onOpenChange={setChangingLogin} />
       )}
     </div>
@@ -526,10 +560,12 @@ function SourceCell({
   via?: { id: string; name: string };
   canOpen: boolean;
 }) {
-  if (!via) return <>用户自身</>;
+  if (!via) return <>{tr('用户自身')}</>;
   return (
     <>
-      用户组 <GroupLink org={org} id={via.id} name={via.name} canOpen={canOpen} strong />
+      {trNode('用户组 {group}', {
+        group: <GroupLink org={org} id={via.id} name={via.name} canOpen={canOpen} strong />,
+      })}
     </>
   );
 }
@@ -565,7 +601,7 @@ function PolicyRow({
 
 /** How a user logs in: 本地账号, Authentik 单点登录, or nothing left after the provider was removed. */
 function loginMethodText(m: MemberSummary): string {
-  if (m.login_method === 'sso') return `${m.idp?.name ?? ''} 单点登录`;
-  if (m.login_method === 'none') return '无（身份提供方已移除）';
-  return '本地账号';
+  if (m.login_method === 'sso') return tr('{name} 单点登录', { name: m.idp?.name ?? '' });
+  if (m.login_method === 'none') return tr('无（身份提供方已移除）');
+  return tr('本地账号');
 }

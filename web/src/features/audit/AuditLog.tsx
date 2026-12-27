@@ -22,9 +22,10 @@ import {
   listInstanceAuditEvents,
 } from '@/api/gen/sdk.gen';
 import type { EventView, ExportAuditEventsData, ListAuditEventsData } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTimeSeconds, EMPTY } from '@/lib/format';
-import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Tag } from '@/ui';
+import { Button, IconButton, Input, layout, Menu, MenuItem, MenuSeparator, Reveal, Tag } from '@/ui';
 import styles from './AuditLog.module.css';
 import {
   actionLabel,
@@ -80,7 +81,7 @@ function exportEvents(scope: AuditScope, query: NonNullable<ExportAuditEventsDat
 /** 审计日志: filter, read and export the organization's audit events, in an island of its own. */
 export function AuditLog({ org, ...rest }: Omit<AuditEventsProps, 'scope'> & { org: string }) {
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="审计日志" data-surface>
+    <section className={`${layout.island} ${styles.island}`} aria-label={tr('审计日志')} data-surface>
       <AuditEvents scope={{ kind: 'org', org }} {...rest} />
     </section>
   );
@@ -136,30 +137,30 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
 
   return (
     <>
-      <search className={styles.filters} aria-label="筛选日志">
+      <search className={styles.filters} aria-label={tr('筛选日志')}>
         <TextFilter
-          label="操作人"
-          placeholder="操作人"
+          label={tr('操作人')}
+          placeholder={tr('操作人')}
           value={search.actor ?? ''}
           className={styles.actor}
           onCommit={(v) => onSearchChange({ actor: v || undefined })}
         />
         <TextFilter
-          label="资源"
-          placeholder="资源路径或名称"
+          label={tr('资源')}
+          placeholder={tr('资源路径或名称')}
           value={search.resource ?? ''}
           className={styles.resourceInput}
           onCommit={(v) => onSearchChange({ resource: v || undefined })}
         />
         <Menu
           trigger={
-            <SelectButton label="操作类型">
-              {search.action ? actionLabel(search.action) : '全部操作类型'}
+            <SelectButton label={tr('操作类型')}>
+              {search.action ? actionLabel(search.action) : tr('全部操作类型')}
             </SelectButton>
           }
         >
           <MenuItem current={!search.action} onClick={() => onSearchChange({ action: undefined })}>
-            全部操作类型
+            {tr('全部操作类型')}
           </MenuItem>
           <MenuSeparator />
           {(query.data?.actions ?? []).map((a) => (
@@ -170,7 +171,10 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
         </Menu>
         <Menu
           trigger={
-            <SelectButton label="时间范围" icon={<CalendarRange size={15} strokeWidth={2.2} aria-hidden />}>
+            <SelectButton
+              label={tr('时间范围')}
+              icon={<CalendarRange size={15} strokeWidth={2.2} aria-hidden />}
+            >
               {resolved.label}
             </SelectButton>
           }
@@ -202,20 +206,20 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
               })
             }
           >
-            自定义
+            {tr('自定义')}
           </MenuItem>
         </Menu>
         {range === 'custom' ? (
           <span className={styles.days}>
             <DayInput
-              label="开始日期"
+              label={tr('开始日期')}
               value={formatDay(resolved.firstDay)}
               max={formatDay(resolved.lastDay)}
               onChange={(from) => onSearchChange({ from })}
             />
-            <span className={styles.meta}>至</span>
+            <span className={styles.meta}>{tr('至')}</span>
             <DayInput
-              label="结束日期"
+              label={tr('结束日期')}
               value={formatDay(resolved.lastDay)}
               min={formatDay(resolved.firstDay)}
               onChange={(to) => onSearchChange({ to })}
@@ -236,53 +240,53 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
           pending={download.isPending}
           onClick={() => download.mutate()}
         >
-          导出
+          {tr('导出')}
         </Button>
       </search>
-
-      <table className={`${layout.table} ${styles.table}`} aria-busy={query.isFetching || undefined}>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.colTime}>
-              时间
-            </th>
-            <th scope="col" className={styles.colActor}>
-              操作人
-            </th>
-            <th scope="col" className={styles.colAction}>
-              操作类型
-            </th>
-            <th scope="col" className={styles.colResource}>
-              资源
-            </th>
-            <th scope="col" className={styles.colResult}>
-              结果
-            </th>
-            <th scope="col" className={styles.colToggle}>
-              <span className="sr-only">详情</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((ev) => (
-            <EventRows key={ev.id} event={ev} open={expanded.has(ev.id)} onToggle={() => toggle(ev.id)} />
-          ))}
-          {events.length === 0 && !query.isPending && (
+      <div className={layout.scroll}>
+        <table className={`${layout.table} ${styles.table}`} aria-busy={query.isFetching || undefined}>
+          <thead>
             <tr>
-              <td colSpan={6} className={styles.none}>
-                {query.error ? errorMessage(query.error) : filtered ? '没有匹配的日志' : '暂无日志'}
-              </td>
+              <th scope="col" className={styles.colTime}>
+                {tr('时间')}
+              </th>
+              <th scope="col" className={styles.colActor}>
+                {tr('操作人')}
+              </th>
+              <th scope="col" className={styles.colAction}>
+                {tr('操作类型')}
+              </th>
+              <th scope="col" className={styles.colResource}>
+                {tr('资源')}
+              </th>
+              <th scope="col" className={styles.colResult}>
+                {tr('结果')}
+              </th>
+              <th scope="col" className={styles.colToggle}>
+                <span className="sr-only">{tr('详情')}</span>
+              </th>
             </tr>
-          )}
-        </tbody>
-      </table>
-
+          </thead>
+          <tbody>
+            {events.map((ev) => (
+              <EventRows key={ev.id} event={ev} open={expanded.has(ev.id)} onToggle={() => toggle(ev.id)} />
+            ))}
+            {events.length === 0 && !query.isPending && (
+              <tr>
+                <td colSpan={6} className={styles.none}>
+                  {query.error ? errorMessage(query.error) : filtered ? tr('没有匹配的日志') : tr('暂无日志')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {(page > 1 || nextCursor) && (
         <div className={styles.pager}>
-          <span>第 {page} 页</span>
+          <span>{tr('第 {page} 页', { page })}</span>
           <span className={layout.spacer} />
           <Button size="sm" disabled={page <= 1} onClick={() => setPages(stack.slice(0, -1))}>
-            上一页
+            {tr('上一页')}
           </Button>
           <Button
             size="sm"
@@ -290,7 +294,7 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
             disabled={!nextCursor || query.isPlaceholderData}
             onClick={() => nextCursor && setPages([...stack, nextCursor])}
           >
-            下一页
+            {tr('下一页')}
           </Button>
         </div>
       )}
@@ -300,6 +304,9 @@ export function AuditEvents({ scope, search, onSearchChange: changeSearch }: Aud
 
 function EventRows({ event: ev, open, onToggle }: { event: EventView; open: boolean; onToggle: () => void }) {
   const detailId = useId();
+  // The row of details stays until it has folded away.
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
   const type = resourceTypeLabel(ev.resource_type);
   return (
     <Fragment>
@@ -323,7 +330,7 @@ function EventRows({ event: ev, open, onToggle }: { event: EventView; open: bool
         <td className={styles.toggleCell}>
           <IconButton
             size="sm"
-            label={open ? '收起详情' : '展开详情'}
+            label={open ? tr('收起详情') : tr('展开详情')}
             aria-expanded={open}
             aria-controls={open ? detailId : undefined}
             onClick={(e) => {
@@ -335,9 +342,9 @@ function EventRows({ event: ev, open, onToggle }: { event: EventView; open: bool
           </IconButton>
         </td>
       </tr>
-      {open && (
-        <tr id={detailId} className={styles.detail}>
-          <td colSpan={6}>
+      <tr id={detailId} hidden={!open && !kept} className={clsx(styles.detail, open && styles.detailOpen)}>
+        <td colSpan={6}>
+          <Reveal show={open} onClosed={() => setKept(false)}>
             <dl className={styles.attrs}>
               {eventAttributes(ev).map((row) => (
                 <div key={row.label} className={styles.attr}>
@@ -346,9 +353,9 @@ function EventRows({ event: ev, open, onToggle }: { event: EventView; open: bool
                 </div>
               ))}
             </dl>
-          </td>
-        </tr>
-      )}
+          </Reveal>
+        </td>
+      </tr>
     </Fragment>
   );
 }
@@ -376,9 +383,9 @@ function utcOffset(at: Date): string {
 
 function eventAttributes(ev: EventView): DetailRow[] {
   return [
-    { label: '完整时间', value: `${dateTimeSeconds(ev.at)} ${utcOffset(new Date(ev.at))}`, mono: true },
-    { label: '操作人类型', value: actorTypeLabels[ev.actor_type] },
-    { label: '来源 IP', value: ev.ip || EMPTY, mono: Boolean(ev.ip) },
+    { label: tr('完整时间'), value: `${dateTimeSeconds(ev.at)} ${utcOffset(new Date(ev.at))}`, mono: true },
+    { label: tr('操作人类型'), value: actorTypeLabels[ev.actor_type] },
+    { label: tr('来源 IP'), value: ev.ip || EMPTY, mono: Boolean(ev.ip) },
     ...detailRows(ev.detail, ev.action),
   ];
 }
@@ -388,7 +395,9 @@ function shortTime(iso: string): string {
   const t = new Date(iso);
   return format(
     t,
-    t.getFullYear() === new Date().getFullYear() ? 'M 月 d 日 HH:mm:ss' : 'yyyy 年 M 月 d 日 HH:mm:ss',
+    t.getFullYear() === new Date().getFullYear()
+      ? tr('M 月 d 日 HH:mm:ss')
+      : tr('yyyy 年 M 月 d 日 HH:mm:ss'),
   );
 }
 
@@ -416,7 +425,12 @@ function SelectButton({
   ...rest
 }: { label: string; icon?: ReactNode; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className={styles.select} aria-label={`${label}：${String(children)}`} {...rest}>
+    <button
+      type="button"
+      className={styles.select}
+      aria-label={tr('{label}：{text}', { label, text: String(children) })}
+      {...rest}
+    >
       {icon}
       <span className={styles.selectText}>{children}</span>
       <ChevronDown size={14} strokeWidth={2.2} aria-hidden />

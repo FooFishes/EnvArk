@@ -1,0 +1,320 @@
+/* The bell ---------------------------------------------------------------- */
+
+.bell {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--island);
+}
+
+.bell:hover,
+.bell[data-popup-open] {
+  color: var(--ink);
+}
+
+.bell:active {
+  scale: 0.95;
+}
+
+.bell:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.bell > svg {
+  /* Swings from where a bell hangs. */
+  transform-origin: 50% 10%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bell:hover > svg {
+    animation: ring 620ms var(--ease-out);
+  }
+}
+
+@keyframes ring {
+  20% {
+    rotate: 14deg;
+  }
+
+  45% {
+    rotate: -10deg;
+  }
+
+  70% {
+    rotate: 5deg;
+  }
+}
+
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  /* Cut out of the bell's edge. */
+  box-shadow: 0 0 0 2px var(--ground);
+  font: var(--text-count);
+  font-size: 11px;
+  font-weight: 600;
+  animation: var(--enter-pop);
+}
+
+.badge[data-urgent] {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* The panel --------------------------------------------------------------- */
+
+.positioner {
+  z-index: 50;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 2 * var(--space-8)));
+  max-height: var(--available-height);
+  padding: var(--space-6);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--floating);
+  outline: none;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    scale var(--spring-bouncy),
+    translate var(--spring-smooth);
+}
+
+.panel[data-starting-style],
+.panel[data-ending-style] {
+  opacity: 0;
+  scale: 0.94;
+}
+
+.panel[data-starting-style] {
+  translate: 0 -4px;
+}
+
+.panel[data-ending-style] {
+  transition:
+    opacity var(--exit),
+    scale var(--exit),
+    translate var(--exit);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 0 var(--space-4) var(--space-4) var(--space-10);
+}
+
+.panelTitle {
+  font: var(--text-section);
+  font-size: 15px;
+}
+
+.panel .rows {
+  overflow-y: auto;
+}
+
+.none {
+  padding: var(--space-28) var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-body-sm);
+  text-align: center;
+}
+
+.all {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 36px;
+  margin-top: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--text-ui);
+}
+
+.all:hover {
+  background: var(--fill-active);
+  color: var(--ink);
+}
+
+/* The page ---------------------------------------------------------------- */
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-14) var(--space-16);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.groupLabel {
+  padding: 0 var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-label);
+}
+
+/* One notification -------------------------------------------------------- */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 60px;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-lg);
+  color: var(--ink-2);
+}
+
+.row:hover {
+  background: var(--row-hover);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  color: var(--ink-2);
+  font: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+
+.row[data-unread] .title {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.meta {
+  display: flex;
+  gap: var(--space-10);
+  min-width: 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.place {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--text-count);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  flex: none;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* Keeps its place once read, so the times stay in line. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  scale: 0;
+  transition: scale var(--spring-snappy);
+}
+
+.row[data-unread] .dot {
+  scale: 1;
+}
+
+.dial,
+.glyph {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.dial {
+  color: var(--ink);
+  font: 600 13px / 1 var(--font-mono);
+}
+
+.glyph {
+  background: var(--chip);
+  color: var(--ink-2);
+}
+
+.dial.urgent {
+  color: var(--danger-text);
+}
+
+.glyph.urgent {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke-width: 3;
+  /* Runs out clockwise from the top. */
+  rotate: -90deg;
+}
+
+.track {
+  stroke: var(--chip);
+}
+
+.arc {
+  stroke: var(--env-gamboge);
+  stroke-linecap: round;
+}
+
+.urgent .arc {
+  stroke: var(--danger);
+}

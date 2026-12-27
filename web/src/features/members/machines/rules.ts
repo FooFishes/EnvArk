@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { tr } from '@/i18n';
 
 /** The server's rules for machine identity fields, checked before sending. */
 
-export const NAME_RULE = '小写字母、数字与连字符（-），最多 63 个字符';
+export const NAME_RULE = tr('小写字母、数字与连字符（-），最多 63 个字符');
 
 export const nameSchema = z
   .string()
   .trim()
-  .min(1, '名称不能为空')
-  .max(63, '名称最多 63 个字符')
-  .regex(/^[a-z0-9][a-z0-9-]*$/, `仅限${NAME_RULE}`);
+  .min(1, tr('名称不能为空'))
+  .max(63, tr('名称最多 63 个字符'))
+  .regex(/^[a-z0-9][a-z0-9-]*$/, tr('仅限{rule}', { rule: NAME_RULE }));
 
 export const MAX_BRANCHES = 20;
 

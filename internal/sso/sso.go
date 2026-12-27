@@ -242,7 +242,7 @@ func (s *Service) list(ctx context.Context, _ *struct{}) (*IdentityProvidersOutp
 
 // IdentityProviderBody is the form of a provider.
 type IdentityProviderBody struct {
-	Name         string `json:"name" minLength:"1" maxLength:"64" doc:"Shown on the login page as 使用 <name> 登录"`
+	Name         string `json:"name" minLength:"1" maxLength:"64" doc:"Shown on the login page as Log in with <name>"`
 	Issuer       string `json:"issuer" minLength:"1" maxLength:"512" doc:"Issuer URL; its /.well-known/openid-configuration must be reachable"`
 	ClientID     string `json:"client_id" minLength:"1" maxLength:"256"`
 	ClientSecret string `json:"client_secret,omitempty" maxLength:"1024" doc:"Required when connecting; left empty when changing, the stored secret stays"`

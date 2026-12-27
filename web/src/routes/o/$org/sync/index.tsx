@@ -3,6 +3,7 @@ import { listSyncTargetsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { TopBar } from '@/features/shell/TopBar';
 import { requireTargets } from '@/features/sync/access';
 import { SyncTargets } from '@/features/sync/SyncTargets';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/sync/')({
   beforeLoad: ({ context, params }) => requireTargets(context.queryClient, params.org),
@@ -15,7 +16,7 @@ function Page() {
   const { org } = Route.useParams();
   return (
     <>
-      <TopBar org={org} title="同步与轮换" />
+      <TopBar org={org} title={tr('同步与轮换')} />
       <SyncTargets org={org} />
     </>
   );

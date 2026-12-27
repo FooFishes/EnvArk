@@ -1,13 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
-import { KeyRound, LogIn } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, startSsoReauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { reauth, startPasskeyReauth } from '@/api/gen/sdk.gen';
 import { browser } from '@/features/entry/auth';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
 import { Button } from '@/ui';
+import { IdpIcon } from './IdpIcon';
 import { useLockedOut } from './lockout';
 import styles from './ReauthMethods.module.css';
 
@@ -62,7 +64,7 @@ export function OtherReauthMethods({
       : errorMessage(err);
   return (
     <>
-      {divider && <div className={styles.or}>或</div>}
+      {divider && <div className={styles.or}>{tr('或')}</div>}
       {err && (
         <p role="alert" className={styles.error}>
           {message}
@@ -79,21 +81,21 @@ export function OtherReauthMethods({
             withPasskey.mutate();
           }}
         >
-          使用 Passkey 验证
+          {tr('使用 Passkey 验证')}
         </Button>
       )}
       {idp && (
         <Button
           variant="secondary"
           size="lg"
-          icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
+          icon={<IdpIcon name={idp.name} />}
           pending={withIdp.isPending || withIdp.isSuccess}
           onClick={() => {
             withPasskey.reset();
             withIdp.mutate({ body: { redirect: href } });
           }}
         >
-          通过 {idp.name} 验证
+          {tr('通过 {name} 验证', { name: idp.name })}
         </Button>
       )}
     </>

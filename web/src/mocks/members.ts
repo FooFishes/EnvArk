@@ -9,6 +9,7 @@ import type {
   BuiltinRole,
   ChangeLoginMethodInputBody,
   CreateGroupInputBody,
+  CreateInvitationInputBody,
   CreateMemberInputBody,
   CreatePolicyInputBody,
   CustomRole,
@@ -18,6 +19,9 @@ import type {
   GroupDetailOutputBody,
   GroupMemberInputBody,
   GroupSummary,
+  Invitation,
+  InvitationOutputBody,
+  InvitationsOutputBody,
   MemberDetailOutputBody,
   MemberSummary,
   Policy,
@@ -38,7 +42,7 @@ import {
 } from '@/features/members/scope';
 import { isEmail } from '@/lib/email';
 import { templateExists } from './ca';
-import { certExists } from './certsDb';
+import { certExists, certsState } from './certsDb';
 import { projectDatabases } from './databases';
 import { type MUser, newId } from './db';
 import { db, requireRecentAuth } from './handlers';
@@ -55,6 +59,7 @@ import {
   holdsBuiltin,
   type MBinding,
   type MGroup,
+  type MInvitation,
   type MPolicy,
   type MRole,
   memberId,
@@ -68,6 +73,7 @@ import {
   userById,
   userByName,
 } from './membersDb';
+import { isShared, OUTSIDERS } from './orgs';
 import { clearLoginIdp, idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
 import { staleAnswer, versionOf } from './version';
 
@@ -197,6 +203,7 @@ function memberSummary(u: MUser): MemberSummary {
     login_method: loginMethod(u),
     idp: loginIdp(u),
     disabled: acc.disabled,
+    shared: isShared(u.username),
     last_login_at: acc.lastLoginAt ?? undefined,
     joined_at: acc.joinedAt,
     version: memberVersion(u),
@@ -353,6 +360,33 @@ function addBinding(
 
 const usernamePattern = /^[A-Za-z0-9._-]{1,64}$/;
 
+export function invitationView(i: MInvitation): Invitation {
+  return {
+    id: i.id,
+    username: i.username,
+    email: i.email,
+    invited_by: i.by,
+    created_at: i.createdAt,
+    expires_at: i.expiresAt,
+    roles: i.roles.flatMap((id) => {
+      const r = parseRole(id);
+      return r ? [{ id, name: r.name, builtin: r.builtin !== null }] : [];
+    }),
+    groups: i.groups.flatMap((id) => {
+      const g = groupById(id);
+      return g ? [{ id, name: g.name }] : [];
+    }),
+  };
+}
+
+const linkToken = () => `mock${Math.random().toString(36).slice(2)}`;
+
+/** The mock mails nothing: without a mail server set up, the link comes back like on the server. */
+function sent(i: MInvitation): InvitationOutputBody {
+  const mail_sent = certsState().mail !== null;
+  return { ...invitationView(i), mail_sent, token: mail_sent ? undefined : i.token };
+}
+
 // Handlers ----------------------------------------------------------------------
 
 export const memberHandlers = [
@@ -431,6 +465,69 @@ export const memberHandlers = [
     return HttpResponse.json(memberSummary(created), { status: 201 });
   }),
 
+  // Like internal/members/invitations.go. Nobody answers these: the mock has no session outside Acme.
+  http.get(`${API}/invitations`, ({ params }) => {
+    const u = allow(params.org, 'members.users', 'view');
+    if (u instanceof Response) return u;
+    return HttpResponse.json<InvitationsOutputBody>({ invitations: st().invitations.map(invitationView) });
+  }),
+
+  http.post(`${API}/invitations`, async ({ params, request }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const body = (await request.json()) as CreateInvitationInputBody;
+    if (body.roles?.length && !can(u, 'members.roles', 'edit')) return problem(403, 'forbidden');
+    if (body.groups?.length && !can(u, 'members.groups', 'edit')) return problem(403, 'forbidden');
+    const email = (body.email ?? '').trim();
+    const username = (body.username ?? '').trim().toLowerCase();
+    if (email) {
+      const same = (x: string | null | undefined) => x?.toLowerCase() === email.toLowerCase();
+      if (!isEmail(email)) return invalid([field('body.email', 'invalid_email')]);
+      if (db.users.some((x) => same(x.email))) return invalid([field('body.email', 'already_member')]);
+      if (st().invitations.some((i) => same(i.email)))
+        return invalid([field('body.email', 'already_invited')]);
+    } else {
+      if (userByName(username)) return invalid([field('body.username', 'already_member')]);
+      if (!OUTSIDERS.includes(username)) return invalid([field('body.username', 'user_not_found')]);
+      if (st().invitations.some((i) => i.username === username))
+        return invalid([field('body.username', 'already_invited')]);
+    }
+    const now = Date.now();
+    const made: MInvitation = {
+      id: memberId(),
+      ...(email ? { email, token: linkToken() } : { username }),
+      roles: body.roles ?? [],
+      groups: body.groups ?? [],
+      by: u.username,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 7 * 86_400_000).toISOString(),
+    };
+    st().invitations.unshift(made);
+    record(u.username, 'member.invite', 'user', email || username);
+    return HttpResponse.json(sent(made), { status: 201 });
+  }),
+
+  http.post(`${API}/invitations/:id/resend`, ({ params }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const i = st().invitations.find((x) => x.id === params.id && x.email);
+    if (!i) return problem(404, 'not_found');
+    i.token = linkToken();
+    i.expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    record(u.username, 'member.invite', 'user', i.email ?? '');
+    return HttpResponse.json(sent(i));
+  }),
+
+  http.delete(`${API}/invitations/:id`, ({ params }) => {
+    const u = allow(params.org, 'members.users', 'edit');
+    if (u instanceof Response) return u;
+    const at = st().invitations.findIndex((i) => i.id === params.id);
+    const [gone] = at < 0 ? [] : st().invitations.splice(at, 1);
+    if (!gone) return problem(404, 'not_found');
+    record(u.username, 'member.invite_withdraw', 'user', gone.email ?? gone.username ?? '');
+    return noContent();
+  }),
+
   http.get(`${API}/members/:user`, ({ params }) => {
     const u = allow(params.org, 'members.users', 'view');
     if (u instanceof Response) return u;
@@ -483,6 +580,7 @@ export const memberHandlers = [
     if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
     // Like guardAdminLogin: only an organization administrator changes another's login method.
     if (holdsBuiltin(m.id, 'org_admin') && !holdsBuiltin(u.id, 'org_admin')) return problem(403, 'forbidden');
+    if (isShared(m.username) && !u.instanceAdmin) return problem(409, 'account_shared');
     const stale = requireRecentAuth();
     if (stale) return stale;
     const body = (await request.json()) as ChangeLoginMethodInputBody;
@@ -531,6 +629,7 @@ export const memberHandlers = [
     if (!m) return problem(404, 'not_found');
     if (m.id === u.id) return problem(409, 'self_not_allowed');
     if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
+    if (isShared(m.username) && !u.instanceAdmin) return problem(409, 'account_shared');
     const sent = (await request.json()) as { email: string; version?: string };
     const refused = staleAnswer(sent.version, memberVersion(m));
     if (refused) return refused;

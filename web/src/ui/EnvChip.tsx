@@ -1,17 +1,18 @@
 import clsx from 'clsx';
 import { Lock, Plus } from 'lucide-react';
 import type { ButtonHTMLAttributes } from 'react';
+import { tr } from '@/i18n';
 import styles from './EnvChip.module.css';
 
 export type EnvColor = 'celadon' | 'mist' | 'gamboge' | 'clay' | 'graphite' | 'indigo';
 
 export const envColors: { color: EnvColor; name: string }[] = [
-  { color: 'celadon', name: '青瓷' },
-  { color: 'mist', name: '雾蓝' },
-  { color: 'gamboge', name: '藤黄' },
-  { color: 'clay', name: '陶土' },
-  { color: 'graphite', name: '墨灰' },
-  { color: 'indigo', name: '黛蓝' },
+  { color: 'celadon', name: tr('青瓷') },
+  { color: 'mist', name: tr('雾蓝') },
+  { color: 'gamboge', name: tr('藤黄') },
+  { color: 'clay', name: tr('陶土') },
+  { color: 'graphite', name: tr('墨灰') },
+  { color: 'indigo', name: tr('黛蓝') },
 ];
 
 /** Default color for common environment names. */
@@ -44,7 +45,7 @@ export function EnvChip({ name, color, protectedEnv, pill, className }: EnvChipP
   return (
     <span className={clsx(styles.chip, pill && styles.pill, envClass(color), className)}>
       {name}
-      {protectedEnv && <Lock size={11} strokeWidth={2.6} role="img" aria-label="受保护" />}
+      {protectedEnv && <Lock size={11} strokeWidth={2.6} role="img" aria-label={tr('受保护')} />}
     </span>
   );
 }
@@ -77,7 +78,7 @@ export function EnvAddChip(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className={clsx(styles.chip, styles.add)} {...props}>
       <Plus size={12} strokeWidth={2.6} aria-hidden />
-      {props.children ?? '添加'}
+      {props.children ?? tr('添加')}
     </button>
   );
 }

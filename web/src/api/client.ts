@@ -1,3 +1,4 @@
+import { currentLocale } from '@/i18n';
 import { IDLE_HEADER, userIdle } from './activity';
 import { client } from './gen/client.gen';
 import type { FieldError, Problem } from './gen/types.gen';
@@ -35,6 +36,8 @@ export function toApiError(error: unknown, status?: number): ApiError {
 
 client.setConfig({ baseUrl: '', credentials: 'same-origin', throwOnError: true });
 client.interceptors.request.use((request) => {
+  // Texts the server writes for the reader, such as the recovery kit, are in this language.
+  request.headers.set('Accept-Language', currentLocale());
   if (userIdle()) request.headers.set(IDLE_HEADER, '1');
   return request;
 });

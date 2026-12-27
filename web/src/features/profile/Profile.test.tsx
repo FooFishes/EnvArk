@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { ORG, renderApp } from '@/features/shell/testing';
+import { renderApp } from '@/features/shell/testing';
 import { server } from '@/test/setup';
 import { groupSecret } from './TotpSection';
 
 describe('personal settings', () => {
   it('changes the password', async () => {
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
     await user.type(await screen.findByLabelText('当前密码'), 'wrong-password');
     await user.type(screen.getByLabelText('新密码'), 'short');
     await user.type(screen.getByLabelText('确认新密码'), 'other');
@@ -30,8 +30,14 @@ describe('personal settings', () => {
     expect(db.users.find((u) => u.username === 'alice')?.password).toBe('a-new-password');
   });
 
+  it('shows the language, which the account learns from the first browser', async () => {
+    renderApp('/profile');
+    expect(((await screen.findByLabelText('语言')) as HTMLSelectElement).value).toBe('zh-CN');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['简体中文', 'English']);
+  });
+
   it('binds an authenticator app', async () => {
-    const { user } = renderApp(`/o/${ORG}/profile`);
+    const { user } = renderApp('/profile');
     await user.click(await screen.findByRole('button', { name: '绑定' }));
     const dialog = await screen.findByRole('dialog', { name: '绑定 TOTP' });
     expect(within(dialog).getByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
@@ -71,7 +77,7 @@ describe('personal settings', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderApp(`/o/${ORG}/profile`, 'carol');
+    const { user } = renderApp('/profile', 'carol');
     await user.click(await screen.findByRole('button', { name: '解绑' }));
     const confirm = await screen.findByRole('alertdialog', { name: '解绑 TOTP？' });
     await user.click(within(confirm).getByRole('button', { name: '解绑' }));

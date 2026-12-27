@@ -27,6 +27,7 @@ import type {
   SearchResult,
   Secret,
   SecretDetailBody,
+  SetLanguageInputBody,
   SetupInputBody,
   UpdateInstanceLimitsInputBody,
   UpdateOrgSettingsInputBody,
@@ -48,8 +49,11 @@ import {
   newId,
   updateKey,
 } from './db';
+import { recoveryKit } from './kit';
 import { kmsFlags, kmsKeys } from './kms';
 import { account, userByName } from './membersDb';
+import { orgsOf } from './orgs';
+import { registrationOpen } from './registration';
 import { mockSealed } from './rootKey';
 import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
 import { boundTargets } from './sync';
@@ -156,6 +160,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.root_key',
       'instance.backup',
       'instance.idp',
+      'instance.registration',
       'instance.admins',
       'instance.limits',
       'instance.mail',
@@ -176,7 +181,7 @@ function canSeeProject(u: MUser, name: string) {
   return keyAccess(u, name) !== 'none' || Boolean(permissions(u)['secrets.projects']);
 }
 
-function audit(
+export function audit(
   actor: string,
   action: string,
   resourceType: string,
@@ -311,6 +316,7 @@ export const handlers = [
         'secret_references',
         'audit',
         'org_settings',
+        'orgs',
         'members',
         'backup',
         'machine_identities',
@@ -329,10 +335,12 @@ export const handlers = [
         'gateways',
         'instance_admins',
         'instance_limits',
+        'registration',
       ],
+      registration: registrationOpen(),
     }),
   ),
-  http.post(`${API}/setup/recovery-kit`, async () => {
+  http.post(`${API}/setup/recovery-kit`, async ({ request }) => {
     await delay(300);
     if (db.initialized) return problem(409, 'already_initialized');
     pendingSetup = { id: newId(), fingerprint: 'SHA256:9c41 7ad2 03fe 6b18' };
@@ -340,7 +348,7 @@ export const handlers = [
       setup_id: pendingSetup.id,
       fingerprint: pendingSetup.fingerprint,
       file_name: 'envark-recovery-kit.txt',
-      content: `EnvArk 急救恢复卡\n\n实例指纹      ${pendingSetup.fingerprint}\n根密钥恢复码  MOCK-ABCD-EFGH-IJKL-MNOP\n`,
+      content: recoveryKit(request, pendingSetup.fingerprint, 'MOCK-ABCD-EFGH-IJKL-MNOP'),
     });
   }),
   http.post(`${API}/setup`, async ({ request }) => {
@@ -468,8 +476,9 @@ export const handlers = [
         passkey_enabled: mfaMethods(u).includes('passkey'),
         has_password: Boolean(u.password),
         idp: loginIdp(u),
+        language: u.language,
       },
-      orgs: [{ slug: db.org.slug, name: db.org.name }],
+      orgs: orgsOf(u),
     });
   }),
   http.post(`${API}/me/password`, async ({ request }) => {
@@ -481,6 +490,12 @@ export const handlers = [
     if (body.new.length < 10)
       return problem(422, 'validation_failed', [{ location: 'body.new', code: 'password_too_short' }]);
     u.password = body.new;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put(`${API}/me/language`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    u.language = ((await request.json()) as SetLanguageInputBody).language;
     return new HttpResponse(null, { status: 204 });
   }),
   // Like changeEmail in internal/identity/email.go.
@@ -1373,6 +1388,8 @@ const INSTANCE_ACTIONS = [
   'instance.custody',
   'instance.root_key_rotate',
   'instance.limits_update',
+  'instance.registration_update',
+  'user.register',
   'idp.create',
   'idp.update',
   'idp.delete',

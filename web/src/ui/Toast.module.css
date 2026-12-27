@@ -1,49 +1,117 @@
+/*
+ * Top right, newest in front; the ones before it look out behind. Pointing at
+ * them spreads them out and stops the clock.
+ */
 .viewport {
   position: fixed;
-  bottom: var(--space-20);
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-8);
+  top: var(--space-16);
+  right: var(--space-16);
   z-index: 100;
+  width: min(340px, calc(100vw - 32px));
 }
 
 .toast {
+  --gap: 8px;
+  --behind: calc(var(--toast-index) * 7px);
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: calc(100 - var(--toast-index));
   display: inline-flex;
   align-items: center;
-  gap: var(--space-8);
-  height: 40px;
-  padding: 0 var(--space-16);
-  border-radius: var(--radius-lg);
+  gap: var(--space-10);
+  width: max-content;
+  max-width: 100%;
+  min-height: 42px;
+  padding: var(--space-8) var(--space-16) var(--space-8) var(--space-12);
+  border-radius: var(--radius-xl);
   background: var(--ink);
   color: var(--on-ink);
+  box-shadow: 0 8px 28px rgb(30 31 34 / 0.2);
   font: var(--text-ui);
+  overflow-wrap: anywhere;
+  transform-origin: top right;
+  translate: var(--toast-swipe-movement-x, 0) var(--behind);
+  scale: calc(1 - var(--toast-index) * 0.05);
+  user-select: none;
   transition:
     opacity var(--duration-base) var(--ease-out),
     translate var(--spring-bouncy),
     scale var(--spring-bouncy);
 }
 
+.toast[data-expanded] {
+  translate: var(--toast-swipe-movement-x, 0) calc(var(--toast-offset-y) + var(--toast-index) * var(--gap));
+  scale: 1;
+}
+
+/* The gap between two spread toasts still belongs to them. */
+.toast[data-expanded]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--gap);
+}
+
+.toast[data-swiping] {
+  transition: none;
+}
+
+.toast[data-limited] {
+  opacity: 0;
+}
+
 .toast[data-starting-style] {
   opacity: 0;
-  translate: 0 12px;
-  scale: 0.96;
+  translate: 24px 0;
+  scale: 0.94;
 }
 
 .toast[data-ending-style] {
   opacity: 0;
-  translate: 0 6px;
-  scale: 0.98;
+  translate: 24px var(--behind);
   transition:
     opacity var(--exit),
     translate var(--exit),
     scale var(--exit);
 }
 
+/* The check draws itself; the ring around it is the time the toast has left. */
 .ok {
+  flex: none;
   color: var(--ok-on-ink);
-  animation: var(--enter-pop);
-  animation-delay: var(--duration-instant);
+}
+
+.track {
+  opacity: 0.22;
+}
+
+.time {
+  stroke-dasharray: 1;
+  rotate: -90deg;
+  transform-origin: center;
+  animation: run-out 3000ms linear both;
+}
+
+.viewport[data-expanded] .time,
+.toast[data-expanded] .time {
+  animation-play-state: paused;
+}
+
+.check {
+  stroke-dasharray: 24;
+  animation: var(--enter-draw);
+  animation-delay: 160ms;
+}
+
+@keyframes run-out {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time {
+    animation: none;
+  }
 }

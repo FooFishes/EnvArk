@@ -4,6 +4,7 @@ import { validateAuditSearch } from '@/features/audit/search';
 import { requireInstanceTab } from '@/features/instance/access';
 import { InstanceFrame } from '@/features/instance/InstanceFrame';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 export const Route = createFileRoute('/o/$org/instance/audit')({
   validateSearch: validateAuditSearch,
@@ -18,7 +19,7 @@ function InstanceAuditPage() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="实例设置" />
+      <TopBar org={org} title={tr('实例设置')} />
       <InstanceFrame org={org} current="audit">
         <AuditEvents
           scope={{ kind: 'instance' }}

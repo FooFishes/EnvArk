@@ -3,12 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // MachineToken is an access token of a machine identity.
@@ -73,13 +74,13 @@ func GitHubOIDCToken(ctx context.Context, hc *http.Client, requestURL, requestTo
 		return "", err
 	}
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GitHub Actions refused the OIDC token request: %s", res.Status)
+		return "", i18n.Errorf("GitHub Actions refused the OIDC token request: %s", "GitHub Actions 拒绝了 OIDC 令牌请求：%s", res.Status)
 	}
 	var body struct {
 		Value string `json:"value"`
 	}
 	if err := json.Unmarshal(data, &body); err != nil || body.Value == "" {
-		return "", errors.New("GitHub Actions returned no OIDC token")
+		return "", i18n.NewError("GitHub Actions returned no OIDC token", "GitHub Actions 没有返回 OIDC 令牌")
 	}
 	return body.Value, nil
 }

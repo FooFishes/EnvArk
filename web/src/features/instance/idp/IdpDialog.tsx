@@ -11,9 +11,21 @@ import {
   updateIdentityProviderMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { IdentityProvider } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, layout, Tag, useToast } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  CopyButton,
+  copyText,
+  Dialog,
+  Field,
+  Input,
+  layout,
+  Tag,
+  useToast,
+} from '@/ui';
 import { checkFailure, idpError, idpFieldError } from './errors';
 import styles from './Idp.module.css';
 
@@ -32,10 +44,14 @@ function validIssuer(raw: string): boolean {
 
 function schemaFor(creating: boolean) {
   return z.object({
-    name: z.string().trim().min(1, '名称不能为空').max(64, '名称最多 64 个字符'),
-    issuer: z.string().trim().min(1, 'Issuer URL 不能为空').refine(validIssuer, 'Issuer URL 需为 https 地址'),
-    client_id: z.string().trim().min(1, 'Client ID 不能为空'),
-    client_secret: creating ? z.string().min(1, 'Client Secret 不能为空') : z.string(),
+    name: z.string().trim().min(1, tr('名称不能为空')).max(64, tr('名称最多 64 个字符')),
+    issuer: z
+      .string()
+      .trim()
+      .min(1, tr('Issuer URL 不能为空'))
+      .refine(validIssuer, tr('Issuer URL 需为 https 地址')),
+    client_id: z.string().trim().min(1, tr('Client ID 不能为空')),
+    client_secret: creating ? z.string().min(1, tr('Client Secret 不能为空')) : z.string(),
   });
 }
 
@@ -76,14 +92,20 @@ export function IdpDialog({
       );
   }, [open, loaded, form]);
 
-  const done = (saved: IdentityProvider, verb: string) => {
+  const done = (message: string) => {
     void qc.invalidateQueries({ queryKey: listIdentityProvidersQueryKey() });
     void qc.invalidateQueries({ queryKey: listLoginProvidersQueryKey() });
     onOpenChange(false);
-    toast(`已${verb}身份提供方 ${saved.name}`);
+    toast(message);
   };
-  const create = useMutation({ ...createIdentityProviderMutation(), onSuccess: (p) => done(p, '新增') });
-  const update = useMutation({ ...updateIdentityProviderMutation(), onSuccess: (p) => done(p, '修改') });
+  const create = useMutation({
+    ...createIdentityProviderMutation(),
+    onSuccess: (p) => done(tr('已新增身份提供方 {name}', { name: p.name })),
+  });
+  const update = useMutation({
+    ...updateIdentityProviderMutation(),
+    onSuccess: (p) => done(tr('已修改身份提供方 {name}', { name: p.name })),
+  });
   const save = provider ? update : create;
 
   const close = () => {
@@ -111,16 +133,11 @@ export function IdpDialog({
   const fieldError = (f: keyof FormValues) => errors[f]?.message ?? idpFieldError(err, f);
   const reset = () => save.reset();
 
-  const copy = () => {
-    if (!callbackUrl) return;
-    void navigator.clipboard?.writeText(callbackUrl).then(() => toast('已复制'));
-  };
-
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={provider ? `修改身份提供方 ${provider.name}` : '新增身份提供方'}
+      title={provider ? tr('修改身份提供方 {name}', { name: provider.name }) : tr('新增身份提供方')}
       meta={<Tag variant="weak">OIDC</Tag>}
       width={560}
       onSubmit={() => void submit()}
@@ -128,7 +145,7 @@ export function IdpDialog({
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -148,7 +165,11 @@ export function IdpDialog({
             {formError}
           </p>
         )}
-        <Field label="名称" hint={`登录页面显示为「使用 ${name || '名称'} 登录」`} error={fieldError('name')}>
+        <Field
+          label={tr('名称')}
+          hint={tr('登录页面显示为「使用 {name} 登录」', { name: name || tr('名称') })}
+          error={fieldError('name')}
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -192,7 +213,7 @@ export function IdpDialog({
         </Field>
         <Field
           label="Client Secret"
-          hint={provider ? '留空则不修改' : undefined}
+          hint={provider ? tr('留空则不修改') : undefined}
           error={fieldError('client_secret')}
         >
           {({ id, describedBy, invalid }) => (
@@ -208,7 +229,7 @@ export function IdpDialog({
             />
           )}
         </Field>
-        <Field label="回调地址" hint="在身份提供方中登记此地址">
+        <Field label={tr('回调地址')} hint={tr('在身份提供方中登记此地址')}>
           {({ id, describedBy }) => (
             <div className={styles.callback}>
               <Input
@@ -219,9 +240,12 @@ export function IdpDialog({
                 aria-describedby={describedBy}
                 value={callbackUrl ?? '—'}
               />
-              <Button variant="secondary" size="lg" disabled={!callbackUrl} onClick={copy}>
-                复制
-              </Button>
+              <CopyButton
+                variant="secondary"
+                size="lg"
+                disabled={!callbackUrl}
+                onCopy={() => copyText(callbackUrl ?? '')}
+              />
             </div>
           )}
         </Field>

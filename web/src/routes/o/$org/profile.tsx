@@ -1,19 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { getMeOptions } from '@/api/gen/@tanstack/react-query.gen';
-import { Profile } from '@/features/profile/Profile';
-import { TopBar } from '@/features/shell/TopBar';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
+/** Where 个人设置 used to be; it belongs to the user, not to an organization. */
 export const Route = createFileRoute('/o/$org/profile')({
-  loader: ({ context }) => context.queryClient.ensureQueryData(getMeOptions()),
-  component: Page,
+  beforeLoad: () => {
+    throw redirect({ to: '/profile', replace: true });
+  },
 });
-
-function Page() {
-  const { org } = Route.useParams();
-  return (
-    <>
-      <TopBar org={org} title="个人设置" />
-      <Profile />
-    </>
-  );
-}

@@ -9,6 +9,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Gateway, TokenOutputBody } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY, relativeTime } from '@/lib/format';
 import { Button, ConfirmDialog, EmptyState, layout, Tag, useToast } from '@/ui';
@@ -40,7 +41,7 @@ export function GatewayList({ org }: { org: string }) {
   const actions = canAdd || list.some((g) => g.can.delete);
   const add = canAdd && (
     <Button variant="primary" onClick={() => setAdding(true)}>
-      添加内网网关
+      {tr('添加内网网关')}
     </Button>
   );
 
@@ -49,36 +50,34 @@ export function GatewayList({ org }: { org: string }) {
     onSuccess: () => {
       const name = removing?.name ?? '';
       setRemoving(undefined);
-      toast(`已删除内网网关 ${name}`);
+      toast(tr('已删除内网网关 {name}', { name }));
       void qc.invalidateQueries({ queryKey: listGatewaysQueryKey({ path: { org } }) });
     },
   });
 
   const rowsShown = useList(list, (g) => [g.name, g.hostname]);
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="内网网关" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('内网网关')} data-surface>
       <div className={styles.frameHead}>
         <SyncTabs org={org} current="gateways" />
-        {level === 'view' && <Tag variant="weak">只读</Tag>}
+        {level === 'view' && <Tag variant="weak">{tr('只读')}</Tag>}
         {list.length > 0 && (
-          <ListSearch inline label="搜索内网网关" value={rowsShown.q} onChange={rowsShown.setQuery} />
+          <ListSearch inline label={tr('搜索内网网关')} value={rowsShown.q} onChange={rowsShown.setQuery} />
         )}
         <span className={layout.spacer} />
         {list.length > 0 && add}
       </div>
-
       {data && !data.enabled && (
         <p role="status" className={styles.alert}>
           <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
-          服务端没有开启网关端口，内网网关无法连接
+          {tr('服务端没有开启网关端口，内网网关无法连接')}
         </p>
       )}
-
       {!isPending && list.length === 0 ? (
         <EmptyState
           icon={<Network size={22} strokeWidth={1.6} />}
-          title="暂无内网网关"
-          text="添加内网网关后，在内网服务器上运行生成的命令"
+          title={tr('暂无内网网关')}
+          text={tr('添加内网网关后，在内网服务器上运行生成的命令')}
           action={add || undefined}
         />
       ) : (
@@ -87,16 +86,16 @@ export function GatewayList({ org }: { org: string }) {
             <thead>
               <tr>
                 <th scope="col" className={styles.colName}>
-                  名称
+                  {tr('名称')}
                 </th>
-                <th scope="col">状态</th>
-                <th scope="col">最近一次连接</th>
-                <th scope="col">所在服务器</th>
-                <th scope="col">数据库连接</th>
-                <th scope="col">证书到期</th>
+                <th scope="col">{tr('状态')}</th>
+                <th scope="col">{tr('最近一次连接')}</th>
+                <th scope="col">{tr('所在服务器')}</th>
+                <th scope="col">{tr('数据库连接')}</th>
+                <th scope="col">{tr('证书到期')}</th>
                 {actions && (
                   <th scope="col" className={styles.colActions}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}
               </tr>
@@ -109,7 +108,7 @@ export function GatewayList({ org }: { org: string }) {
                     <th scope="row" className={styles.name}>
                       {g.name}
                     </th>
-                    <td>{g.online ? <Tag>在线</Tag> : <Tag variant="weak">离线</Tag>}</td>
+                    <td>{g.online ? <Tag>{tr('在线')}</Tag> : <Tag variant="weak">{tr('离线')}</Tag>}</td>
                     <td
                       className={g.connected_at ? undefined : styles.none}
                       title={g.connected_at ? dateTime(g.connected_at) : undefined}
@@ -121,7 +120,7 @@ export function GatewayList({ org }: { org: string }) {
                       {g.version && <span className={styles.meta}> {g.version}</span>}
                     </td>
                     <td className={g.databases ? undefined : styles.none}>
-                      {g.databases ? `${g.databases} 个` : EMPTY}
+                      {g.databases ? tr('{plain} 个', { plain: g.databases }) : EMPTY}
                     </td>
                     <td title={g.expires_at ? dateTime(g.expires_at) : undefined}>
                       {g.expires_at ? untilLabel(g.expires_at) : EMPTY}
@@ -132,23 +131,23 @@ export function GatewayList({ org }: { org: string }) {
                           {canAdd && (
                             <Button
                               size="sm"
-                              aria-label={`重新注册 ${g.name}`}
+                              aria-label={tr('重新注册 {name}', { name: g.name })}
                               onClick={() => setRenewing(g.name)}
                             >
-                              重新注册
+                              {tr('重新注册')}
                             </Button>
                           )}
                           {g.can.delete && (
                             <Button
                               size="sm"
                               variant="dangerText"
-                              aria-label={`删除 ${g.name}`}
+                              aria-label={tr('删除 {name}', { name: g.name })}
                               onClick={() => {
                                 remove.reset();
                                 setRemoving(g);
                               }}
                             >
-                              删除
+                              {tr('删除')}
                             </Button>
                           )}
                         </div>
@@ -162,13 +161,12 @@ export function GatewayList({ org }: { org: string }) {
           <ListPager page={rowsShown.current} pages={rowsShown.pages} onPage={rowsShown.setPage} />
         </div>
       )}
-
       <ConfirmDialog
         open={removing !== undefined}
         onOpenChange={(o) => !o && setRemoving(undefined)}
-        title={removing ? `删除内网网关 ${removing.name}？` : ''}
-        description="网关的证书立即作废并断开连接。之后再用这个名称注册，会成为一个新的网关。"
-        confirmLabel="删除"
+        title={removing ? tr('删除内网网关 {name}？', { name: removing.name }) : ''}
+        description={tr('网关的证书立即作废并断开连接。之后再用这个名称注册，会成为一个新的网关。')}
+        confirmLabel={tr('删除')}
         danger
         pending={remove.isPending}
         error={remove.isError ? errorMessage(remove.error) : undefined}

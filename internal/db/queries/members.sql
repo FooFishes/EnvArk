@@ -1,9 +1,10 @@
 -- name: ListOrgMembers :many
 select u.id, u.username, u.email, u.display_name, u.totp_enabled_at, u.is_instance_admin,
-       u.disabled_at, u.last_login_at, m.joined_at
+       u.disabled_at, m.disabled_at as member_disabled_at, u.last_login_at, m.joined_at,
+       (select count(*) from org_members x where x.user_id = u.id)::int as org_count
 from org_members m
 join users u on u.id = m.user_id
-where m.org_id = $1 and m.disabled_at is null
+where m.org_id = $1
 order by lower(u.username);
 
 -- name: SetUserDisabled :exec

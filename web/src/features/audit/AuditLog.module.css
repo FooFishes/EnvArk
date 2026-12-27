@@ -78,6 +78,10 @@
   width: 12%;
 }
 
+.colAction:lang(en) {
+  width: 17%;
+}
+
 .colResource {
   width: 44%;
 }
@@ -134,7 +138,7 @@
 .table .open > *,
 .table .open:hover > * {
   background: var(--fill);
-  border-bottom-color: transparent;
+  border-bottom-color: var(--fill);
 }
 
 .table .open > :first-child,
@@ -149,16 +153,18 @@
   border-bottom-right-radius: 0;
 }
 
+/* Always there, without height until its event is opened (ui/Reveal). */
 .table .detail > td {
-  height: auto;
-  padding: var(--space-4) var(--space-12) var(--space-12);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  background: var(--fill);
+  height: 0;
+  padding: 0;
+  border: 0;
   white-space: normal;
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
-.table .detail > td > * {
-  animation: var(--enter-drop);
+.table .detailOpen > td {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--fill);
 }
 
 .attrs {
@@ -166,6 +172,7 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-6) var(--space-20);
   max-width: 720px;
+  padding: var(--space-4) var(--space-12) var(--space-12);
 }
 
 .attr {

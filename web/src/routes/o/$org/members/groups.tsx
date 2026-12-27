@@ -3,6 +3,7 @@ import { listGroupsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireMembersItem } from '@/features/members/access';
 import { Groups, type GroupsSearch } from '@/features/members/Groups';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
 
@@ -27,7 +28,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="成员与权限" />
+      <TopBar org={org} title={tr('成员与权限')} />
       <Groups
         org={org}
         search={search}

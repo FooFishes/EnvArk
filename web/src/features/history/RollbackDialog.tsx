@@ -6,6 +6,7 @@ import {
   rollbackEnvironmentMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
 import { Button, CancelButton, Dialog, Field, layout, Textarea, useToast } from '@/ui';
@@ -46,11 +47,11 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
       onOpenChange(false);
       setNote('');
       if (res.approval) {
-        toast(`已提交审批 #${res.approval.number}`);
+        toast(tr('已提交审批 #{number}', { number: res.approval.number }));
         await invalidateApprovals(qc, org);
         return;
       }
-      toast(res.changed > 0 ? `已回滚 ${res.changed} 项` : '没有需要回滚的键');
+      toast(res.changed > 0 ? tr('已回滚 {changed} 项', { changed: res.changed }) : tr('没有需要回滚的键'));
       await qc.invalidateQueries({ predicate: (q) => affected(q.queryKey, project) });
     },
   });
@@ -67,7 +68,7 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
       open={open}
       onOpenChange={close}
       width={480}
-      title={at ? `把 ${env} 回滚到 ${pointInTime(at)}？` : ''}
+      title={at ? tr('把 {env} 回滚到 {at}？', { env, at: pointInTime(at) }) : ''}
       onSubmit={() => {
         if (at && changes?.length && !rollback.isPending && (!review || note.trim()))
           rollback.mutate({ path, body: { at, note: review ? note.trim() : undefined } });
@@ -82,7 +83,7 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
             disabled={!changes?.length || (review && !note.trim())}
             pending={preview.isFetching || rollback.isPending}
           >
-            {review ? '提交审批' : '回滚'}
+            {review ? tr('提交审批') : tr('回滚')}
           </Button>
         </>
       }
@@ -90,38 +91,45 @@ export function RollbackDialog({ org, project, env, at, open, onOpenChange, revi
       {preview.isError && !preview.isFetching ? (
         <p className={layout.errorText}>{errorMessage(preview.error)}</p>
       ) : changes?.length === 0 ? (
-        <p className={r.text}>当前内容与该时间点相同，没有需要回滚的键。</p>
+        <p className={r.text}>{tr('当前内容与该时间点相同，没有需要回滚的键。')}</p>
       ) : changes ? (
         <>
           <p className={r.text}>
             {review
-              ? `${env} 已开启审批保护，以下 ${changes.length} 项经批准后恢复为该时间点的内容。`
-              : `以下 ${changes.length} 项将恢复为该时间点的内容，回滚本身也生成新版本。`}
+              ? tr('{env} 已开启审批保护，以下 {count} 项经批准后恢复为该时间点的内容。', {
+                  env,
+                  count: changes.length,
+                })
+              : tr('以下 {count} 项将恢复为该时间点的内容，回滚本身也生成新版本。', {
+                  count: changes.length,
+                })}
           </p>
-          <table className={clsx(layout.table, layout.dense, r.table)}>
-            <colgroup>
-              <col className={r.colKey} />
-              <col />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">键名</th>
-                <th scope="col">改动</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changes.map((c) => (
-                <tr key={c.secret_id ?? `folder:${c.folder}`}>
-                  <th scope="row" title={c.key ? keyPath(c.folder, c.key) : c.folder}>
-                    {c.key ? keyPath(c.folder, c.key) : c.folder}
-                  </th>
-                  <td>{rollbackChangeLabels[c.change]}</td>
+          <div className={layout.scroll}>
+            <table className={clsx(layout.table, layout.dense, r.table)}>
+              <colgroup>
+                <col className={r.colKey} />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">{tr('键名')}</th>
+                  <th scope="col">{tr('改动')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {changes.map((c) => (
+                  <tr key={c.secret_id ?? `folder:${c.folder}`}>
+                    <th scope="row" title={c.key ? keyPath(c.folder, c.key) : c.folder}>
+                      {c.key ? keyPath(c.folder, c.key) : c.folder}
+                    </th>
+                    <td>{rollbackChangeLabels[c.change]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {review && (
-            <Field label="变更说明">
+            <Field label={tr('变更说明')}>
               {(f) => (
                 <Textarea
                   id={f.id}

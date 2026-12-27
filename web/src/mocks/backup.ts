@@ -308,7 +308,7 @@ const publicKeyPattern = /^age1(pq1)?[02-9ac-hj-np-z]{58,}$/;
 
 /** The kit text written by the server: fingerprint and recovery code lines. */
 function parseKit(text: string): { fingerprint: string } | null {
-  const fp = /实例指纹\s+(SHA256:[0-9a-f ]+)/.exec(text)?.[1];
+  const fp = /(?:Instance fingerprint|实例指纹)\s+(SHA256:[0-9a-f ]+)/.exec(text)?.[1];
   const code = /根密钥恢复码\s+(\S+)/.exec(text)?.[1];
   return fp && code ? { fingerprint: fp.trim() } : null;
 }

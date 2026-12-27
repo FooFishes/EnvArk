@@ -17,6 +17,7 @@ import {
   previewScopeOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { ScopeMatch } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import {
   Button,
@@ -34,7 +35,7 @@ import {
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError, memberMessage } from './errors';
-import { actionsFor, sentence } from './labels';
+import { actionsFor } from './labels';
 import styles from './Members.module.css';
 import { machineKindLabels } from './machines/labels';
 import { Picker } from './Picker';
@@ -44,7 +45,11 @@ import { useDebounced } from './ui';
 
 type SubjectType = 'user' | 'group' | 'machine';
 
-const subjectTypeNames: Record<SubjectType, string> = { user: '用户', group: '用户组', machine: '机器身份' };
+const subjectTypeNames: Record<SubjectType, string> = {
+  user: tr('用户||one'),
+  group: tr('用户组||one'),
+  machine: tr('机器身份||one'),
+};
 
 export interface PolicyFormInitial {
   subject_type?: SubjectType;
@@ -54,8 +59,9 @@ export interface PolicyFormInitial {
   project?: string;
 }
 
-const SCOPE_HINT =
-  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名，数据库连接写作 db:* 或 db:连接名';
+const SCOPE_HINT = tr(
+  '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名，数据库连接写作 db:* 或 db:连接名',
+);
 const DEFAULT_ACTIONS = ['list', 'read'];
 const defaultActions = (kind: ResourceKind | null) =>
   kind === 'kms'
@@ -71,11 +77,11 @@ const defaultActions = (kind: ResourceKind | null) =>
 /** How long a grant lasts: for good, a preset length, or until a chosen time. */
 type Term = 'forever' | '1h' | '1d' | '7d' | 'custom';
 const termChoices: { id: Term; label: string }[] = [
-  { id: 'forever', label: '长期' },
-  { id: '1h', label: '1 小时' },
-  { id: '1d', label: '1 天' },
-  { id: '7d', label: '7 天' },
-  { id: 'custom', label: '指定时间' },
+  { id: 'forever', label: tr('长期') },
+  { id: '1h', label: tr('1 小时') },
+  { id: '1d', label: tr('1 天') },
+  { id: '7d', label: tr('7 天') },
+  { id: 'custom', label: tr('指定时间') },
 ];
 const HOUR = 3_600_000;
 const termLength: Partial<Record<Term, number>> = { '1h': HOUR, '1d': 24 * HOUR, '7d': 7 * 24 * HOUR };
@@ -90,11 +96,44 @@ function expiryOf(term: Term, custom: string): string | undefined {
 }
 
 /** How the form names one resource of a kind and every one of them. */
-const resourceWords: Record<ResourceKind, { one: string; unit: string; all: string }> = {
-  kms: { one: 'KMS 密钥', unit: '把', all: '全部 KMS 密钥' },
-  cert: { one: '证书', unit: '张', all: '全部证书' },
-  tpl: { one: '签发模板', unit: '个', all: '全部签发模板' },
-  db: { one: '数据库连接', unit: '个', all: '全部数据库连接' },
+const resourceWords: Record<
+  ResourceKind,
+  {
+    one: string;
+    all: string;
+    matching: string;
+    matched: (n: number) => string;
+    missing: (project: string, name: string) => string;
+  }
+> = {
+  kms: {
+    one: tr('KMS 密钥||one'),
+    all: tr('全部 KMS 密钥'),
+    matching: tr('匹配的 KMS 密钥'),
+    matched: (n) => tr('匹配 {n} 把 KMS 密钥', { n }),
+    missing: (project, name) => tr('{project}中没有 KMS 密钥{name}', { project, name }),
+  },
+  cert: {
+    one: tr('证书||one'),
+    all: tr('全部证书'),
+    matching: tr('匹配的证书'),
+    matched: (n) => tr('匹配 {n} 张证书', { n }),
+    missing: (project, name) => tr('{project}中没有证书{name}', { project, name }),
+  },
+  tpl: {
+    one: tr('签发模板||one'),
+    all: tr('全部签发模板'),
+    matching: tr('匹配的签发模板'),
+    matched: (n) => tr('匹配 {n} 个签发模板', { n }),
+    missing: (project, name) => tr('{project}中没有签发模板{name}', { project, name }),
+  },
+  db: {
+    one: tr('数据库连接||one'),
+    all: tr('全部数据库连接'),
+    matching: tr('匹配的数据库连接'),
+    matched: (n) => tr('匹配 {n} 个数据库连接', { n }),
+    missing: (project, name) => tr('{project}中没有数据库连接{name}', { project, name }),
+  },
 };
 
 /** 新建路径策略: subject, project, scope and actions, with the keys the scope matches. */
@@ -202,44 +241,44 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
 
   const scopeProblem = (text: string): string | undefined => {
     const t = text.trim();
-    if (!t) return submitted ? '未填写授权范围' : undefined;
+    if (!t) return submitted ? tr('未填写授权范围') : undefined;
     if (resourceKind(t)) {
       const r = parseResourceScope(t);
       if (!r) return memberMessage('invalid_scope');
       // Judged against the names loaded for the settled scope only.
       const loaded = settledResource?.kind === r.kind ? resourceNames : undefined;
       if (r.name !== '*' && project && loaded && !loaded.includes(r.name)) {
-        return sentence(project, '中没有', resourceWords[r.kind].one, r.name);
+        return resourceWords[r.kind].missing(project, r.name);
       }
       return undefined;
     }
     const parsed = parseScope(t);
     if (!parsed) return memberMessage('invalid_scope');
     if (projectInfo && parsed.env !== '*' && !envNames.includes(parsed.env)) {
-      return sentence(project ?? '', '中没有环境', parsed.env);
+      return tr('{project}中没有环境{env}', { project: project ?? '', env: parsed.env });
     }
     return undefined;
   };
 
   const subjectError =
-    (submitted && !subject ? '未选择授权对象' : undefined) ??
+    (submitted && !subject ? tr('未选择授权对象') : undefined) ??
     memberFieldError(create.error, 'body.subject_id');
   const projectError =
-    (submitted && !project ? '未选择项目' : undefined) ?? memberFieldError(create.error, 'body.project');
+    (submitted && !project ? tr('未选择项目') : undefined) ?? memberFieldError(create.error, 'body.project');
   // While typing, wait for the pause before judging the scope.
   const scopeError =
     (submitted ? scopeProblem(scope) : settled === scope.trim() ? scopeProblem(settled) : undefined) ??
     memberFieldError(create.error, 'body.scope');
   const actionsError =
-    (submitted && actions.length === 0 ? '未勾选动作权限' : undefined) ??
+    (submitted && actions.length === 0 ? tr('未勾选动作权限') : undefined) ??
     memberFieldError(create.error, 'body.actions');
   const singleUseError =
     (singleUse && actions.includes('manage') ? memberMessage('single_use_manage') : undefined) ??
     memberFieldError(create.error, 'body.single_use');
   const untilError =
-    (submitted && term === 'custom' && !expiryOf(term, until) ? '未填写到期时间' : undefined) ??
+    (submitted && term === 'custom' && !expiryOf(term, until) ? tr('未填写到期时间') : undefined) ??
     (term === 'custom' && until && new Date(until).getTime() <= Date.now()
-      ? '到期时间须晚于现在'
+      ? tr('到期时间须晚于现在')
       : undefined) ??
     memberFieldError(create.error, 'body.expires_at');
   const fieldErrors = Boolean(
@@ -290,7 +329,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
       {
         onSuccess: () => {
           void invalidateMembers(qc);
-          toast(expiresAt || singleUse ? '已新建临时授权' : '已新建路径策略');
+          toast(expiresAt || singleUse ? tr('已新建临时授权') : tr('已新建路径策略'));
           void navigate({ to: '/o/$org/members/policies', params: { org }, ignoreBlocker: true });
         },
       },
@@ -318,7 +357,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
   const groupMembers = group?.members.map((m) => m.username) ?? [];
 
   return (
-    <section className={clsx(layout.island, p.page)} aria-label="新建路径策略" data-surface>
+    <section className={clsx(layout.island, p.page)} aria-label={tr('新建路径策略')} data-surface>
       <form
         className={p.form}
         noValidate
@@ -332,12 +371,11 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             {formError}
           </p>
         )}
-
-        <Step n={1} labelId={ids.subject} label="授权对象" error={subjectError}>
+        <Step n={1} labelId={ids.subject} label={tr('授权对象')} error={subjectError}>
           <div className={p.line}>
             {types.length > 1 && (
               <fieldset className={p.segments}>
-                <legend className="sr-only">授权对象类型</legend>
+                <legend className="sr-only">{tr('授权对象类型')}</legend>
                 {types.map((t) => (
                   <FilterChip
                     key={t}
@@ -358,7 +396,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             <Picker
               value={subject}
               options={subjectOptions}
-              placeholder={`选择${subjectTypeNames[subjectType]}`}
+              placeholder={tr('选择{subject}', { subject: subjectTypeNames[subjectType] })}
               aria-labelledby={ids.subject}
               mono={subjectType !== 'group'}
               invalid={Boolean(subjectError)}
@@ -369,19 +407,18 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             />
             {subjectType === 'group' && group && group.group.id === subject && (
               <span className={styles.meta}>
-                {group.group.member_count} 名成员
-                {groupMembers.length > 0 && `：${groupMembers.join('、')}`}
+                {tr('{memberCount} 名成员', { memberCount: group.group.member_count })}
+                {groupMembers.length > 0 && tr('：{names}', { names: groupMembers.join(tr('、')) })}
               </span>
             )}
           </div>
         </Step>
-
-        <Step n={2} labelId={ids.project} label="项目" error={projectError}>
+        <Step n={2} labelId={ids.project} label={tr('项目')} error={projectError}>
           <div className={p.line}>
             <Picker
               value={project}
               options={(projects?.projects ?? []).map((x) => ({ value: x.name, label: x.name }))}
-              placeholder="选择项目"
+              placeholder={tr('选择项目')}
               aria-labelledby={ids.project}
               mono
               invalid={Boolean(projectError)}
@@ -399,11 +436,10 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             )}
           </div>
         </Step>
-
         <Step
           n={3}
           labelId={`${ids.scope}-label`}
-          label={<label htmlFor={ids.scope}>授权范围</label>}
+          label={<label htmlFor={ids.scope}>{tr('授权范围')}</label>}
           error={scopeError}
           hint={SCOPE_HINT}
           hintId={ids.scopeHint}
@@ -428,22 +464,24 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               {!kind && matches && !scopeError && (
                 <>
                   <KeyRound size={14} strokeWidth={2.2} aria-hidden />
-                  匹配 {matches.count} 个密钥
+                  {tr('匹配 {count} 个密钥', { count: matches.count })}
                 </>
               )}
               {settledResource && settledResource.kind === kind && resourceMatches && !scopeError && (
                 <>
                   <KeyRound size={14} strokeWidth={2.2} aria-hidden />
                   {settledResource.name === '*'
-                    ? `${resourceWords[kind].all}（${resourceMatches.length}）`
-                    : sentence(`匹配 1 ${resourceWords[kind].unit}`, resourceWords[kind].one)}
+                    ? tr('{name}（{count}）', {
+                        name: resourceWords[kind].all,
+                        count: resourceMatches.length,
+                      })
+                    : resourceWords[kind].matched(1)}
                 </>
               )}
             </span>
           </div>
         </Step>
-
-        <Step n={4} labelId={ids.actions} label="动作权限" error={actionsError} group>
+        <Step n={4} labelId={ids.actions} label={tr('动作权限')} error={actionsError} group>
           <div className={p.actions}>
             {actionChoices.map((a) => {
               const checked = actions.includes(a.id);
@@ -467,14 +505,15 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             })}
           </div>
         </Step>
-
         <Step
           n={5}
           labelId={ids.term}
-          label="有效期"
+          label={tr('有效期')}
           error={untilError ?? singleUseError}
           hint={
-            term === 'forever' && !singleUse ? undefined : '到期或使用后自动收回，同时列在「临时授权」标签页'
+            term === 'forever' && !singleUse
+              ? undefined
+              : tr('到期或使用后自动收回，同时列在「临时授权」标签页')
           }
           group
         >
@@ -497,7 +536,7 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
               <Input
                 id={ids.until}
                 type="datetime-local"
-                aria-label="到期时间"
+                aria-label={tr('到期时间')}
                 invalid={Boolean(untilError)}
                 value={until}
                 onChange={(e) => {
@@ -515,24 +554,22 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
             }}
             label={
               <span className={p.actionText}>
-                <span className={styles.name}>单次有效</span>
-                <span className={styles.meta}>范围内每个对象只能使用一次，都用过后自动收回</span>
+                <span className={styles.name}>{tr('单次有效')}</span>
+                <span className={styles.meta}>{tr('范围内每个对象只能使用一次，都用过后自动收回')}</span>
               </span>
             }
           />
         </Step>
-
         <div className={p.foot}>
           <span className={layout.spacer} />
           <Link to="/o/$org/members/policies" params={{ org }} className={buttonClass({ size: 'lg' })}>
-            取消
+            {tr('取消')}
           </Link>
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </div>
       </form>
-
       {kind ? (
         <ResourcePanel kind={kind} names={settledResource?.kind === kind ? resourceMatches : undefined} />
       ) : (
@@ -544,15 +581,14 @@ export function PolicyForm({ org, initial }: { org: string; initial: PolicyFormI
           color={envColor}
         />
       )}
-
       <ConfirmDialog
         open={blocker.status === 'blocked'}
         onOpenChange={(o) => {
           if (!o && blocker.status === 'blocked') blocker.reset();
         }}
-        title="放弃未保存的路径策略？"
-        description="已填写的内容不会保存"
-        confirmLabel="放弃"
+        title={tr('放弃未保存的路径策略？')}
+        description={tr('已填写的内容不会保存')}
+        confirmLabel={tr('放弃')}
         onConfirm={() => blocker.status === 'blocked' && blocker.proceed()}
       />
     </section>
@@ -630,9 +666,7 @@ function ResourcePanel({ kind, names }: { kind: ResourceKind; names: string[] | 
     <aside className={p.panel} aria-labelledby={titleId}>
       <div className={p.panelHead}>
         <h2 id={titleId} className={p.panelTitle}>
-          {names === undefined
-            ? sentence('匹配的', w.one)
-            : sentence(`匹配 ${names.length} ${w.unit}`, w.one)}
+          {names === undefined ? w.matching : w.matched(names.length)}
         </h2>
       </div>
       {!names || names.length === 0 ? (
@@ -682,11 +716,11 @@ function MatchPanel({
     <aside className={p.panel} aria-labelledby={titleId}>
       <div className={p.panelHead}>
         <h2 id={titleId} className={p.panelTitle}>
-          {count === undefined ? '匹配的密钥' : `匹配 ${count} 个密钥`}
+          {count === undefined ? tr('匹配的密钥') : tr('匹配 {count} 个密钥', { count })}
         </h2>
         <span className={layout.spacer} />
         {env && <EnvChip name={env} color={color(env)} pill />}
-        {count !== undefined && !env && <Tag variant="outline">全部环境</Tag>}
+        {count !== undefined && !env && <Tag variant="outline">{tr('全部环境')}</Tag>}
       </div>
       {count === undefined || count === 0 ? (
         <span className={styles.none}>{EMPTY}</span>
@@ -701,7 +735,7 @@ function MatchPanel({
         ))
       )}
       {count !== undefined && count > keys.length && (
-        <span className={styles.meta}>还有 {count - keys.length} 个密钥</span>
+        <span className={styles.meta}>{tr('还有 {count} 个密钥', { count: count - keys.length })}</span>
       )}
     </aside>
   );

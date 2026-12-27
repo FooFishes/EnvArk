@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="88" alt="EnvArk 标志">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo.png" width="112" alt="EnvArk 标志">
+</picture>
 
 # EnvArk
 
@@ -16,7 +19,7 @@
 
 [English](README.md) · 简体中文
 
-<img src="docs/images/secrets.png" alt="EnvArk 控制台：一个项目环境中的密钥" width="100%">
+<img src="docs/images/secrets-zh.png" alt="EnvArk 控制台：一个项目环境中的密钥" width="100%">
 
 </div>
 
@@ -102,19 +105,19 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/certs.png" alt="托管证书与到期标记"><p align="center"><b>证书</b></p></td>
-<td width="50%" valign="top"><img src="docs/images/kms.png" alt="开启了审批保护的 KMS 密钥"><p align="center"><b>KMS</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/certs-zh.png" alt="托管证书与到期标记"><p align="center"><b>证书</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/kms-zh.png" alt="开启了审批保护的 KMS 密钥"><p align="center"><b>KMS</b></p></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/sync.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"><p align="center"><b>同步与轮换</b></p></td>
-<td width="50%" valign="top"><img src="docs/images/approvals.png" alt="待审批的签名与密钥变更"><p align="center"><b>审批</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/sync-zh.png" alt="GitHub Actions、Jenkins 与 Cloudflare 同步目标"><p align="center"><b>同步与轮换</b></p></td>
+<td width="50%" valign="top"><img src="docs/images/approvals-zh.png" alt="待审批的签名与密钥变更"><p align="center"><b>审批</b></p></td>
 </tr>
 </table>
 
 <details>
 <summary>审计日志</summary>
 
-<img src="docs/images/audit.png" alt="带筛选与导出的审计日志">
+<img src="docs/images/audit-zh.png" alt="带筛选与导出的审计日志">
 
 </details>
 
@@ -185,6 +188,8 @@ steps:
 envark kms sign android-release --file app-release.aab -o app-release.sig
 ```
 
+输出跟随系统语言，有 English 与简体中文；可以用 `ENVARK_LANG=en` 或 `ENVARK_LANG=zh-CN` 指定。
+
 ### 在 Go 程序中
 
 ```go
@@ -225,7 +230,7 @@ SDK 位于 [`sdk/go`](sdk/go)。其他语言直接调用 [`api/openapi.json`](ap
 | `ENVARK_DATABASE_URL` | — | PostgreSQL 连接地址 |
 | `ENVARK_REDIS_URL` | — | Redis 连接地址（Redis 7 及以上） |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | 根密钥，或保存根密钥的文件；都不设置时手动解封 |
-| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知中的链接、单点登录与 Passkey 都需要它 |
+| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey 与开放注册都需要它 |
 | `ENVARK_HTTP_ADDR` | `:8080` | API 的监听地址 |
 | `ENVARK_COOKIE_SECURE` | `true` | 会话 Cookie 带 Secure 标记；只在 HTTP 试用时设为 `false` |
 | `ENVARK_TRUSTED_PROXIES` | — | 信任其 `X-Forwarded-For` 的代理网段 |

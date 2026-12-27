@@ -4,8 +4,9 @@ import { ShieldCheck } from 'lucide-react';
 import { listCaCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { getCaCertificate } from '@/api/gen/sdk.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
-import { Button, EmptyState, layout, useToast } from '@/ui';
+import { Button, EmptyState, ListSkeleton, layout, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
 import { caKindLabels } from './labels';
@@ -44,17 +45,20 @@ export function CACertificates({ org }: { org: string }) {
   const list = useList(cas, (c) => [c.name]);
 
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="私有 CA" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('私有 CA')} data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="ca" />
-        {cas.length > 0 && <ListSearch inline label="搜索 CA" value={list.q} onChange={list.setQuery} />}
+        {cas.length > 0 && (
+          <ListSearch inline label={tr('搜索 CA')} value={list.q} onChange={list.setQuery} />
+        )}
       </div>
-
-      {isPending ? null : cas.length === 0 ? (
+      {isPending ? (
+        <ListSkeleton />
+      ) : cas.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} strokeWidth={1.6} />}
-          title="暂无 CA"
-          text="CA 证书安装到设备上后，设备信任该 CA 签发的内部服务证书"
+          title={tr('暂无 CA')}
+          text={tr('CA 证书安装到设备上后，设备信任该 CA 签发的内部服务证书')}
         />
       ) : (
         <div className={styles.scroll}>
@@ -62,13 +66,13 @@ export function CACertificates({ org }: { org: string }) {
             <thead>
               <tr>
                 <th scope="col" className={styles.w30}>
-                  名称
+                  {tr('名称')}
                 </th>
                 <th scope="col" className={styles.w24}>
-                  类型
+                  {tr('类型')}
                 </th>
                 <th scope="col">
-                  <span className="sr-only">操作</span>
+                  <span className="sr-only">{tr('操作')}</span>
                 </th>
               </tr>
             </thead>
@@ -82,18 +86,18 @@ export function CACertificates({ org }: { org: string }) {
                   <td className={styles.rowActions}>
                     <Button
                       size="sm"
-                      aria-label={`下载 ${c.name} 的证书`}
+                      aria-label={tr('下载 {name} 的证书', { name: c.name })}
                       onClick={() => void download(c.name, false)}
                     >
-                      下载证书
+                      {tr('下载证书')}
                     </Button>
                     {c.kind === 'intermediate' && (
                       <Button
                         size="sm"
-                        aria-label={`下载 ${c.name} 的证书链`}
+                        aria-label={tr('下载 {name} 的证书链', { name: c.name })}
                         onClick={() => void download(c.name, true)}
                       >
-                        下载证书链
+                        {tr('下载证书链')}
                       </Button>
                     )}
                   </td>
@@ -102,7 +106,7 @@ export function CACertificates({ org }: { org: string }) {
               {list.matched.length === 0 && (
                 <tr>
                   <td colSpan={3} className={layout.muted}>
-                    没有匹配的 CA
+                    {tr('没有匹配的 CA')}
                   </td>
                 </tr>
               )}

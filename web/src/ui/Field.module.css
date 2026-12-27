@@ -6,6 +6,7 @@
 }
 
 .label {
+  align-self: flex-start;
   font: var(--text-label);
   color: var(--ink-2);
 }
@@ -48,7 +49,12 @@
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
+.input:hover:not(:focus, :disabled, [aria-invalid="true"]) {
+  background: var(--fill-active);
+}
+
 .input[aria-invalid="true"] {
+  animation: var(--enter-nudge);
   background: var(--surface);
   box-shadow: inset 0 0 0 1.5px var(--danger);
 }
@@ -85,4 +91,137 @@
   padding: var(--space-10) var(--space-12);
   resize: vertical;
   line-height: 1.5;
+}
+
+/* Password: the eye is crossed out by a line that draws itself. */
+.password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password > .input {
+  padding-right: 40px;
+}
+
+.eye {
+  position: absolute;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.eye:hover:not(:disabled) {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.slash {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset var(--duration-base) var(--ease-in-out);
+}
+
+/* Not shown is the resting state: the line lies over the eye. */
+.eye[aria-pressed="false"] .slash {
+  stroke-dashoffset: 0;
+}
+
+.caps {
+  position: absolute;
+  right: 38px;
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-xs);
+  background: var(--chip);
+  color: var(--ink-2);
+  font: var(--text-caption);
+  animation: var(--enter-pop);
+  pointer-events: none;
+}
+
+/* Filter above a list */
+.search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: var(--size-search);
+}
+
+.search > .input {
+  padding-right: 32px;
+  padding-left: 32px;
+}
+
+.searchLg {
+  width: 100%;
+}
+
+.searchLg > .input {
+  padding-left: 40px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  z-index: 1;
+  color: var(--ink-4);
+  pointer-events: none;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.searchLg > .searchIcon {
+  left: 13px;
+}
+
+.search:focus-within > .searchIcon {
+  color: var(--ink);
+}
+
+.clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  animation: var(--enter-pop);
+}
+
+.clear:hover {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.slashKey {
+  position: absolute;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: var(--text-count);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.search:focus-within > .slashKey,
+:global([role="dialog"]) .slashKey,
+:global([role="menu"]) .slashKey {
+  opacity: 0;
 }

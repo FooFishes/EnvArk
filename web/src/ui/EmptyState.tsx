@@ -15,8 +15,12 @@ export function EmptyState({
 }) {
   return (
     <div className={styles.empty}>
-      <div className={styles.icon} aria-hidden>
-        {icon}
+      {/* The rows that would be here, fading out, and what they are in front. */}
+      <div className={styles.stage} aria-hidden>
+        <span className={styles.ghost} />
+        <span className={styles.ghost} />
+        <span className={styles.ghost} />
+        <div className={styles.icon}>{icon}</div>
       </div>
       <h2 className={styles.title}>{title}</h2>
       {text && <p className={styles.text}>{text}</p>}

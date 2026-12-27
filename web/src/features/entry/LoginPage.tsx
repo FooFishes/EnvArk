@@ -1,23 +1,25 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { LogIn } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import {
+  getMetaOptions,
   listLoginProvidersOptions,
   loginMutation,
   startSsoLoginMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { IdpIcon } from '@/features/session/IdpIcon';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, Field, Input } from '@/ui';
 import { browser, redirectSearch, rememberPendingLogin, resetSessionCache } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
 
 const schema = z.object({
-  username: z.string().trim().min(1, '账号不能为空'),
-  password: z.string().min(1, '密码不能为空'),
+  username: z.string().trim().min(1, tr('账号不能为空')),
+  password: z.string().min(1, tr('密码不能为空')),
 });
 
 const FIELDS = ['body.username', 'body.password'];
@@ -41,6 +43,7 @@ export function LoginPage({
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
@@ -58,6 +61,8 @@ export function LoginPage({
       resetSessionCache(qc);
       await navigate({ href: redirect ?? '/' });
     },
+    // Ready to type over: the password is what is wrong most often.
+    onError: () => setFocus('password', { shouldSelect: true }),
   });
 
   const onSubmit = handleSubmit((v) => login.mutate({ body: v }));
@@ -69,12 +74,13 @@ export function LoginPage({
   });
   const ssoBusy = sso.isPending || sso.isSuccess;
 
+  const { data: meta } = useQuery(getMetaOptions());
   const showPassword = providers?.password !== false;
   const idps = providers?.providers ?? [];
 
   return (
-    <EntryPage>
-      <h1 className={styles.title}>登录</h1>
+    <EntryPage language>
+      <h1 className={styles.title}>{tr('登录')}</h1>
       {locked && !login.isError && !sso.isError && <ErrorBanner>{messageFor('account_locked')}</ErrorBanner>}
       {showPassword && (
         <form className={styles.form} onSubmit={onSubmit} noValidate>
@@ -82,7 +88,10 @@ export function LoginPage({
             <ErrorBanner>{errorMessage(login.error)}</ErrorBanner>
           )}
           {sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>}
-          <Field label="账号" error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}>
+          <Field
+            label={tr('账号||login')}
+            error={errors.username?.message ?? fieldMessage(login.error, 'body.username')}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -96,7 +105,10 @@ export function LoginPage({
               />
             )}
           </Field>
-          <Field label="密码" error={errors.password?.message ?? fieldMessage(login.error, 'body.password')}>
+          <Field
+            label={tr('密码')}
+            error={errors.password?.message ?? fieldMessage(login.error, 'body.password')}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -116,14 +128,14 @@ export function LoginPage({
             className={styles.submit}
             pending={login.isPending}
           >
-            登录
+            {tr('登录')}
           </Button>
         </form>
       )}
       {idps.length > 0 && (
         <>
           {showPassword ? (
-            <div className={styles.divider}>或</div>
+            <div className={styles.divider}>{tr('或')}</div>
           ) : (
             sso.isError && <ErrorBanner>{errorMessage(sso.error)}</ErrorBanner>
           )}
@@ -133,16 +145,23 @@ export function LoginPage({
                 key={p.id}
                 variant="secondary"
                 size="lg"
-                icon={<LogIn size={15} strokeWidth={2.2} aria-hidden />}
+                icon={<IdpIcon name={p.name} />}
                 pending={ssoBusy && sso.variables?.path.provider === p.id}
                 disabled={ssoBusy}
                 onClick={() => sso.mutate({ path: { provider: p.id }, body: { redirect } })}
               >
-                使用 {p.name} 登录
+                {tr('使用 {name} 登录', { name: p.name })}
               </Button>
             ))}
           </div>
         </>
+      )}
+      {meta?.registration && (
+        <div className={styles.links}>
+          <Button size="sm" onClick={() => void navigate({ to: '/register' })}>
+            {tr('注册账号')}
+          </Button>
+        </div>
       )}
     </EntryPage>
   );

@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Lock, Plus } from 'lucide-react';
 import type { EnvironmentSummary } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { Button, Count, envClass } from '@/ui';
 import buttonStyles from '@/ui/Button.module.css';
 import styles from './EnvTabs.module.css';
@@ -30,7 +31,7 @@ export function EnvTabs({
 }: EnvTabsProps) {
   return (
     <div className={styles.bar}>
-      <nav className={styles.tabs} aria-label="环境" data-tabs>
+      <nav className={styles.tabs} aria-label={tr('环境||many')} data-tabs>
         {environments.map((e) => (
           <Link
             key={e.name}
@@ -46,7 +47,7 @@ export function EnvTabs({
             {e.protected && (
               <span className={styles.lock}>
                 <Lock size={11} strokeWidth={2.6} aria-hidden />
-                受保护
+                {tr('受保护')}
               </span>
             )}
           </Link>
@@ -54,7 +55,7 @@ export function EnvTabs({
         {canCreate && (
           <button type="button" className={clsx(styles.tab, styles.add)} onClick={onCreate}>
             <Plus size={13} strokeWidth={2.4} aria-hidden />
-            新建环境
+            {tr('新建环境')}
           </button>
         )}
       </nav>
@@ -64,18 +65,18 @@ export function EnvTabs({
           params={{ org, project }}
           className={buttonStyles.button}
         >
-          对比环境
+          {tr('对比环境')}
         </Link>
         <Link
           to="/o/$org/projects/$project/e/$env/history"
           params={{ org, project, env: current }}
           className={buttonStyles.button}
         >
-          环境历史
+          {tr('环境历史')}
         </Link>
         {canDelete && (
           <Button variant="dangerText" onClick={onDelete}>
-            删除环境
+            {tr('删除环境')}
           </Button>
         )}
       </div>

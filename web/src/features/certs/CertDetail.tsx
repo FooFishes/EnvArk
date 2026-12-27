@@ -9,6 +9,7 @@ import {
   getCertificateQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetailOutputBody, CertInfo, CertReminder } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { bytes, EMPTY } from '@/lib/format';
 import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
 import { invalidateCerts } from './access';
@@ -27,10 +28,11 @@ import {
 } from './labels';
 import { NewVersionDialog } from './NewVersionDialog';
 
-const monthDay = (iso: string) => format(new Date(iso), 'M 月 d 日');
+const monthDay = (iso: string) => format(new Date(iso), tr('M 月 d 日'));
 
 /** What a certificate of the chain is to the one uploaded. */
-const chainRole = (x: CertInfo, i: number) => (i === 0 ? '本证书' : x.self_signed ? '根证书' : '中间证书');
+const chainRole = (x: CertInfo, i: number) =>
+  i === 0 ? tr('本证书') : x.self_signed ? tr('根证书') : tr('中间证书');
 
 /** The page of one hosted certificate: what was parsed, its versions, chain, key and reminders. */
 export function CertDetail({ org, project, name }: { org: string; project: string; name: string }) {
@@ -48,7 +50,7 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
     onSuccess: async () => {
       qc.removeQueries({ queryKey: getCertificateQueryKey({ path: { org, project, cert: name } }) });
       await invalidateCerts(qc, org);
-      toast(`已删除证书 ${name}`);
+      toast(tr('已删除证书 {name}', { name }));
       void navigate({ to: '/o/$org/certs', params: { org } });
     },
   });
@@ -66,52 +68,54 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
       <section className={clsx(layout.island, styles.main)} aria-label={name} data-surface>
         {leaf && !d.chain_complete && (
           <div className={styles.banner}>
-            <strong>证书链不完整</strong>
-            {d.missing_issuer && <span>缺少中间证书 {d.missing_issuer.text}</span>}
+            <strong>{tr('证书链不完整')}</strong>
+            {d.missing_issuer && <span>{tr('缺少中间证书 {text}', { text: d.missing_issuer.text })}</span>}
           </div>
         )}
         <div className={styles.head}>
           <h1 className={styles.title}>{name}</h1>
           <Tag variant="outline">{categoryLabels[c.category]}</Tag>
           <ExpiryMark status={c.status} daysLeft={c.days_left} />
-          {!c.can.manage && <Tag variant="weak">只读</Tag>}
+          {!c.can.manage && <Tag variant="weak">{tr('只读')}</Tag>}
           <span className={layout.spacer} />
           {canDownload && (
             <Button variant="secondary" onClick={() => setDownload({})}>
-              下载
+              {tr('下载')}
             </Button>
           )}
           {c.can.manage && (
             <>
               <Button variant="secondary" onClick={() => setUploading(true)}>
-                上传新版本
+                {tr('上传新版本')}
               </Button>
               <Button variant="dangerText" onClick={() => setDeleting(true)}>
-                删除
+                {tr('删除')}
               </Button>
             </>
           )}
         </div>
-
         <Section
-          title={shown && shownAt > 0 ? `解析项（${chainRole(shown, shownAt)} ${shownAt + 1}）` : '解析项'}
+          title={
+            shown && shownAt > 0
+              ? tr('解析项（{role} {index}）', { role: chainRole(shown, shownAt), index: shownAt + 1 })
+              : tr('解析项')
+          }
         >
           {shown ? (
             <CertItems cert={shown} alias={shownAt === 0 ? d.alias : undefined} />
           ) : (
             <dl className={styles.dl}>
-              <dt>内容</dt>
-              <dd>私钥，没有证书</dd>
-              <dt>密钥算法</dt>
+              <dt>{tr('内容')}</dt>
+              <dd>{tr('私钥，没有证书')}</dd>
+              <dt>{tr('密钥算法')}</dt>
               <dd>{d.private_key?.algorithm ?? EMPTY}</dd>
-              <dt>到期时间</dt>
+              <dt>{tr('到期时间')}</dt>
               <dd className={styles.none}>{EMPTY}</dd>
             </dl>
           )}
         </Section>
-
         {shown && shown.extensions.length > 0 && (
-          <Section title="其他扩展">
+          <Section title={tr('其他扩展')}>
             <dl className={styles.dl}>
               {shown.extensions.map((x) => (
                 <Extension key={x.oid} ext={x} />
@@ -119,18 +123,17 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
             </dl>
           </Section>
         )}
-
-        <Section title="版本">
+        <Section title={tr('版本||many')}>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, layout.dense)}>
               <thead>
                 <tr>
-                  <th scope="col">版本</th>
-                  <th scope="col">上传</th>
-                  <th scope="col">有效期</th>
-                  <th scope="col">到期标记</th>
+                  <th scope="col">{tr('版本')}</th>
+                  <th scope="col">{tr('上传')}</th>
+                  <th scope="col">{tr('有效期')}</th>
+                  <th scope="col">{tr('到期标记')}</th>
                   <th scope="col" className={styles.none}>
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 </tr>
               </thead>
@@ -145,7 +148,10 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
                     </td>
                     <td className={v.not_after ? undefined : styles.none}>
                       {v.not_before && v.not_after
-                        ? `${shortDate(v.not_before)} 至 ${shortDate(v.not_after)}`
+                        ? tr('{notBefore} 至 {notAfter}', {
+                            notBefore: shortDate(v.not_before),
+                            notAfter: shortDate(v.not_after),
+                          })
                         : EMPTY}
                     </td>
                     <td>
@@ -153,15 +159,15 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
                     </td>
                     <td>
                       {v.version === c.version ? (
-                        <Tag variant="weak">当前</Tag>
+                        <Tag variant="weak">{tr('当前')}</Tag>
                       ) : (
                         canDownload && (
                           <Button
                             size="sm"
-                            aria-label={`下载 v${v.version}`}
+                            aria-label={tr('下载 v{version}', { version: v.version })}
                             onClick={() => setDownload({ version: v.version })}
                           >
-                            下载
+                            {tr('下载')}
                           </Button>
                         )
                       )}
@@ -173,10 +179,9 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
           </div>
         </Section>
       </section>
-
-      <aside className={clsx(layout.island, styles.aside)} aria-label="证书概况">
+      <aside className={clsx(layout.island, styles.aside)} aria-label={tr('证书概况')}>
         {leaf && (
-          <Section title="证书链">
+          <Section title={tr('证书链')}>
             <ol className={styles.chain}>
               {d.certificates.slice(0, d.chain_length).map((x, i) => (
                 <li key={x.sha256}>
@@ -185,7 +190,7 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
                     type="button"
                     className={clsx(styles.chainCard, styles.chainButton)}
                     aria-pressed={i === shownAt}
-                    aria-label={`查看第 ${i + 1} 张的解析项：${x.subject.text}`}
+                    aria-label={tr('查看第 {i} 张的解析项：{text}', { i: i + 1, text: x.subject.text })}
                     onClick={() => setShownIndex(i)}
                   >
                     <span className={styles.chainIndex}>{i + 1}</span>
@@ -202,8 +207,8 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
                   <span className={styles.chainText}>
                     <span className={styles.mono}>{d.missing_issuer.text}</span>
                     <span className={styles.tags}>
-                      <Tag variant="outline">缺失</Tag>
-                      <span className={styles.caption}>中间证书</span>
+                      <Tag variant="outline">{tr('缺失')}</Tag>
+                      <span className={styles.caption}>{tr('中间证书')}</span>
                     </span>
                   </span>
                 </li>
@@ -211,27 +216,25 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
             </ol>
             {d.chain_complete && (
               <span className={styles.chainStatus}>
-                <Tag variant="weak">证书链完整</Tag>
+                <Tag variant="weak">{tr('证书链完整')}</Tag>
               </span>
             )}
           </Section>
         )}
-
-        <Section title="私钥">
+        <Section title={tr('私钥')}>
           <dl className={styles.dl}>
-            <dt>内容</dt>
-            <dd>{c.has_private_key ? '已保存，不显示' : '未上传'}</dd>
+            <dt>{tr('内容')}</dt>
+            <dd>{c.has_private_key ? tr('已保存，不显示') : tr('未上传')}</dd>
             {c.has_private_key && (
               <>
-                <dt>下载</dt>
-                <dd>{c.can.private_key ? '随证书一起下载' : '只有「下载私钥」权限可以下载'}</dd>
+                <dt>{tr('下载')}</dt>
+                <dd>{c.can.private_key ? tr('随证书一起下载') : tr('只有「下载私钥」权限可以下载')}</dd>
               </>
             )}
           </dl>
         </Section>
-
         {data.reminders.length > 0 && (
-          <Section title="到期提醒">
+          <Section title={tr('到期提醒')}>
             <ul className={styles.rows}>
               {data.reminders.map((r) => (
                 <ReminderRow key={r.days} reminder={r} />
@@ -239,19 +242,17 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
             </ul>
           </Section>
         )}
-
-        <Section title="文件">
+        <Section title={tr('文件')}>
           <dl className={styles.dl}>
-            <dt>原始格式</dt>
+            <dt>{tr('原始格式')}</dt>
             <dd>{sourceFormatLabels[data.current.source_format]}</dd>
-            <dt>文件名</dt>
+            <dt>{tr('文件名')}</dt>
             <dd className={styles.mono}>{data.current.file_name}</dd>
-            <dt>大小</dt>
+            <dt>{tr('大小')}</dt>
             <dd>{bytes(data.current.size)}</dd>
           </dl>
         </Section>
       </aside>
-
       {download && (
         <DownloadDialog
           org={org}
@@ -270,9 +271,9 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
               setDeleting(o);
               if (!o) remove.reset();
             }}
-            title={`删除证书 ${name}？`}
+            title={tr('删除证书 {name}？', { name })}
             description={deleteText(data)}
-            confirmLabel="删除证书"
+            confirmLabel={tr('删除证书')}
             danger
             pending={remove.isPending}
             error={certFormError(remove.error, [])}
@@ -286,8 +287,9 @@ export function CertDetail({ org, project, name }: { org: string; project: strin
 
 function deleteText(data: CertDetailOutputBody): string {
   const n = data.versions.length;
-  const key = data.versions.some((v) => v.has_private_key) ? '与保存的私钥' : '';
-  return `将同时删除 ${n} 个版本${key}，删除后不可恢复。`;
+  return data.versions.some((v) => v.has_private_key)
+    ? tr('将同时删除 {n} 个版本与保存的私钥，删除后不可恢复。', { n })
+    : tr('将同时删除 {n} 个版本，删除后不可恢复。', { n });
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -304,7 +306,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function List({ items, mono }: { items: string[]; mono?: boolean }) {
   if (!items.length) return <span className={styles.none}>{EMPTY}</span>;
-  return <span className={clsx(mono && styles.mono)}>{items.join('、')}</span>;
+  return <span className={clsx(mono && styles.mono)}>{items.join(tr('、'))}</span>;
 }
 
 /** The 解析项 of the leaf certificate. */
@@ -312,45 +314,53 @@ export function CertItems({ cert: x, alias }: { cert: CertInfo; alias?: string }
   const san = [
     ...x.san.dns.map((v) => `DNS ${v}`),
     ...x.san.ip.map((v) => `IP ${v}`),
-    ...x.san.email.map((v) => `邮箱 ${v}`),
+    ...x.san.email.map((v) => tr('邮箱 {v}', { v })),
     ...x.san.uri.map((v) => `URI ${v}`),
   ];
   const bc = x.basic_constraints;
   return (
     <dl className={styles.dl}>
-      <dt>主题</dt>
+      <dt>{tr('主题')}</dt>
       <dd className={styles.mono}>{x.subject.text || EMPTY}</dd>
-      <dt>签发者</dt>
+      <dt>{tr('签发者')}</dt>
       <dd className={styles.mono}>{x.issuer.text || EMPTY}</dd>
-      <dt>序列号</dt>
+      <dt>{tr('序列号')}</dt>
       <dd className={styles.mono}>{x.serial}</dd>
-      <dt>有效期</dt>
+      <dt>{tr('有效期')}</dt>
       <dd>
-        {shortDate(x.not_before)} 至 {shortDate(x.not_after)}
+        {tr('{notBefore} 至 {notAfter}', {
+          notBefore: shortDate(x.not_before),
+          notAfter: shortDate(x.not_after),
+        })}
       </dd>
       <dt>SAN</dt>
       <dd>
         {san.length ? san.map((s) => <Tag key={s}>{s}</Tag>) : <span className={styles.none}>{EMPTY}</span>}
       </dd>
-      <dt>公钥</dt>
+      <dt>{tr('公钥')}</dt>
       <dd>{x.public_key}</dd>
-      <dt>签名算法</dt>
+      <dt>{tr('签名算法')}</dt>
       <dd>{x.signature_algorithm}</dd>
-      <dt>密钥用途</dt>
+      <dt>{tr('密钥用途')}</dt>
       <dd>
         <List items={x.key_usage.map(keyUsageLabel)} />
       </dd>
-      <dt>扩展密钥用途</dt>
+      <dt>{tr('扩展密钥用途')}</dt>
       <dd>
         <List items={x.ext_key_usage.map(extKeyUsageLabel)} />
       </dd>
-      <dt>基本约束</dt>
+      <dt>{tr('基本约束')}</dt>
       <dd>
-        {bc.present ? `${bc.is_ca ? '是 CA' : '不是 CA'}；路径长度限制 ${bc.max_path_len ?? EMPTY}` : EMPTY}
+        {bc.present
+          ? tr('{isCa}；路径长度限制 {maxPathLen}', {
+              isCa: bc.is_ca ? tr('是 CA') : tr('不是 CA'),
+              maxPathLen: bc.max_path_len ?? EMPTY,
+            })
+          : EMPTY}
       </dd>
-      <dt>SHA-1 指纹</dt>
+      <dt>{tr('SHA-1 指纹')}</dt>
       <dd className={styles.mono}>{x.sha1}</dd>
-      <dt>SHA-256 指纹</dt>
+      <dt>{tr('SHA-256 指纹')}</dt>
       <dd className={styles.mono}>{x.sha256}</dd>
       <dt>OCSP</dt>
       <dd>
@@ -362,7 +372,7 @@ export function CertItems({ cert: x, alias }: { cert: CertInfo; alias?: string }
       </dd>
       {alias && (
         <>
-          <dt>JKS 别名</dt>
+          <dt>{tr('JKS 别名')}</dt>
           <dd className={styles.mono}>{alias}</dd>
         </>
       )}
@@ -374,19 +384,19 @@ export function Extension({ ext: x }: { ext: CertInfo['extensions'][number] }) {
   const label = extensionLabel(x.name);
   const value = label
     ? x.count !== undefined
-      ? `${label}（${x.count} 条）`
+      ? tr('{label}（{count} 条）', { label, count: x.count })
       : x.items?.length
-        ? `${label} ${x.items.join('、')}`
+        ? `${label} ${x.items.join(tr('、'))}`
         : label
     : x.items?.length
-      ? x.items.join('、')
+      ? x.items.join(tr('、'))
       : x.value;
   return (
     <>
       <dt className={styles.mono}>{x.oid}</dt>
       <dd className={styles.ext}>
         <span className={label ? undefined : styles.mono}>{value}</span>
-        {x.critical && <span className={styles.caption}>关键扩展</span>}
+        {x.critical && <span className={styles.caption}>{tr('关键扩展')}</span>}
       </dd>
     </>
   );
@@ -396,27 +406,31 @@ function ReminderRow({ reminder: r }: { reminder: CertReminder }) {
   let state: ReactNode;
   switch (r.state) {
     case 'sent':
-      state = <span>已发送 {r.sent_at ? monthDay(r.sent_at) : ''}</span>;
+      state = <span>{tr('已发送 {sentAt}', { sentAt: r.sent_at ? monthDay(r.sent_at) : '' })}</span>;
       break;
     case 'pending':
-      state = <span>即将发送</span>;
+      state = <span>{tr('即将发送')}</span>;
       break;
     case 'skipped':
-      state = <span className={styles.none}>已跳过</span>;
+      state = <span className={styles.none}>{tr('已跳过')}</span>;
       break;
     default:
       state = <span className={styles.none}>{monthDay(r.due_at)}</span>;
   }
   return (
     <li>
-      <span className={styles.rowsLabel}>距到期 {r.days} 天</span>
+      <span className={styles.rowsLabel}>{tr('距到期 {plain} 天', { plain: r.days })}</span>
       {state}
       {r.deliveries.length > 0 && (
         <span className={styles.tags}>
           {r.deliveries.map((d) => (
             <Tag key={d.channel} variant={d.failed ? 'danger' : d.pending ? 'weak' : 'default'}>
               {channelLabels[d.channel]}
-              {d.failed ? ` ${d.failed} 个失败` : d.pending ? ' 发送中' : ''}
+              {d.failed
+                ? ` ${tr('{failed} 个失败', { failed: d.failed })}`
+                : d.pending
+                  ? ` ${tr('发送中')}`
+                  : ''}
             </Tag>
           ))}
         </span>

@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { type CertFilter, CertList, type CertListSearch, type CertSort } from '@/features/certs/CertList';
 import { parseProjects } from '@/features/project/ProjectPicker';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 const filters: CertFilter[] = ['expiring', 'expired'];
 const sorts: CertSort[] = ['name', 'updated'];
@@ -26,7 +27,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="证书" />
+      <TopBar org={org} title={tr('证书')} />
       <CertList
         org={org}
         search={search}

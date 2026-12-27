@@ -23,6 +23,8 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/project"
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 	"github.com/FooFishes/EnvArk/internal/agent/session"
+	"github.com/FooFishes/EnvArk/internal/agent/usererr"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // fakeServer serves values and a change stream for acme/web/dev.
@@ -320,7 +322,7 @@ func TestLockWipesAndUnlockRewrites(t *testing.T) {
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("files kept while locked")
 	}
-	if st := d.status(); !st.Daemon.Locked {
+	if st := d.status(i18n.Chinese); !st.Daemon.Locked {
 		t.Fatal("status does not say locked")
 	}
 	d.onSession(session.Unlocked)
@@ -338,7 +340,7 @@ func TestRevokedLoginWipesFiles(t *testing.T) {
 	d.mu.Unlock()
 	d.kickAll()
 	eventually(t, 5*time.Second, func() bool { _, err := os.Stat(target); return errors.Is(err, os.ErrNotExist) }, "files wiped after 401")
-	if st := d.status(); len(st.Links) != 1 || st.Links[0].Error == "" {
+	if st := d.status(i18n.Chinese); len(st.Links) != 1 || st.Links[0].Error == "" {
 		t.Fatalf("status %+v", st.Links)
 	}
 }
@@ -355,7 +357,7 @@ func TestChangeBeforeTheStreamOpensIsRead(t *testing.T) {
 		t.Skip("link failed here: " + res.Error)
 	}
 	eventually(t, 5*time.Second, func() bool { return strings.Contains(readEnv(t, dir), "API_KEY='changed-meanwhile'") }, ".env read again once the stream opened")
-	if st := d.status(); !st.Links[0].Live {
+	if st := d.status(i18n.Chinese); !st.Links[0].Live {
 		t.Fatal("status does not say the stream is connected")
 	}
 }
@@ -409,7 +411,7 @@ func TestLoggedOutStreamWipesFiles(t *testing.T) {
 	if res := d.handle(ctx, ipc.Request{Op: ipc.OpLink, Dir: dir}); !res.OK {
 		t.Skip("link failed here: " + res.Error)
 	}
-	if st := d.status(); st.Links[0].Credentials != string(creds.KindLogin) {
+	if st := d.status(i18n.Chinese); st.Links[0].Credentials != creds.KindLogin.In(i18n.Chinese) {
 		t.Fatalf("credentials %q", st.Links[0].Credentials)
 	}
 	select {
@@ -506,7 +508,7 @@ func TestHostedCertificateFollowsNewVersions(t *testing.T) {
 	fs.mu.Unlock()
 	eventually(t, 5*time.Second, func() bool { return read() == "CERT v2 pkcs12 changeit" }, "the new version is written")
 	eventually(t, 5*time.Second, func() bool {
-		st := d.status()
+		st := d.status(i18n.Chinese)
 		return len(st.Links) == 1 && len(st.Links[0].Notices) == 1 && strings.Contains(st.Links[0].Notices[0], "只包含证书 api")
 	}, "the missing private key is reported")
 
@@ -568,7 +570,7 @@ func TestRefusedRelinkKeepsTheBinding(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(dir, ".env"))
 		return err == nil && strings.Contains(string(data), "API_KEY='after'")
 	}, "the earlier binding is read again")
-	if st := d.status(); len(st.Links) != 1 || len(st.Links[0].Notices) != 0 || st.Links[0].Error != "" {
+	if st := d.status(i18n.Chinese); len(st.Links) != 1 || len(st.Links[0].Notices) != 0 || st.Links[0].Error != "" {
 		t.Fatalf("status %+v", st.Links)
 	}
 	d.unlink(dir)
@@ -593,5 +595,19 @@ func TestLinkNamesTheKeysLeftOut(t *testing.T) {
 		if !strings.Contains(notices, want) {
 			t.Fatalf("notices lack %q:\n%s", want, notices)
 		}
+	}
+}
+
+// envarkd answers in the language of the terminal that asks, not its own.
+func TestAnswersInTheLanguageAsked(t *testing.T) {
+	d := &Daemon{Log: slog.New(slog.DiscardHandler)}
+	for lang, want := range map[string]string{"en": "no project directory given", "zh-CN": "没有给出项目目录", "": "没有给出项目目录"} {
+		if res := d.handle(t.Context(), ipc.Request{Op: ipc.OpLink, Lang: lang}); res.Error != want {
+			t.Errorf("in %q: %q", lang, res.Error)
+		}
+	}
+	err := usererr.Server(&api.Error{Status: 503, Code: "sealed"}, nil)
+	if got := failure(err, i18n.English).Error; got != "the server is still sealed, so secrets can't be read yet" {
+		t.Errorf("sealed: %q", got)
 	}
 }

@@ -10,9 +10,10 @@ import {
   updateCertTemplateMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Template } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
-import { Button, CancelButton, Dialog, Field, Input, Textarea, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, Textarea, useToast } from '@/ui';
 import styles from './Certs.module.css';
 import { type Usage, usages } from './labels';
 
@@ -29,7 +30,7 @@ function listError(error: unknown, field: string): string | undefined {
   for (const f of error.fields) {
     if (f.location === `body.${field}`) return messageFor(f.code);
     const m = f.location.match(new RegExp(`^body\\.${field}\\[(\\d+)\\]$`));
-    if (m) return `第 ${Number(m[1]) + 1} 行：${messageFor(f.code)}`;
+    if (m) return tr('第 {line} 行：{message}', { line: Number(m[1]) + 1, message: messageFor(f.code) });
   }
   return undefined;
 }
@@ -106,10 +107,10 @@ export function TemplateDialog({
       ? errorMessage(m.error)
       : undefined;
 
-  const done = (verb: string, t: Template) => {
+  const done = (message: string) => {
     void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca } }) });
     void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
-    toast(`已${verb}签发模板 ${t.name}`);
+    toast(message);
     onOpenChange(false);
   };
 
@@ -129,12 +130,12 @@ export function TemplateDialog({
     if (template) {
       update.mutate(
         { path: { org, project: template.project, template: template.name }, body: { ...fields, version } },
-        { onSuccess: (t) => done('保存', t) },
+        { onSuccess: (t) => done(tr('已保存签发模板 {name}', { name: t.name })) },
       );
     } else {
       create.mutate(
         { path: { org, ca }, body: { ...fields, project, name: name.trim() } },
-        { onSuccess: (t) => done('新建', t) },
+        { onSuccess: (t) => done(tr('已新建签发模板 {name}', { name: t.name })) },
       );
     }
   };
@@ -143,14 +144,14 @@ export function TemplateDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={template ? `编辑签发模板 ${template.name}` : '新建签发模板'}
+      title={template ? tr('编辑签发模板 {name}', { name: template.name }) : tr('新建签发模板')}
       width={560}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={m.isPending}>
-            {template ? '保存' : '新建'}
+            {template ? tr('保存') : tr('新建')}
           </Button>
         </>
       }
@@ -165,22 +166,21 @@ export function TemplateDialog({
         <>
           <div className={styles.fieldRow}>
             <label className={styles.label} htmlFor={projectId}>
-              项目
+              {tr('项目')}
             </label>
-            <select
-              id={projectId}
-              className={styles.select}
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-            >
+            <NativeSelect id={projectId} value={project} onChange={(e) => setProject(e.target.value)}>
               {projectNames.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
-          <Field label="名称" hint="小写字母、数字与连字符（-），例如 mtls" error={nameError || undefined}>
+          <Field
+            label={tr('名称')}
+            hint={tr('小写字母、数字与连字符（-），例如 mtls')}
+            error={nameError || undefined}
+          >
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -199,7 +199,7 @@ export function TemplateDialog({
           </Field>
         </>
       )}
-      <Field label="说明" error={undefined}>
+      <Field label={tr('说明')} error={undefined}>
         {({ id, describedBy }) => (
           <Input
             id={id}
@@ -212,8 +212,8 @@ export function TemplateDialog({
         )}
       </Field>
       <Field
-        label="允许的域名"
-        hint="每行一个；*.svc.internal 允许 svc.internal 下的全部名称"
+        label={tr('允许的域名')}
+        hint={tr('每行一个；*.svc.internal 允许 svc.internal 下的全部名称')}
         error={domainsError}
       >
         {({ id, describedBy, invalid }) => (
@@ -228,7 +228,7 @@ export function TemplateDialog({
           />
         )}
       </Field>
-      <Field label="允许的 IP 段" hint="每行一个，例如 10.0.0.0/16" error={rangesError}>
+      <Field label={tr('允许的 IP 段')} hint={tr('每行一个，例如 10.0.0.0/16')} error={rangesError}>
         {({ id, describedBy, invalid }) => (
           <Textarea
             id={id}
@@ -242,7 +242,7 @@ export function TemplateDialog({
         )}
       </Field>
       <fieldset className={styles.kinds}>
-        <legend className={styles.kindLegend}>密钥用途</legend>
+        <legend className={styles.kindLegend}>{tr('密钥用途')}</legend>
         <div className={styles.kindOptions}>
           {usages.map((u) => (
             <label key={u.id} className={styles.kind}>
@@ -258,7 +258,7 @@ export function TemplateDialog({
           ))}
         </div>
       </fieldset>
-      <Field label="最长有效期（天）" error={daysError}>
+      <Field label={tr('最长有效期（天）')} error={daysError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}

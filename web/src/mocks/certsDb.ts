@@ -358,3 +358,16 @@ export function resetCerts() {
 export function certExists(project: string, name: string): boolean {
   return certsState().certs.some((c) => c.project === project && c.name === name);
 }
+
+/** For tests: outgoing mail as an instance administrator would have set it up. */
+export function setUpMail() {
+  certsState().mail = {
+    host: 'smtp.example.com',
+    port: 587,
+    security: 'starttls',
+    username: '',
+    password: null,
+    from: 'envark@example.com',
+    updatedAt: new Date().toISOString(),
+  };
+}

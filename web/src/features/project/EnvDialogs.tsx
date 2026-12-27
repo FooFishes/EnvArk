@@ -6,6 +6,7 @@ import {
   getEnvironmentOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, EnvironmentViewBody, Project } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import {
   Button,
@@ -26,7 +27,7 @@ import {
 import styles from './dialogs.module.css';
 
 export const namePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const NAME_HINT = '仅限小写字母、数字与连字符（-）';
+const NAME_HINT = tr('仅限小写字母、数字与连字符（-）');
 
 interface NewEnvDialogProps {
   open: boolean;
@@ -52,7 +53,7 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
   const shownColor = color ?? defaultEnvColor(name, project.environments.length);
   const taken = project.environments.some((e) => e.name === name);
   const nameError =
-    (touched && !name ? '名称为空' : undefined) ??
+    (touched && !name ? tr('名称为空') : undefined) ??
     (name && !namePattern.test(name) ? messageFor('invalid_name') : undefined) ??
     (taken ? messageFor('name_taken') : undefined) ??
     fieldMessage(create.error, 'body.name');
@@ -94,7 +95,7 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
     <Dialog
       open={open}
       onOpenChange={close}
-      title="新建环境"
+      title={tr('新建环境')}
       meta={<span>{project.name}</span>}
       width={520}
       onSubmit={submit}
@@ -102,13 +103,13 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
         <>
           <CancelButton onClick={() => close(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
     >
       {formError && <p className={layout.errorText}>{formError}</p>}
-      <Field label="名称" hint={NAME_HINT} error={nameError}>
+      <Field label={tr('名称')} hint={NAME_HINT} error={nameError}>
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -125,7 +126,7 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
       </Field>
       <div className={fieldStyles.field}>
         <span className={fieldStyles.label} id="env-color-label">
-          环境颜色
+          {tr('环境颜色')}
         </span>
         <div role="radiogroup" aria-labelledby="env-color-label" className={styles.radios}>
           {envColors.map((c) => (
@@ -139,16 +140,16 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
           ))}
         </div>
         <div className={styles.preview}>
-          <span>标签页预览</span>
+          <span>{tr('标签页预览')}</span>
           {name ? <EnvChip name={name} color={shownColor} pill /> : <span>—</span>}
         </div>
       </div>
       {project.environments.length > 0 && (
         <div className={styles.copyBlock}>
-          <Checkbox checked={copy} onCheckedChange={setCopy} label="从已有环境复制键名" />
+          <Checkbox checked={copy} onCheckedChange={setCopy} label={tr('从已有环境复制键名')} />
           {copy && (
             <>
-              <div role="radiogroup" aria-label="复制来源环境" className={styles.radiosIndent}>
+              <div role="radiogroup" aria-label={tr('复制来源环境')} className={styles.radiosIndent}>
                 {project.environments.map((e) => (
                   <EnvRadio
                     key={e.name}
@@ -161,8 +162,8 @@ export function NewEnvDialog({ open, onOpenChange, org, project, onCreated }: Ne
               </div>
               <span className={styles.hintIndent}>
                 {folders !== undefined && keys !== undefined
-                  ? `复制 ${folders} 个文件夹与 ${keys} 个键名，值留空`
-                  : '值留空'}
+                  ? tr('复制 {folders} 个文件夹与 {keys} 个键名，值留空', { folders, keys })
+                  : tr('值留空')}
               </span>
             </>
           )}
@@ -200,14 +201,17 @@ export function DeleteEnvDialog({
   const keys = view.secrets.length;
   const refs = view.secrets.reduce((n, s) => n + s.referrer_count, 0);
 
-  const parts = [folders ? `${folders} 个文件夹` : '', keys ? `${keys} 个密钥` : ''].filter(Boolean);
+  const parts = [
+    folders ? tr('{folders} 个文件夹', { folders }) : '',
+    keys ? tr('{keys} 个密钥', { keys }) : '',
+  ].filter(Boolean);
   const description = [
-    parts.length ? `将同时删除 ${parts.join('、')}` : '',
-    refs ? `${refs} 处引用将失效` : '',
-    '删除后不可恢复。',
+    parts.length ? tr('将同时删除 {parts}', { parts: parts.join(tr('、')) }) : '',
+    refs ? tr('{refs} 处引用将失效', { refs }) : '',
+    tr('删除后不可恢复。'),
   ]
     .filter(Boolean)
-    .join('，');
+    .join(tr('，'));
 
   return (
     <ConfirmDialog
@@ -216,9 +220,9 @@ export function DeleteEnvDialog({
         if (!o) setError(undefined);
         onOpenChange(o);
       }}
-      title={`删除环境 ${name}？`}
+      title={tr('删除环境 {name}？', { name })}
       description={description}
-      confirmLabel="删除环境"
+      confirmLabel={tr('删除环境')}
       danger
       confirmName={name}
       pending={del.isPending}
@@ -226,7 +230,7 @@ export function DeleteEnvDialog({
       onConfirm={async () => {
         setError(undefined);
         try {
-          const done = await guard(`删除环境 ${name}`, async () => {
+          const done = await guard(tr('删除环境 {name}', { name }), async () => {
             await del.mutateAsync({ path: { org, project, env: name } });
             onDeleted();
           });

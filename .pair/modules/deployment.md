@@ -90,7 +90,7 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 | `ENVARK_SESSION_IDLE` | 用户多久没有操作时登录失效 | {30} 分钟 |
 | `ENVARK_SESSION_MAX_AGE` | 用户登录多久后登录失效 | {24} 小时 |
 | `ENVARK_TRUSTED_PROXIES` | 可信反向代理的网段；审计日志只采信这些代理转发的来源 IP | 不采信任何转发的来源 IP |
-| `ENVARK_PUBLIC_URL` | 用户打开 Web 控制台的地址，例如 `https://envark.example.com`；单点登录的回调地址、Passkey 的来源与提醒中的链接都由它生成 | 单点登录与 Passkey 不可用，提醒中不带链接 |
+| `ENVARK_PUBLIC_URL` | 用户打开 Web 控制台的地址，例如 `https://envark.example.com`；单点登录的回调地址、Passkey 的来源、提醒与邀请邮件中的链接都由它生成 | 单点登录、Passkey 与开放注册不可用，邀请链接需要手动转交，提醒中不带链接 |
 | `ENVARK_WEBAUTHN_RP_ID` | Passkey 绑定的域名 | `ENVARK_PUBLIC_URL` 的主机名 |
 | `ENVARK_WEBAUTHN_ORIGINS` | 允许发起 Passkey 验证的来源，多个来源用逗号分隔 | `ENVARK_PUBLIC_URL` 的来源 |
 | `ENVARK_MACHINE_TOKEN_TTL` | 机器身份访问令牌的有效期 | {1} 小时 |

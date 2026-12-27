@@ -4,6 +4,7 @@ import { Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getEnvironmentOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { EnvironmentSummary, Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
 import {
@@ -16,6 +17,7 @@ import {
   EnvRadio,
   Input,
   layout,
+  SearchInput,
   Tag,
 } from '@/ui';
 import styles from './dialogs.module.css';
@@ -123,9 +125,9 @@ function RefsDialogBody({
     const count = new Map<string, number>();
     for (const name of picked.values()) count.set(name, (count.get(name) ?? 0) + 1);
     for (const [id, name] of picked) {
-      if (!name) out.set(id, '键名为空');
+      if (!name) out.set(id, tr('键名为空'));
       else if (!keyPattern.test(name)) out.set(id, messageFor('invalid_key'));
-      else if (taken.has(name) || (count.get(name) ?? 0) > 1) out.set(id, '键名已存在');
+      else if (taken.has(name) || (count.get(name) ?? 0) > 1) out.set(id, tr('键名已存在'));
     }
     return out;
   }, [picked, taken]);
@@ -176,7 +178,10 @@ function RefsDialogBody({
     .filter(([, n]) => n > 0);
   const summary =
     chosen.length > 0 && !replace
-      ? `已选 ${chosen.length} 项：${byFolder.map(([p, n]) => `${p} ${n} 项`).join('，')}`
+      ? tr('已选 {count} 项：{byFolder}', {
+          count: chosen.length,
+          byFolder: byFolder.map(([p, n]) => tr('{p} {n} 项', { p, n })).join(tr('，')),
+        })
       : undefined;
 
   const submit = () => {
@@ -194,10 +199,10 @@ function RefsDialogBody({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={replace ? '更换来源' : '引用密钥'}
+      title={replace ? tr('更换来源') : tr('引用密钥')}
       meta={
         <>
-          {!replace && <span className={styles.metaWord}>到</span>}
+          {!replace && <span className={styles.metaWord}>{tr('到')}</span>}
           <EnvChip name={env.name} color={env.color} protectedEnv={env.protected} pill />
           <span>
             {replace
@@ -217,23 +222,23 @@ function RefsDialogBody({
             disabled={chosen.length === 0 || errors.size > 0}
             onClick={submit}
           >
-            {replace ? '更换来源' : `引用 ${chosen.length} 项`}
+            {replace ? tr('更换来源') : tr('引用 {count} 项', { count: chosen.length })}
           </Button>
         </>
       }
     >
       {list && projects.length === 0 ? (
-        <EmptyState icon={<Link2 size={22} strokeWidth={1.8} />} title="暂无可引用的项目" />
+        <EmptyState icon={<Link2 size={22} strokeWidth={1.8} />} title={tr('暂无可引用的项目')} />
       ) : (
         <>
           <div className={styles.refSource}>
             <span className={layout.sectionLabel} id="ref-source-label">
-              来源
+              {tr('来源')}
             </span>
             <Select
               mono
               value={srcProject ?? ''}
-              aria-label="来源项目"
+              aria-label={tr('来源项目')}
               options={projects.map((p) => ({ value: p.name, label: p.name }))}
               onChange={(name) => {
                 const p = projects.find((x) => x.name === name);
@@ -243,7 +248,7 @@ function RefsDialogBody({
                 );
               }}
             />
-            <div role="radiogroup" aria-label="来源环境" className={styles.radios}>
+            <div role="radiogroup" aria-label={tr('来源环境')} className={styles.radios}>
               {source?.environments.map((e) => (
                 <EnvRadio
                   key={e.name}
@@ -254,19 +259,18 @@ function RefsDialogBody({
                 />
               ))}
             </div>
-            <Input
+            <SearchInput
               className={styles.refFilter}
-              aria-label="筛选键名"
-              placeholder="筛选键名"
+              aria-label={tr('筛选键名')}
+              placeholder={tr('筛选键名')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-
           <div className={styles.refBody}>
             <div className={styles.refFolders}>
               <FolderPick
-                label={`全部（${readable.length}）`}
+                label={tr('全部（{count}）', { count: readable.length })}
                 mono={false}
                 current={view === undefined}
                 state={replace ? undefined : all}
@@ -278,7 +282,7 @@ function RefsDialogBody({
                 return (
                   <FolderPick
                     key={path}
-                    label={`${path}（${n}）`}
+                    label={tr('{name}（{count}）', { name: path, count: n })}
                     mono
                     current={view === path}
                     state={replace ? undefined : st}
@@ -290,7 +294,7 @@ function RefsDialogBody({
             </div>
             <div className={styles.refTable}>
               {rows.length === 0 ? (
-                <p className={styles.refEmpty}>{isPending && srcProject ? EMPTY : '暂无可引用的密钥'}</p>
+                <p className={styles.refEmpty}>{isPending && srcProject ? EMPTY : tr('暂无可引用的密钥')}</p>
               ) : (
                 <table className={clsx(layout.table, layout.dense)}>
                   <colgroup>
@@ -302,11 +306,11 @@ function RefsDialogBody({
                   <thead>
                     <tr>
                       <th scope="col">
-                        <span className="sr-only">选择</span>
+                        <span className="sr-only">{tr('选择')}</span>
                       </th>
-                      <th scope="col">来源键</th>
-                      {!replace && <th scope="col">本地键名</th>}
-                      <th scope="col">状态</th>
+                      <th scope="col">{tr('来源键')}</th>
+                      {!replace && <th scope="col">{tr('本地键名')}</th>}
+                      <th scope="col">{tr('状态')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -320,7 +324,7 @@ function RefsDialogBody({
                             <Checkbox
                               checked={on}
                               disabled={off}
-                              aria-label={`选择 ${s.key}`}
+                              aria-label={tr('选择 {key}', { key: s.key })}
                               onCheckedChange={(c) => toggle(s, c)}
                             />
                           </td>
@@ -338,7 +342,7 @@ function RefsDialogBody({
                                     size="inline"
                                     mono
                                     value={picked.get(s.id) ?? ''}
-                                    aria-label={`${s.key} 的本地键名`}
+                                    aria-label={tr('{key} 的本地键名', { key: s.key })}
                                     invalid={Boolean(err)}
                                     onChange={(e) => setPicked(new Map(picked).set(s.id, e.target.value))}
                                   />
@@ -351,9 +355,9 @@ function RefsDialogBody({
                           )}
                           <td>
                             {off ? (
-                              <Tag variant="weak">值是引用</Tag>
+                              <Tag variant="weak">{tr('值是引用')}</Tag>
                             ) : referenced.has(s.id) ? (
-                              <Tag variant="weak">已引用</Tag>
+                              <Tag variant="weak">{tr('已引用')}</Tag>
                             ) : null}
                           </td>
                         </tr>
@@ -392,7 +396,7 @@ function FolderPick({
           checked={state.checked}
           indeterminate={state.indeterminate}
           disabled={state.pool.length === 0}
-          aria-label={`选择 ${label}`}
+          aria-label={tr('选择 {key}', { key: label })}
           onCheckedChange={onToggle}
         />
       )}

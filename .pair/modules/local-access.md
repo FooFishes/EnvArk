@@ -25,6 +25,14 @@ sections:
 
 开发者在本地电脑、CI 流水线与服务器上，通过命令行工具 `envark`（简写 `eva`）与本地守护进程 `envarkd` 获取和使用密钥。
 
+## 终端语言 {#cli-language}
+
+`envark` 与 `envarkd` 的输出有 English 与简体中文两种语言。
+
+- 开发者没有设置 `ENVARK_LANG` 时，`envark` 使用系统语言；系统语言为任何一种中文时显示简体中文，其他情况显示 English。
+- 设置 `ENVARK_LANG=en` 或 `ENVARK_LANG=zh-CN` 时，`envark` 使用指定的语言。
+- `envarkd` 用执行命令的终端的语言回应 `envark`。
+
 ## 三种接入方式 {#modes}
 
 EnvArk 提供托管 `.env`、交互式会话与单次注入三种命令行接入方式。三种方式读取到的密钥完全一致，区别在于密钥如何传递给应用程序。

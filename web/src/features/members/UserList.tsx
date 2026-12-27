@@ -4,13 +4,15 @@ import clsx from 'clsx';
 import { type MouseEvent, useId, useState } from 'react';
 import { listMembersOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, FilterChip, Input, layout, Tag } from '@/ui';
+import { Button, FilterChip, layout, SearchInput, Tag } from '@/ui';
 import { AddUserDialog } from './AddUserDialog';
 import { useMembersAccess } from './access';
 import { mfaText, roleName } from './labels';
 import styles from './Members.module.css';
+import { PendingInvitations } from './PendingInvitations';
 import { Avatar, MembersFrame, matchesFilter, Pager, paginate } from './ui';
 
 export type UserFilter = 'no_mfa' | 'disabled';
@@ -23,7 +25,7 @@ export interface UserListSearch {
 
 /** Role names of a user, each once: 组织管理员、发版负责人. */
 export function roleNames(grants: Grant[]): string {
-  return [...new Set(grants.map((g) => roleName(g.role)))].join('、');
+  return [...new Set(grants.map((g) => roleName(g.role)))].join(tr('、'));
 }
 
 /** 用户: everyone in the organization with roles, groups, second factor and status. */
@@ -60,25 +62,25 @@ export function UserList({
     <MembersFrame
       org={org}
       current="users"
-      label="用户"
+      label={tr('用户')}
       action={
         access.users === 'edit' ? (
           <Button variant="primary" onClick={() => setAdding(true)}>
-            添加用户
+            {tr('添加用户')}
           </Button>
         ) : (
-          <Tag variant="weak">只读</Tag>
+          <Tag variant="weak">{tr('只读')}</Tag>
         )
       }
     >
       <div className={styles.toolbar}>
         <label className="sr-only" htmlFor={filterId}>
-          筛选用户
+          {tr('筛选用户')}
         </label>
-        <Input
+        <SearchInput
           id={filterId}
           className={styles.filter}
-          placeholder="筛选用户"
+          placeholder={tr('筛选用户')}
           autoComplete="off"
           value={text}
           onChange={(e) => {
@@ -90,43 +92,43 @@ export function UserList({
           pressed={!search.filter}
           onClick={() => onSearchChange({ filter: undefined, page: undefined })}
         >
-          全部（{matched.length}）
+          {tr('全部（{count}）', { count: matched.length })}
         </FilterChip>
         <FilterChip
           pressed={search.filter === 'no_mfa'}
           onClick={() => onSearchChange({ filter: 'no_mfa', page: undefined })}
         >
-          未绑定两步验证（{noMfa.length}）
+          {tr('未绑定两步验证（{count}）', { count: noMfa.length })}
         </FilterChip>
         <FilterChip
           pressed={search.filter === 'disabled'}
           onClick={() => onSearchChange({ filter: 'disabled', page: undefined })}
         >
-          已停用（{disabled.length}）
+          {tr('已停用（{count}）', { count: disabled.length })}
         </FilterChip>
       </div>
-
+      <PendingInvitations org={org} canEdit={access.users === 'edit'} />
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table, styles.tallRows)}>
           <thead>
             <tr>
               <th scope="col" className={styles.w22}>
-                用户
+                {tr('用户||one')}
               </th>
               <th scope="col" className={styles.w25}>
-                身份
+                {tr('身份')}
               </th>
               <th scope="col" className={styles.w18}>
-                用户组
+                {tr('用户组')}
               </th>
               <th scope="col" className={styles.w11}>
-                两步验证
+                {tr('两步验证||short')}
               </th>
               <th scope="col" className={styles.w10}>
-                状态
+                {tr('状态')}
               </th>
               <th scope="col" className={styles.w14}>
-                最近登录
+                {tr('最近登录')}
               </th>
             </tr>
           </thead>
@@ -155,10 +157,10 @@ export function UserList({
                   </th>
                   <td title={roleNames(m.roles)}>{roleNames(m.roles)}</td>
                   <td className={m.groups.length ? undefined : styles.none}>
-                    {m.groups.length ? m.groups.map((g) => g.name).join('、') : EMPTY}
+                    {m.groups.length ? m.groups.map((g) => g.name).join(tr('、')) : EMPTY}
                   </td>
-                  <td className={mfa ? undefined : styles.none}>{mfa ?? '未绑定'}</td>
-                  <td>{m.disabled ? <Tag variant="weak">已停用</Tag> : <Tag>正常</Tag>}</td>
+                  <td className={mfa ? undefined : styles.none}>{mfa ?? tr('未绑定')}</td>
+                  <td>{m.disabled ? <Tag variant="weak">{tr('已停用')}</Tag> : <Tag>{tr('正常')}</Tag>}</td>
                   <td className={m.disabled || !m.last_login_at ? styles.none : undefined}>
                     {relativeTime(m.last_login_at)}
                   </td>
@@ -168,16 +170,14 @@ export function UserList({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={6} className={styles.none}>
-                  没有匹配的用户
+                  {tr('没有匹配的用户')}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-
       <Pager page={current} pages={pages} onPage={(page) => onSearchChange({ page })} />
-
       {access.users === 'edit' && <AddUserDialog org={org} open={adding} onOpenChange={setAdding} />}
     </MembersFrame>
   );

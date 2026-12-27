@@ -10,6 +10,7 @@ import (
 	"github.com/Microsoft/go-winio"
 
 	"github.com/FooFishes/EnvArk/internal/agent/rundir"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Address is the named pipe, one per user.
@@ -42,7 +43,7 @@ func listenAt(addr string) (net.Listener, error) {
 		OutputBufferSize:   64 << 10,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("envarkd already runs, or %s is taken: %w", addr, err)
+		return nil, i18n.Errorf("envarkd is already running, or %s is in use: %w", "envarkd 已在运行，或 %s 已被占用：%w", addr, err)
 	}
 	return ln, nil
 }
@@ -58,7 +59,7 @@ func dial(ctx context.Context) (net.Conn, error) {
 func dialAt(ctx context.Context, addr string) (net.Conn, error) {
 	conn, err := winio.DialPipeContext(ctx, addr)
 	if err != nil {
-		return nil, fmt.Errorf("%w (%v)", ErrNotRunning, err)
+		return nil, i18n.Errorf("%w (%v)", "%w（%v）", ErrNotRunning, err)
 	}
 	return conn, nil
 }

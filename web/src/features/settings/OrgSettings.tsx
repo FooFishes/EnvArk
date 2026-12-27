@@ -10,6 +10,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { OrgSettingsOutputBody, UpdateOrgSettingsInputBody } from '@/api/gen/types.gen';
 import { visibleOrgSettings } from '@/features/shell/access';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { bytes } from '@/lib/format';
 import { ChangeBar, ConfirmDialog, Input, layout, useToast } from '@/ui';
@@ -124,11 +125,11 @@ export function OrgSettings({ org }: { org: string }) {
     if (webhooksDirty) body.expiry_webhooks = hooksBody(draft.hooks);
     if (reset.length) body.reset = reset;
     const count = changes;
-    save.mutate({ path: { org }, body }, { onSuccess: () => toast(`已保存 ${count} 项改动`) });
+    save.mutate({ path: { org }, body }, { onSuccess: () => toast(tr('已保存 {count} 项改动', { count })) });
   };
 
   return (
-    <section className={`${layout.island} ${styles.island}`} aria-label="组织设置" data-surface>
+    <section className={`${layout.island} ${styles.island}`} aria-label={tr('组织设置')} data-surface>
       {formError && (
         <p role="alert" className={layout.errorText}>
           {formError}
@@ -136,13 +137,16 @@ export function OrgSettings({ org }: { org: string }) {
       )}
       <div className={styles.groups}>
         {file && (
-          <Group title="密钥">
+          <Group title={tr('密钥')}>
             <Item
-              label="单个文件的大小上限"
+              label={tr('单个文件的大小上限')}
               hint={
                 file.limited
-                  ? `默认 ${bytes(file.default)}，组织设置的值超过实例上限，按 ${bytes(file.max ?? file.value)} 生效`
-                  : `默认 ${bytes(file.default)}`
+                  ? tr('默认 {default}，组织设置的值超过实例上限，按 {max} 生效', {
+                      default: bytes(file.default),
+                      max: bytes(file.max ?? file.value),
+                    })
+                  : tr('默认 {default}', { default: bytes(file.default) })
               }
               readOnly={!file.editable}
               error={file.editable ? fileError : undefined}
@@ -169,10 +173,10 @@ export function OrgSettings({ org }: { org: string }) {
           </Group>
         )}
         {reminders && (
-          <Group title="证书">
+          <Group title={tr('证书')}>
             <Item
-              label="证书到期提醒的时间点"
-              hint={`默认 ${daysText(reminders.default)}`}
+              label={tr('证书到期提醒的时间点')}
+              hint={tr('默认 {default}', { default: daysText(reminders.default) })}
               readOnly={!reminders.editable}
               error={remindersError}
               onReset={
@@ -213,15 +217,14 @@ export function OrgSettings({ org }: { org: string }) {
           onSave={submit}
         />
       )}
-
       <ConfirmDialog
         open={blocker.status === 'blocked'}
         onOpenChange={(o) => {
           if (!o && blocker.status === 'blocked') blocker.reset();
         }}
-        title="放弃未保存的改动？"
-        description={`${changes} 项改动尚未保存`}
-        confirmLabel="放弃"
+        title={tr('放弃未保存的改动？')}
+        description={tr('{changes} 项改动尚未保存', { changes })}
+        confirmLabel={tr('放弃')}
         onConfirm={() => blocker.status === 'blocked' && blocker.proceed()}
       />
     </section>

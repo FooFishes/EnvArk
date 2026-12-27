@@ -7,9 +7,10 @@ import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertSummary } from '@/api/gen/types.gen';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, Input, layout } from '@/ui';
+import { Button, EmptyState, FilterChip, ListSkeleton, layout, NativeSelect, SearchInput } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -30,9 +31,9 @@ export interface CertListSearch {
 }
 
 const sorts: { key: CertSort; label: string }[] = [
-  { key: 'expiry', label: '按到期时间从近到远' },
-  { key: 'name', label: '按名称' },
-  { key: 'updated', label: '按最近更新' },
+  { key: 'expiry', label: tr('按到期时间从近到远') },
+  { key: 'name', label: tr('按名称') },
+  { key: 'updated', label: tr('按最近更新') },
 ];
 
 /** Certificates without expiry go last when sorted by expiry. */
@@ -91,12 +92,12 @@ export function CertList({
 
   const upload = projects.upload.length > 0 && (
     <Button variant="primary" onClick={() => setUploading(true)}>
-      上传证书
+      {tr('上传证书')}
     </Button>
   );
 
   return (
-    <section className={clsx(layout.island, styles.frame)} aria-label="托管证书" data-surface>
+    <section className={clsx(layout.island, styles.frame)} aria-label={tr('托管证书')} data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="hosted" />
         <ProjectPicker
@@ -109,23 +110,24 @@ export function CertList({
         <span className={layout.spacer} />
         {upload}
       </div>
-
-      {isPending ? null : data.certificates.length === 0 ? (
+      {isPending ? (
+        <ListSkeleton />
+      ) : data.certificates.length === 0 ? (
         <EmptyState
           icon={<FileBadge size={22} strokeWidth={1.6} />}
-          title="暂无证书"
+          title={tr('暂无证书')}
           action={upload || undefined}
         />
       ) : (
         <>
           <div className={styles.toolbar}>
             <label className="sr-only" htmlFor={filterId}>
-              筛选证书
+              {tr('筛选证书')}
             </label>
-            <Input
+            <SearchInput
               id={filterId}
               className={styles.filter}
-              placeholder="筛选证书"
+              placeholder={tr('筛选证书')}
               autoComplete="off"
               value={text}
               onChange={(e) => {
@@ -137,27 +139,27 @@ export function CertList({
               pressed={!search.filter}
               onClick={() => onSearchChange({ filter: undefined, page: undefined })}
             >
-              全部（{matched.length}）
+              {tr('全部（{count}）', { count: matched.length })}
             </FilterChip>
             <FilterChip
               pressed={search.filter === 'expiring'}
               onClick={() => onSearchChange({ filter: 'expiring', page: undefined })}
             >
-              即将到期（{expiring.length}）
+              {tr('即将到期（{count}）', { count: expiring.length })}
             </FilterChip>
             <FilterChip
               pressed={search.filter === 'expired'}
               onClick={() => onSearchChange({ filter: 'expired', page: undefined })}
             >
-              已过期（{expired.length}）
+              {tr('已过期（{count}）', { count: expired.length })}
             </FilterChip>
             <span className={layout.spacer} />
             <label className="sr-only" htmlFor={sortId}>
-              排序
+              {tr('排序')}
             </label>
-            <select
+            <NativeSelect
               id={sortId}
-              className={styles.sort}
+              fit="md"
               value={sort}
               onChange={(e) =>
                 onSearchChange({
@@ -171,32 +173,31 @@ export function CertList({
                   {s.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
-
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
                   {many && (
                     <th scope="col" className={styles.w14}>
-                      项目
+                      {tr('项目')}
                     </th>
                   )}
                   <th scope="col" className={styles.w24}>
-                    名称
+                    {tr('名称')}
                   </th>
                   <th scope="col" className={styles.w14}>
-                    证书类别
+                    {tr('证书类别')}
                   </th>
                   <th scope="col" className={styles.w30}>
-                    主题
+                    {tr('主题')}
                   </th>
                   <th scope="col" className={styles.w14}>
-                    到期时间
+                    {tr('到期时间')}
                   </th>
-                  <th scope="col" className={styles.w16}>
-                    到期标记
+                  <th scope="col" className={styles.w22}>
+                    {tr('到期标记')}
                   </th>
                 </tr>
               </thead>
@@ -229,18 +230,16 @@ export function CertList({
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={many ? 6 : 5} className={styles.none}>
-                      没有匹配的证书
+                      {tr('没有匹配的证书')}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-
           <Pager page={current} pages={pages} onPage={(page) => onSearchChange({ page })} />
         </>
       )}
-
       {projects.upload.length > 0 && (
         <UploadDialog
           org={org}

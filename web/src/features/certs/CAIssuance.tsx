@@ -10,9 +10,10 @@ import {
 import type { CaDetailOutputBody, IssuedCertificate, Template } from '@/api/gen/types.gen';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { useReauth } from '@/features/project/Reauth';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { dateTime, EMPTY } from '@/lib/format';
-import { Button, ConfirmDialog, layout, Tag, useToast } from '@/ui';
+import { Button, ConfirmDialog, layout, NativeSelect, Tag, useToast } from '@/ui';
 import { Section } from './CASection';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
@@ -31,12 +32,12 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
 
   return (
     <Section
-      title="签发模板"
+      title={tr('签发模板')}
       actions={
         ca.manage &&
         usable && (
           <Button size="sm" onClick={() => setEditing('new')}>
-            新建模板
+            {tr('新建模板')}
           </Button>
         )
       }
@@ -48,14 +49,14 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
           <table className={clsx(layout.table, layout.dense)}>
             <thead>
               <tr>
-                <th scope="col">名称</th>
-                <th scope="col">项目</th>
-                <th scope="col">允许的域名与 IP 段</th>
-                <th scope="col">密钥用途</th>
-                <th scope="col">最长有效期</th>
+                <th scope="col">{tr('名称')}</th>
+                <th scope="col">{tr('项目')}</th>
+                <th scope="col">{tr('允许的域名与 IP 段')}</th>
+                <th scope="col">{tr('密钥用途')}</th>
+                <th scope="col">{tr('最长有效期')}</th>
                 {ca.manage && (
                   <th scope="col">
-                    <span className="sr-only">操作</span>
+                    <span className="sr-only">{tr('操作')}</span>
                   </th>
                 )}
               </tr>
@@ -67,24 +68,28 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
                     {t.name}
                   </th>
                   <td>{t.project}</td>
-                  <td className={styles.mono}>{[...t.domains, ...t.ip_ranges].join('、')}</td>
+                  <td className={styles.mono}>{[...t.domains, ...t.ip_ranges].join(tr('、'))}</td>
                   <td>{usageLabel(t.usage)}</td>
-                  <td>{t.max_days} 天</td>
+                  <td>{tr('{maxDays} 天', { maxDays: t.max_days })}</td>
                   {ca.manage && (
                     <td className={styles.rowActions}>
-                      <Button size="sm" aria-label={`编辑 ${t.name}`} onClick={() => setEditing(t)}>
-                        编辑
+                      <Button
+                        size="sm"
+                        aria-label={tr('编辑 {name}', { name: t.name })}
+                        onClick={() => setEditing(t)}
+                      >
+                        {tr('编辑')}
                       </Button>
                       <Button
                         size="sm"
                         variant="dangerText"
-                        aria-label={`删除 ${t.name}`}
+                        aria-label={tr('删除 {name}', { name: t.name })}
                         onClick={() => {
                           remove.reset();
                           setDeleting(t);
                         }}
                       >
-                        删除
+                        {tr('删除')}
                       </Button>
                     </td>
                   )}
@@ -94,7 +99,6 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
           </table>
         </div>
       )}
-
       {ca.manage && (
         <>
           <TemplateDialog
@@ -107,9 +111,9 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
           <ConfirmDialog
             open={deleting !== null}
             onOpenChange={(o) => !o && setDeleting(null)}
-            title={`删除签发模板 ${deleting?.name ?? ''}？`}
-            description="之后不能再按这个模板申请证书，已签发的证书仍然有效，直到各自到期。"
-            confirmLabel="删除"
+            title={tr('删除签发模板 {name}？', { name: deleting?.name ?? '' })}
+            description={tr('之后不能再按这个模板申请证书，已签发的证书仍然有效，直到各自到期。')}
+            confirmLabel={tr('删除')}
             danger
             pending={remove.isPending}
             error={remove.error ? errorMessage(remove.error) : undefined}
@@ -121,7 +125,7 @@ export function TemplatesSection({ org, ca }: { org: string; ca: CaDetailOutputB
                   onSuccess: () => {
                     void qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: ca.name } }) });
                     void qc.invalidateQueries({ queryKey: listCasQueryKey({ path: { org } }) });
-                    toast(`已删除签发模板 ${deleting.name}`);
+                    toast(tr('已删除签发模板 {name}', { name: deleting.name }));
                     setDeleting(null);
                   },
                 },
@@ -149,12 +153,15 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
     if (!revoking) return;
     setError(undefined);
     try {
-      const done = await guard(`吊销证书 ${revoking.common_name}`, async () => {
-        await revoke.mutateAsync({ path: { org, ca: ca.name, serial: revoking.serial }, body: { reason } });
-        await qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: ca.name } }) });
-        toast(`已吊销证书 ${revoking.common_name}`);
-        setRevoking(null);
-      });
+      const done = await guard(
+        tr('吊销证书 {commonName}', { commonName: revoking.common_name }),
+        async () => {
+          await revoke.mutateAsync({ path: { org, ca: ca.name, serial: revoking.serial }, body: { reason } });
+          await qc.invalidateQueries({ queryKey: getCaQueryKey({ path: { org, ca: ca.name } }) });
+          toast(tr('已吊销证书 {commonName}', { commonName: revoking.common_name }));
+          setRevoking(null);
+        },
+      );
       if (!done) setRevoking(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -164,25 +171,25 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
   const more = ca.issued_total > ca.issued.length;
   const list = useList(ca.issued, (c) => [c.common_name, c.serial, c.template, c.project], 'issued');
   return (
-    <Section title="已签发证书">
+    <Section title={tr('已签发证书')}>
       {ca.issued.length === 0 ? (
         <span className={styles.none}>{EMPTY}</span>
       ) : (
         <>
-          <ListSearch label="搜索已签发证书" value={list.q} onChange={list.setQuery} />
+          <ListSearch label={tr('搜索已签发证书')} value={list.q} onChange={list.setQuery} />
           <div className={styles.scroll}>
             <table className={clsx(layout.table, layout.dense)}>
               <thead>
                 <tr>
-                  <th scope="col">通用名称</th>
-                  <th scope="col">序列号</th>
-                  <th scope="col">模板</th>
-                  <th scope="col">签发</th>
-                  <th scope="col">到期时间</th>
-                  <th scope="col">到期标记</th>
+                  <th scope="col">{tr('通用名称')}</th>
+                  <th scope="col">{tr('序列号')}</th>
+                  <th scope="col">{tr('模板')}</th>
+                  <th scope="col">{tr('签发')}</th>
+                  <th scope="col">{tr('到期时间')}</th>
+                  <th scope="col">{tr('到期标记')}</th>
                   {ca.manage && (
                     <th scope="col">
-                      <span className="sr-only">操作</span>
+                      <span className="sr-only">{tr('操作')}</span>
                     </th>
                   )}
                 </tr>
@@ -208,7 +215,7 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                       <td>{shortDate(c.not_after)}</td>
                       <td>
                         {c.revoked_at ? (
-                          <Tag variant="danger">已吊销</Tag>
+                          <Tag variant="danger">{tr('已吊销')}</Tag>
                         ) : (
                           <ExpiryMark status={e.status} daysLeft={e.days} />
                         )}
@@ -219,14 +226,14 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                             <Button
                               size="sm"
                               variant="dangerText"
-                              aria-label={`吊销 ${c.common_name}`}
+                              aria-label={tr('吊销 {commonName}', { commonName: c.common_name })}
                               onClick={() => {
                                 setReason('unspecified');
                                 setError(undefined);
                                 setRevoking(c);
                               }}
                             >
-                              吊销
+                              {tr('吊销')}
                             </Button>
                           )}
                         </td>
@@ -237,7 +244,7 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                 {list.matched.length === 0 && (
                   <tr>
                     <td colSpan={ca.manage ? 7 : 6} className={layout.muted}>
-                      没有匹配的证书
+                      {tr('没有匹配的证书')}
                     </td>
                   </tr>
                 )}
@@ -247,12 +254,14 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
           <ListPager page={list.current} pages={list.pages} onPage={list.setPage} />
           {more && (
             <p className={styles.caption}>
-              共 {ca.issued_total} 张，显示最近 {ca.issued.length} 张
+              {tr('共 {issuedTotal} 张，显示最近 {count} 张', {
+                issuedTotal: ca.issued_total,
+                count: ca.issued.length,
+              })}
             </p>
           )}
         </>
       )}
-
       {ca.manage && (
         <ConfirmDialog
           open={revoking !== null}
@@ -262,9 +271,9 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
               setRevoking(null);
             }
           }}
-          title={`吊销证书 ${revoking?.common_name ?? ''}？`}
-          description={`吊销后不能撤销，${ca.name} 的吊销列表立即列出这张证书。`}
-          confirmLabel="吊销"
+          title={tr('吊销证书 {commonName}？', { commonName: revoking?.common_name ?? '' })}
+          description={tr('吊销后不能撤销，{name} 的吊销列表立即列出这张证书。', { name: ca.name })}
+          confirmLabel={tr('吊销')}
           danger
           pending={revoke.isPending}
           error={error}
@@ -272,11 +281,10 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
         >
           <div className={styles.fieldRow}>
             <label className={styles.label} htmlFor={reasonId}>
-              吊销原因
+              {tr('吊销原因')}
             </label>
-            <select
+            <NativeSelect
               id={reasonId}
-              className={styles.select}
               value={reason}
               onChange={(e) => setReason(e.target.value as RevokeReason)}
             >
@@ -285,7 +293,7 @@ export function IssuedSection({ org, ca }: { org: string; ca: CaDetailOutputBody
                   {r.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </ConfirmDialog>
       )}

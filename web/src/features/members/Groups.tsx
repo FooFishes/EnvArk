@@ -21,6 +21,7 @@ import {
   revokeRoleMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant, GroupSummary } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import {
   Button,
@@ -28,10 +29,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
-  Input,
   layout,
   Menu,
   MenuItem,
+  SearchInput,
   Tag,
   useToast,
 } from '@/ui';
@@ -39,7 +40,7 @@ import { invalidateMembers, useMembersAccess } from './access';
 import { memberError, memberFieldError } from './errors';
 import { NewGroupDialog, RenameGroupDialog } from './GroupDialogs';
 import g from './Groups.module.css';
-import { actionLabels, builtinRoleNames, grantableBuiltins, roleName, sentence } from './labels';
+import { actionLabels, builtinRoleNames, grantableBuiltins, roleName } from './labels';
 import styles from './Members.module.css';
 import { roleNames } from './UserList';
 import { UserSuggest } from './UserSuggest';
@@ -96,7 +97,7 @@ export function Groups({
   const newButton = (size: 'md' | 'lg') =>
     edit && (
       <Button variant="primary" size={size} onClick={() => setCreating(true)}>
-        新建用户组
+        {tr('新建用户组')}
       </Button>
     );
 
@@ -104,14 +105,14 @@ export function Groups({
     <MembersFrame
       org={org}
       current="groups"
-      label="用户组"
-      action={edit ? data.groups.length > 0 && newButton('md') : <Tag variant="weak">只读</Tag>}
+      label={tr('用户组')}
+      action={edit ? data.groups.length > 0 && newButton('md') : <Tag variant="weak">{tr('只读')}</Tag>}
     >
       {data.groups.length === 0 ? (
         <div className={styles.empty}>
           <EmptyState
             icon={<Users size={22} strokeWidth={1.8} />}
-            title="暂无用户组"
+            title={tr('暂无用户组')}
             action={newButton('lg')}
           />
         </div>
@@ -120,12 +121,12 @@ export function Groups({
           <div className={g.list}>
             <div className={g.listHead}>
               <label className="sr-only" htmlFor={filterId}>
-                筛选用户组
+                {tr('筛选用户组')}
               </label>
-              <Input
+              <SearchInput
                 id={filterId}
                 className={g.listFilter}
-                placeholder="筛选用户组"
+                placeholder={tr('筛选用户组')}
                 autoComplete="off"
                 value={text}
                 onChange={(e) => {
@@ -133,23 +134,23 @@ export function Groups({
                   onSearchChange({ q: e.target.value || undefined, page: undefined });
                 }}
               />
-              <span className={styles.meta}>{matched.length} 个用户组</span>
+              <span className={styles.meta}>{tr('{count} 个用户组', { count: matched.length })}</span>
             </div>
             <div className={styles.scroll}>
               <table className={clsx(layout.table, styles.table)}>
                 <thead>
                   <tr>
-                    <th scope="col" className={styles.w40}>
-                      用户组
+                    <th scope="col" className={styles.w34}>
+                      {tr('用户组||one')}
                     </th>
-                    <th scope="col" className={styles.w20}>
-                      成员
+                    <th scope="col" className={styles.w22}>
+                      {tr('成员')}
                     </th>
-                    <th scope="col" className={styles.w20}>
-                      身份
+                    <th scope="col" className={styles.w22}>
+                      {tr('身份')}
                     </th>
-                    <th scope="col" className={styles.w20}>
-                      路径策略
+                    <th scope="col" className={styles.w22}>
+                      {tr('路径策略||short')}
                     </th>
                   </tr>
                 </thead>
@@ -166,7 +167,7 @@ export function Groups({
                   {rows.length === 0 && (
                     <tr>
                       <td colSpan={4} className={styles.none}>
-                        没有匹配的用户组
+                        {tr('没有匹配的用户组')}
                       </td>
                     </tr>
                   )}
@@ -296,7 +297,7 @@ function GroupDetail({
       {
         onSuccess: () => {
           setDraft('');
-          toast(`已把 ${user} 加入 ${group.name}`);
+          toast(tr('已把 {user} 加入 {name}', { user, name: group.name }));
         },
       },
     );
@@ -312,21 +313,20 @@ function GroupDetail({
         <h2 id={titleId} className={g.title}>
           {group.name}
         </h2>
-        <span className={styles.meta}>{group.member_count} 名成员</span>
+        <span className={styles.meta}>{tr('{memberCount} 名成员', { memberCount: group.member_count })}</span>
         <span className={layout.spacer} />
         {edit && (
           <>
-            <Button onClick={() => setRenaming(true)}>重命名</Button>
+            <Button onClick={() => setRenaming(true)}>{tr('重命名')}</Button>
             <Button variant="dangerText" onClick={() => setDeleting(true)}>
-              删除用户组
+              {tr('删除用户组')}
             </Button>
           </>
         )}
       </div>
-
       {edit && (
         <form className={g.addRow} onSubmit={submitAdd}>
-          <Field label="添加成员" error={addError} className={g.addField}>
+          <Field label={tr('添加成员')} error={addError} className={g.addField}>
             {({ id: inputId, describedBy, invalid }) => (
               <UserSuggest
                 id={inputId}
@@ -334,7 +334,7 @@ function GroupDetail({
                 users={suggestions}
                 invalid={invalid}
                 aria-describedby={describedBy}
-                placeholder="输入用户名"
+                placeholder={tr('输入用户名')}
                 onChange={(v) => {
                   setDraft(v);
                   add.reset();
@@ -343,32 +343,30 @@ function GroupDetail({
             )}
           </Field>
           <Button type="submit" variant="secondary" pending={add.isPending} disabled={!draft.trim()}>
-            添加
+            {tr('添加')}
           </Button>
         </form>
       )}
-
       {sectionError && (
         <p role="alert" className={styles.error}>
           {sectionError}
         </p>
       )}
-
       <div className={styles.scroll}>
         <table className={clsx(layout.table, styles.table)}>
           <thead>
             <tr>
               <th scope="col" className={styles.w30}>
-                用户
+                {tr('用户||one')}
               </th>
-              <th scope="col" className={styles.w34}>
-                身份
+              <th scope="col" className={styles.w30}>
+                {tr('身份')}
               </th>
               <th scope="col" className={styles.w22}>
-                加入时间
+                {tr('加入时间')}
               </th>
-              <th scope="col" className={styles.w14}>
-                <span className="sr-only">操作</span>
+              <th scope="col" className={styles.w18}>
+                <span className="sr-only">{tr('操作')}</span>
               </th>
             </tr>
           </thead>
@@ -404,11 +402,16 @@ function GroupDetail({
                         grant.reset();
                         remove.mutate(
                           { path: { org, group: id, user: m.username } },
-                          { onSuccess: () => toast(`已把 ${m.username} 移出 ${group.name}`) },
+                          {
+                            onSuccess: () =>
+                              toast(
+                                tr('已把 {username} 移出 {name}', { username: m.username, name: group.name }),
+                              ),
+                          },
                         );
                       }}
                     >
-                      移出
+                      {tr('移出')}
                     </Button>
                   )}
                 </td>
@@ -424,14 +427,13 @@ function GroupDetail({
           </tbody>
         </table>
       </div>
-
       <div className={g.block}>
         <SectionHead
-          label="授予本组的身份"
+          label={tr('授予本组的身份')}
           action={
             access.roles === 'edit' &&
             roleChoices.length > 0 && (
-              <Menu align="end" trigger={<Button size="sm">授予身份</Button>}>
+              <Menu align="end" trigger={<Button size="sm">{tr('授予身份')}</Button>}>
                 {roleChoices.map((r) => (
                   <MenuItem
                     key={r.id}
@@ -439,7 +441,7 @@ function GroupDetail({
                       remove.reset();
                       grant.mutate(
                         { path: { org }, body: { role: r.id, subject_type: 'group', subject_id: id } },
-                        { onSuccess: () => toast(`已授予身份 ${r.name}`) },
+                        { onSuccess: () => toast(tr('已授予身份 {name}', { name: r.name })) },
                       );
                     }}
                   >
@@ -467,16 +469,15 @@ function GroupDetail({
             <span className={layout.spacer} />
             {access.roles === 'edit' && r.binding_id && (
               <Button size="sm" variant="dangerText" onClick={() => setRevoking(r)}>
-                收回
+                {tr('收回')}
               </Button>
             )}
           </div>
         ))}
       </div>
-
       <div className={g.block}>
         <SectionHead
-          label="授予本组的路径策略"
+          label={tr('授予本组的路径策略')}
           action={
             access.policies === 'edit' && (
               <Link
@@ -485,7 +486,7 @@ function GroupDetail({
                 search={{ subject_type: 'group', subject: id }}
                 className={buttonClass({ size: 'sm' })}
               >
-                新建路径策略
+                {tr('新建路径策略')}
               </Link>
             )
           }
@@ -496,7 +497,7 @@ function GroupDetail({
             <span className={clsx(styles.project, g.policyProject)}>{p.project.name}</span>
             <ScopeView scope={p.scope} color={(env) => color(p.project.name, env)} />
             <span className={layout.spacer} />
-            <span className={styles.meta}>{actionLabels(p.scope, p.actions).join('、')}</span>
+            <span className={styles.meta}>{actionLabels(p.scope, p.actions).join(tr('、'))}</span>
           </div>
         ))}
         {data.policies.length > 0 && access.policies !== 'none' && (
@@ -506,22 +507,20 @@ function GroupDetail({
             search={{ q: group.name }}
             className={clsx(buttonClass({ variant: 'link' }), g.more)}
           >
-            在路径策略中查看
+            {tr('在路径策略中查看')}
           </Link>
         )}
       </div>
-
       <RenameGroupDialog key={group.id} org={org} group={group} open={renaming} onOpenChange={setRenaming} />
-
       <ConfirmDialog
         open={deleting}
         onOpenChange={(o) => {
           setDeleting(o);
           if (!o) del.reset();
         }}
-        title={`删除用户组 ${group.name}？`}
+        title={tr('删除用户组 {name}？', { name: group.name })}
         description={deleteText}
-        confirmLabel="删除用户组"
+        confirmLabel={tr('删除用户组')}
         danger
         pending={del.isPending}
         error={memberError(del.error)}
@@ -533,14 +532,13 @@ function GroupDetail({
                 // The deleted group's own detail is not fetched again.
                 void invalidateMembers(qc, getGroupOptions({ path: { org, group: id } }).queryKey);
                 setDeleting(false);
-                toast(`已删除用户组 ${group.name}`);
+                toast(tr('已删除用户组 {name}', { name: group.name }));
                 onDeleted();
               },
             },
           )
         }
       />
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {
@@ -549,9 +547,12 @@ function GroupDetail({
             revoke.reset();
           }
         }}
-        title={revoking ? `收回身份 ${roleName(revoking.role)}？` : ''}
-        description={sentence(group.name, '的', group.member_count, '名成员将失去该身份的设置权限')}
-        confirmLabel="收回"
+        title={revoking ? tr('收回身份 {role}？', { role: roleName(revoking.role) }) : ''}
+        description={tr('{name}的 {count} 名成员将失去该身份的设置权限', {
+          name: group.name,
+          count: group.member_count,
+        })}
+        confirmLabel={tr('收回')}
         danger
         pending={revoke.isPending}
         error={memberError(revoke.error)}
@@ -563,7 +564,7 @@ function GroupDetail({
             {
               onSuccess: () => {
                 setRevoking(null);
-                toast(`已收回身份 ${name}`);
+                toast(tr('已收回身份 {name}', { name }));
               },
             },
           );
@@ -576,20 +577,18 @@ function GroupDetail({
 /** What deleting a group takes with it: its grants; the accounts stay. */
 function deleteDescription(group: GroupSummary): string {
   const grants: string[] = [];
-  if (group.role_count > 0) grants.push(`${group.role_count} 个身份`);
-  if (group.policy_count > 0) grants.push(`${group.policy_count} 条路径策略`);
-  const what = sentence(...grants.flatMap((x, i) => (i ? ['与', x] : [x])));
+  if (group.role_count > 0) grants.push(tr('{roleCount} 个身份', { roleCount: group.role_count }));
+  if (group.policy_count > 0)
+    grants.push(tr('{policyCount} 条路径策略', { policyCount: group.policy_count }));
+  const what = grants[1] ? tr('{a}与{b}', { a: grants[0] ?? '', b: grants[1] }) : grants[0];
   if (group.member_count > 0 && what) {
-    return sentence(
-      '本组',
-      group.member_count,
-      '名成员将失去本组授予的',
+    return tr('本组 {count} 名成员将失去本组授予的{what}，账号本身保留，删除后不可恢复。', {
+      count: group.member_count,
       what,
-      '，账号本身保留，删除后不可恢复。',
-    );
+    });
   }
-  if (what) return sentence('本组授予的', what, '一起删除，删除后不可恢复。');
+  if (what) return tr('本组授予的{what}一起删除，删除后不可恢复。', { what });
   if (group.member_count > 0)
-    return sentence('本组', group.member_count, '名成员的账号保留，删除后不可恢复。');
-  return '删除后不可恢复。';
+    return tr('本组 {count} 名成员的账号保留，删除后不可恢复。', { count: group.member_count });
+  return tr('删除后不可恢复。');
 }

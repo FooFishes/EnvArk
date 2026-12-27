@@ -51,20 +51,26 @@ export function recentPressTarget(within = 800) {
   return press.target;
 }
 
+/** How far a dialog travels when it opens, at most, in pixels. */
+const DIALOG_TRAVEL = 40;
+
 /**
- * A ref for a dialog popup centered in the window: the popup grows out of the
- * control that opened it and shrinks back into it, by putting its
- * transform-origin on that control. Opened from the keyboard shortcut or by
- * the page itself, it grows from its own center.
+ * Lets a dialog come from the side of the control that was pressed: a tenth of
+ * the way between them, and never far, so that it is read as one thing
+ * arriving and not as something flying across the page. This measures the
+ * direction for the CSS (ui/Dialog.module.css). Opened from a shortcut or by
+ * the page itself, the dialog grows in place.
  */
-export function originFromPress(el: HTMLElement | null) {
-  if (!el) return;
+function comeFromPress(el: HTMLElement) {
   const p = recentPress();
   if (!p) return;
   // The popup's untransformed box, centered in the window.
-  const left = (window.innerWidth - el.offsetWidth) / 2;
   const top = 'pinTop' in el.dataset ? el.offsetTop : (window.innerHeight - el.offsetHeight) / 2;
-  el.style.transformOrigin = `${Math.round(p.x - left)}px ${Math.round(p.y - top)}px`;
+  const x = p.x - window.innerWidth / 2;
+  const y = p.y - (top + el.offsetHeight / 2);
+  const share = Math.min(0.1, DIALOG_TRAVEL / (Math.hypot(x, y) || 1));
+  el.style.setProperty('--from-x', `${Math.round(x * share)}px`);
+  el.style.setProperty('--from-y', `${Math.round(y * share)}px`);
 }
 
 /**
@@ -85,9 +91,9 @@ export function springTiming(token: string): { duration: number; easing: string 
  * screen, such as a dialog: the box eases to its new height instead of
  * jumping. The box is clipped only while it moves, and carries
  * data-following meanwhile, so a part of it can give way to keep a footer on
- * its bottom edge.
+ * its bottom edge; with `clip` false that part does all the clipping.
  */
-export function followHeight(el: HTMLElement | null) {
+export function followHeight(el: HTMLElement | null, { clip = true }: { clip?: boolean } = {}) {
   if (!el || typeof ResizeObserver === 'undefined') return;
   let height = -1;
   let moving: Animation | null = null;
@@ -99,7 +105,7 @@ export function followHeight(el: HTMLElement | null) {
     // A view transition already moves the box (swapInPlace).
     if (was < 0 || Math.abs(next - was) < 2 || inViewTransition()) return;
     const overflow = el.style.overflow;
-    el.style.overflow = 'clip';
+    if (clip) el.style.overflow = 'clip';
     el.dataset.following = '';
     moving = el.animate([{ height: `${was}px` }, { height: `${next}px` }], springTiming('--spring-smooth'));
     const settle = () => {
@@ -222,8 +228,9 @@ export function followWidth(el: HTMLElement | null) {
   return () => observer.disconnect();
 }
 
-/** The ref for a centered dialog popup: grows out of its control, follows its content's height. */
+/** The ref for a centered dialog popup: comes from its control's side, follows its content's height. */
 export function dialogPopup(el: HTMLElement | null) {
-  originFromPress(el);
-  return followHeight(el);
+  if (!el) return;
+  comeFromPress(el);
+  return followHeight(el, { clip: false });
 }

@@ -1,4 +1,5 @@
 import type { SyncTarget } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 
 export type Provider = SyncTarget['provider'];
 
@@ -13,12 +14,12 @@ export const providerLabels: Record<Provider, string> = {
 
 /** Why a key was left out of a run. */
 const skipReasons: Record<string, string> = {
-  duplicate_name: '不同文件夹中有同名的键',
-  name_invalid: '键名不符合平台的命名规则',
-  name_reserved: '平台保留的名称',
-  value_too_large: '值超过平台的大小上限',
-  platform_rejected: '平台拒绝了这个值',
-  ref_invalid: '来源已删除',
+  duplicate_name: tr('不同文件夹中有同名的键'),
+  name_invalid: tr('键名不符合平台的命名规则'),
+  name_reserved: tr('平台保留的名称'),
+  value_too_large: tr('值超过平台的大小上限'),
+  platform_rejected: tr('平台拒绝了这个值'),
+  ref_invalid: tr('来源已删除'),
 };
 
 export function skipReason(code: string): string {

@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
 import styles from './dialogs.module.css';
@@ -60,7 +61,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
       // Too many failures end this login; the login page says why.
       if (lockedOut(err)) return;
       if (err instanceof ApiError && (err.code === 'invalid_credentials' || err.code === 'invalid_mfa_code'))
-        setError(mode === 'password' ? '密码不正确' : '验证码错误');
+        setError(mode === 'password' ? tr('密码不正确') : tr('验证码错误'));
       else setError(errorMessage(err));
       return;
     }
@@ -72,22 +73,17 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
   };
 
   const name = user?.username ?? '';
-  // A space only where a Latin name meets 前: 删除项目 payment-api 前, 更换 bob 的登录方式前.
-  const gap = /[A-Za-z0-9_./*:@-]$/.test(reason) ? ' ' : '';
   return (
     <Dialog
       dirty={false}
       open={open}
       onOpenChange={close}
-      title="重新验证身份"
+      title={tr('重新验证身份')}
       width={420}
       onSubmit={() => void submit()}
       actions={<CancelButton onClick={() => close(false)} />}
     >
-      <p className={styles.lead}>
-        距上次验证已超过 10 分钟，{reason}
-        {gap}前需重新验证。
-      </p>
+      <p className={styles.lead}>{tr('距上次验证已超过 10 分钟，{reason}前需重新验证。', { reason })}</p>
       <div className={styles.who}>
         <span className={styles.avatar} aria-hidden>
           {(user?.display_name || name || '?').slice(0, 1).toUpperCase()}
@@ -95,7 +91,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
         <span className={styles.whoName}>{name}</span>
       </div>
       {mode === 'password' && (
-        <Field label="密码" error={error}>
+        <Field label={tr('密码')} error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -112,7 +108,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
         </Field>
       )}
       {mode === 'code' && (
-        <Field label="验证码" hint="6 位数字" error={error}>
+        <Field label={tr('验证码')} hint={tr('6 位数字')} error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -132,13 +128,13 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
       )}
       {mode && (
         <Button type="submit" variant="primary" size="lg" pending={verify.isPending || retrying}>
-          验证
+          {tr('验证')}
         </Button>
       )}
       {canPassword && canCode && (
         <>
           <div className={styles.or}>
-            <span className={layout.muted}>或</span>
+            <span className={layout.muted}>{tr('或')}</span>
           </div>
           <Button
             variant="secondary"
@@ -149,7 +145,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
               setError(undefined);
             }}
           >
-            {mode === 'password' ? '使用验证码验证' : '使用密码验证'}
+            {mode === 'password' ? tr('使用验证码验证') : tr('使用密码验证')}
           </Button>
         </>
       )}

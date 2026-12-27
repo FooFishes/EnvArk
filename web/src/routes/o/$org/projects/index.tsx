@@ -3,6 +3,7 @@ import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { ProjectList } from '@/features/projects-list/ProjectList';
 import { requireSecrets } from '@/features/shell/menus';
 import { TopBar } from '@/features/shell/TopBar';
+import { tr } from '@/i18n';
 
 interface ProjectsSearch {
   /** Filter text. */
@@ -32,7 +33,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title="密钥" />
+      <TopBar org={org} title={tr('密钥')} />
       <ProjectList
         org={org}
         q={q ?? ''}

@@ -4,6 +4,7 @@ import { CircleAlert, Lock, SearchX, WifiOff } from 'lucide-react';
 import { type ReactNode, useContext } from 'react';
 import { ApiError } from '@/api/client';
 import { getOrgAccessQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button, EmptyState, layout } from '@/ui';
 import { AppShell, ShellContext } from './AppShell';
@@ -38,11 +39,11 @@ function Standalone({
             <div className={styles.actions}>
               {retry ? (
                 <Button variant="primary" size="lg" onClick={retry}>
-                  重试
+                  {tr('重试')}
                 </Button>
               ) : (
                 <Button variant="secondary" size="lg" onClick={() => navigate({ to: '/' })}>
-                  返回首页
+                  {tr('返回首页')}
                 </Button>
               )}
             </div>
@@ -54,17 +55,23 @@ function Standalone({
 }
 
 export function NotFoundPage() {
-  return <Standalone icon={<SearchX {...iconProps} />} title="资源不存在" text="链接有误，或对象已被删除" />;
+  return (
+    <Standalone
+      icon={<SearchX {...iconProps} />}
+      title={tr('资源不存在')}
+      text={tr('链接有误，或对象已被删除')}
+    />
+  );
 }
 
 export function ErrorPage({ error }: { error: unknown }) {
   const router = useRouter();
   const retry = () => void router.invalidate();
   if (error instanceof ApiError) {
-    if (error.status === 403) return <Standalone icon={<Lock {...iconProps} />} title="无权访问" />;
+    if (error.status === 403) return <Standalone icon={<Lock {...iconProps} />} title={tr('无权访问')} />;
     if (error.status === 404) return <NotFoundPage />;
     if (error.status === 0)
-      return <Standalone icon={<WifiOff {...iconProps} />} title="无法连接服务端" retry={retry} />;
+      return <Standalone icon={<WifiOff {...iconProps} />} title={tr('无法连接服务端')} retry={retry} />;
   }
   return <Standalone icon={<CircleAlert {...iconProps} />} title={errorMessage(error)} retry={retry} />;
 }
@@ -72,16 +79,15 @@ export function ErrorPage({ error }: { error: unknown }) {
 /* Pages inside an organization, drawn in the shell ---------------------- */
 
 const sections: Record<string, string> = {
-  projects: '密钥',
-  certs: '证书',
+  projects: tr('密钥'),
+  certs: tr('证书'),
   kms: 'KMS',
-  sync: '同步与轮换',
-  approvals: '审批',
-  audit: '审计日志',
-  members: '成员与权限',
-  settings: '组织设置',
-  instance: '实例设置',
-  profile: '个人设置',
+  sync: tr('同步与轮换'),
+  approvals: tr('审批'),
+  audit: tr('审计日志'),
+  members: tr('成员与权限'),
+  settings: tr('组织设置'),
+  instance: tr('实例设置'),
 };
 
 interface Place {
@@ -157,9 +163,13 @@ function OrgNotFound({ org }: { org: string }) {
       org={org}
       title={place.title}
       icon={<SearchX {...iconProps} />}
-      heading="资源不存在"
-      text={place.project ? `项目 ${place.project} 不存在或已被删除` : '链接有误，或对象已被删除'}
-      action={<BackButton org={org}>返回项目列表</BackButton>}
+      heading={tr('资源不存在')}
+      text={
+        place.project
+          ? tr('项目 {project} 不存在或已被删除', { project: place.project })
+          : tr('链接有误，或对象已被删除')
+      }
+      action={<BackButton org={org}>{tr('返回项目列表')}</BackButton>}
     />
   );
 }
@@ -167,18 +177,18 @@ function OrgNotFound({ org }: { org: string }) {
 function OrgDenied({ org }: { org: string }) {
   const place = usePlace(org);
   const text = place.project
-    ? `当前身份没有项目 ${place.project} 的访问权限`
+    ? tr('当前身份没有项目 {project} 的访问权限', { project: place.project })
     : place.menu
-      ? `当前身份没有「${place.menu}」的查看权限`
-      : '当前身份没有查看权限';
+      ? tr('当前身份没有「{menu}」的查看权限', { menu: place.menu })
+      : tr('当前身份没有查看权限');
   return (
     <InShell
       org={org}
       title={place.title}
       icon={<Lock {...iconProps} />}
-      heading="无权访问"
+      heading={tr('无权访问')}
       text={text}
-      action={<BackButton org={org}>返回密钥</BackButton>}
+      action={<BackButton org={org}>{tr('返回密钥')}</BackButton>}
     />
   );
 }
@@ -193,10 +203,10 @@ function OrgFailed({ org, error }: { org: string; error: unknown }) {
       title={place.title}
       icon={offline ? <WifiOff {...iconProps} /> : <CircleAlert {...iconProps} />}
       // While offline the notice under the top bar already names the cause.
-      heading={offline ? '页面未能加载' : errorMessage(error)}
+      heading={offline ? tr('页面未能加载') : errorMessage(error)}
       action={
         <Button variant="secondary" size="lg" onClick={() => void router.invalidate()}>
-          重试
+          {tr('重试')}
         </Button>
       }
     />

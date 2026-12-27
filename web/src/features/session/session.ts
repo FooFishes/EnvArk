@@ -7,24 +7,14 @@ import {
   getOrgAccessOptions,
   listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { setLanguage } from '@/api/gen/sdk.gen';
 import type {
   ListProjectsResponse,
   MeOutputBody,
   MetaOutputBody,
   OrgAccessOutputBody,
 } from '@/api/gen/types.gen';
-
-const LAST_ORG = 'envark.lastOrg';
-
-export function rememberOrg(slug: string) {
-  localStorage.setItem(LAST_ORG, slug);
-}
-
-/** The organization to open after login: the last one used, else the first. */
-export function pickOrg(me: MeOutputBody): string | undefined {
-  const last = localStorage.getItem(LAST_ORG);
-  return me.orgs.find((o) => o.slug === last)?.slug ?? me.orgs[0]?.slug;
-}
+import { settleLanguage } from '@/i18n';
 
 export async function loadMeta(qc: QueryClient): Promise<MetaOutputBody> {
   return qc.ensureQueryData(getMetaOptions());
@@ -39,13 +29,27 @@ export async function requireSession(qc: QueryClient, returnTo: string): Promise
   if (!meta.initialized) throw redirect({ to: '/setup' });
   if (meta.sealed) throw redirect({ to: '/unseal' });
   try {
-    return await qc.ensureQueryData(getMeOptions());
+    const me = await qc.ensureQueryData(getMeOptions());
+    await settleOnce(qc, me);
+    return me;
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       throw redirect({ to: '/login', search: returnTo && returnTo !== '/' ? { redirect: returnTo } : {} });
     }
     throw err;
   }
+}
+
+/** The user whose language is settled; once per page load is enough. */
+let settledFor: string | undefined;
+
+async function settleOnce(qc: QueryClient, me: MeOutputBody) {
+  if (settledFor === me.user.id) return;
+  settledFor = me.user.id;
+  await settleLanguage(me.user.language, async (language) => {
+    await setLanguage({ body: { language } });
+    qc.setQueryData(getMeOptions().queryKey, { ...me, user: { ...me.user, language } });
+  });
 }
 
 /** Loads the caller's view of an organization. */
@@ -91,4 +95,9 @@ export function groupPermission(
     if (v === 'view') best = 'view';
   }
   return best;
+}
+
+/** Whether the user may add organizations to the instance: instance administrators, like the server. */
+export function canCreateOrg(meta: MetaOutputBody | undefined, me: MeOutputBody | undefined): boolean {
+  return hasCapability(meta, 'orgs') && Boolean(me?.user.is_instance_admin);
 }

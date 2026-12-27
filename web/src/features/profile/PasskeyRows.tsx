@@ -11,6 +11,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { createPasskey, startPasskeyRegistration } from '@/api/gen/sdk.gen';
 import type { PasskeyView } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
 import { dateTime, relativeTime } from '@/lib/format';
 import { createPasskeyCredential } from '@/lib/passkey';
@@ -47,7 +48,7 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
       setRemoving(null);
       setReauthing(null);
       void refresh();
-      toast('已解绑 Passkey');
+      toast(tr('已解绑 Passkey'));
     },
     onError: (err, { path }) => {
       const target = passkeys.find((p) => p.id === path.id) ?? null;
@@ -79,10 +80,10 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
         <Button
           size="sm"
           variant="dangerText"
-          aria-label={`解绑 Passkey ${p.name}`}
+          aria-label={tr('解绑 Passkey {name}', { name: p.name })}
           onClick={() => setRemoving(p)}
         >
-          解绑
+          {tr('解绑')}
         </Button>
       </td>
     </tr>
@@ -96,7 +97,7 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
         icon={<KeyRound size={15} strokeWidth={2.2} aria-hidden />}
         onClick={() => setAdding(true)}
       >
-        添加 Passkey
+        {tr('添加 Passkey')}
       </Button>
       <AddPasskeyDialog
         open={adding}
@@ -104,7 +105,7 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
         onDone={() => {
           setAdding(false);
           void refresh();
-          toast('已添加 Passkey');
+          toast(tr('已添加 Passkey'));
         }}
       />
       <ConfirmDialog
@@ -115,9 +116,9 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
             remove.reset();
           }
         }}
-        title={`解绑 Passkey ${removing?.name ?? ''}？`}
-        description="解绑后不能再用它完成两步验证和重新验证身份"
-        confirmLabel="解绑"
+        title={tr('解绑 Passkey {name}？', { name: removing?.name ?? '' })}
+        description={tr('解绑后不能再用它完成两步验证和重新验证身份')}
+        confirmLabel={tr('解绑')}
         danger
         pending={remove.isPending}
         error={remove.error && !isReauth(remove.error) ? errorMessage(remove.error) : undefined}
@@ -131,7 +132,9 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
             remove.reset();
           }
         }}
-        description={`距上次验证已超过 10 分钟，解绑 Passkey ${reauthing?.name ?? ''} 前需重新验证`}
+        description={tr('距上次验证已超过 10 分钟，解绑 Passkey {name} 前需重新验证', {
+          name: reauthing?.name ?? '',
+        })}
         onVerified={() => reauthing && remove.mutate({ path: { id: reauthing.id } })}
       />
     </>
@@ -173,7 +176,7 @@ function AddPasskeyDialog({
 
   const trimmed = name.trim();
   const nameError =
-    (submitted && !trimmed ? '名称不能为空' : undefined) ?? fieldMessage(add.error, 'body.name');
+    (submitted && !trimmed ? tr('名称不能为空') : undefined) ?? fieldMessage(add.error, 'body.name');
   const formError =
     add.error && !fieldMessage(add.error, 'body.name')
       ? (fieldMessage(add.error, 'body.credential') ?? errorMessage(add.error))
@@ -189,14 +192,14 @@ function AddPasskeyDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title="添加 Passkey"
+      title={tr('添加 Passkey')}
       width={420}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={add.isPending}>
-            添加
+            {tr('添加')}
           </Button>
         </>
       }
@@ -207,7 +210,7 @@ function AddPasskeyDialog({
             {formError}
           </p>
         )}
-        <Field label="名称" hint="用于区分多个 Passkey，如 MacBook Pro" error={nameError}>
+        <Field label={tr('名称')} hint={tr('用于区分多个 Passkey，如 MacBook Pro')} error={nameError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -224,7 +227,7 @@ function AddPasskeyDialog({
             />
           )}
         </Field>
-        <p className={styles.reauthText}>点击添加后，按浏览器的提示创建 Passkey。</p>
+        <p className={styles.reauthText}>{tr('点击添加后，按浏览器的提示创建 Passkey。')}</p>
       </div>
     </Dialog>
   );

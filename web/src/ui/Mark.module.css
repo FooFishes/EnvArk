@@ -1,0 +1,36 @@
+.mark {
+  flex: none;
+}
+
+/* The ark turns about a point at the waterline, as a boat does. */
+.ark {
+  transform-origin: 16px 23px;
+}
+
+.wordmark {
+  white-space: nowrap;
+}
+
+/* As tall as the capitals around it. */
+.letter {
+  height: 0.716em;
+  margin: 0 0.03em 0 0.05em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(a, button):hover > .mark .ark {
+    animation: rock 900ms var(--ease-in-out);
+  }
+}
+
+@keyframes rock {
+  25% {
+    rotate: -7deg;
+  }
+  55% {
+    rotate: 5deg;
+  }
+  80% {
+    rotate: -2deg;
+  }
+}

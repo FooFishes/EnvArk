@@ -1,14 +1,15 @@
 .popup {
+  isolation: isolate;
+  position: relative;
   min-width: 220px;
   max-height: var(--available-height);
   overflow: auto;
   padding: var(--space-6);
   border-radius: var(--radius-2xl);
   background: var(--surface);
-  box-shadow:
-    var(--island),
-    0 8px 24px rgb(30 31 34 / 0.06);
+  box-shadow: var(--floating);
   outline: none;
+  anchor-scope: --at;
   transform-origin: var(--transform-origin);
   transition:
     opacity var(--duration-base) var(--ease-out),
@@ -60,8 +61,38 @@
   background: var(--fill);
 }
 
-.item[aria-current="true"] {
-  background: var(--fill);
+/* One highlight moves along with the pointer or the arrow keys. */
+@supports (anchor-scope: --at) {
+  .item[data-highlighted] {
+    background: transparent;
+    anchor-name: --at;
+  }
+
+  .popup:has(.item[data-highlighted])::before {
+    content: "";
+    position: absolute;
+    position-anchor: --at;
+    top: anchor(top);
+    left: anchor(left);
+    z-index: -1;
+    width: anchor-size(width);
+    height: anchor-size(height);
+    border-radius: var(--radius-md);
+    background: var(--fill);
+    transition:
+      top var(--duration-fast) var(--ease-out),
+      height var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .popup:has(.danger[data-highlighted])::before {
+    background: var(--danger-tint);
+  }
+}
+
+/* A menu item gives a little when pressed. */
+.item:active:not([data-disabled]) {
+  scale: 0.985;
 }
 
 .item[data-disabled] {
@@ -89,6 +120,12 @@
   height: 1px;
   margin: var(--space-6) var(--space-4);
   background: var(--line);
+}
+
+.label {
+  padding: var(--space-6) var(--space-10) var(--space-4);
+  color: var(--ink-3);
+  font: var(--text-label);
 }
 
 .header {
@@ -132,4 +169,21 @@
 
 .tick {
   display: inline-flex;
+}
+
+/* The current choice of a setting, at the end of its line. */
+.value {
+  margin-left: auto;
+  padding-left: var(--space-20);
+  color: var(--ink-3);
+}
+
+.more {
+  flex: none;
+  margin-left: calc(-1 * var(--space-4));
+  color: var(--ink-4);
+}
+
+.submenu {
+  min-width: 160px;
 }

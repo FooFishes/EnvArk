@@ -28,6 +28,7 @@
 }
 
 .account {
+  align-items: center;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-8) var(--space-20);
@@ -84,6 +85,7 @@
 .mfa {
   display: flex;
   flex: 1 1 360px;
+  min-width: 0;
   flex-direction: column;
   gap: var(--space-10);
   max-width: 520px;
@@ -248,4 +250,15 @@
 .formError {
   color: var(--danger-text);
   font: var(--text-caption);
+}
+
+/* Few short columns: they fit a phone, or nearly. */
+@media (width < 1024px) {
+  .mfa table {
+    min-width: 400px;
+  }
+
+  .devices table {
+    min-width: 600px;
+  }
 }

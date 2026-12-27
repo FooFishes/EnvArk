@@ -2,9 +2,10 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Problem codes of the device login poll (RFC 8628).
@@ -21,9 +22,9 @@ var pollUnit = time.Second
 
 var (
 	// ErrLoginDenied means the developer chose 拒绝 on the confirmation page.
-	ErrLoginDenied = errors.New("the login was denied")
+	ErrLoginDenied = i18n.NewError("the login was denied", "登录已被拒绝")
 	// ErrLoginExpired means nobody confirmed the code in time.
-	ErrLoginExpired = errors.New("the short code expired")
+	ErrLoginExpired = i18n.NewError("the code has expired", "短码已过期")
 )
 
 // DeviceLogin is a started login waiting for confirmation in a browser.

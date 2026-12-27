@@ -14,15 +14,22 @@ import (
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/seal"
 )
 
 // Service implements the member endpoints.
 type Service struct {
 	DB       *db.DB
+	Keys     *seal.Keyring
 	Sessions *auth.Sessions
 	Access   *policy.Loader
+	Identity *identity.Service
 	Log      *slog.Logger
+	// PublicURL is the Web console address that mailed links open, without a
+	// trailing slash; empty when not configured.
+	PublicURL string
 }
 
 // Built-in role identifiers. Custom roles are identified by their UUID.
@@ -41,6 +48,9 @@ const (
 	CodeLastOrgAdmin = "last_org_admin"
 	CodeSelf         = "self_not_allowed"
 	CodeNotMember    = "not_a_member"
+	// CodeAccountShared: the account also belongs to other organizations, so
+	// one organization's administrator cannot change it.
+	CodeAccountShared = "account_shared"
 )
 
 // Ref names an object.
@@ -83,7 +93,7 @@ type Policy struct {
 	ID      string   `json:"id"`
 	Subject Subject  `json:"subject"`
 	Project Ref      `json:"project"`
-	Scope   string   `json:"scope" doc:"环境:路径, e.g. prod:/ai/*"`
+	Scope   string   `json:"scope" doc:"environment:path, e.g. prod:/ai/*"`
 	Actions []string `json:"actions"`
 	// ExpiresAt and SingleUse make a temporary grant (临时授权).
 	ExpiresAt *time.Time `json:"expires_at,omitempty" doc:"The grant is taken back at this time"`

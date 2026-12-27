@@ -8,8 +8,9 @@ import {
   listKmsKeysQueryKey,
   listProjectsQueryKey,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
-import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, NativeSelect, useToast } from '@/ui';
 import styles from './Kms.module.css';
 import { type Algorithm, algorithms, purposeLabels } from './labels';
 
@@ -80,7 +81,7 @@ export function KeyDialog({
         onSuccess: (k) => {
           void qc.invalidateQueries({ queryKey: listKmsKeysQueryKey({ path: { org } }).slice(0, 1) });
           void qc.invalidateQueries({ queryKey: listProjectsQueryKey({ path: { org } }) });
-          toast(`已新建 KMS 密钥 ${k.name}`);
+          toast(tr('已新建 KMS 密钥 {name}', { name: k.name }));
           onOpenChange(false);
           void navigate({
             to: '/o/$org/kms/$project/$key',
@@ -95,14 +96,14 @@ export function KeyDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="新建 KMS 密钥"
+      title={tr('新建 KMS 密钥')}
       width={520}
       onSubmit={submit}
       actions={
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" pending={create.isPending}>
-            新建
+            {tr('新建')}
           </Button>
         </>
       }
@@ -115,11 +116,10 @@ export function KeyDialog({
       )}
       <div className={styles.fieldRow}>
         <label className={styles.label} htmlFor={projectId}>
-          项目
+          {tr('项目')}
         </label>
-        <select
+        <NativeSelect
           id={projectId}
-          className={styles.select}
           value={project}
           onChange={(e) => {
             setProject(e.target.value);
@@ -131,9 +131,13 @@ export function KeyDialog({
               {p}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
-      <Field label="名称" hint="小写字母、数字与连字符（-），例如 android-release" error={nameError}>
+      <Field
+        label={tr('名称')}
+        hint={tr('小写字母、数字与连字符（-），例如 android-release')}
+        error={nameError}
+      >
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}
@@ -150,7 +154,7 @@ export function KeyDialog({
           />
         )}
       </Field>
-      <Field label="说明" error={undefined}>
+      <Field label={tr('说明')} error={undefined}>
         {({ id, describedBy }) => (
           <Input
             id={id}

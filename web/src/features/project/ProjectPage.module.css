@@ -29,6 +29,21 @@
     var(--surface);
 }
 
+/* On a phone the folders go above the keys. */
+@media (width < 640px) {
+  .panel {
+    flex-direction: column;
+  }
+
+  :global(html:active-view-transition-type(tab)) .panel {
+    background: var(--surface);
+  }
+
+  .panel .tableWrap {
+    overflow-x: auto;
+  }
+}
+
 .main {
   display: flex;
   flex: 1;
@@ -36,6 +51,7 @@
   gap: var(--space-8);
   min-width: 0;
   padding: var(--space-14) var(--space-16);
+  container-type: inline-size;
 }
 
 .toolbar {
@@ -56,8 +72,39 @@
   font: var(--text-section);
 }
 
+/* Gives way first when the inspector takes its room, so the row stays one row. */
 .filterInput {
-  width: var(--size-search);
+  flex: 0 1 var(--size-search);
+  width: auto;
+  min-width: 118px;
+}
+
+/* Little room, as beside the inspector in a small window: the filter gets a row of its own. */
+@container (width <= 640px) {
+  .toolbar > .folderTitle {
+    display: none;
+  }
+
+  .toolbar > .filterInput {
+    flex: 1 1 100%;
+    order: 1;
+  }
+}
+
+@container (width > 640px) {
+  .toolbar {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .toolbar > :not(.filterInput, .folderTitle:not(.folderAll)) {
+    flex-shrink: 0;
+  }
+
+  .folderTitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .tableWrap {
@@ -128,4 +175,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.loading {
+  flex: 1;
+  padding: var(--space-28) var(--space-16);
 }

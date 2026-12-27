@@ -6,6 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { getBackupQueryKey, setBackupRetentionMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
 import { Button, CancelButton, Dialog, Field, Input, useToast } from '@/ui';
@@ -71,7 +72,7 @@ export function RetentionDialog({
       {
         onSuccess: () => {
           void qc.invalidateQueries({ queryKey: getBackupQueryKey({ path: { org } }) });
-          toast('已修改保留份数');
+          toast(tr('已修改保留份数'));
           close();
         },
         onError: (err) => {
@@ -94,14 +95,14 @@ export function RetentionDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title="修改保留份数"
+      title={tr('修改保留份数')}
       width={480}
       onSubmit={() => void onSubmit()}
       actions={
         <>
           <CancelButton onClick={close} />
           <Button type="submit" variant="primary" size="lg" pending={save.isPending}>
-            保存
+            {tr('保存')}
           </Button>
         </>
       }
@@ -113,16 +114,20 @@ export function RetentionDialog({
         </p>
       )}
       <dl className={styles.facts}>
-        <dt>当前</dt>
-        <dd>每个存储目标 {current} 份</dd>
+        <dt>{tr('当前')}</dt>
+        <dd>{tr('每个存储目标 {retention} 份', { retention: current })}</dd>
         {fewer && (
           <>
-            <dt>下一次快照后</dt>
-            <dd>每个存储目标删除最近 {Number(draft)} 份以外的快照</dd>
+            <dt>{tr('下一次快照后')}</dt>
+            <dd>{tr('每个存储目标删除最近 {draft} 份以外的快照', { draft: Number(draft) })}</dd>
           </>
         )}
       </dl>
-      <Field label="保留份数" hint={`${MIN_RETENTION} 至 ${MAX_RETENTION}`} error={errors.retention?.message}>
+      <Field
+        label={tr('保留份数')}
+        hint={tr('{notBefore} 至 {notAfter}', { notBefore: MIN_RETENTION, notAfter: MAX_RETENTION })}
+        error={errors.retention?.message}
+      >
         {({ id, describedBy, invalid }) => (
           <Input
             id={id}

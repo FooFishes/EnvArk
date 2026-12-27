@@ -458,6 +458,19 @@ type Org struct {
 	CreatedAt time.Time
 }
 
+type OrgInvitation struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	UserID    *uuid.UUID
+	Email     *string
+	TokenHash []byte
+	Roles     []string
+	Groups    []uuid.UUID
+	InvitedBy *uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type OrgMember struct {
 	OrgID      uuid.UUID
 	UserID     uuid.UUID
@@ -613,6 +626,7 @@ type User struct {
 	UpdatedAt         time.Time
 	IdpID             *uuid.UUID
 	IdpSubject        *string
+	Language          *string
 }
 
 type UserGroup struct {

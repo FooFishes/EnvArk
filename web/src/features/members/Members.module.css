@@ -434,3 +434,43 @@
   gap: var(--space-8);
   min-width: 0;
 }
+
+.colAction {
+  width: 120px;
+}
+
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pendingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 48px;
+}
+
+.pendingRow > .userText {
+  flex: 1;
+}
+
+/* The link of an invitation whose mail was not sent. */
+.inviteLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control-lg);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+
+.inviteUrl {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-value-sm);
+  font-family: var(--font-mono);
+}

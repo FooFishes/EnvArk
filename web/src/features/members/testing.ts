@@ -29,7 +29,8 @@ export function serveMembers() {
           api_version: 1,
           initialized: db.initialized,
           sealed: false,
-          capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members'],
+          capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'orgs'],
+          registration: false,
         }),
       ),
     );

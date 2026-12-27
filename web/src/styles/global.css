@@ -152,6 +152,20 @@ table {
   }
 }
 
+@keyframes envark-nudge {
+  20% {
+    translate: -4px 0;
+  }
+
+  45% {
+    translate: 3px 0;
+  }
+
+  70% {
+    translate: -2px 0;
+  }
+}
+
 @keyframes envark-draw {
   from {
     stroke-dashoffset: 24;
@@ -159,9 +173,8 @@ table {
 }
 
 /*
- * Page changes (lib/pageTransition.ts names the relation). The menu, the top
- * bar and the certificate notice stay where they are; only the page below the
- * top bar moves, in the direction of where the user is going:
+ * Page changes (lib/pageTransition.ts names the relation). The menu and the
+ * top bar stay where they are; only the page below the top bar moves, in the direction of where the user is going:
  *   push     the new page comes in from the right over the old, which steps
  *            back to the left: going one level in
  *   pop      the reverse: going back up
@@ -186,9 +199,7 @@ table {
 ::view-transition-old(root),
 ::view-transition-new(root),
 ::view-transition-old(topbar),
-::view-transition-new(topbar),
-::view-transition-old(expiry),
-::view-transition-new(expiry) {
+::view-transition-new(topbar) {
   animation-duration: var(--duration-base);
 }
 

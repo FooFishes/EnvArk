@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { finishSsoLoginMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/ui';
 import { redirectSearch, rememberPendingLogin, resetSessionCache, safeRedirect } from './auth';
@@ -59,27 +60,27 @@ export function SsoCallbackPage({ search }: { search: SsoCallbackSearch }) {
 
   const failure = error
     ? error === 'access_denied'
-      ? '身份提供方拒绝了登录'
-      : '身份提供方未完成登录'
+      ? tr('身份提供方拒绝了登录')
+      : tr('身份提供方未完成登录')
     : !usable
-      ? '登录请求不完整'
+      ? tr('登录请求不完整')
       : finish.isError
         ? errorMessage(finish.error)
         : undefined;
 
   return (
     <EntryPage>
-      <h1 className={styles.title}>单点登录</h1>
+      <h1 className={styles.title}>{tr('单点登录')}</h1>
       {failure ? (
         <>
           <ErrorBanner>{failure}</ErrorBanner>
           <Button variant="primary" size="lg" onClick={() => void navigate({ to: '/login', replace: true })}>
-            返回登录
+            {tr('返回登录')}
           </Button>
         </>
       ) : (
         <p className={styles.subtitle} role="status">
-          正在完成登录
+          {tr('正在完成登录')}
         </p>
       )}
     </EntryPage>

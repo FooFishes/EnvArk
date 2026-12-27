@@ -19,6 +19,7 @@ export function serveMachines() {
           api_version: 1,
           initialized: db.initialized,
           sealed: false,
+          registration: false,
           capabilities: [
             'secrets',
             'secret_references',

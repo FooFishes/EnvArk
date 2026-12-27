@@ -2,11 +2,12 @@ package runenv
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+
+	"github.com/FooFishes/EnvArk/internal/i18n"
 )
 
 // Command is a program to start with the variables.
@@ -22,7 +23,7 @@ type Command struct {
 
 // ErrNotStarted wraps a failure to start the program, as opposed to the
 // program itself failing.
-var ErrNotStarted = errors.New("the command could not be started")
+var ErrNotStarted = i18n.NewError("can't start the command", "无法启动命令")
 
 // Run starts the program, passes the signals envark receives on to it, and
 // returns its exit code once it ends. A program ended by a signal returns
@@ -30,7 +31,7 @@ var ErrNotStarted = errors.New("the command could not be started")
 func Run(c Command) (int, error) {
 	path, err := exec.LookPath(c.Path)
 	if err != nil {
-		return 127, fmt.Errorf("%w: %v", ErrNotStarted, err)
+		return 127, i18n.Errorf("%w: %v", "%w：%v", ErrNotStarted, err)
 	}
 	cmd := exec.Command(path, c.Args...)
 	cmd.Env = c.Env
@@ -42,7 +43,7 @@ func Run(c Command) (int, error) {
 	defer signal.Stop(sigs)
 
 	if err := cmd.Start(); err != nil {
-		return 126, fmt.Errorf("%w: %v", ErrNotStarted, err)
+		return 126, i18n.Errorf("%w: %v", "%w：%v", ErrNotStarted, err)
 	}
 	done := make(chan struct{})
 	go func() {

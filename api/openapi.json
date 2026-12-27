@@ -612,7 +612,7 @@
             "type": "boolean"
           },
           "pending": {
-            "description": "Requests waiting for a decision; 0 without the 审批请求 permission",
+            "description": "Requests waiting for a decision; 0 without the Approve requests permission",
             "format": "int64",
             "type": "integer"
           },
@@ -2003,6 +2003,18 @@
         ],
         "type": "object"
       },
+      "CheckRegistrationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
       "CloudflareConfig": {
         "additionalProperties": false,
         "properties": {
@@ -2062,6 +2074,32 @@
           "folder",
           "key",
           "present"
+        ],
+        "type": "object"
+      },
+      "CompleteRegistrationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "username",
+          "password"
         ],
         "type": "object"
       },
@@ -2329,6 +2367,36 @@
         ],
         "type": "object"
       },
+      "CreateInvitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The address to mail the invitation to; either this or username",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "groups": {
+            "description": "User group ids",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "description": "org_admin, auditor or custom role ids; member is implied",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "username": {
+            "description": "An existing user of the instance; either this or email",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateKMSKeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2405,6 +2473,20 @@
         ],
         "type": "object"
       },
+      "CreateOrgInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "CreatePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2445,7 +2527,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/* or *:/*; kms:* or kms:\u003ckey name\u003e for the project's KMS keys; cert:* or cert:\u003cname\u003e for its certificates",
+            "description": "environment:path, e.g. prod:/ai/* or *:/*; kms:* or kms:\u003ckey name\u003e for the project's KMS keys; cert:* or cert:\u003cname\u003e for its certificates",
             "type": "string"
           },
           "single_use": {
@@ -3662,7 +3744,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "description": "Shown on the login page as Log in with \u003cname\u003e",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
@@ -3830,6 +3912,131 @@
           "value",
           "default",
           "editable"
+        ],
+        "type": "object"
+      },
+      "Invitation": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "description": "The invited address; absent when invited by username",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          },
+          "username": {
+            "description": "The invited user; absent when invited by email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "roles",
+          "groups",
+          "invited_by",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "InvitationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "description": "The invited address; absent when invited by username",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "mail_sent": {
+            "type": "boolean"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          },
+          "token": {
+            "description": "Of an email invitation whose mail was not sent: hand the console address /invite/{token} to the person instead. Shown only now",
+            "type": "string"
+          },
+          "username": {
+            "description": "The invited user; absent when invited by email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mail_sent",
+          "id",
+          "roles",
+          "groups",
+          "invited_by",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "InvitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations"
         ],
         "type": "object"
       },
@@ -4380,6 +4587,68 @@
         ],
         "type": "object"
       },
+      "LinkInvitationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The invited address",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "has_account": {
+            "description": "An account carries the invited address",
+            "type": "boolean"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "org_name",
+          "email",
+          "has_account",
+          "roles",
+          "groups",
+          "invited_by",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "LinkTokenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "ListOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4493,7 +4762,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           }
         },
@@ -4806,6 +5075,10 @@
             },
             "type": "array"
           },
+          "shared": {
+            "description": "The account also belongs to other organizations: only the user or an instance administrator changes its email and login method, and disabling it bars it from this organization alone",
+            "type": "boolean"
+          },
           "username": {
             "type": "string"
           },
@@ -4823,6 +5096,7 @@
           "mfa",
           "login_method",
           "disabled",
+          "shared",
           "joined_at",
           "version"
         ],
@@ -4862,6 +5136,10 @@
             "description": "Whether first-run setup has completed",
             "type": "boolean"
           },
+          "registration": {
+            "description": "Whether anyone may register an account; otherwise accounts come from invitations and administrators",
+            "type": "boolean"
+          },
           "sealed": {
             "description": "Whether the root key is not loaded",
             "type": "boolean"
@@ -4876,7 +5154,65 @@
           "api_version",
           "initialized",
           "sealed",
-          "capabilities"
+          "capabilities",
+          "registration"
+        ],
+        "type": "object"
+      },
+      "MyInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "User groups joined on acceptance",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "description": "Empty when unknown",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "roles": {
+            "description": "Granted on acceptance; empty for a plain member",
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "org_name",
+          "roles",
+          "groups",
+          "invited_by",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "MyInvitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/MyInvitation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations"
         ],
         "type": "object"
       },
@@ -5346,7 +5682,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           },
           "single_use": {
@@ -5410,7 +5746,7 @@
             "$ref": "#/components/schemas/Ref"
           },
           "scope": {
-            "description": "环境:路径, e.g. prod:/ai/*",
+            "description": "environment:path, e.g. prod:/ai/*",
             "type": "string"
           },
           "single_use": {
@@ -5999,6 +6335,32 @@
         ],
         "type": "object"
       },
+      "RegisterByInvitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
       "RegisterInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6047,6 +6409,32 @@
           "addr",
           "ca",
           "cert"
+        ],
+        "type": "object"
+      },
+      "RegistrationSettingsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "missing": {
+            "description": "What the server lacks to mail registration links; registration stays closed without it",
+            "enum": [
+              "mail_not_configured",
+              "public_url_missing"
+            ],
+            "type": "string"
+          },
+          "open": {
+            "description": "Anyone may register an account; otherwise accounts come from invitations and administrators",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "open",
+          "version"
         ],
         "type": "object"
       },
@@ -7149,6 +7537,22 @@
         ],
         "type": "object"
       },
+      "SetLanguageInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "en",
+              "zh-CN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "type": "object"
+      },
       "SetupAdmin": {
         "additionalProperties": false,
         "properties": {
@@ -7332,7 +7736,7 @@
         "additionalProperties": false,
         "properties": {
           "device_name": {
-            "description": "Shown on the confirmation page and in 个人设置; envark sends the host name. At most 64 characters.",
+            "description": "Shown on the confirmation page and in the personal settings; envark sends the host name. At most 64 characters.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
@@ -7380,6 +7784,20 @@
           "verification_uri_complete",
           "expires_in",
           "interval"
+        ],
+        "type": "object"
+      },
+      "StartRegistrationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -8716,7 +9134,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown on the login page as 使用 \u003cname\u003e 登录",
+            "description": "Shown on the login page as Log in with \u003cname\u003e",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
@@ -8730,6 +9148,22 @@
           "name",
           "issuer",
           "client_id"
+        ],
+        "type": "object"
+      },
+      "UpdateRegistrationSettingsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "open"
         ],
         "type": "object"
       },
@@ -8973,6 +9407,14 @@
           },
           "is_instance_admin": {
             "type": "boolean"
+          },
+          "language": {
+            "description": "The language of the console and of mails; absent until one is set",
+            "enum": [
+              "en",
+              "zh-CN"
+            ],
+            "type": "string"
           },
           "passkey_enabled": {
             "description": "At least one Passkey is bound",
@@ -10179,6 +10621,123 @@
         ]
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "description": "Only while registration is open. The answer is the same whether or not an account with the address exists.",
+        "operationId": "startRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRegistrationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mail a link to register an account with",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register/check": {
+      "post": {
+        "operationId": "checkRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckRegistrationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The address a registration link was mailed to",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register/complete": {
+      "post": {
+        "operationId": "completeRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRegistrationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create the account of a registration link and log in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/crl/{id}": {
       "get": {
         "description": "Public, as relying parties fetch it without credentials. The CA signs a new list on the first request a day, and at every revocation.",
@@ -11055,6 +11614,92 @@
         ]
       }
     },
+    "/api/v1/instance/registration": {
+      "get": {
+        "operationId": "getRegistrationSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Whether anyone may register an account",
+        "tags": [
+          "instance"
+        ]
+      },
+      "put": {
+        "operationId": "updateRegistrationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRegistrationSettingsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Open or close registration",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
     "/api/v1/instance/root-key": {
       "get": {
         "operationId": "getRootKey",
@@ -11293,6 +11938,176 @@
         ]
       }
     },
+    "/api/v1/invitations/decline": {
+      "post": {
+        "operationId": "declineByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Decline the invitation of a link",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/api/v1/invitations/join": {
+      "post": {
+        "operationId": "joinByInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Accept the invitation of a link with the caller's account",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/api/v1/invitations/open": {
+      "post": {
+        "operationId": "openInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkInvitationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The invitation of a mailed link",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/api/v1/invitations/register": {
+      "post": {
+        "description": "Works whether or not registration is open. The account gets the invited email.",
+        "operationId": "registerByInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterByInvitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Accept the invitation of a link with a new account and log in",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "getMe",
@@ -11445,6 +12260,179 @@
           }
         ],
         "summary": "Fill in, change or remove the email",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/invitations": {
+      "get": {
+        "operationId": "listMyInvitations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the open invitations of the caller",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}/accept": {
+      "post": {
+        "operationId": "acceptInvitation",
+        "parameters": [
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Accept an invitation and join the organization",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}/decline": {
+      "post": {
+        "operationId": "declineInvitation",
+        "parameters": [
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Decline an invitation",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/me/language": {
+      "put": {
+        "operationId": "setLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguageInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Set the language of the console and of mails",
         "tags": [
           "me"
         ]
@@ -11776,6 +12764,56 @@
         "summary": "Instance status and capabilities",
         "tags": [
           "instance"
+        ]
+      }
+    },
+    "/api/v1/orgs": {
+      "post": {
+        "description": "Only instance administrators may create organizations.",
+        "operationId": "createOrg",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgRef"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Create an organization with the caller as its administrator",
+        "tags": [
+          "orgs"
         ]
       }
     },
@@ -12333,13 +13371,13 @@
             }
           },
           {
-            "description": "pending and done need the 审批请求 permission",
+            "description": "pending and done need the Approve requests permission",
             "explode": false,
             "in": "query",
             "name": "view",
             "schema": {
               "default": "pending",
-              "description": "pending and done need the 审批请求 permission",
+              "description": "pending and done need the Approve requests permission",
               "enum": [
                 "pending",
                 "done",
@@ -14118,7 +15156,7 @@
             "cli": []
           }
         ],
-        "summary": "Rotate now (立即轮换)",
+        "summary": "Rotate now",
         "tags": [
           "databases"
         ]
@@ -15361,6 +16399,232 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the open invitations of an organization",
+        "tags": [
+          "members"
+        ]
+      },
+      "post": {
+        "description": "By email, the person answers with the mailed link, with an account they have or a new one. By username, the existing user answers in the console. They join only once they accept; the roles and user groups are granted then.",
+        "operationId": "createInvitation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Invite a person to an organization",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/invitations/{invitation}": {
+      "delete": {
+        "operationId": "withdrawInvitation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Withdraw an open invitation",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/invitations/{invitation}/resend": {
+      "post": {
+        "operationId": "resendInvitation",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invitation id",
+            "in": "path",
+            "name": "invitation",
+            "required": true,
+            "schema": {
+              "description": "Invitation id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Mail a new link for an open invitation; the old one stops working",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/kms/keys": {
       "get": {
         "operationId": "listKMSKeys",
@@ -15694,7 +16958,7 @@
             "cli": []
           }
         ],
-        "summary": "Disable a user and end their sessions",
+        "summary": "Disable a user and end their sessions; a user of several organizations is only barred from this one",
         "tags": [
           "members"
         ]
@@ -19340,13 +20604,13 @@
             }
           },
           {
-            "description": "环境:路径",
+            "description": "environment:path",
             "explode": false,
             "in": "query",
             "name": "scope",
             "required": true,
             "schema": {
-              "description": "环境:路径",
+              "description": "environment:path",
               "type": "string"
             }
           }
@@ -20299,7 +21563,7 @@
             "cli": []
           }
         ],
-        "summary": "Push every key in scope again now (立即同步)",
+        "summary": "Push every key in scope again now",
         "tags": [
           "sync"
         ]

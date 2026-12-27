@@ -11,6 +11,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/FooFishes/EnvArk/internal/crypto"
+	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
@@ -25,7 +26,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	root, recovery := crypto.NewKey(), crypto.NewKey()
-	kit, err := ParseKit(instance.RecoveryKitText(crypto.Fingerprint(root), recovery, time.Now()))
+	kit, err := ParseKit(instance.RecoveryKitText(i18n.English, crypto.Fingerprint(root), recovery, time.Now()))
 	if err != nil {
 		t.Fatalf("parse kit: %v", err)
 	}
@@ -237,13 +238,15 @@ func TestKitMismatchRejected(t *testing.T) {
 
 func TestParseKit(t *testing.T) {
 	root, recovery := crypto.NewKey(), crypto.NewKey()
-	text := instance.RecoveryKitText(crypto.Fingerprint(root), recovery, time.Now())
-	kit, err := ParseKit(strings.ReplaceAll(text, "\n", "\r\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if kit.Fingerprint != crypto.Fingerprint(root) || !kit.Recovery.Equal(recovery) {
-		t.Fatalf("kit = %+v", kit)
+	for _, l := range []i18n.Lang{i18n.English, i18n.Chinese} {
+		text := instance.RecoveryKitText(l, crypto.Fingerprint(root), recovery, time.Now())
+		kit, err := ParseKit(strings.ReplaceAll(text, "\n", "\r\n"))
+		if err != nil {
+			t.Fatalf("%s kit: %v", l, err)
+		}
+		if kit.Fingerprint != crypto.Fingerprint(root) || !kit.Recovery.Equal(recovery) {
+			t.Fatalf("%s kit = %+v", l, kit)
+		}
 	}
 	for _, bad := range []string{"", "hello", "实例指纹  SHA256:00\n根密钥恢复码  not-a-code\n"} {
 		if _, err := ParseKit(bad); !errors.Is(err, ErrKitInvalid) {

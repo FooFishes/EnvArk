@@ -1,17 +1,19 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import clsx from 'clsx';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
   type FormEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import { tr } from '@/i18n';
 import { dialogPopup } from '@/lib/motion';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
@@ -39,6 +41,8 @@ interface DialogProps {
    * shrinks while the user types: the field stays put and only the bottom moves.
    */
   pinTop?: boolean;
+  /** No head and no margins, for a palette that draws its own; the title is only read out. */
+  bare?: boolean;
   /**
    * The form has content not yet saved: closing asks before dropping it.
    * Without it, a form dialog compares its fields with how they were when it
@@ -79,6 +83,7 @@ export function Dialog({
   ruled,
   onSubmit,
   pinTop,
+  bare,
   dirty,
   children,
 }: DialogProps) {
@@ -87,6 +92,12 @@ export function Dialog({
   const popupRef = useRef<HTMLDivElement | null>(null);
   const initial = useRef<string | null>(null);
   const isForm = Boolean(onSubmit);
+  // One function for as long as the dialog lives: a new one on each render
+  // would measure anew, from whatever was pressed inside the dialog last.
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    popupRef.current = el;
+    return dialogPopup(el);
+  }, []);
   // How the fields were once the dialog opened and set its starting values.
   useEffect(() => {
     initial.current = null;
@@ -110,7 +121,7 @@ export function Dialog({
   };
   const inner = (
     <>
-      <div className={clsx(styles.body, ruled && styles.ruled)}>{children}</div>
+      <div className={clsx(styles.body, ruled && styles.ruled, bare && styles.bare)}>{children}</div>
       {(summary || actions) && (
         <div className={styles.foot}>
           <div className={styles.summary}>{summary}</div>
@@ -128,48 +139,51 @@ export function Dialog({
         <BaseDialog.Portal>
           <BaseDialog.Backdrop className={styles.backdrop} />
           <BaseDialog.Popup
-            ref={(el) => {
-              popupRef.current = el;
-              return dialogPopup(el);
-            }}
+            ref={attach}
             className={clsx(styles.popup, pinTop && styles.pinTop)}
             data-pin-top={pinTop ? '' : undefined}
             style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
           >
-            <div className={styles.head}>
-              <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
-              {meta && <div className={styles.meta}>{meta}</div>}
-              <BaseDialog.Close
-                className={styles.close}
-                render={
-                  <IconButton label="关闭" size="sm">
-                    <X size={15} strokeWidth={2.2} aria-hidden />
-                  </IconButton>
-                }
-              />
+            <div className={styles.content}>
+              {bare ? (
+                <BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
+              ) : (
+                <div className={styles.head}>
+                  <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
+                  {meta && <div className={styles.meta}>{meta}</div>}
+                  <BaseDialog.Close
+                    className={styles.close}
+                    render={
+                      <IconButton label={tr('关闭')} size="sm">
+                        <X size={15} strokeWidth={2.2} aria-hidden />
+                      </IconButton>
+                    }
+                  />
+                </div>
+              )}
+              {onSubmit ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onSubmit(e);
+                  }}
+                  style={{ display: 'contents' }}
+                >
+                  {inner}
+                </form>
+              ) : (
+                inner
+              )}
             </div>
-            {onSubmit ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSubmit(e);
-                }}
-                style={{ display: 'contents' }}
-              >
-                {inner}
-              </form>
-            ) : (
-              inner
-            )}
           </BaseDialog.Popup>
         </BaseDialog.Portal>
       </BaseDialog.Root>
       <ConfirmDialog
         open={pendingClose !== null}
         onOpenChange={(o) => !o && setPendingClose(null)}
-        title="放弃未保存的内容？"
-        description="关闭后，已填写的内容不会保留。"
-        confirmLabel="放弃"
+        title={tr('放弃未保存的内容？')}
+        description={tr('关闭后，已填写的内容不会保留。')}
+        confirmLabel={tr('放弃')}
         danger
         onConfirm={() => {
           const close = pendingClose;
@@ -186,7 +200,7 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
   const guard = useContext(CloseGuard);
   return (
     <Button variant="secondary" size="lg" onClick={() => (guard ? guard(onClick) : onClick())}>
-      取消
+      {tr('取消')}
     </Button>
   );
 }
@@ -241,6 +255,7 @@ export function ConfirmDialog({
         <AlertDialog.Backdrop className={styles.backdrop} />
         <AlertDialog.Popup ref={dialogPopup} className={clsx(styles.popup, styles.confirm)}>
           <form
+            className={styles.content}
             onSubmit={(e) => {
               e.preventDefault();
               if (ready && !pending) onConfirm();
@@ -255,16 +270,27 @@ export function ConfirmDialog({
               )}
               {children}
               {confirmName && (
-                <Field label={`输入 ${confirmName} 以确认`}>
+                <Field label={tr('输入 {word} 以确认', { word: confirmName })}>
                   {({ id }) => (
-                    <Input
-                      id={id}
-                      size="lg"
-                      mono
-                      autoComplete="off"
-                      value={typed}
-                      onChange={(e) => setTyped(e.target.value)}
-                    />
+                    <span className={styles.trace}>
+                      {/* The name lies faintly in the field and is written over letter by letter. */}
+                      <span className={styles.traceName} aria-hidden>
+                        <span className={styles.traceDone}>{typed}</span>
+                        {confirmName.startsWith(typed) && confirmName.slice(typed.length)}
+                      </span>
+                      <Input
+                        id={id}
+                        size="lg"
+                        mono
+                        autoComplete="off"
+                        value={typed}
+                        invalid={!confirmName.startsWith(typed)}
+                        onChange={(e) => setTyped(e.target.value)}
+                      />
+                      {typed === confirmName && (
+                        <Check size={16} strokeWidth={2.6} className={styles.traceOk} aria-hidden />
+                      )}
+                    </span>
                   )}
                 </Field>
               )}
@@ -273,7 +299,9 @@ export function ConfirmDialog({
               </Reveal>
             </div>
             <div className={styles.confirmFoot}>
-              <AlertDialog.Close render={<Button variant="secondary" size="lg" />}>取消</AlertDialog.Close>
+              <AlertDialog.Close render={<Button variant="secondary" size="lg" />}>
+                {tr('取消')}
+              </AlertDialog.Close>
               <Button
                 type="submit"
                 variant={danger ? 'danger' : 'primary'}

@@ -16,7 +16,7 @@ afterEach(() => {
 
 /** carol starts removing her authenticator app; the server wants her identity confirmed first. */
 async function openReauthOnProfile() {
-  const view = renderApp(`/o/${ORG}/profile`, 'carol');
+  const view = renderApp('/profile', 'carol');
   await view.user.click(await screen.findByRole('button', { name: '解绑' }));
   const confirm = await screen.findByRole('alertdialog', { name: '解绑 TOTP？' });
   await view.user.click(within(confirm).getByRole('button', { name: '解绑' }));
@@ -33,7 +33,7 @@ describe('重新验证身份 failing too often', () => {
     await user.click(within(dialog).getByRole('button', { name: '验证' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(router.state.location.search).toMatchObject({ redirect: `/o/${ORG}/profile`, locked: true });
+    expect(router.state.location.search).toMatchObject({ redirect: '/profile', locked: true });
     expect((await screen.findByRole('alert')).textContent).toBe(LOCKED);
     expect(localStorage.getItem('envark.mock.session')).toBeNull();
     expect(db.audit[0]).toMatchObject({
@@ -56,7 +56,7 @@ describe('重新验证身份 failing too often', () => {
     await user.type(within(dialog).getByLabelText('密码'), 'envark-demo');
     await user.click(within(dialog).getByRole('button', { name: '验证' }));
     expect(await within(dialog).findByText('尝试次数过多，稍后再试')).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/o/${ORG}/profile`);
+    expect(router.state.location.pathname).toBe('/profile');
     expect(localStorage.getItem('envark.mock.session')).toBe('carol');
   });
 

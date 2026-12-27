@@ -41,6 +41,7 @@ function freshWithoutBackup() {
         api_version: 1,
         initialized: false,
         sealed: false,
+        registration: false,
         capabilities: ['secrets', 'audit'],
       }),
     ),
@@ -64,16 +65,16 @@ afterEach(() => {
 });
 
 describe('login', () => {
-  it('logs in and opens the first organization', async () => {
+  it('logs in and opens the overview of the user’s organizations', async () => {
     const { router, user } = renderAt('/login');
     await user.type(await screen.findByLabelText('账号'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
-    await waitFor(() => expect(pathname(router)).toBe(`/o/${db.org.slug}/projects`));
+    await waitFor(() => expect(pathname(router)).toBe('/'));
   });
 
   it('returns to the page in the redirect param', async () => {
-    const target = `/o/${db.org.slug}/profile`;
+    const target = '/profile';
     const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
     await user.type(await screen.findByLabelText('账号'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
@@ -86,7 +87,7 @@ describe('login', () => {
     await user.type(await screen.findByLabelText('账号'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
-    await waitFor(() => expect(pathname(router)).toBe(`/o/${db.org.slug}/projects`));
+    await waitFor(() => expect(pathname(router)).toBe('/'));
   });
 
   it('says the account or password is wrong without saying which', async () => {
@@ -122,7 +123,7 @@ describe('login', () => {
 
 describe('two-step verification', () => {
   it('asks for the code, rejects a wrong one, then logs in', async () => {
-    const target = `/o/${db.org.slug}/profile`;
+    const target = '/profile';
     const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
     await user.type(await screen.findByLabelText('账号'), 'carol');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');

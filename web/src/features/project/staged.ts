@@ -1,4 +1,5 @@
 import type { Change, Secret } from '@/api/gen/types.gen';
+import { tr } from '@/i18n';
 import { messageFor } from '@/lib/errors';
 import type { ChangeMark } from '@/ui';
 import { keyPattern } from './dotenv';
@@ -216,13 +217,13 @@ export function validate(state: Staged, secrets: Secret[]): Record<string, RowIs
     if (d.deleted || !markOf(d, s)) continue;
     const renamed = !s || d.key !== s.key;
     if (renamed) {
-      if (!d.key) issues[d.id] = { field: 'key', message: '键名为空' };
+      if (!d.key) issues[d.id] = { field: 'key', message: tr('键名为空') };
       else if (!keyPattern.test(d.key)) issues[d.id] = { field: 'key', message: messageFor('invalid_key') };
       else if ((names.get(`${d.folder}\u0000${d.key}`)?.length ?? 0) > 1)
-        issues[d.id] = { field: 'key', message: '键名已存在' };
+        issues[d.id] = { field: 'key', message: tr('键名已存在') };
     }
     if (!issues[d.id] && d.value?.kind === 'file' && !d.value.name) {
-      issues[d.id] = { field: 'value', message: '未选择文件' };
+      issues[d.id] = { field: 'value', message: tr('未选择文件') };
     }
   }
   return issues;

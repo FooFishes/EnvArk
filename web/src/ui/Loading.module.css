@@ -1,0 +1,75 @@
+/* Runs ahead quickly, then ever slower; once done it fills up and fades. */
+.line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 120;
+  height: 2px;
+  background: var(--ink);
+  opacity: 0;
+  scale: 0 1;
+  transform-origin: left;
+  pointer-events: none;
+  transition:
+    opacity var(--duration-base) var(--ease-out) 120ms,
+    scale var(--duration-base) var(--ease-out);
+}
+
+.line:not([data-active]) {
+  scale: 1 1;
+}
+
+.line[data-active] {
+  opacity: 1;
+  scale: 0.9 1;
+  transition:
+    opacity 1ms linear 220ms,
+    scale 9s cubic-bezier(0.06, 0.7, 0.2, 1) 220ms;
+  animation: from-start 220ms;
+}
+
+@keyframes from-start {
+  from,
+  to {
+    scale: 0 1;
+  }
+}
+
+.rows {
+  display: grid;
+  animation: var(--enter-fade);
+  animation-delay: 180ms;
+  animation-fill-mode: backwards;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  height: 52px;
+  padding: 0 var(--space-12);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.row > i {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--fill) 40%, var(--fill-active) 50%, var(--fill) 60%) fixed;
+  background-size: 200vw 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row > i {
+    animation: sweep 1.6s linear infinite;
+  }
+}
+
+@keyframes sweep {
+  from {
+    background-position-x: 100vw;
+  }
+
+  to {
+    background-position-x: -100vw;
+  }
+}

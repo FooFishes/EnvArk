@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FooFishes/EnvArk/internal/i18n"
+
 	"github.com/spf13/cobra"
 
 	"github.com/FooFishes/EnvArk/internal/agent/api"
+	"github.com/FooFishes/EnvArk/internal/agent/clilang"
 	"github.com/FooFishes/EnvArk/internal/agent/creds"
 	"github.com/FooFishes/EnvArk/internal/agent/ipc"
 	"github.com/FooFishes/EnvArk/internal/agent/project"
@@ -65,7 +68,7 @@ func (e *env) execute(ctx context.Context, args []string) int {
 	case errors.As(err, &code):
 		return int(code)
 	}
-	fmt.Fprintf(e.stderr, "%s: %v\n", root.Name(), err)
+	fmt.Fprintf(e.stderr, i18n.T("%s: %v\n", "%s：%v\n"), root.Name(), clilang.Error(err))
 	return 1
 }
 
@@ -81,8 +84,19 @@ func (e *env) root(name string) *cobra.Command {
 	f := &rootFlags{}
 	root := &cobra.Command{
 		Use:   name,
-		Short: "EnvArk 命令行工具：登录、绑定项目，并把密钥交给应用程序",
-		Long: name + ` 把 EnvArk 中的密钥交给本地应用程序，三种方式读到的密钥完全相同：
+		Short: i18n.T("EnvArk command line: log in, link projects, and hand secrets to your apps", "EnvArk 命令行工具：登录、绑定项目，并把密钥交给应用程序"),
+		Long: name + i18n.T(` hands the secrets in EnvArk to your local apps. All three ways read the same secrets:
+  envark link            a managed .env, kept in sync by envarkd
+  envark activate [env]  a subshell with the secrets in its environment
+  envark run -- <cmd>    environment variables for a single command, no envarkd needed
+
+envark kms signs and encrypts with the KMS keys in EnvArk; private signing keys never leave
+the server.
+
+In CI and on servers, use a machine identity: set ENVARK_TOKEN, or ENVARK_CLIENT_ID and
+ENVARK_CLIENT_SECRET. In GitHub Actions, id-token: write is all OIDC federation needs.
+
+Messages follow the language of your system; set ENVARK_LANG to en or zh-CN to choose.`, ` 把 EnvArk 中的密钥交给本地应用程序，三种方式读到的密钥完全相同：
   envark link            托管 .env，由 envarkd 维护并实时同步
   envark activate [env]  开启带密钥的子 Shell
   envark run -- <cmd>    只为一条命令注入环境变量，不需要 envarkd
@@ -90,12 +104,14 @@ func (e *env) root(name string) *cobra.Command {
 envark kms 用 EnvArk 中的 KMS 密钥签名与加解密，签名私钥不离开服务端。
 
 CI 与服务器上用机器身份：设置 ENVARK_TOKEN，或 ENVARK_CLIENT_ID 与 ENVARK_CLIENT_SECRET，
-GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。`,
+GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。
+
+提示文字跟随系统语言，也可以把 ENVARK_LANG 设为 en 或 zh-CN 来指定。`),
 		Version:       api.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.PersistentFlags().StringVar(&f.server, "server", "", "服务端地址，例如 https://envark.example.com（默认取 ENVARK_SERVER、.envark.yaml 或上次登录的地址）")
+	root.PersistentFlags().StringVar(&f.server, "server", "", i18n.T("Server address, e.g. https://envark.example.com (default: ENVARK_SERVER, .envark.yaml or your last login)", "服务端地址，例如 https://envark.example.com（默认取 ENVARK_SERVER、.envark.yaml 或上次登录的地址）"))
 	root.AddCommand(
 		e.loginCmd(f), e.logoutCmd(f), e.whoamiCmd(f),
 		e.linkCmd(f), e.unlinkCmd(f),
@@ -103,6 +119,7 @@ GitHub Actions 中开启 id-token: write 即可用 OIDC 联邦认证。`,
 		e.statusCmd(f),
 		e.kmsCmd(f), e.certCmd(f),
 	)
+	clilang.Localize(root)
 	return root
 }
 
@@ -137,11 +154,11 @@ func (e *env) serverFor(f *rootFlags, cfg *project.Config) (string, error) {
 		s = creds.LastServer()
 	}
 	if s == "" {
-		return "", errors.New("没有服务端地址：用 --server 指定，例如 envark login --server https://envark.example.com")
+		return "", i18n.NewError("no server address: use --server, e.g. envark login --server https://envark.example.com", "没有服务端地址：用 --server 指定，例如 envark login --server https://envark.example.com")
 	}
 	s = project.NormalizeServer(s)
 	if err := project.ValidServer(s); err != nil {
-		return "", fmt.Errorf("服务端地址 %s 不是 http(s) 地址", s)
+		return "", i18n.Errorf("server address %s is not an http(s) URL", "服务端地址 %s 不是 http(s) 地址", s)
 	}
 	return s, nil
 }
@@ -157,7 +174,7 @@ func (e *env) signedClient(server, org string) (*api.Client, creds.Kind, error) 
 	if !ok {
 		if _, err := creds.Load(server); err != nil {
 			if errors.Is(err, creds.ErrNotLoggedIn) {
-				return nil, "", fmt.Errorf("没有登录 %s：先执行 envark login", server)
+				return nil, "", i18n.Errorf("not logged in to %s; run envark login first", "没有登录 %s：先执行 envark login", server)
 			}
 			return nil, "", err
 		}

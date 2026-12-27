@@ -1,24 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
+import { Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
-import { getMeOptions, getOrgAccessOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { getMeOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
+import { tr } from '@/i18n';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
+import { LanguageItem } from './LanguageMenu';
 import { useOffline } from './offline';
 import { SearchDialog } from './SearchDialog';
 import { VersionNotice } from './VersionNotice';
 
 interface TopBarProps {
-  org: string;
+  /** The organization the page belongs to; absent on the user's own pages. */
+  org?: string;
   /** The page name; on the project page, a menu that switches projects. */
   title: ReactNode;
 }
 
 /**
- * The row above the page: organization, page name, search and the user menu.
+ * The row above the page: page name, search, notifications and the user menu.
+ * Search and notifications are about one organization, so the user's own
+ * pages go without; where the menu with the switcher is folded away, the
+ * organization's name leads the row.
  * While the server cannot be reached, a notice follows the row; so does one
  * when the latest snapshot failed.
  */
@@ -27,7 +34,6 @@ export function TopBar({ org, title }: TopBarProps) {
   const qc = useQueryClient();
   const offline = useOffline();
   const { data: me } = useQuery(getMeOptions());
-  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
   const nav = use(NavContext);
   const setNavOpen = nav?.setOpen;
   const [searchOpen, setSearch] = useState(false);
@@ -50,6 +56,7 @@ export function TopBar({ org, title }: TopBarProps) {
   });
 
   useEffect(() => {
+    if (!org) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -58,12 +65,15 @@ export function TopBar({ org, title }: TopBarProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setSearchOpen]);
+  }, [org, setSearchOpen]);
 
   const user = me?.user;
   const name = user?.display_name || user?.username || '';
   const initial = (name || '?').slice(0, 1).toUpperCase();
-  const orgName = access?.name ?? me?.orgs.find((o) => o.slug === org)?.name ?? '';
+  const orgName = me?.orgs.find((o) => o.slug === org)?.name;
+
+  // Snapshots cover the whole instance: any organization of the user can answer for them.
+  const noticeOrg = org ?? me?.orgs[0]?.slug;
 
   return (
     <>
@@ -73,7 +83,7 @@ export function TopBar({ org, title }: TopBarProps) {
             ref={nav.toggleRef}
             type="button"
             className={styles.menuButton}
-            aria-label="菜单"
+            aria-label={tr('菜单')}
             aria-expanded={nav.open}
             aria-controls="app-nav"
             onClick={() => nav.setOpen(!nav.open)}
@@ -81,57 +91,51 @@ export function TopBar({ org, title }: TopBarProps) {
             <MenuIcon size={18} strokeWidth={2} aria-hidden />
           </button>
         )}
-        <Menu
-          trigger={
-            <button type="button" className={styles.crumb} aria-label={`${orgName}，切换组织`}>
-              {orgName}
-              <ChevronDown size={14} strokeWidth={2.2} className="popup-chevron" aria-hidden />
-            </button>
-          }
-        >
-          {me?.orgs.map((o) => (
-            <MenuItem
-              key={o.slug}
-              current={o.slug === org}
-              // The organization's own link opens the first menu the user sees there.
-              onClick={() => navigate({ to: '/o/$org', params: { org: o.slug } })}
-            >
-              {o.name}
-            </MenuItem>
-          ))}
-        </Menu>
-        <span className={styles.sep} aria-hidden>
-          /
-        </span>
+        {orgName && (
+          <>
+            <span className={styles.crumb}>{orgName}</span>
+            <span className={styles.sep} aria-hidden>
+              /
+            </span>
+          </>
+        )}
         <h1 className={styles.title}>{title}</h1>
-        <button type="button" className={styles.search} onClick={() => setSearchOpen(true)}>
-          <Search size={15} strokeWidth={2.2} aria-hidden />
-          搜索
-          <kbd className={styles.kbd}>Ctrl K</kbd>
-        </button>
+        <span className={styles.push} />
+        {org && (
+          <>
+            <button type="button" className={styles.search} onClick={() => setSearchOpen(true)}>
+              <Search size={15} strokeWidth={2.2} aria-hidden />
+              <span className={styles.searchText}>{tr('搜索')}</span>
+              <kbd className={styles.kbd}>Ctrl K</kbd>
+            </button>
+            <InboxBell org={org} />
+          </>
+        )}
         <Menu
           align="end"
           trigger={
-            <button type="button" className={styles.avatar} aria-label="用户菜单">
+            <button type="button" className={styles.avatar} aria-label={tr('用户菜单')}>
               {initial}
             </button>
           }
         >
           <MenuHeader title={name} sub={user?.email ?? (user?.display_name ? user.username : undefined)} />
           <MenuSeparator />
-          <MenuItem onClick={() => navigate({ to: '/o/$org/profile', params: { org } })}>个人设置</MenuItem>
-          <MenuItem onClick={() => logout.mutate({})}>退出登录</MenuItem>
+          <MenuItem onClick={() => navigate({ to: '/profile' })}>{tr('个人设置')}</MenuItem>
+          <LanguageItem />
+          <MenuSeparator />
+          <MenuItem onClick={() => logout.mutate({})}>{tr('退出登录')}</MenuItem>
         </Menu>
-        <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />
+        {org && <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />}
       </header>
       <VersionNotice />
       <Reveal show={offline}>
         <div role="alert" className={styles.offline}>
           <WifiOff size={15} strokeWidth={2.2} aria-hidden />
-          无法连接服务端
+          {tr('无法连接服务端')}
         </div>
       </Reveal>
-      <BackupFailureNotice org={org} />
+      {noticeOrg && <BackupFailureNotice org={noticeOrg} />}
     </>
   );
 }

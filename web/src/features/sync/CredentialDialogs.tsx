@@ -8,16 +8,26 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Database, NewCredential } from '@/api/gen/types.gen';
 import { Dots } from '@/features/project/bits';
+import { tr } from '@/i18n';
 import { dateTime } from '@/lib/format';
-import { Button, CancelButton, Dialog, Field, layout, useToast } from '@/ui';
+import {
+  Button,
+  CancelButton,
+  CopyButton,
+  copyText,
+  Dialog,
+  Field,
+  layout,
+  NativeSelect,
+  ProductName,
+  REVEAL_FOR,
+  RevealButton,
+} from '@/ui';
 import { dbError, kindLabels } from './dbLabels';
 import styles from './Sync.module.css';
 
 /** A connection as one select value: project/name. */
 const id = (d: Database) => `${d.project}/${d.name}`;
-
-/** A shown password goes back to dots after this long, and when the tab is hidden. */
-const SHOW_FOR = 30_000;
 
 /** Requests a temporary account of a connection; the result shows in NewCredentialDialog. */
 export function useRequestCredential(org: string, onCreated: (c: NewCredential) => void) {
@@ -64,14 +74,14 @@ export function RequestDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="申请动态凭据"
+      title={tr('申请动态凭据')}
       width={480}
       onSubmit={() => target && request.mutate({ path: { org, project: target.project, name: target.name } })}
       actions={
         <>
           <CancelButton onClick={() => onOpenChange(false)} />
           <Button type="submit" variant="primary" size="lg" disabled={!target} pending={request.isPending}>
-            申请
+            {tr('申请')}
           </Button>
         </>
       }
@@ -82,24 +92,27 @@ export function RequestDialog({
           {dbError(request.error)}
         </p>
       )}
-      <Field label="数据库连接" hint="临时账号 1 小时后自动删除">
+      <Field label={tr('数据库连接||one')} hint={tr('临时账号 1 小时后自动删除')}>
         {({ id: fieldId, describedBy }) => (
-          <select
+          <NativeSelect
             id={fieldId}
-            className={styles.select}
             aria-describedby={describedBy}
             value={chosen}
             onChange={(e) => setChosen(e.target.value)}
           >
             <option value="" disabled>
-              选择数据库连接
+              {tr('选择数据库连接')}
             </option>
             {databases.map((d) => (
               <option key={id(d)} value={id(d)}>
-                {d.project} / {d.name}（{kindLabels[d.kind]}）
+                {tr('{project} / {name}（{kind}）', {
+                  project: d.project,
+                  name: d.name,
+                  kind: kindLabels[d.kind],
+                })}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </Field>
     </Dialog>
@@ -107,16 +120,11 @@ export function RequestDialog({
 }
 
 function useCopy() {
-  const toast = useToast();
   const [error, setError] = useState<string>();
   const copy = async (text: string) => {
-    setError(undefined);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('已复制');
-    } catch {
-      setError('无法写入剪贴板');
-    }
+    const ok = await copyText(text);
+    setError(ok ? undefined : tr('无法写入剪贴板'));
+    return ok;
   };
   return { copy, error };
 }
@@ -137,7 +145,7 @@ export function NewCredentialDialog({
 
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(false), SHOW_FOR);
+    const timer = setTimeout(() => setShown(false), REVEAL_FOR);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') setShown(false);
     };
@@ -157,12 +165,12 @@ export function NewCredentialDialog({
     <Dialog
       open={c !== undefined}
       onOpenChange={(o) => !o && onClose()}
-      title="临时账号已创建"
+      title={tr('临时账号已创建')}
       meta={c && <span className={styles.mono}>{`${c.project} / ${c.database}`}</span>}
       width={560}
       actions={
         <Button variant="primary" size="lg" onClick={onClose}>
-          关闭
+          {tr('关闭')}
         </Button>
       }
     >
@@ -170,35 +178,30 @@ export function NewCredentialDialog({
         <>
           <div className={styles.credentials}>
             <div className={styles.credential}>
-              <span className={styles.credentialLabel}>账号</span>
+              <span className={styles.credentialLabel}>{tr('账号')}</span>
               <span className={styles.credentialValue}>{c.username}</span>
               <span className={styles.credentialActions}>
-                <Button size="sm" aria-label="复制账号" onClick={() => void copy(c.username)}>
-                  复制
-                </Button>
+                <CopyButton size="sm" aria-label={tr('复制账号')} onCopy={() => copy(c.username)} />
               </span>
             </div>
             <div className={styles.credential}>
-              <span className={styles.credentialLabel}>密码</span>
+              <span className={styles.credentialLabel}>{tr('密码')}</span>
               {shown ? (
                 <span className={styles.credentialValue}>{c.password}</span>
               ) : (
                 <Dots className={styles.credentialValue} />
               )}
               <span className={styles.credentialActions}>
-                <Button
+                <RevealButton
                   size="sm"
-                  aria-label={shown ? '隐藏密码' : '显示密码'}
+                  shown={shown}
+                  aria-label={shown ? tr('隐藏密码') : tr('显示密码')}
                   onClick={() => setShown(!shown)}
-                >
-                  {shown ? '隐藏' : '显示'}
-                </Button>
-                <Button size="sm" aria-label="复制密码" onClick={() => void copy(c.password)}>
-                  复制
-                </Button>
+                />
+                <CopyButton size="sm" aria-label={tr('复制密码')} onCopy={() => copy(c.password)} />
               </span>
             </div>
-            <p className={styles.once}>关闭后无法再次查看密码</p>
+            <p className={styles.once}>{tr('关闭后无法再次查看密码')}</p>
             {error && (
               <p role="alert" className={layout.errorText}>
                 {error}
@@ -206,17 +209,19 @@ export function NewCredentialDialog({
             )}
           </div>
           <dl className={styles.fixed}>
-            <dt>类型</dt>
-            <dd>{kindLabels[c.database_kind]}</dd>
-            <dt>地址</dt>
+            <dt>{tr('类型')}</dt>
+            <dd>
+              <ProductName product={c.database_kind}>{kindLabels[c.database_kind]}</ProductName>
+            </dd>
+            <dt>{tr('地址')}</dt>
             <dd className={styles.mono}>{`${host}:${c.port}`}</dd>
             {c.dbname && (
               <>
-                <dt>数据库名</dt>
+                <dt>{tr('数据库名')}</dt>
                 <dd className={styles.mono}>{c.dbname}</dd>
               </>
             )}
-            <dt>到期时间</dt>
+            <dt>{tr('到期时间')}</dt>
             <dd>{dateTime(c.expires_at)}</dd>
           </dl>
         </>
