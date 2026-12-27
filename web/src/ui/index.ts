@@ -1,3 +1,4 @@
+export { BlurText } from './BlurText';
 export { Button, buttonClass, IconButton } from './Button';
 export { ChangeBar } from './ChangeBar';
 export { ChipInput } from './ChipInput';

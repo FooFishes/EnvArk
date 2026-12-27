@@ -1,6 +1,7 @@
 import { FileText, Upload } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { tr } from '@/i18n';
+import { BlurText } from './BlurText';
 import { Button } from './Button';
 import styles from './DropZone.module.css';
 
@@ -64,10 +65,12 @@ export function DropZone({ file, accept, onFile }: DropZoneProps) {
           {file.note}
         </span>
       ) : (
-        <span className={styles.text}>{drag ? tr('松开以上传') : tr('拖入文件，或')}</span>
+        <span className={styles.text}>
+          <BlurText>{drag ? tr('松开以上传') : tr('拖入文件，或')}</BlurText>
+        </span>
       )}
       <Button variant="secondary" onClick={() => input.current?.click()}>
-        {file ? tr('重新选择') : tr('选择文件')}
+        <BlurText>{file ? tr('重新选择') : tr('选择文件')}</BlurText>
       </Button>
       <input
         ref={input}

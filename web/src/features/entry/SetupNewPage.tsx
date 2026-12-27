@@ -15,7 +15,7 @@ import { tr } from '@/i18n';
 import { optionalEmail } from '@/lib/email';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { EMPTY } from '@/lib/format';
-import { Button, Field, Input, layout, Tag, useToast } from '@/ui';
+import { BlurText, Button, Field, Input, layout, Tag, useToast } from '@/ui';
 import { downloadText } from './download';
 import { EntryPage, ErrorBanner, Stepper, entryStyles as styles, useStep } from './EntryLayout';
 
@@ -301,7 +301,7 @@ export function SetupNewPage() {
             disabled={missing || (step === LAST && !kit.data)}
             aria-describedby={missing ? hintId : undefined}
           >
-            {step === LAST ? tr('完成') : tr('下一步')}
+            <BlurText>{step === LAST ? tr('完成') : tr('下一步')}</BlurText>
           </Button>
         </div>
       </form>

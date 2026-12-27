@@ -1,10 +1,3 @@
 .count {
-  display: inline-flex;
   font-variant-numeric: tabular-nums;
-}
-
-/* A digit that just changed rolls into place, sharpening as it lands. */
-.roll {
-  display: inline-block;
-  animation: var(--enter-roll);
 }

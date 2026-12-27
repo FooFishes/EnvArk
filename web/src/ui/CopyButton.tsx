@@ -1,6 +1,7 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { tr } from '@/i18n';
+import { BlurText } from './BlurText';
 import { Button, type ButtonProps } from './Button';
 import styles from './CopyButton.module.css';
 
@@ -36,9 +37,7 @@ export function CopyButton({ onCopy, label = tr('复制'), ...rest }: CopyButton
       }}
     >
       <span className={styles.label} data-widest={tr('已复制')} aria-live="polite">
-        <span key={done > 0 ? 'done' : 'idle'} className={done > 0 ? styles.turn : undefined}>
-          {done > 0 ? tr('已复制') : label}
-        </span>
+        <BlurText>{done > 0 ? tr('已复制') : label}</BlurText>
       </span>
     </Button>
   );

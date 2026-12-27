@@ -13,6 +13,7 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import { tr } from '@/i18n';
 import {
+  BlurText,
   Button,
   CancelButton,
   Dialog,
@@ -206,7 +207,7 @@ export function AddUserDialog({
           <>
             <CancelButton onClick={close} />
             <Button type="submit" variant="primary" size="lg" pending={create.isPending || invite.isPending}>
-              {inviting ? tr('发送邀请') : tr('添加')}
+              <BlurText>{inviting ? tr('发送邀请') : tr('添加')}</BlurText>
             </Button>
           </>
         }

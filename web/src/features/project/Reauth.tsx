@@ -6,7 +6,7 @@ import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
-import { Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
+import { BlurText, Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
 import styles from './dialogs.module.css';
 
 interface ReauthDialogProps {
@@ -145,7 +145,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
               setError(undefined);
             }}
           >
-            {mode === 'password' ? tr('使用验证码验证') : tr('使用密码验证')}
+            <BlurText>{mode === 'password' ? tr('使用验证码验证') : tr('使用密码验证')}</BlurText>
           </Button>
         </>
       )}

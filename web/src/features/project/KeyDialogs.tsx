@@ -10,7 +10,7 @@ import { invalidateApprovals } from '@/features/approvals/access';
 import { tr, trNode } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { actorName, dateTime, EMPTY, keyPath } from '@/lib/format';
-import { Button, ConfirmDialog, Dialog, EnvChip, Field, layout, Textarea, useToast } from '@/ui';
+import { BlurText, Button, ConfirmDialog, Dialog, EnvChip, Field, layout, Textarea, useToast } from '@/ui';
 import { Dots, Stamp } from './bits';
 import styles from './dialogs.module.css';
 import { opLabel } from './Inspector';
@@ -316,7 +316,7 @@ function HistoryValue({ org, secret, version: v }: { org: string; secret: Secret
         pending={r.busy === 'show'}
         onClick={() => (r.shown ? r.hide() : void r.show())}
       >
-        {r.shown ? tr('隐藏') : tr('显示')}
+        <BlurText>{r.shown ? tr('隐藏') : tr('显示')}</BlurText>
       </Button>
       {r.error && <span className={layout.errorText}>{r.error}</span>}
     </div>
