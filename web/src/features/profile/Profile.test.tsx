@@ -2,12 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/features/shell/testing';
+import { db } from '@/mocks/handlers';
+import { setLoginIdp, ssoState } from '@/mocks/sso';
 import { server } from '@/test/setup';
 import { groupSecret } from './TotpSection';
 
 describe('personal settings', () => {
   it('changes the password', async () => {
     const { user } = renderApp('/profile');
+    const login = await screen.findByRole('region', { name: '登录方式' });
+    await user.click(within(login).getByRole('button', { name: '修改密码' }));
     await user.type(await screen.findByLabelText('当前密码'), 'wrong-password');
     await user.type(screen.getByLabelText('新密码'), 'short');
     await user.type(screen.getByLabelText('确认新密码'), 'other');
@@ -26,8 +30,20 @@ describe('personal settings', () => {
     await user.type(screen.getByLabelText('当前密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已修改密码')).toBeTruthy();
-    const { db } = await import('@/mocks/handlers');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '修改密码' })).toBeNull());
     expect(db.users.find((u) => u.username === 'alice')?.password).toBe('a-new-password');
+  });
+
+  it('names the identity provider of a user without a password', async () => {
+    const bob = db.users.find((u) => u.username === 'bob');
+    if (!bob) throw new Error('no user bob');
+    bob.password = '';
+    setLoginIdp(bob.id, ssoState().idps[0]?.id ?? '');
+    renderApp('/profile', 'bob');
+    const login = await screen.findByRole('region', { name: '登录方式' });
+    expect(within(login).getByText('Authentik')).toBeTruthy();
+    expect(within(login).getByText('单点登录')).toBeTruthy();
+    expect(within(login).queryByRole('button', { name: '修改密码' })).toBeNull();
   });
 
   it('shows the language, which the account learns from the first browser', async () => {
@@ -40,9 +56,11 @@ describe('personal settings', () => {
     const { user } = renderApp('/profile');
     await user.click(await screen.findByRole('button', { name: '绑定' }));
     const dialog = await screen.findByRole('dialog', { name: '绑定 TOTP' });
-    expect(within(dialog).getByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
-    expect(within(dialog).getByText(/^otpauth:\/\/totp\//)).toBeTruthy();
     expect(within(dialog).getByTitle('TOTP 二维码')).toBeTruthy();
+    // The key is for apps that cannot scan, so it stays folded until asked for.
+    expect(within(dialog).queryByText('JBSW Y3DP EHPK 3PXP')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: '手动输入密钥' }));
+    expect(await within(dialog).findByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
 
     await user.type(within(dialog).getByLabelText('验证码'), '000000');
     await user.click(within(dialog).getByRole('button', { name: '绑定' }));

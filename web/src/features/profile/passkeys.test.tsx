@@ -6,6 +6,10 @@ import { db } from '@/mocks/handlers';
 import { addPasskey, setLoginIdp, ssoState } from '@/mocks/sso';
 import { stubPasskeys } from '@/test/passkeys';
 
+/** The entry of a Passkey in 两步验证. */
+const passkey = (name: string) =>
+  screen.queryByRole('button', { name: `解绑 Passkey ${name}` })?.closest('li') ?? null;
+
 const userNamed = (name: string) => {
   const u = db.users.find((x) => x.username === name);
   if (!u) throw new Error(`no user ${name}`);
@@ -31,7 +35,7 @@ describe('Passkeys in personal settings', () => {
     await user.type(within(dialog).getByLabelText('名称'), 'MacBook Pro');
     await user.click(within(dialog).getByRole('button', { name: '添加' }));
     expect(await screen.findByText('已添加 Passkey')).toBeTruthy();
-    expect(await screen.findByRole('rowheader', { name: 'Passkey MacBook Pro' })).toBeTruthy();
+    await waitFor(() => expect(passkey('MacBook Pro')?.textContent).toContain('MacBook Pro'));
     expect(key.create).toHaveBeenCalledTimes(1);
     expect(db.audit[0]).toMatchObject({ action: 'passkey.create', actor: 'alice' });
   });
@@ -48,7 +52,7 @@ describe('Passkeys in personal settings', () => {
       'textContent',
       'Passkey 验证已取消或超时',
     );
-    expect(screen.queryByRole('rowheader', { name: 'Passkey YubiKey' })).toBeNull();
+    expect(passkey('YubiKey')).toBeNull();
   });
 
   it('hides Passkeys when the server has not enabled them', async () => {
@@ -75,8 +79,8 @@ describe('Passkeys in personal settings', () => {
     await user.click(within(reauth).getByRole('button', { name: '使用 Passkey 验证' }));
 
     expect(await screen.findByText('已解绑 Passkey')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('rowheader', { name: 'Passkey YubiKey 5C' })).toBeNull());
-    expect(screen.getByRole('rowheader', { name: 'Passkey MacBook Pro' })).toBeTruthy();
+    await waitFor(() => expect(passkey('YubiKey 5C')).toBeNull());
+    expect(passkey('MacBook Pro')).toBeTruthy();
     expect(key.get).toHaveBeenCalledTimes(1);
     expect(db.audit[0]).toMatchObject({ action: 'passkey.delete', actor: 'alice' });
   });

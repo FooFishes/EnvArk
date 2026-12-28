@@ -10,7 +10,7 @@ describe('个人设置的命令行登录', () => {
   it('lists the devices and revokes one', async () => {
     const { user } = renderApp('/profile');
     const devices = await section();
-    const row = (await within(devices).findByText('build-box')).closest('tr') as HTMLElement;
+    const row = (await within(devices).findByText('build-box')).closest('li') as HTMLElement;
     expect(within(devices).getByText('alice-thinkpad')).toBeTruthy();
     expect(within(devices).getByText('5 分钟前')).toBeTruthy();
     expect(within(row).getByText('2 天前')).toBeTruthy();
