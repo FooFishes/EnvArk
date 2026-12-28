@@ -144,6 +144,26 @@
   .item:hover > [data-move="unroll"] {
     animation: unroll 360ms var(--ease-out);
   }
+
+  .item:hover > [data-move="ring"] {
+    /* Swings from where a bell hangs. */
+    transform-origin: 50% 10%;
+    animation: ring 620ms var(--ease-out);
+  }
+}
+
+@keyframes ring {
+  20% {
+    rotate: 14deg;
+  }
+
+  45% {
+    rotate: -10deg;
+  }
+
+  70% {
+    rotate: 5deg;
+  }
 }
 
 @keyframes press {

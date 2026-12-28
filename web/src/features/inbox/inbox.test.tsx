@@ -127,6 +127,15 @@ describe('the bell', () => {
 });
 
 describe('the page', () => {
+  it('opens from the menu, which counts the unread', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/projects`);
+    const menu = await screen.findByRole('navigation', { name: '菜单' });
+    await user.click(await within(menu).findByRole('link', { name: /通知.*，5 条未读/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/inbox`));
+    await user.click(await screen.findByRole('button', { name: '全部标为已读' }));
+    expect(within(menu).getByRole('link', { name: '通知' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('groups notifications, filters the unread and marks all as read', async () => {
     const { user, router } = renderApp(`/o/${ORG}/projects`);
     await user.click(await bell('通知，5 条未读'));

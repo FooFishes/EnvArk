@@ -5,6 +5,7 @@ export const common = {
   组织名称不能为空: 'Enter an organization name',
   总览: 'Overview',
   没有需要处理的通知: 'You’re all caught up',
+  通知: 'Notifications',
   查看全部通知: 'View all notifications',
   暂无项目: 'No projects yet',
   审批: 'Approvals',

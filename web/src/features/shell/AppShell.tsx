@@ -1,6 +1,7 @@
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
+  Bell,
   Building2,
   FileBadge,
   KeyRound,
@@ -24,6 +25,7 @@ import {
 import { onSealed, onSessionExpired } from '@/api/query';
 import { useApprovalSummary } from '@/features/approvals/access';
 import { useMyInvitations } from '@/features/home/Invitations';
+import { useInbox } from '@/features/inbox/notifications';
 import { hasCapability } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
@@ -37,7 +39,7 @@ interface NavEntry {
   label: string;
   icon: LucideIcon;
   /** What the icon does when pointed at: a key turns, a stamp comes down. */
-  move?: 'turn' | 'spin' | 'press' | 'unroll';
+  move?: 'turn' | 'spin' | 'press' | 'unroll' | 'ring';
   /** Starts a new group in the menu. */
   group?: boolean;
   visible: boolean;
@@ -207,13 +209,25 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
   const shown = visibleMenus(meta, access, projects);
   const { data: approvals } = useApprovalSummary(org, hasCapability(meta, 'approvals'));
 
+  const { unread } = useInbox(org);
+
   const base = `/o/${org}`;
   const entries: NavEntry[] = [
+    {
+      to: `${base}/inbox`,
+      label: tr('通知'),
+      icon: Bell,
+      move: 'ring',
+      visible: true,
+      count: unread,
+      countLabel: tr('，{count} 条未读', { count: unread }),
+    },
     {
       to: `${base}/projects`,
       label: tr('密钥'),
       icon: KeyRound,
       move: 'turn',
+      group: true,
       visible: shown.has('projects'),
     },
     {

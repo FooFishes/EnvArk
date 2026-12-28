@@ -1,6 +1,5 @@
 /** English for texts used only in features/inbox. */
 export const inbox = {
-  通知: 'Notifications',
   '通知，{n} 条未读': 'Notifications, {n} unread',
   '，未读': ', unread',
   全部标为已读: 'Mark all as read',
