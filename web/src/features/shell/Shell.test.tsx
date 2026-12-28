@@ -3,7 +3,7 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import { queryClient } from '@/api/query';
-import { serveOrg, session } from '@/test/session';
+import { account, serveMe, serveOrg, session } from '@/test/session';
 import { server } from '@/test/setup';
 import { ORG, renderApp } from './testing';
 
@@ -65,6 +65,34 @@ describe('shell', () => {
     expect(router.state.location.pathname).toMatch(/^\/o\/h4rb0rx2\/projects/);
     expect(screen.getByRole('button', { name: /^Harbor Labs，切换组织/ })).toBeTruthy();
     expect(screen.queryByText('payment-api')).toBeNull();
+  });
+
+  it('searches the switcher once there are many organizations', async () => {
+    const orgs = ['Acme', 'Blue Harbor', 'Studio Nine', 'Lumen', 'Redwood', 'Kite', 'Zephyr', 'Atlas'].map(
+      (name) => ({ slug: name === 'Acme' ? ORG : name.toLowerCase().replace(' ', '-'), name }),
+    );
+    serveMe(account('alice'), orgs);
+    const first = renderApp('/profile');
+    await first.user.click(await screen.findByRole('button', { name: /切换组织/ }));
+    await screen.findByRole('menuitem', { name: 'Atlas' });
+    // Eight are found at a glance.
+    expect(screen.queryByRole('textbox', { name: '搜索组织' })).toBeNull();
+    first.unmount();
+
+    serveMe(account('alice'), [...orgs, { slug: 'h4rb0rx2', name: 'Harbor Labs' }]);
+    const { user, router } = renderApp('/profile');
+    await user.click(await screen.findByRole('button', { name: /切换组织/ }));
+    const search = await screen.findByLabelText('搜索组织');
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    await user.keyboard('nothing');
+    expect(await screen.findByText('没有匹配的组织')).toBeTruthy();
+    await user.clear(search);
+    await user.keyboard('harbor l');
+    expect(screen.queryByRole('menuitem', { name: 'Blue Harbor' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /^个人总览/ })).toBeTruthy();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/o\/h4rb0rx2\//));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
   it('goes back to the overview from the switcher', async () => {

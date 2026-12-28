@@ -85,6 +85,12 @@
   white-space: nowrap;
 }
 
+.noOrg {
+  padding: var(--space-8) var(--space-10);
+  color: var(--ink-3);
+  font: var(--text-body-sm);
+}
+
 .switcher > svg {
   flex: none;
   color: var(--ink-4);

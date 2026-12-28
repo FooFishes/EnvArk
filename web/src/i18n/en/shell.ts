@@ -25,6 +25,8 @@ export const shell = {
     'Projects, environments, folders, keys, certificates or KMS keys',
   搜索结果: 'Search results',
   最近打开: 'Recently opened',
+  搜索组织: 'Search organizations',
+  没有匹配的组织: 'No matching organizations',
   没有匹配的结果: 'No matching results',
   打开: 'Open',
   '{name}，切换组织': '{name}, switch organization',

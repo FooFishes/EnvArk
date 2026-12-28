@@ -9,15 +9,18 @@ interface MenuProps {
   /** The element that opens the menu. */
   trigger: ReactElement;
   align?: 'start' | 'center' | 'end';
+  /** Opened and closed by the caller; without it, by the trigger and the items alone. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Keeps this width whatever the items say, so that they are cut short instead. */
   width?: number;
   children: ReactNode;
 }
 
 /** A dropdown opened from the org name, the project name or a select button. */
-export function Menu({ trigger, align = 'start', width, children }: MenuProps) {
+export function Menu({ trigger, align = 'start', open, onOpenChange, width, children }: MenuProps) {
   return (
-    <BaseMenu.Root>
+    <BaseMenu.Root open={open} onOpenChange={onOpenChange}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={6} align={align} style={{ zIndex: 50 }}>
