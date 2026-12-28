@@ -15,7 +15,7 @@ import { hasCapability } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { untilLabel } from '@/lib/format';
-import { Button, layout, OrgTile, useToast } from '@/ui';
+import { Button, ConfirmDialog, layout, OrgTile, useToast } from '@/ui';
 import styles from './Home.module.css';
 
 /** The invitations waiting for the user's answer. */
@@ -33,7 +33,6 @@ export function Invitations() {
   if (invitations.length === 0 && !problem) return null;
   return (
     <section className={styles.invitations} aria-label={tr('组织邀请')}>
-      <h2 className={layout.sectionLabel}>{tr('组织邀请（{count}）', { count: invitations.length })}</h2>
       {problem && (
         <p role="alert" className={`${layout.errorText} ${styles.problem}`}>
           {problem}
@@ -57,6 +56,7 @@ function InvitationRow({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [declining, setDeclining] = useState(false);
   // Also after a failure: the invitation may have been withdrawn meanwhile.
   const onSettled = () => void qc.invalidateQueries({ queryKey: listMyInvitationsQueryKey() });
   const onMutate = () => onProblem(undefined);
@@ -82,7 +82,11 @@ function InvitationRow({
     onSuccess: () => toast(tr('已拒绝 {name} 的邀请', { name: i.org_name })),
     onMutate,
     onError,
-    onSettled,
+    // A failure shows above the invitations, so the question goes either way.
+    onSettled: () => {
+      setDeclining(false);
+      onSettled();
+    },
   });
   const path = { invitation: i.id };
   const busy = accept.isPending || decline.isPending;
@@ -97,22 +101,20 @@ function InvitationRow({
             : tr('{org} 邀请你加入', { org: i.org_name })}
         </span>
         <span className={styles.invitationMeta}>
-          {tr('加入后：{grants}', { grants: grantText(i.roles, i.groups) })}
-          {tr('；')}
-          {tr('{time}失效', { time: untilLabel(i.expires_at) })}
+          <span>{grantText(i.roles, i.groups)}</span>
+          <span>{tr('{time}失效', { time: untilLabel(i.expires_at) })}</span>
         </span>
       </span>
       <span className={styles.answers}>
         <Button
           aria-label={tr('拒绝 {name} 的邀请', { name: i.org_name })}
           disabled={busy}
-          pending={decline.isPending}
-          onClick={() => decline.mutate({ path })}
+          onClick={() => setDeclining(true)}
         >
           {tr('拒绝||invitation')}
         </Button>
         <Button
-          variant="primary"
+          className={styles.join}
           aria-label={tr('加入 {name}', { name: i.org_name })}
           disabled={busy}
           pending={accept.isPending}
@@ -121,6 +123,17 @@ function InvitationRow({
           {tr('加入')}
         </Button>
       </span>
+      <ConfirmDialog
+        compact
+        open={declining}
+        onOpenChange={setDeclining}
+        title={tr('拒绝 {name} 的邀请？', { name: i.org_name })}
+        description={tr('拒绝后想加入，需要对方重新邀请。')}
+        confirmLabel={tr('拒绝||invitation')}
+        danger
+        pending={decline.isPending}
+        onConfirm={() => decline.mutate({ path })}
+      />
     </li>
   );
 }

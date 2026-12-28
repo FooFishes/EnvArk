@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { account } from '@/test/session';
 import { server } from '@/test/setup';
 
 describe('overview', () => {
@@ -14,10 +15,50 @@ describe('overview', () => {
     const harbor = screen.getByRole('region', { name: 'Harbor Labs' });
     expect(await within(harbor).findByText('没有需要处理的通知')).toBeTruthy();
     expect(await within(harbor).findByText('项目（2）')).toBeTruthy();
-    expect(screen.getByText('2 个组织')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'North Pier' })).toBeNull();
 
     await user.click(within(acme).getByRole('link', { name: 'Acme' }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`));
+  });
+
+  it('shows only what waits in full once there are more than two organizations', async () => {
+    const { user } = renderApp('/');
+    const waiting = await screen.findByText(/^等待处理（\d+）$/);
+    await screen.findByText('没有需要处理的通知');
+    await user.click(await screen.findByRole('button', { name: '加入 North Pier' }));
+    await screen.findByRole('region', { name: 'North Pier' });
+    expect(await screen.findByRole('link', { name: 'Harbor Labs 2 个项目' })).toBeTruthy();
+    expect(screen.queryByText('没有需要处理的通知')).toBeNull();
+    // The one in full stayed as it was while the new one was loading.
+    expect(waiting.isConnected).toBe(true);
+  });
+
+  it('moves the organizations where something waits to the top', async () => {
+    server.use(
+      http.get('/api/v1/me', () =>
+        HttpResponse.json({
+          user: account('alice'),
+          orgs: [
+            { slug: 'h4rb0rx2', name: 'Harbor Labs' },
+            { slug: 'unknown1', name: 'Quiet' },
+            { slug: ORG, name: 'Acme' },
+          ],
+        }),
+      ),
+      http.get('/api/v1/orgs/unknown1', () =>
+        HttpResponse.json({ slug: 'unknown1', name: 'Quiet', permissions: {} }),
+      ),
+      http.get('/api/v1/orgs/unknown1/*', () => new HttpResponse(null, { status: 403 })),
+    );
+    renderApp('/');
+    await screen.findByRole('region', { name: 'Quiet' });
+    await waitFor(() =>
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+        'Acme',
+        'Harbor Labs',
+        'Quiet',
+      ]),
+    );
   });
 
   it('puts the projects opened last first', async () => {
@@ -79,20 +120,24 @@ describe('invitations', () => {
     const { user } = renderApp('/');
     const box = await screen.findByRole('region', { name: '组织邀请' });
     expect(within(box).getByText('erin 邀请你加入 North Pier')).toBeTruthy();
-    expect(within(box).getByText(/审计员；6 天后失效/)).toBeTruthy();
+    expect(within(box).getByText('审计员')).toBeTruthy();
+    expect(within(box).getByText('6 天后失效')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'North Pier' })).toBeNull();
 
     await user.click(within(box).getByRole('button', { name: '加入 North Pier' }));
     expect(await screen.findByRole('region', { name: 'North Pier' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('region', { name: '组织邀请' })).toBeNull());
-    expect(screen.getByText('3 个组织')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'North Pier' })).toBeTruthy();
   });
 
-  it('declines without joining', async () => {
+  it('declines without joining, after asking', async () => {
     const { user } = renderApp('/');
     await user.click(await screen.findByRole('button', { name: '拒绝 North Pier 的邀请' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '拒绝 North Pier 的邀请？' });
+    expect(screen.getByText('erin 邀请你加入 North Pier')).toBeTruthy();
+    await user.click(within(confirm).getByRole('button', { name: '拒绝' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: '组织邀请' })).toBeNull());
-    expect(screen.getByText('2 个组织')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'North Pier' })).toBeNull();
   });
 
   it('says so when the invitation is gone', async () => {

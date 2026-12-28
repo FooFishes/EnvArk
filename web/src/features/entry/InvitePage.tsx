@@ -14,7 +14,7 @@ import { grantText } from '@/features/members/labels';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { untilLabel } from '@/lib/format';
-import { Button, useToast } from '@/ui';
+import { Button, ConfirmDialog, useToast } from '@/ui';
 import { AccountForm } from './AccountForm';
 import { resetSessionCache } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
@@ -91,7 +91,13 @@ function Answer({
   };
   const join = useMutation({ ...joinByInvitationMutation(), onSuccess: joined });
   const register = useMutation({ ...registerByInvitationMutation(), onSuccess: joined });
-  const decline = useMutation({ ...declineByLinkMutation(), onSuccess: onDeclined });
+  const [declining, setDeclining] = useState(false);
+  const decline = useMutation({
+    ...declineByLinkMutation(),
+    onSuccess: onDeclined,
+    // The page says what went wrong.
+    onError: () => setDeclining(false),
+  });
   const login = () => navigate({ to: '/login', search: { redirect: `/invite/${token}` } });
   const logout = useMutation({
     ...logoutMutation(),
@@ -163,15 +169,21 @@ function Answer({
         </div>
       )}
       <div className={styles.links}>
-        <Button
-          size="sm"
-          pending={decline.isPending}
-          disabled={busy}
-          onClick={() => decline.mutate({ body: { token } })}
-        >
+        <Button size="sm" disabled={busy} onClick={() => setDeclining(true)}>
           {tr('拒绝邀请||button')}
         </Button>
       </div>
+      <ConfirmDialog
+        compact
+        open={declining}
+        onOpenChange={setDeclining}
+        title={tr('拒绝 {name} 的邀请？', { name: i.org_name })}
+        description={tr('拒绝后想加入，需要对方重新邀请。')}
+        confirmLabel={tr('拒绝||invitation')}
+        danger
+        pending={decline.isPending}
+        onConfirm={() => decline.mutate({ body: { token } })}
+      />
     </EntryPage>
   );
 }

@@ -1,7 +1,7 @@
 import '@/api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -145,6 +145,9 @@ describe('invitation link', () => {
     const sent = recordRequests('post', '/api/v1/invitations/decline');
     const { user } = renderAt('/invite/t1');
     await user.click(await screen.findByRole('button', { name: '拒绝邀请' }, slow));
+    const confirm = await screen.findByRole('alertdialog');
+    expect(sent).toEqual([]);
+    await user.click(within(confirm).getByRole('button', { name: '拒绝' }));
     expect(await screen.findByRole('heading', { name: '已拒绝邀请' })).toBeTruthy();
     expect(sent.map((r) => r.body)).toEqual([{ token: 't1' }]);
   });

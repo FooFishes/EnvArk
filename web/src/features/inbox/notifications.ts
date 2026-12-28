@@ -67,7 +67,7 @@ function fromBackup(failures: Failure[]): Notification[] {
 export function useInbox(org: string) {
   const { data: me } = useQuery(getMeOptions());
   const { data: meta } = useQuery(getMetaOptions());
-  const { data: access } = useQuery(getOrgAccessOptions({ path: { org } }));
+  const { data: access, isLoading: accessLoading } = useQuery(getOrgAccessOptions({ path: { org } }));
   const { hosted } = useCertTabs(org);
   const certs = useQuery({
     ...listCertificatesOptions({ path: { org } }),
@@ -112,7 +112,7 @@ export function useInbox(org: string) {
     items,
     unread: items.filter((n) => n.unread).length,
     /** The first answers are still on their way. */
-    loading: summaryLoading || certs.isLoading || requests.isLoading || backup.isLoading,
+    loading: accessLoading || summaryLoading || certs.isLoading || requests.isLoading || backup.isLoading,
     markRead: (id: string) => markRead([id]),
     markAllRead: () => markRead(all.map((n) => n.id)),
   };

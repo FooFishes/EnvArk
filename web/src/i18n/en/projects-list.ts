@@ -16,7 +16,6 @@ export const projectsList = {
   环境名称: 'Environment name',
   '项目||many': 'Projects',
   筛选项目: 'Filter projects',
-  '{count} 个项目': '{count} {count, plural, one {project} other {projects}}',
   '创建后可导入 .env 文件': 'Once created, a project can import .env files',
   最近改动: 'Last change',
   '被引用（{referrerCount}）': 'Referenced ({referrerCount})',

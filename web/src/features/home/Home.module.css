@@ -2,18 +2,25 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: var(--space-14) var(--space-16) var(--space-20);
+  padding: var(--space-16);
 }
 
-.org {
+/* One frame around everything of an organization, or around the list of the quiet ones. */
+.box {
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.org,
+.lines {
   display: flex;
   flex-direction: column;
-  gap: var(--space-10);
-  padding: var(--space-16) 0 var(--space-20);
+  padding: var(--space-6);
 }
 
-.org + .org {
-  border-top: 1px solid var(--line);
+.org + *,
+.invitations + * {
+  margin-top: var(--space-14);
 }
 
 /* The whole line opens the organization. */
@@ -30,6 +37,16 @@
   background: var(--row-hover);
 }
 
+/* Nothing waits there: smaller than the head of a framed organization. */
+.line {
+  width: 100%;
+  min-height: 44px;
+}
+
+.line .name {
+  font: var(--text-ui);
+}
+
 .name {
   min-width: 0;
   overflow: hidden;
@@ -38,9 +55,39 @@
   white-space: nowrap;
 }
 
+/* After the last organization, in the place the new one will take. */
+.create {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  cursor: pointer;
+}
+
+.create:hover {
+  color: var(--ink);
+}
+
+.createTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-12);
+  margin-left: auto;
+}
+
 .go {
   flex: none;
-  margin-left: auto;
   color: var(--ink-4);
   transition: translate var(--spring-snappy);
 }
@@ -53,7 +100,9 @@
 .columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-28);
+  /* From one side of the frame to the other. */
+  margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  border-top: 1px solid var(--line);
 }
 
 .column {
@@ -61,6 +110,11 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  padding: var(--space-14) var(--space-6) var(--space-8);
+}
+
+.column + .column {
+  border-left: 1px solid var(--line);
 }
 
 .column > h3,
@@ -144,7 +198,11 @@
 @media (width < 768px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-14);
+  }
+
+  .column + .column {
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 }
 
@@ -153,41 +211,49 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-14) var(--space-6) var(--space-10);
-  margin-bottom: var(--space-14);
-  border-radius: var(--radius-lg);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-.invitations > h2,
 .problem {
   padding: 0 var(--space-10);
 }
 
+/* One surface, however many invitations there are. */
+/* The same inset as a framed organization, so the logos line up. */
+.invitations > ul:not(:empty) {
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+}
+
+/* Padded like an organization's line, so the logos and the right edges line up. */
 .invitation {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8) var(--space-12);
   min-height: 60px;
-  padding: var(--space-4) var(--space-10);
+  padding: var(--space-8) var(--space-10);
 }
 
 .invitationText {
   display: flex;
   flex: 1 1 220px;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .invitationTitle {
   color: var(--ink);
-  font: var(--text-ui);
+  font: var(--text-body);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .invitationMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-10);
   color: var(--ink-3);
   font: var(--text-caption);
   overflow-wrap: anywhere;
@@ -197,4 +263,24 @@
   display: flex;
   gap: var(--space-8);
   margin-left: auto;
+}
+
+/* A plain button hovers in the row's own fill; a tint of the ink shows on it. */
+.answers > button {
+  --fill: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* Raised and light, like the buttons that bind a login method. */
+.answers > .join:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.answers > .join:not(:disabled, :focus-visible) {
+  box-shadow: var(--raised);
+}
+
+.answers > .join:hover:not(:disabled) {
+  background: var(--row-hover);
 }
