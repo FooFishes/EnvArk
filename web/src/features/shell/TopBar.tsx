@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { resetSessionCache } from '@/features/entry/auth';
 import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { tr } from '@/i18n';
@@ -51,7 +52,7 @@ export function TopBar({ org, title }: TopBarProps) {
       // Leave the console first: cleared queries on a mounted page would
       // refetch, fail with 401 and be taken for an expired session.
       await navigate({ to: '/login' });
-      qc.clear();
+      resetSessionCache(qc);
     },
   });
 

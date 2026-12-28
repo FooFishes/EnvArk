@@ -40,6 +40,8 @@ describe('shell', () => {
     await user.click(await screen.findByRole('button', { name: '用户菜单' }));
     await user.click(await screen.findByRole('menuitem', { name: '退出登录' }));
     expect(await screen.findByRole('button', { name: '登录' })).toBeTruthy();
+    // The page's own requests survive the clearing of the session's data.
+    expect(await screen.findByRole('button', { name: '使用 Authentik 登录' })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     expect(router.state.location.pathname).toBe('/login');
     expect(router.state.location.search).toEqual({});

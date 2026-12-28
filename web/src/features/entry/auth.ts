@@ -1,6 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
-import { getMeQueryKey, getMetaQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import {
+  getMeQueryKey,
+  getMetaQueryKey,
+  listLoginProvidersQueryKey,
+} from '@/api/gen/@tanstack/react-query.gen';
 import { getMe } from '@/api/gen/sdk.gen';
 
 /** Search params of the login pages: where to go after login. */
@@ -52,10 +56,16 @@ export async function hasSession(qc: QueryClient): Promise<boolean> {
   }
 }
 
-/** Drops everything cached for the previous session; the instance metadata stays. */
+/**
+ * Drops everything cached for the previous session. What is the same for
+ * everyone stays: the login page may already be loading it, and would wait
+ * forever for a query dropped under it.
+ */
 export function resetSessionCache(qc: QueryClient) {
-  const meta = getMetaQueryKey()[0]._id;
-  qc.removeQueries({ predicate: (q) => (q.queryKey[0] as { _id?: string } | undefined)?._id !== meta });
+  const shared: string[] = [getMetaQueryKey()[0]._id, listLoginProvidersQueryKey()[0]._id];
+  qc.removeQueries({
+    predicate: (q) => !shared.includes((q.queryKey[0] as { _id?: string } | undefined)?._id ?? ''),
+  });
 }
 
 const PENDING_LOGIN = 'envark.pendingLogin';
