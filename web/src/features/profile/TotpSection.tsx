@@ -223,7 +223,7 @@ function TotpSetupDialog({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
-                placeholder={tr('6 位数字')}
+                placeholder={tr('输入验证器应用中的 6 位验证码')}
                 className={styles.code}
                 aria-describedby={describedBy}
                 invalid={invalid}

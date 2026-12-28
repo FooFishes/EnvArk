@@ -284,7 +284,7 @@ export const common = {
   个人设置: 'Personal settings',
   密码不正确: 'Incorrect password',
   验证码: 'Verification code',
-  '6 位数字': '6 digits',
+  '输入验证器应用中的 6 位验证码': 'Enter the 6-digit code from your authenticator app',
   来源已删除: 'Source deleted',
   隐藏: 'Hide',
   自动轮换: 'Automatic rotation',

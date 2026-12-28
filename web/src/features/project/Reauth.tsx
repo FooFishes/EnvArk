@@ -108,7 +108,7 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
         </Field>
       )}
       {mode === 'code' && (
-        <Field label={tr('验证码')} hint={tr('6 位数字')} error={error}>
+        <Field label={tr('验证码')} error={error}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -117,6 +117,8 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
+              placeholder={tr('输入验证器应用中的 6 位验证码')}
+              className={styles.code}
               autoFocus
               value={secret}
               invalid={invalid}

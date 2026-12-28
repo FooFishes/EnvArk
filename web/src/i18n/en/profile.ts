@@ -64,4 +64,5 @@ export const profile = {
     'It has been more than 10 minutes since you last verified. Verify again to change your login methods',
   解绑后不能再用它登录和验证身份: 'It can no longer be used to log in or to verify your identity',
   已设置密码: 'Password set',
+  '输入邮件中的 6 位验证码': 'Enter the 6-digit code from the email',
 } as const;

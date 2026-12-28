@@ -450,3 +450,8 @@
     overflow-x: auto;
   }
 }
+
+/* The code is monospaced; the words that ask for it are not. */
+.code::placeholder {
+  font-family: var(--font-sans);
+}

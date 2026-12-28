@@ -303,7 +303,9 @@
   letter-spacing: 0.2em;
 }
 
+/* Words, not digits: set like the rest of the page. */
 .code::placeholder {
+  font-family: var(--font-sans);
   letter-spacing: normal;
 }
 
