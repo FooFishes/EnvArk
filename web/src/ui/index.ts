@@ -30,6 +30,7 @@ export {
   MenuHeader,
   MenuItem,
   MenuLabel,
+  MenuList,
   MenuSeparator,
   menuStyles,
 } from './Menu';

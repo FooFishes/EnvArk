@@ -85,10 +85,6 @@
   white-space: nowrap;
 }
 
-.orgName {
-  max-width: 220px;
-}
-
 .switcher > svg {
   flex: none;
   color: var(--ink-4);

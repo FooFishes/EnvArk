@@ -93,6 +93,59 @@
   background: var(--danger-tint);
 }
 
+/* Eight items and a half: the cut one tells that there are more. */
+.list {
+  position: relative;
+  max-height: 306px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* The edge beyond which there is more fades out. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll(self)) {
+  .list {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--fade-top),
+      #000 calc(100% - var(--fade-bottom)),
+      transparent
+    );
+    animation: fade-edges linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+@keyframes fade-edges {
+  0% {
+    --fade-top: 0px;
+    --fade-bottom: 28px;
+  }
+
+  12%,
+  88% {
+    --fade-top: 28px;
+    --fade-bottom: 28px;
+  }
+
+  100% {
+    --fade-top: 28px;
+    --fade-bottom: 0px;
+  }
+}
+
 /* A menu item gives a little when pressed. */
 .item:active:not([data-disabled]) {
   scale: 0.985;

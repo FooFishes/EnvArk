@@ -7,7 +7,7 @@ import { useMyInvitations } from '@/features/home/Invitations';
 import { NewOrgDialog } from '@/features/home/NewOrgDialog';
 import { canCreateOrg } from '@/features/session/session';
 import { tr } from '@/i18n';
-import { Menu, MenuItem, MenuLabel, MenuSeparator, OrgTile, UserTile } from '@/ui';
+import { Menu, MenuItem, MenuLabel, MenuList, MenuSeparator, OrgTile, UserTile } from '@/ui';
 import styles from './AppShell.module.css';
 
 /**
@@ -24,10 +24,13 @@ export function OrgSwitcher({ org }: { org?: string }) {
   const name = org ? (orgs.find((o) => o.slug === org)?.name ?? '') : user;
   const create = canCreateOrg(meta, me);
   const invited = useMyInvitations().length;
+  // The organization's own link opens the first menu the user sees there.
+  const enter = (slug: string) => navigate({ to: '/o/$org', params: { org: slug } });
 
   return (
     <>
       <Menu
+        width={260}
         trigger={
           <button
             type="button"
@@ -63,17 +66,18 @@ export function OrgSwitcher({ org }: { org?: string }) {
             <MenuLabel>{tr('组织||many')}</MenuLabel>
           </>
         )}
-        {orgs.map((o) => (
-          <MenuItem
-            key={o.slug}
-            current={o.slug === org}
-            icon={<OrgTile name={o.name} size={20} />}
-            // The organization's own link opens the first menu the user sees there.
-            onClick={() => navigate({ to: '/o/$org', params: { org: o.slug } })}
-          >
-            <span className={styles.orgName}>{o.name}</span>
-          </MenuItem>
-        ))}
+        <MenuList>
+          {orgs.map((o) => (
+            <MenuItem
+              key={o.slug}
+              current={o.slug === org}
+              icon={<OrgTile name={o.name} size={20} />}
+              onClick={() => enter(o.slug)}
+            >
+              <span className={styles.orgName}>{o.name}</span>
+            </MenuItem>
+          ))}
+        </MenuList>
         {create && (
           <>
             <MenuSeparator />

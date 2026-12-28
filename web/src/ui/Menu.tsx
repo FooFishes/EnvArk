@@ -1,7 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import clsx from 'clsx';
 import { Check, ChevronRight } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { trackHighlight } from '@/lib/highlight';
 import styles from './Menu.module.css';
 
@@ -9,22 +9,39 @@ interface MenuProps {
   /** The element that opens the menu. */
   trigger: ReactElement;
   align?: 'start' | 'center' | 'end';
+  /** Keeps this width whatever the items say, so that they are cut short instead. */
+  width?: number;
   children: ReactNode;
 }
 
 /** A dropdown opened from the org name, the project name or a select button. */
-export function Menu({ trigger, align = 'start', children }: MenuProps) {
+export function Menu({ trigger, align = 'start', width, children }: MenuProps) {
   return (
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={6} align={align} style={{ zIndex: 50 }}>
-          <BaseMenu.Popup ref={trackHighlight} className={styles.popup}>
+          <BaseMenu.Popup ref={trackHighlight} className={styles.popup} style={width ? { width } : undefined}>
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
+  );
+}
+
+/** Items that scroll on their own between those above and below; opens at the current one. */
+export function MenuList({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = ref.current;
+    const current = list?.querySelector<HTMLElement>('[aria-current]');
+    if (list && current) list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
+  }, []);
+  return (
+    <div ref={ref} className={styles.list}>
+      {children}
+    </div>
   );
 }
 
