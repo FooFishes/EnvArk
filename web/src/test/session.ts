@@ -1,0 +1,54 @@
+import { HttpResponse, http } from 'msw';
+import type { MeOutputBody, OrgRef, PasskeyOptionsOutputBody, User } from '@/api/gen/types.gen';
+import { problem } from './requests';
+import { server } from './setup';
+
+/** Stands in for the session cookie, which the tests cannot see. */
+const SESSION = 'envark.mock.session';
+
+/** What the server does to the browser's session along with an answer. */
+export const session = {
+  start: (username: string) => localStorage.setItem(SESSION, username),
+  end: () => localStorage.removeItem(SESSION),
+  user: () => localStorage.getItem(SESSION),
+};
+
+/** The own account as the server answers it: a local one with a password and no second factor. */
+export function account(username: string, over: Partial<User> = {}): User {
+  return {
+    id: `${username}-id`,
+    username,
+    display_name: username,
+    email: `${username}@acme.example`,
+    is_instance_admin: false,
+    has_password: true,
+    totp_enabled: false,
+    passkey_enabled: false,
+    language: 'zh-CN',
+    ...over,
+  };
+}
+
+/** Answers who is logged in: the user while their session lasts, else 401. */
+export function serveMe(user: User, orgs: OrgRef[] = []) {
+  server.use(
+    http.get('/api/v1/me', () =>
+      session.user() === user.username
+        ? HttpResponse.json<MeOutputBody>({ user, orgs })
+        : problem(401, 'unauthenticated'),
+    ),
+  );
+}
+
+/** The options of a Passkey prompt that accepts these credentials. */
+export function passkeyPrompt(...ids: string[]) {
+  return HttpResponse.json<PasskeyOptionsOutputBody>({
+    options: {
+      challenge: 'Y2hhbGxlbmdl',
+      timeout: 300_000,
+      rpId: 'localhost',
+      allowCredentials: ids.map((id) => ({ type: 'public-key', id })),
+      userVerification: 'preferred',
+    },
+  });
+}

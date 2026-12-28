@@ -5,10 +5,10 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MetaOutputBody } from '@/api/gen/types.gen';
-import { db, resetDB, setLoginFailures } from '@/mocks/handlers';
-import { ssoState } from '@/mocks/sso';
+import type { MetaOutputBody, ProvidersOutputBody, RecoveryKitOutputBody } from '@/api/gen/types.gen';
 import { routeTree } from '@/routeTree.gen';
+import { problem, recordRequests } from '@/test/requests';
+import { session } from '@/test/session';
 import { server } from '@/test/setup';
 import { ToastProvider } from '@/ui';
 
@@ -31,22 +31,37 @@ function renderAt(path: string) {
   return { router, user: userEvent.setup() };
 }
 
-/** A fresh instance whose server does not deliver backup. */
-function freshWithoutBackup() {
-  resetDB(false);
+/** Serves an instance nobody has set up yet; setting it up initializes it. */
+function serveFreshInstance(capabilities = ['secrets', 'audit', 'backup']) {
+  let initialized = false;
   server.use(
     http.get('/api/v1/meta', () =>
       HttpResponse.json<MetaOutputBody>({
-        version: 'dev (mock)',
+        version: 'dev',
         api_version: 1,
-        initialized: false,
+        initialized,
         sealed: false,
         registration: false,
-        capabilities: ['secrets', 'audit'],
+        capabilities,
       }),
     ),
+    http.post('/api/v1/setup/recovery-kit', () =>
+      HttpResponse.json<RecoveryKitOutputBody>({
+        setup_id: 'setup-1',
+        fingerprint: 'SHA256:9c41 7ad2 03fe 6b18',
+        file_name: 'envark-recovery-kit.txt',
+        content: 'recovery kit',
+      }),
+    ),
+    http.post('/api/v1/setup', () => {
+      initialized = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
   );
+  return recordRequests('post', '/api/v1/setup');
 }
+
+const freshWithoutBackup = () => serveFreshInstance(['secrets', 'audit']);
 
 const pathname = (router: ReturnType<typeof renderAt>['router']) => router.state.location.pathname;
 
@@ -108,14 +123,18 @@ describe('login', () => {
   });
 
   it('hides the single sign-on divider when there are no identity providers', async () => {
-    ssoState().idps = [];
+    server.use(
+      http.get('/api/v1/auth/providers', () =>
+        HttpResponse.json<ProvidersOutputBody>({ password: true, passkey: true, providers: [] }),
+      ),
+    );
     renderAt('/login');
     await screen.findByRole('button', { name: '登录' });
     expect(screen.queryByText('或')).toBeNull();
   });
 
   it('sends an uninitialized instance to setup', async () => {
-    resetDB(false);
+    serveFreshInstance();
     const { router } = renderAt('/login');
     await waitFor(() => expect(pathname(router)).toBe('/setup'));
   });
@@ -151,7 +170,12 @@ describe('two-step verification', () => {
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(router)).toBe('/login/verify'));
-    setLoginFailures('carol', 9);
+    server.use(
+      http.post('/api/v1/auth/login/totp', () => {
+        session.end();
+        return problem(429, 'account_locked');
+      }),
+    );
     await user.click(await firstCodeSlot());
     await user.keyboard('000000');
     await waitFor(() => expect(pathname(router)).toBe('/login'));
@@ -186,7 +210,7 @@ describe('setup', () => {
   });
 
   it('enables 完成 only after the recovery kit is downloaded', async () => {
-    resetDB(false);
+    const sent = serveFreshInstance();
     const saved: { name: string; href: string }[] = [];
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recovery-kit');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -226,12 +250,21 @@ describe('setup', () => {
 
     await user.click(finish);
     await waitFor(() => expect(pathname(router)).toBe('/login'));
-    expect(db.initialized).toBe(true);
-    expect(db.users[0]?.email).toBeNull();
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/setup',
+        body: {
+          setup_id: 'setup-1',
+          admin: { username: 'root', password: 'correct-horse' },
+          org_name: '示例组织',
+        },
+      },
+    ]);
   });
 
   it('takes an optional email for the administrator', async () => {
-    resetDB(false);
+    const sent = serveFreshInstance();
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recovery-kit');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -254,6 +287,12 @@ describe('setup', () => {
     await user.click(screen.getByRole('button', { name: '下载急救恢复卡' }));
     await user.click(screen.getByRole('button', { name: '完成' }));
     await waitFor(() => expect(pathname(router)).toBe('/login'));
-    expect(db.users[0]?.email).toBe('root@example.com');
+    expect(sent.map((r) => r.body)).toEqual([
+      {
+        setup_id: 'setup-1',
+        admin: { username: 'root', password: 'correct-horse', email: 'root@example.com' },
+        org_name: '示例组织',
+      },
+    ]);
   });
 });

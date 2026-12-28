@@ -3,31 +3,29 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteEnvironment } from '@/api/gen/sdk.gen';
-import { db } from '@/mocks/handlers';
-import { addPasskey } from '@/mocks/sso';
+import type { User } from '@/api/gen/types.gen';
 import { stubPasskeys } from '@/test/passkeys';
+import { problem, recordRequests } from '@/test/requests';
+import { account, passkeyPrompt, serveMe, session } from '@/test/session';
+import { server } from '@/test/setup';
 import { useReauth } from './Reauth';
 
-/** One guarded deletion: an environment of the first project. */
-function target() {
-  const env = db.envs[0];
-  const project = db.projects.find((p) => p.id === env?.projectId);
-  if (!env || !project) throw new Error('no environment');
-  return { project: project.name, env: env.name };
-}
+const target = { org: 'acme', project: 'web', env: 'dev' };
+const ENV_ENDPOINT = '/api/v1/orgs/:org/projects/:project/environments/:env';
 
+/** One guarded deletion: an environment. */
 function Harness() {
   const { guard, dialog } = useReauth();
-  const { project, env } = target();
   return (
     <>
       <button
         type="button"
         onClick={() =>
-          void guard(`删除环境 ${env}`, async () => {
-            await deleteEnvironment({ path: { org: db.org.slug, project, env }, throwOnError: true });
+          void guard('删除环境 dev', async () => {
+            await deleteEnvironment({ path: target, throwOnError: true });
           })
         }
       >
@@ -38,8 +36,9 @@ function Harness() {
   );
 }
 
-function renderHarness(username: string) {
-  localStorage.setItem('envark.mock.session', username);
+function renderHarness(user: User) {
+  session.start(user.username);
+  serveMe(user);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -55,10 +54,19 @@ function renderHarness(username: string) {
   return userEvent.setup();
 }
 
-const userNamed = (name: string) => {
-  const u = db.users.find((x) => x.username === name);
-  if (!u) throw new Error(`no user ${name}`);
-  return u;
+/** The deletion needs a recent verification; once the server has one, it goes through. */
+function serveDeletion() {
+  server.use(
+    http.delete(ENV_ENDPOINT, () => problem(403, 'reauth_required'), { once: true }),
+    http.delete(ENV_ENDPOINT, () => new HttpResponse(null, { status: 204 })),
+  );
+  return recordRequests('delete', ENV_ENDPOINT);
+}
+
+const DELETION = {
+  method: 'DELETE',
+  path: '/api/v1/orgs/acme/projects/web/environments/dev',
+  body: undefined,
 };
 
 afterEach(() => {
@@ -70,29 +78,33 @@ afterEach(() => {
 describe('重新验证身份 with a Passkey', () => {
   it('confirms with a Passkey and runs the deletion again', async () => {
     const key = stubPasskeys();
-    addPasskey(userNamed('alice').id, key.register(), 'MacBook Pro');
-    const { project, env } = target();
-    const user = renderHarness('alice');
+    const id = key.register();
+    const deletions = serveDeletion();
+    server.use(
+      http.post('/api/v1/auth/reauth/passkey/start', () => passkeyPrompt(id)),
+      http.post('/api/v1/auth/reauth', () => new HttpResponse(null, { status: 204 })),
+    );
+    const verifications = recordRequests('post', '/api/v1/auth/reauth');
+    const user = renderHarness(account('alice', { passkey_enabled: true }));
 
     await user.click(await screen.findByRole('button', { name: '删除' }));
     const dialog = await screen.findByRole('dialog', { name: '重新验证身份' });
-    expect(within(dialog).getByText(`距上次验证已超过 10 分钟，删除环境 ${env} 前需重新验证。`)).toBeTruthy();
+    expect(within(dialog).getByText('距上次验证已超过 10 分钟，删除环境 dev 前需重新验证。')).toBeTruthy();
+    expect(deletions).toEqual([DELETION]);
     await user.click(await within(dialog).findByRole('button', { name: '使用 Passkey 验证' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新验证身份' })).toBeNull());
-    expect(
-      db.envs.some(
-        (e) => e.name === env && db.projects.some((p) => p.name === project && p.id === e.projectId),
-      ),
-    ).toBe(false);
     expect(key.get).toHaveBeenCalledTimes(1);
+    expect(verifications.map((r) => r.body)).toEqual([{ passkey: expect.objectContaining({ id }) }]);
+    expect(deletions).toEqual([DELETION, DELETION]);
   });
 
   it('says why a Passkey was not accepted and keeps the dialog open', async () => {
     const key = stubPasskeys();
-    const alice = userNamed('alice');
-    addPasskey(alice.id, key.register(), 'MacBook Pro');
-    const user = renderHarness('alice');
+    const id = key.register();
+    const deletions = serveDeletion();
+    server.use(http.post('/api/v1/auth/reauth/passkey/start', () => passkeyPrompt(id)));
+    const user = renderHarness(account('alice', { passkey_enabled: true }));
 
     await user.click(await screen.findByRole('button', { name: '删除' }));
     const dialog = await screen.findByRole('dialog', { name: '重新验证身份' });
@@ -103,13 +115,17 @@ describe('重新验证身份 with a Passkey', () => {
       'Passkey 验证已取消或超时',
     );
     expect(within(dialog).getByLabelText('密码')).toBeTruthy();
+    expect(deletions).toEqual([DELETION]);
   });
 
   it('offers no Passkey to a user without one', async () => {
     stubPasskeys();
-    const user = renderHarness('alice');
+    serveDeletion();
+    const user = renderHarness(account('alice'));
     await user.click(await screen.findByRole('button', { name: '删除' }));
     const dialog = await screen.findByRole('dialog', { name: '重新验证身份' });
+    // The dialog knows the user by now, and so their ways to confirm.
+    expect(await within(dialog).findByText('alice')).toBeTruthy();
     expect(within(dialog).getByLabelText('密码')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: '使用 Passkey 验证' })).toBeNull();
   });

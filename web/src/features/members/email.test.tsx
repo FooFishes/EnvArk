@@ -1,11 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { MemberDetailOutputBody, MemberSummary } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
 import { recordRequests, validationFailed } from '@/test/requests';
 import { server } from '@/test/setup';
-import { renderMembers, serveMembers } from './testing';
+import { AUTHENTIK, member, renderMembers, serveMember, serveMembers } from './testing';
 
 serveMembers();
 
@@ -13,30 +12,6 @@ const USERS = `/o/${ORG}/members/users`;
 
 const EMAIL_ENDPOINT = '/api/v1/orgs/:org/members/:user/email';
 const BOB_EMAIL = `/api/v1/orgs/${ORG}/members/bob/email`;
-
-/** bob as a user who logs in through an identity provider. */
-const ssoBob: MemberSummary = {
-  id: 'bob-id',
-  username: 'bob',
-  display_name: 'Bob',
-  email: 'bob@acme.example',
-  roles: [{ role: { id: 'member', name: 'member', builtin: true } }],
-  groups: [],
-  mfa: [],
-  login_method: 'sso',
-  idp: { id: 'authentik-id', name: 'Authentik' },
-  disabled: false,
-  shared: false,
-  joined_at: '2026-01-01T00:00:00Z',
-  version: 'v1',
-};
-const ssoDetail: MemberDetailOutputBody = {
-  member: ssoBob,
-  groups: [],
-  policies: [],
-  permissions: {},
-  is_self: false,
-};
 
 /** The email the detail page shows. */
 async function shownEmail() {
@@ -90,8 +65,9 @@ describe('changing the email of a user', () => {
   });
 
   it('keeps an email for a user of an identity provider, and no two waiting with it', async () => {
+    const bob = member('bob', { login_method: 'sso', idp: AUTHENTIK });
+    serveMember('bob', () => bob);
     server.use(
-      http.get('/api/v1/orgs/:org/members/:user', () => HttpResponse.json(ssoDetail)),
       http.put(
         EMAIL_ENDPOINT,
         () =>
@@ -102,7 +78,7 @@ describe('changing the email of a user', () => {
           }),
         { once: true },
       ),
-      http.put(EMAIL_ENDPOINT, () => HttpResponse.json({ ...ssoBob, email: 'bob@acme.com', version: 'v2' })),
+      http.put(EMAIL_ENDPOINT, () => HttpResponse.json({ ...bob, email: 'bob@acme.com', version: 'v2' })),
     );
     const sent = recordRequests('put', EMAIL_ENDPOINT);
     const { user, dialog } = await openChange('bob');
