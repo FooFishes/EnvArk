@@ -12,7 +12,26 @@ const CODE = '/api/v1/me/email/code';
 const done = () => new HttpResponse(null, { status: 204 });
 
 describe('邮箱 in personal settings', () => {
-  it('changes the email with the code mailed to it, after the identity is confirmed', async () => {
+  it('confirms the identity before the dialog opens when the login is not recent', async () => {
+    const bob = account('bob', { reauth_required: true });
+    serveMe(bob);
+    server.use(
+      http.post('/api/v1/auth/reauth', () => {
+        bob.reauth_required = false;
+        return done();
+      }),
+    );
+    const { user } = renderApp('/profile', 'bob');
+    await user.click(await screen.findByRole('button', { name: '修改邮箱' }));
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    expect(screen.queryByRole('dialog', { name: '修改邮箱' })).toBeNull();
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByRole('dialog', { name: '修改邮箱' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新验证身份' })).toBeNull());
+  });
+
+  it('asks again when the login stops being recent while the dialog is open', async () => {
     serveMe(account('bob'));
     server.use(
       http.post(CODE, () => problem(403, 'reauth_required'), { once: true }),

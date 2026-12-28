@@ -3,7 +3,7 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { problem, recordRequests, validationFailed } from '@/test/requests';
+import { recordRequests, validationFailed } from '@/test/requests';
 import { server } from '@/test/setup';
 import { AUTHENTIK, KEYCLOAK, member, orgAdmin, renderMembers, serveMember, serveMembers } from './testing';
 
@@ -91,12 +91,18 @@ describe('resetting a password', () => {
   it('sets the new password after the identity is confirmed', async () => {
     serveMember('bob', () => member('bob'));
     server.use(
-      http.put(PASSWORD, () => problem(403, 'reauth_required'), { once: true }),
+      http.post('/api/v1/auth/reauth', () => new HttpResponse(null, { status: 204 })),
       http.put(PASSWORD, () => HttpResponse.json(member('bob'))),
     );
     const sent = recordRequests('put', PASSWORD);
     const { user } = renderMembers(`${USERS}/bob`);
     await user.click(await screen.findByRole('button', { name: '重设密码' }, slow));
+    // The mock login is not recent: the identity comes before the form.
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    expect(screen.queryByRole('dialog', { name: /重设密码/ })).toBeNull();
+    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+
     const dialog = await screen.findByRole('dialog', { name: /重设密码/ });
     await user.type(within(dialog).getByLabelText('新密码'), 'short');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
@@ -105,16 +111,14 @@ describe('resetting a password', () => {
 
     await user.type(within(dialog).getByLabelText('新密码'), '-but-longer');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
-    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
-    await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
-    await user.click(within(reauth).getByRole('button', { name: '验证' }));
     expect(await screen.findByText('已重设 bob 的密码')).toBeTruthy();
-    const request = {
-      method: 'PUT',
-      path: `/api/v1/orgs/${ORG}/members/bob/password`,
-      body: { password: 'short-but-longer' },
-    };
-    expect(sent).toEqual([request, request]);
+    expect(sent).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/v1/orgs/${ORG}/members/bob/password`,
+        body: { password: 'short-but-longer' },
+      },
+    ]);
   });
 
   it('is not offered on your own page, nor to users who may only view users', async () => {

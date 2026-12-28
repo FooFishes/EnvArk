@@ -69,7 +69,13 @@ func TestIntegrationLoginMethodsSideBySide(t *testing.T) {
 	bobAtA := oidcPerson{Sub: "a-bob", Email: "bob@home.example"}
 
 	bob := env.browser(t, "bob", identityPW)
+	if bob.me().User.NeedsReauth {
+		t.Fatal("a fresh login has to prove the identity again")
+	}
 	env.staleVerification(bob)
+	if !bob.me().User.NeedsReauth {
+		t.Fatal("/me does not tell that the login is no longer recent")
+	}
 	bob.expect(http.StatusForbidden, "reauth_required", "POST", "/me/identities/"+a+"/start", map[string]string{})
 	bob.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
 	bob.expect(http.StatusNotFound, "not_found", "POST", "/me/identities/0193a000-0000-7000-8000-00000000a001/start", map[string]string{})

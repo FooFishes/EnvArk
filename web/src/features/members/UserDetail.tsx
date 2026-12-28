@@ -15,6 +15,7 @@ import {
   revokeRoleMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Grant, MemberSummary, PolicyGrant, RolesOutputBody } from '@/api/gen/types.gen';
+import { useReauth } from '@/features/project/Reauth';
 import { tr, trNode } from '@/i18n';
 import { EMPTY, relativeTime } from '@/lib/format';
 import {
@@ -65,6 +66,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [disabling, setDisabling] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const { verifyFirst, dialog: reauthDialog } = useReauth();
 
   const m = data.member;
   const refresh = () => invalidateMembers(qc);
@@ -131,7 +133,9 @@ export function UserDetail({ org, username }: { org: string; username: string })
                 size="sm"
                 variant="link"
                 aria-label={m.has_password ? tr('重设密码') : tr('设置密码')}
-                onClick={() => setResetting(true)}
+                onClick={() =>
+                  void verifyFirst(tr('重设{user}的密码', { user: m.username }), () => setResetting(true))
+                }
               >
                 {m.has_password ? tr('重设密码') : tr('设置密码')}
               </Button>
@@ -489,6 +493,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
         }
       />
       {canReset && <ResetPasswordDialog org={org} member={m} open={resetting} onOpenChange={setResetting} />}
+      {reauthDialog}
     </div>
   );
 }

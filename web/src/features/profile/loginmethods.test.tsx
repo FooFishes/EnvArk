@@ -119,6 +119,17 @@ describe('登录方式 in personal settings', () => {
     expect(sent.map((r) => r.body)).toEqual([{ new: 'a-new-password' }]);
   });
 
+  it('confirms the identity before a first password is typed', async () => {
+    server.use(http.post(REAUTH, done));
+    const { user } = await open({ has_password: false, totp_enabled: true, reauth_required: true });
+    await user.click(screen.getByRole('button', { name: '设置密码' }));
+    const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
+    expect(screen.queryByRole('dialog', { name: '设置密码' })).toBeNull();
+    await user.type(within(reauth).getByLabelText('验证码'), '123456');
+    await user.click(within(reauth).getByRole('button', { name: '验证' }));
+    expect(await screen.findByRole('dialog', { name: '设置密码' })).toBeTruthy();
+  });
+
   it('removes the password, but not an instance administrator’s', async () => {
     server.use(http.delete(PASSWORD, done));
     const sent = recordRequests('delete', PASSWORD);

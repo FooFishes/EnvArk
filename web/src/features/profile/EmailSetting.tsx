@@ -12,6 +12,7 @@ import {
   removeEmailMutation,
   startEmailChangeMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
+import { freshUser } from '@/features/session/recent';
 import { tr } from '@/i18n';
 import { optionalEmail } from '@/lib/email';
 import { errorMessage, fieldMessage } from '@/lib/errors';
@@ -47,7 +48,8 @@ function useSecondsLeft(until: number): number {
 /**
  * 邮箱 in 个人设置: the address and a pencil that edits it. The new address is
  * saved with the code mailed to it, asked for and typed in the same dialog.
- * The server wants the identity confirmed first; the request then runs again.
+ * The identity is confirmed before the dialog opens, or once more when that is
+ * no longer recent by the time the request is sent.
  */
 export function EmailSetting() {
   const qc = useQueryClient();
@@ -56,7 +58,8 @@ export function EmailSetting() {
   const current = me?.user.email ?? '';
   const unverified = current !== '' && me?.user.email_verified === false;
   const [editing, setEditing] = useState(false);
-  const [reauthing, setReauthing] = useState(false);
+  /** What waits for a verification: the dialog, or the request it sent. */
+  const [reauthing, setReauthing] = useState<'dialog' | 'request'>();
   /** The last code mailed: it is for this address only, and outlives the dialog. */
   const [mailed, setMailed] = useState<{ email: string; at: number }>();
   const [code, setCode] = useState('');
@@ -72,11 +75,11 @@ export function EmailSetting() {
 
   // The server wants a fresh verification first; ask for it, then try again.
   // Other failures show in the form, also after a verification.
-  const onError = (err: unknown) => setReauthing(isReauth(err));
+  const onError = (err: unknown) => setReauthing(isReauth(err) ? 'request' : undefined);
   const start = useMutation({
     ...startEmailChangeMutation(),
     onSuccess: (_, { body }) => {
-      setReauthing(false);
+      setReauthing(undefined);
       setCode('');
       setMailed({ email: body.email, at: Date.now() });
     },
@@ -116,16 +119,19 @@ export function EmailSetting() {
     setCodeProblem(undefined);
   }
 
-  function open() {
+  // Nobody fills in a form to be asked who they are only then.
+  async function open() {
+    const now = await freshUser(qc);
     form.reset({ email: current });
     setCode('');
     reset();
+    setReauthing(now?.reauth_required ? 'dialog' : undefined);
     setEditing(true);
   }
 
   function close() {
     setEditing(false);
-    setReauthing(false);
+    setReauthing(undefined);
     reset();
   }
 
@@ -166,7 +172,7 @@ export function EmailSetting() {
           className={styles.edit}
           icon={unverified ? undefined : <PencilLine size={14} strokeWidth={2} aria-hidden />}
           aria-label={title}
-          onClick={open}
+          onClick={() => void open()}
         >
           {unverified ? tr('验证') : current ? tr('修改') : tr('填写')}
         </Button>
@@ -267,12 +273,16 @@ export function EmailSetting() {
         </div>
       </Dialog>
       <ReauthDialog
-        open={reauthing}
+        open={reauthing !== undefined}
         onOpenChange={(o) => {
           if (!o) close();
         }}
         description={tr('距上次验证已超过 10 分钟，修改邮箱前需重新验证')}
-        onVerified={() => (removing ? remove.mutate({}) : void send())}
+        onVerified={() => {
+          if (reauthing === 'dialog') setReauthing(undefined);
+          else if (removing) remove.mutate({});
+          else void send();
+        }}
       />
     </dd>
   );

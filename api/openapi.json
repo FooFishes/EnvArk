@@ -9636,6 +9636,10 @@
             "description": "At least one Passkey is bound",
             "type": "boolean"
           },
+          "reauth_required": {
+            "description": "Changes that want a recent proof of identity are refused until POST /auth/reauth",
+            "type": "boolean"
+          },
           "totp_enabled": {
             "type": "boolean"
           },
@@ -9654,6 +9658,7 @@
           "passkey_enabled",
           "has_password",
           "current_password_required",
+          "reauth_required",
           "identities"
         ],
         "type": "object"

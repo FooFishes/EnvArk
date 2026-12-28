@@ -206,6 +206,7 @@ type identityMe struct {
 		TOTPEnabled    bool   `json:"totp_enabled"`
 		PasskeyEnabled bool   `json:"passkey_enabled"`
 		HasPassword    bool   `json:"has_password"`
+		NeedsReauth    bool   `json:"reauth_required"`
 		Identities     []struct {
 			ID         string     `json:"id"`
 			Name       string     `json:"name"`

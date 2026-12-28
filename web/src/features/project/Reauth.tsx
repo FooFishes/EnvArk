@@ -1,9 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { getMeOptions, reauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { useLockedOut } from '@/features/session/lockout';
 import { OtherReauthMethods } from '@/features/session/ReauthMethods';
+import { freshUser } from '@/features/session/recent';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { BlurText, Button, CancelButton, Dialog, Field, Input, layout } from '@/ui';
@@ -160,9 +161,14 @@ export function ReauthDialog({ open, onOpenChange, reason, onVerified }: ReauthD
  * Runs an action that may need a recent login. When the server answers
  * reauth_required, the returned dialog asks for the password and then runs
  * the action again.
+ *
+ * A dialog with fields opens through verifyFirst instead, which asks before
+ * anything is filled in; its action still goes through guard, since the login
+ * can stop being recent while the dialog is open.
  */
 export function useReauth(): {
   guard: (reason: string, action: () => Promise<void>) => Promise<boolean>;
+  verifyFirst: (reason: string, open: () => void) => Promise<void>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<{ reason: string; retry: () => Promise<void> } | null>(null);
@@ -178,6 +184,14 @@ export function useReauth(): {
       throw err;
     }
   }, []);
+  const qc = useQueryClient();
+  const verifyFirst = useCallback(
+    async (reason: string, open: () => void) => {
+      if ((await freshUser(qc))?.reauth_required) setPending({ reason, retry: async () => open() });
+      else open();
+    },
+    [qc],
+  );
   const dialog = (
     <ReauthDialog
       open={pending !== null}
@@ -191,5 +205,5 @@ export function useReauth(): {
       }}
     />
   );
-  return { guard, dialog };
+  return { guard, verifyFirst, dialog };
 }

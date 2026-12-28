@@ -565,6 +565,7 @@ type User struct {
 	PasskeyEnabled  bool            `json:"passkey_enabled" doc:"At least one Passkey is bound"`
 	HasPassword     bool            `json:"has_password"`
 	NeedsCurrent    bool            `json:"current_password_required" doc:"A new password takes the current one; not without one, nor right after a login through a mailed link"`
+	NeedsReauth     bool            `json:"reauth_required" doc:"Changes that want a recent proof of identity are refused until POST /auth/reauth"`
 	Language        *string         `json:"language,omitempty" enum:"en,zh-CN" doc:"The language of the console and of mails; absent until one is set"`
 	Identities      []BoundIdentity `json:"identities" doc:"The identity providers the user can log in through"`
 }
@@ -597,7 +598,8 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	out.Body.User = User{
 		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email, EmailVerified: user.EmailVerifiedAt != nil,
 		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, PasskeyEnabled: passkeys > 0,
-		HasPassword: user.PasswordHash != nil, NeedsCurrent: needsCurrentPassword(auth.FromContext(ctx), user), Language: user.Language, Identities: identities,
+		HasPassword: user.PasswordHash != nil, NeedsCurrent: needsCurrentPassword(p, user), NeedsReauth: !p.RecentlyVerified(time.Now(), ReauthWindow),
+		Language: user.Language, Identities: identities,
 	}
 	out.Body.Orgs = make([]OrgRef, 0, len(orgs))
 	for _, o := range orgs {

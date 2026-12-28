@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { changePasswordMutation, getMeQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import type { User } from '@/api/gen/types.gen';
+import { freshUser } from '@/features/session/recent';
 import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
@@ -47,7 +48,8 @@ export function PasswordSetting({ user }: { user: User }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [reauthing, setReauthing] = useState(false);
+  /** What waits for a verification: the dialog, or the change it sent. */
+  const [reauthing, setReauthing] = useState<'dialog' | 'change'>();
   const first = !user.has_password;
   const needsCurrent = user.current_password_required;
   const title = first ? tr('设置密码') : tr('修改密码');
@@ -62,12 +64,20 @@ export function PasswordSetting({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: getMeQueryKey() });
       toast(first ? tr('已设置密码') : tr('已修改密码'));
     },
-    onError: (err) => setReauthing(isReauth(err)),
+    onError: (err) => setReauthing(isReauth(err) ? 'change' : undefined),
   });
+
+  // Nobody fills in a form to be asked who they are only then. Whoever types
+  // the current password proves it with that.
+  async function start() {
+    const now = await freshUser(qc);
+    setReauthing(now?.reauth_required && !now.current_password_required ? 'dialog' : undefined);
+    setOpen(true);
+  }
 
   function close() {
     setOpen(false);
-    setReauthing(false);
+    setReauthing(undefined);
     form.reset();
     change.reset();
   }
@@ -88,7 +98,7 @@ export function PasswordSetting({ user }: { user: User }) {
         size="sm"
         className={first ? styles.bind : undefined}
         aria-label={title}
-        onClick={() => setOpen(true)}
+        onClick={() => void start()}
       >
         {first ? tr('设置') : tr('修改')}
       </Button>
@@ -157,12 +167,12 @@ export function PasswordSetting({ user }: { user: User }) {
         </div>
       </Dialog>
       <ReauthDialog
-        open={reauthing}
+        open={reauthing !== undefined}
         onOpenChange={(o) => {
           if (!o) close();
         }}
         description={tr('距上次验证已超过 10 分钟，修改登录方式前需重新验证')}
-        onVerified={() => void submit()}
+        onVerified={() => (reauthing === 'change' ? void submit() : setReauthing(undefined))}
       />
     </>
   );

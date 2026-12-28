@@ -472,6 +472,7 @@ export const handlers = [
         passkey_enabled: mfaMethods(u).includes('passkey'),
         has_password: Boolean(u.password),
         current_password_required: Boolean(u.password),
+        reauth_required: requireRecentAuth() !== null,
         identities: identitiesOf(u),
         language: u.language,
       },

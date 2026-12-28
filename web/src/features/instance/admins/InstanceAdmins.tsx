@@ -27,11 +27,12 @@ export function InstanceAdmins({ org }: { org: string }) {
   const canEdit = permission(access, 'instance.admins') === 'edit';
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<InstanceAdmin | null>(null);
+  const { verifyFirst, dialog: reauthDialog } = useReauth();
   const active = data.admins.filter((a) => a.can_log_in).length;
   const list = useList(data.admins, (a) => [a.username, a.display_name, a.email]);
 
   const action = canEdit ? (
-    <Button variant="primary" onClick={() => setAdding(true)}>
+    <Button variant="primary" onClick={() => void verifyFirst(tr('添加实例管理员'), () => setAdding(true))}>
       {tr('添加实例管理员')}
     </Button>
   ) : (
@@ -107,6 +108,7 @@ export function InstanceAdmins({ org }: { org: string }) {
         <>
           <AddAdminDialog open={adding} onClose={() => setAdding(false)} />
           <RemoveAdminDialog admin={removing} onClose={() => setRemoving(null)} />
+          {reauthDialog}
         </>
       )}
     </InstanceFrame>

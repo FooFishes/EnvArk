@@ -32,6 +32,7 @@ export function account(username: string, over: Partial<User> = {}): User {
     is_instance_admin: false,
     has_password: true,
     current_password_required: over.has_password ?? true,
+    reauth_required: false,
     identities: [],
     totp_enabled: false,
     passkey_enabled: false,
