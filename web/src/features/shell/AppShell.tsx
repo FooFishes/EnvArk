@@ -45,6 +45,8 @@ interface NavEntry {
   visible: boolean;
   /** Items waiting, such as requests for approval; shown when above zero. */
   count?: number;
+  /** Shows a dot in place of the number. */
+  dot?: boolean;
   /** The count for screen readers. */
   countLabel?: string;
   /** Other pages that belong to the entry, such as 私有 CA under 证书. */
@@ -79,9 +81,13 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
       <CapText>{entry.label}</CapText>
       {Boolean(entry.count) && (
         <>
-          <span className={styles.count} aria-hidden>
-            <Count value={entry.count ?? 0} />
-          </span>
+          {entry.dot ? (
+            <span className={styles.dot} aria-hidden />
+          ) : (
+            <span className={styles.count} aria-hidden>
+              <Count value={entry.count ?? 0} />
+            </span>
+          )}
           <span className="sr-only">{entry.countLabel}</span>
         </>
       )}
@@ -220,6 +226,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       move: 'ring',
       visible: true,
       count: unread,
+      dot: true,
       countLabel: tr('，{count} 条未读', { count: unread }),
     },
     {
@@ -253,6 +260,7 @@ export function AppShell({ org, children }: { org: string; children: ReactNode }
       move: 'press',
       visible: shown.has('approvals'),
       count: approvals?.pending,
+      dot: true,
       countLabel: tr('，{count} 条待审批', { count: approvals?.pending ?? 0 }),
     },
     {

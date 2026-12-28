@@ -236,6 +236,17 @@
   font-weight: 600;
 }
 
+/* Centered where a count of one digit would be. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
 /* Apart, so the highlight of one entry and the hover of the next never touch. */
 .item + .item {
   margin-top: var(--space-2);
