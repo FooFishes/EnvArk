@@ -114,8 +114,9 @@ export function TopBar({ org, title }: TopBarProps) {
         <Menu
           align="end"
           trigger={
-            <button type="button" className={styles.avatar} aria-label={tr('用户菜单')}>
-              {initial}
+            <button type="button" className={styles.user} aria-label={tr('用户菜单')}>
+              {name && <span className={styles.userName}>{name}</span>}
+              <span className={styles.avatar}>{initial}</span>
             </button>
           }
         >

@@ -34,14 +34,15 @@
   flex-direction: column;
   width: var(--size-sidebar);
   height: calc(100vh - 2 * var(--space-8));
-  padding: var(--space-14) var(--space-10);
+  padding: var(--space-10) var(--space-10) var(--space-14);
 }
 
+/* On one line with the top bar beside it. */
 .brand {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  height: 32px;
+  height: 34px;
   padding: 0 var(--space-6);
   margin-bottom: var(--space-10);
   font: var(--text-section);
@@ -237,7 +238,8 @@
   align-items: center;
   gap: var(--space-10);
   min-height: 52px;
-  padding: var(--space-4) var(--space-8) var(--space-10) var(--space-12);
+  /* The user menu ends where the page under it does; bare text at the very edge looks cut off, so the title sits in a little. */
+  padding: var(--space-8) 0 var(--space-6) var(--space-8);
 }
 
 .crumb {
@@ -335,7 +337,7 @@
 }
 
 .search:active,
-.avatar:active {
+.user:active {
   scale: 0.97;
 }
 
@@ -348,30 +350,54 @@
   font: var(--text-count);
 }
 
+/* The user menu: the name in a pill as tall as the search; the avatar is its right end. */
+.user {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--island);
+  font: var(--text-ui);
+  transition:
+    scale var(--spring-snappy),
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.user:is(:hover, [data-popup-open]) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.user:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 .avatar {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
+  width: 34px;
+  height: 34px;
+  /* Thickens the pill's edge around the avatar, where the dark fill would swallow it; opaque, so no white shows. */
+  border: 1px solid color-mix(in srgb, var(--ink) 7%, var(--ground));
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent) padding-box;
   color: var(--on-accent);
   font: 600 13px / 1 var(--font-sans);
-  transition:
-    scale var(--spring-snappy),
-    box-shadow var(--duration-fast) var(--ease-out);
 }
 
-.avatar:is(:hover, [data-popup-open]) {
-  box-shadow:
-    0 0 0 2px var(--ground, var(--surface)),
-    0 0 0 4px var(--accent-line);
-}
-
-.avatar:focus-visible {
-  box-shadow: var(--focus-ring);
+.userName {
+  max-width: 140px;
+  padding: 0 var(--space-8) 0 var(--space-14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .content {
@@ -484,6 +510,10 @@
 
   .topbar > .sep {
     display: none;
+  }
+
+  .userName {
+    max-width: 96px;
   }
 
   .title {
