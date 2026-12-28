@@ -56,6 +56,11 @@
     color var(--duration-instant) var(--ease-out);
 }
 
+/* Items take the focus from the pointer too; the highlight shows it, without a ring. */
+.item:focus-visible {
+  box-shadow: none;
+}
+
 /* One highlight moves along with the pointer or the arrow keys; lib/highlight.ts says where to. */
 .popup::before {
   content: "";
