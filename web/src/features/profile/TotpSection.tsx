@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { type FormEvent, useId, useState } from 'react';
 import { ApiError } from '@/api/client';
@@ -12,7 +13,6 @@ import {
 import type { StartTotpOutputBody } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { errorMessage, fieldMessage } from '@/lib/errors';
-import { EMPTY } from '@/lib/format';
 import {
   Button,
   CancelButton,
@@ -23,9 +23,10 @@ import {
   Field,
   Input,
   layout,
+  Reveal,
   useToast,
 } from '@/ui';
-import { usePasskeyRows } from './PasskeyRows';
+import { usePasskeys } from './Passkeys';
 import styles from './Profile.module.css';
 import { ReauthDialog } from './ReauthDialog';
 
@@ -42,7 +43,7 @@ export function TotpSection() {
   const [removing, setRemoving] = useState(false);
   const [reauthing, setReauthing] = useState(false);
   const refreshMe = () => qc.invalidateQueries({ queryKey: getMeQueryKey() });
-  const passkeys = usePasskeyRows();
+  const passkeys = usePasskeys();
 
   const start = useMutation({ ...startTotpMutation(), onSuccess: (data) => setSetup(data) });
   const disable = useMutation({
@@ -67,59 +68,35 @@ export function TotpSection() {
   });
 
   return (
-    <section className={styles.mfa} aria-labelledby={headingId}>
+    <section className={styles.section} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.sectionTitle}>
         {tr('两步验证')}
       </h2>
-      <div className={layout.scroll}>
-        <table className={layout.table}>
-          <thead>
-            <tr>
-              <th scope="col" className={styles.colMethod}>
-                {tr('方式')}
-              </th>
-              <th scope="col" className={styles.colState}>
-                {tr('绑定时间')}
-              </th>
-              <th scope="col" className={styles.colAction}>
-                <span className="sr-only">{tr('操作')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {passkeys.rows}
-            <tr>
-              <th scope="row" className={styles.method}>
-                TOTP
-                <span className={styles.methodMeta}>{tr('验证器应用')}</span>
-              </th>
-              <td className={enabled ? undefined : layout.muted}>{enabled ? tr('已绑定') : EMPTY}</td>
-              <td className={styles.actionCell}>
-                {enabled ? (
-                  <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
-                    {tr('解绑')}
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    pending={start.isPending}
-                    onClick={() => start.mutate({})}
-                  >
-                    {tr('绑定')}
-                  </Button>
-                )}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <ul className={styles.tiles}>
+        <li className={styles.tile}>
+          <ShieldCheck size={18} strokeWidth={1.8} className={styles.tileIcon} aria-hidden />
+          <div className={styles.tileText}>
+            <span className={styles.tileName}>TOTP</span>
+            <span className={styles.tileMeta}>{enabled ? tr('已绑定') : tr('验证器应用')}</span>
+          </div>
+          {enabled ? (
+            <Button size="sm" variant="dangerText" onClick={() => setRemoving(true)}>
+              {tr('解绑')}
+            </Button>
+          ) : (
+            <Button size="sm" variant="primary" pending={start.isPending} onClick={() => start.mutate({})}>
+              {tr('绑定')}
+            </Button>
+          )}
+        </li>
+        {passkeys.tiles}
+      </ul>
       {start.error && (
         <p role="alert" className={layout.errorText}>
           {errorMessage(start.error)}
         </p>
       )}
-      {passkeys.footer}
+      {passkeys.dialogs}
       <TotpSetupDialog
         setup={setup}
         onClose={() => setSetup(null)}
@@ -170,11 +147,13 @@ function TotpSetupDialog({
 }) {
   const [code, setCode] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [manual, setManual] = useState(false);
   const confirm = useMutation({
     ...confirmTotpMutation(),
     onSuccess: () => {
       setCode('');
       setSubmitted(false);
+      setManual(false);
       onDone();
     },
   });
@@ -182,6 +161,7 @@ function TotpSetupDialog({
   const close = () => {
     setCode('');
     setSubmitted(false);
+    setManual(false);
     confirm.reset();
     onClose();
   };
@@ -204,7 +184,7 @@ function TotpSetupDialog({
       open={setup !== null}
       onOpenChange={(o) => !o && close()}
       title={tr('绑定 TOTP')}
-      width={480}
+      width={360}
       onSubmit={submit}
       actions={
         <>
@@ -220,7 +200,7 @@ function TotpSetupDialog({
           <div className={styles.qr}>
             <QRCodeSVG
               value={setup.uri}
-              size={168}
+              size={184}
               level="M"
               marginSize={0}
               fgColor="currentColor"
@@ -228,23 +208,7 @@ function TotpSetupDialog({
               title={tr('TOTP 二维码')}
             />
           </div>
-          <dl className={styles.secretRows}>
-            <div className={styles.secretRow}>
-              <dt>{tr('密钥||totp')}</dt>
-              <dd>
-                <code className={styles.secret}>{groupSecret(setup.secret)}</code>
-                <CopyButton size="sm" aria-label={tr('复制密钥')} onCopy={() => copyText(setup.secret)} />
-              </dd>
-            </div>
-            <div className={styles.secretRow}>
-              <dt>{tr('链接')}</dt>
-              <dd>
-                <code className={styles.uri}>{setup.uri}</code>
-                <CopyButton size="sm" aria-label={tr('复制链接')} onCopy={() => copyText(setup.uri)} />
-              </dd>
-            </div>
-          </dl>
-          <Field label={tr('验证码')} hint={tr('6 位数字')} error={codeError}>
+          <Field label={tr('验证码')} error={codeError}>
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
@@ -254,6 +218,7 @@ function TotpSetupDialog({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
+                placeholder={tr('6 位数字')}
                 className={styles.code}
                 aria-describedby={describedBy}
                 invalid={invalid}
@@ -265,6 +230,36 @@ function TotpSetupDialog({
               />
             )}
           </Field>
+          <div className={styles.manual}>
+            <button
+              type="button"
+              className={styles.manualToggle}
+              aria-expanded={manual}
+              onClick={() => setManual(!manual)}
+            >
+              {tr('手动输入密钥')}
+              <ChevronDown size={15} strokeWidth={2.2} aria-hidden />
+            </button>
+            <Reveal show={manual}>
+              <div className={styles.manualBody}>
+                <code className={styles.secret}>{groupSecret(setup.secret)}</code>
+                <div className={styles.copies}>
+                  <CopyButton
+                    size="sm"
+                    variant="secondary"
+                    label={tr('复制密钥')}
+                    onCopy={() => copyText(setup.secret)}
+                  />
+                  <CopyButton
+                    size="sm"
+                    variant="secondary"
+                    label={tr('复制链接')}
+                    onCopy={() => copyText(setup.uri)}
+                  />
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       )}
     </Dialog>

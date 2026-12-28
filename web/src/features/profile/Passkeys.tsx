@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
@@ -25,7 +25,7 @@ const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reau
  * The Passkeys of the 两步验证 table: one row each, 添加 Passkey under the
  * table, and the dialogs to add and remove one.
  */
-export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
+export function usePasskeys(): { tiles: ReactNode; dialogs: ReactNode } {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: providers } = useQuery(listLoginProvidersOptions());
@@ -63,42 +63,43 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
     },
   });
 
-  if (!supported) return { rows: null, footer: null };
+  if (!supported) return { tiles: null, dialogs: null };
 
-  const rows = passkeys.map((p) => (
-    <tr key={p.id}>
-      <th scope="row" className={styles.method}>
-        Passkey
-        <span className={styles.methodMeta}>{p.name}</span>
-      </th>
-      <td>
-        <time dateTime={p.created_at} title={dateTime(p.created_at)}>
-          {relativeTime(p.created_at)}
-        </time>
-      </td>
-      <td className={styles.actionCell}>
-        <Button
-          size="sm"
-          variant="dangerText"
-          aria-label={tr('解绑 Passkey {name}', { name: p.name })}
-          onClick={() => setRemoving(p)}
-        >
-          {tr('解绑')}
-        </Button>
-      </td>
-    </tr>
-  ));
-
-  const footer = (
+  const tiles = (
     <>
-      <Button
-        variant="secondary"
-        className={styles.addPasskey}
-        icon={<KeyRound size={15} strokeWidth={2.2} aria-hidden />}
-        onClick={() => setAdding(true)}
-      >
-        {tr('添加 Passkey')}
-      </Button>
+      {passkeys.map((p) => (
+        <li key={p.id} className={styles.tile}>
+          <KeyRound size={18} strokeWidth={1.8} className={styles.tileIcon} aria-hidden />
+          <div className={styles.tileText}>
+            <span className={styles.tileName}>{p.name}</span>
+            <span className={styles.tileMeta}>
+              Passkey
+              <time dateTime={p.created_at} title={dateTime(p.created_at)}>
+                {relativeTime(p.created_at)}
+              </time>
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="dangerText"
+            aria-label={tr('解绑 Passkey {name}', { name: p.name })}
+            onClick={() => setRemoving(p)}
+          >
+            {tr('解绑')}
+          </Button>
+        </li>
+      ))}
+      <li className={styles.addTile}>
+        <button type="button" className={styles.add} onClick={() => setAdding(true)}>
+          <Plus size={16} strokeWidth={2} aria-hidden />
+          {tr('添加 Passkey')}
+        </button>
+      </li>
+    </>
+  );
+
+  const dialogs = (
+    <>
       <AddPasskeyDialog
         open={adding}
         onClose={() => setAdding(false)}
@@ -139,7 +140,7 @@ export function usePasskeyRows(): { rows: ReactNode; footer: ReactNode } {
       />
     </>
   );
-  return { rows, footer };
+  return { tiles, dialogs };
 }
 
 /** Names the new Passkey, then lets the browser create it. */
@@ -227,7 +228,6 @@ function AddPasskeyDialog({
             />
           )}
         </Field>
-        <p className={styles.reauthText}>{tr('点击添加后，按浏览器的提示创建 Passkey。')}</p>
       </div>
     </Dialog>
   );

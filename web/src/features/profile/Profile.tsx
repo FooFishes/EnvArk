@@ -6,11 +6,11 @@ import { tr } from '@/i18n';
 import { layout, Tag } from '@/ui';
 import { CliLogins } from './CliLogins';
 import { EmailSetting } from './EmailSetting';
-import { PasswordForm } from './PasswordForm';
+import { LoginMethod } from './LoginMethod';
 import styles from './Profile.module.css';
 import { TotpSection } from './TotpSection';
 
-/** 个人设置: the account, its password and its second factor. */
+/** 个人设置: who the user is on the left, how they log in on the right. */
 export function Profile() {
   const { data: me } = useSuspenseQuery(getMeOptions());
   const { data: meta } = useQuery(getMetaOptions());
@@ -23,34 +23,33 @@ export function Profile() {
         <span className={styles.avatar} aria-hidden>
           {name.slice(0, 1).toUpperCase()}
         </span>
-        <span className={styles.whoName}>{name}</span>
-        {user.is_instance_admin && <Tag variant="weak">{tr('实例管理员')}</Tag>}
-      </div>
-      <dl className={styles.account}>
-        {user.display_name && (
-          <div className={styles.accountRow}>
-            <dt>{tr('用户名')}</dt>
-            <dd className={layout.mono}>{user.username}</dd>
+        <div className={styles.names}>
+          <div className={styles.nameLine}>
+            <h2 className={styles.name}>{name}</h2>
+            {user.is_instance_admin && <Tag variant="weak">{tr('实例管理员')}</Tag>}
           </div>
-        )}
-        <div className={styles.accountRow}>
-          <dt>{tr('邮箱')}</dt>
-          <EmailSetting />
+          {user.display_name && <span className={styles.username}>{`@${user.username}`}</span>}
         </div>
-        <div className={styles.accountRow}>
-          <dt>
-            <label htmlFor="profile-language">{tr('语言')}</label>
-          </dt>
-          <dd>
-            <LanguageSelect id="profile-language" />
-          </dd>
-        </div>
-      </dl>
-      <div className={styles.columns}>
-        {user.has_password && <PasswordForm />}
-        <TotpSection />
+        <dl className={styles.facts}>
+          <div className={styles.fact}>
+            <dt>{tr('邮箱')}</dt>
+            <EmailSetting />
+          </div>
+          <div className={styles.fact}>
+            <dt>
+              <label htmlFor="profile-language">{tr('语言')}</label>
+            </dt>
+            <dd>
+              <LanguageSelect id="profile-language" />
+            </dd>
+          </div>
+        </dl>
       </div>
-      {hasCapability(meta, 'cli') && <CliLogins />}
+      <div className={styles.access}>
+        <LoginMethod user={user} />
+        <TotpSection />
+        {hasCapability(meta, 'cli') && <CliLogins />}
+      </div>
     </section>
   );
 }

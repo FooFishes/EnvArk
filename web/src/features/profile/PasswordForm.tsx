@@ -1,13 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { changePasswordMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
-import { Button, Field, Input, layout, useToast } from '@/ui';
+import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import styles from './Profile.module.css';
 
 const MIN_LENGTH = 10;
@@ -33,10 +33,10 @@ function serverFieldError(err: unknown, location: string): string | undefined {
   return fieldMessage(err, location);
 }
 
-/** 修改密码: current, new (at least 10 characters) and a confirmation. */
-export function PasswordForm() {
-  const headingId = useId();
+/** The 修改密码 button and its dialog: current, new (at least 10 characters) and a confirmation. */
+export function ChangePassword() {
   const toast = useToast();
+  const [open, setOpen] = useState(false);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { current: '', next: '', confirm: '' },
@@ -44,10 +44,16 @@ export function PasswordForm() {
   const change = useMutation({
     ...changePasswordMutation(),
     onSuccess: () => {
-      form.reset();
+      close();
       toast(tr('已修改密码'));
     },
   });
+
+  function close() {
+    setOpen(false);
+    form.reset();
+    change.reset();
+  }
 
   const err = change.error;
   const errors = form.formState.errors;
@@ -58,61 +64,72 @@ export function PasswordForm() {
   const submit = form.handleSubmit((v) => change.mutate({ body: { current: v.current, new: v.next } }));
 
   return (
-    <section className={styles.password} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.sectionTitle}>
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
         {tr('修改密码')}
-      </h2>
-      <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
-        {formError && (
-          <p role="alert" className={layout.errorText}>
-            {formError}
-          </p>
-        )}
-        <Field label={tr('当前密码')} error={currentError}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              type="password"
-              size="lg"
-              autoComplete="current-password"
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('current', { onChange: () => change.reset() })}
-            />
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => (o ? setOpen(true) : close())}
+        title={tr('修改密码')}
+        width={420}
+        onSubmit={() => void submit()}
+        actions={
+          <>
+            <CancelButton onClick={close} />
+            <Button type="submit" variant="primary" size="lg" pending={change.isPending}>
+              {tr('保存')}
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.form}>
+          {formError && (
+            <p role="alert" className={layout.errorText}>
+              {formError}
+            </p>
           )}
-        </Field>
-        <Field label={tr('新密码')} hint={tr('至少 {min} 位', { min: MIN_LENGTH })} error={nextError}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              type="password"
-              size="lg"
-              autoComplete="new-password"
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('next', { onChange: () => change.reset() })}
-            />
-          )}
-        </Field>
-        <Field label={tr('确认新密码')} error={errors.confirm?.message}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              type="password"
-              size="lg"
-              autoComplete="new-password"
-              aria-describedby={describedBy}
-              invalid={invalid}
-              {...form.register('confirm')}
-            />
-          )}
-        </Field>
-        <div>
-          <Button type="submit" variant="primary" size="lg" pending={change.isPending}>
-            {tr('保存')}
-          </Button>
+          <Field label={tr('当前密码')} error={currentError}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                type="password"
+                size="lg"
+                autoComplete="current-password"
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('current', { onChange: () => change.reset() })}
+              />
+            )}
+          </Field>
+          <Field label={tr('新密码')} hint={tr('至少 {min} 位', { min: MIN_LENGTH })} error={nextError}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                type="password"
+                size="lg"
+                autoComplete="new-password"
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('next', { onChange: () => change.reset() })}
+              />
+            )}
+          </Field>
+          <Field label={tr('确认新密码')} error={errors.confirm?.message}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                type="password"
+                size="lg"
+                autoComplete="new-password"
+                aria-describedby={describedBy}
+                invalid={invalid}
+                {...form.register('confirm')}
+              />
+            )}
+          </Field>
         </div>
-      </form>
-    </section>
+      </Dialog>
+    </>
   );
 }

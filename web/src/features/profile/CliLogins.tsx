@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Laptop } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import {
   listCliLoginsOptions,
@@ -38,60 +39,37 @@ export function CliLogins() {
   }
 
   return (
-    <section className={styles.devices} aria-labelledby={headingId}>
+    <section className={styles.section} aria-labelledby={headingId}>
       <div className={styles.sectionHead}>
         <h2 id={headingId} className={styles.sectionTitle}>
           {tr('命令行登录')}
         </h2>
-        <p className={styles.sectionHint}>{tr('通过 envark login 登录的设备')}</p>
+        <span className={styles.tileMeta}>{tr('通过 envark login 登录的设备')}</span>
       </div>
-      <div className={layout.scroll}>
-        <table className={layout.table}>
-          <thead>
-            <tr>
-              <th scope="col" className={styles.colDevice}>
-                {tr('设备')}
-              </th>
-              <th scope="col" className={styles.colTime}>
-                {tr('登录时间')}
-              </th>
-              <th scope="col" className={styles.colTime}>
-                {tr('最近使用')}
-              </th>
-              <th scope="col" className={styles.colAction}>
-                <span className="sr-only">{tr('操作')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {logins.map((d) => (
-              <tr key={d.id}>
-                <th scope="row" className={`${styles.method} ${layout.mono}`} title={d.name}>
-                  {d.name}
-                </th>
-                <td>{dateTime(d.created_at)}</td>
-                <td>
+      {placeholder && <p className={layout.muted}>{placeholder}</p>}
+      <ul className={styles.tiles}>
+        {logins.map((d) => (
+          <li key={d.id} className={styles.tile}>
+            <Laptop size={18} strokeWidth={1.8} className={styles.tileIcon} aria-hidden />
+            <div className={styles.tileText}>
+              <span className={styles.tileName} title={d.name}>
+                {d.name}
+              </span>
+              <span className={styles.tileMeta}>
+                <span>
+                  {tr('最近使用于')}{' '}
                   <time dateTime={d.last_used_at} title={dateTime(d.last_used_at)}>
                     {relativeTime(d.last_used_at)}
                   </time>
-                </td>
-                <td className={styles.actionCell}>
-                  <Button size="sm" variant="dangerText" onClick={() => setRevoking(d)}>
-                    {tr('吊销')}
-                  </Button>
-                </td>
-              </tr>
-            ))}
-            {placeholder && (
-              <tr>
-                <td colSpan={4} className={layout.muted}>
-                  {placeholder}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+                </span>
+              </span>
+            </div>
+            <Button size="sm" variant="dangerText" onClick={() => setRevoking(d)}>
+              {tr('吊销')}
+            </Button>
+          </li>
+        ))}
+      </ul>
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => {

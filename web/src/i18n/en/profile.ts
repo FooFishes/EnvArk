@@ -2,7 +2,6 @@
 export const profile = {
   已吊销命令行登录: 'Command-line login revoked',
   '通过 envark login 登录的设备': 'Devices logged in with envark login',
-  登录时间: 'Logged in',
   '吊销 {name} 的命令行登录？': 'Revoke the command-line login of {name}?',
   '吊销后该设备上的 envark 立即无法读取密钥，需重新执行 envark login':
     'envark on the device can no longer read secrets until envark login is run again',
@@ -21,8 +20,6 @@ export const profile = {
   '距上次验证已超过 10 分钟，解绑 Passkey {name} 前需重新验证':
     'It has been more than 10 minutes since you last verified. Verify again to remove passkey {name}',
   '用于区分多个 Passkey，如 MacBook Pro': 'Helps you tell your passkeys apart, such as MacBook Pro',
-  '点击添加后，按浏览器的提示创建 Passkey。':
-    'Click Add, then follow the browser’s prompts to create the passkey.',
   当前密码不能为空: 'Enter your current password',
   两次输入的密码不一致: 'The passwords don’t match',
   当前密码不正确: 'Your current password is incorrect',
@@ -32,8 +29,6 @@ export const profile = {
   新密码: 'New password',
   确认新密码: 'Confirm new password',
   '已解绑 TOTP': 'TOTP removed',
-  方式: 'Method',
-  绑定时间: 'Added',
   验证器应用: 'Authenticator app',
   已绑定: 'Added',
   绑定: 'Set up',
@@ -45,8 +40,8 @@ export const profile = {
   '仅限 6 位数字': 'Enter the 6 digits',
   '绑定 TOTP': 'Set up TOTP',
   'TOTP 二维码': 'TOTP QR code',
-  '密钥||totp': 'Secret key',
+  最近使用于: 'Last used',
+  手动输入密钥: 'Enter the key manually',
   复制密钥: 'Copy secret key',
-  链接: 'Link',
   复制链接: 'Copy link',
 } as const;

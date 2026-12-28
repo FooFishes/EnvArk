@@ -1,51 +1,81 @@
+/* One surface in two parts: the user, and how they log in. */
 .island {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  gap: var(--space-20);
-  padding: var(--space-20) 24px;
+  grid-template-columns: 296px minmax(0, 1fr);
 }
 
 .who {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-12);
+  padding: 32px var(--space-28);
+  border-right: 1px solid var(--line);
 }
 
 .avatar {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  font: var(--text-section);
+  font: 600 28px / 1 var(--font-sans);
 }
 
-.whoName {
-  font: var(--text-section);
+.names {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
-.account {
+/* A tag that does not fit beside the name goes below it, whole. */
+.nameLine {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-8) var(--space-20);
-  max-width: 440px;
+  gap: var(--space-4) var(--space-8);
 }
 
-.accountRow {
-  display: contents;
+.nameLine > :not(.name) {
+  flex: none;
+  white-space: nowrap;
 }
 
-.accountRow dt {
+.name {
+  font: var(--text-page);
+  letter-spacing: -0.02em;
+}
+
+.username {
   color: var(--ink-3);
-  font: var(--text-ui);
-  font-weight: 400;
+  font: var(--text-body);
 }
 
-.accountRow dd {
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  width: 100%;
+  margin-top: var(--space-16);
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.fact dt {
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.fact dd {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -53,102 +83,130 @@
 .withAction {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-8);
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
 }
 
-.columns {
+/* At the right edge of the column, where its text ends rather than its padding. */
+.edit {
+  margin-right: calc(-1 * var(--space-10));
+  margin-left: auto;
+}
+
+.access {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  min-width: 0;
+  padding: 32px var(--space-28);
+  container-type: inline-size;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.sectionHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 32px;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-10);
 }
 
 .sectionTitle {
   font: var(--text-section);
 }
 
-.password {
+.tiles {
+  display: grid;
+  /* Always halves, so the rows of every section end at the same edge however wide the screen is. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
   display: flex;
-  flex: 1 1 360px;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  min-height: 68px;
+  padding: var(--space-12) var(--space-14) var(--space-12) var(--space-16);
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+}
+
+.tileIcon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* A logo is smaller than an icon; it takes an icon's width, so the names line up. */
+.tileLogo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  color: var(--ink-2);
+}
+
+.tileText {
+  display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: var(--space-14);
-  max-width: 440px;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tileName {
+  overflow: hidden;
+  font: var(--text-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tileMeta {
+  display: flex;
+  gap: var(--space-8);
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.addTile {
+  display: grid;
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  min-height: 68px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.add:hover {
+  background: var(--row-hover);
+  color: var(--ink);
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
-}
-
-.mfa {
-  display: flex;
-  flex: 1 1 360px;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-10);
-  max-width: 520px;
-}
-
-.devices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  max-width: 720px;
-}
-
-.sectionHead {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.sectionHint {
-  color: var(--ink-3);
-  font: var(--text-caption);
-}
-
-.colDevice {
-  width: 34%;
-}
-
-.colTime {
-  width: 25%;
-}
-
-.devices .colAction {
-  width: 16%;
-}
-
-.colMethod {
-  width: 46%;
-}
-
-.colState {
-  width: 30%;
-}
-
-.colAction {
-  width: 24%;
-}
-
-.method {
-  font-weight: 500;
-}
-
-.methodMeta {
-  margin-left: var(--space-8);
-  color: var(--ink-3);
-  font: var(--text-caption);
-}
-
-.actionCell {
-  text-align: right;
-}
-
-.addPasskey {
-  align-self: flex-start;
 }
 
 .setup {
@@ -159,62 +217,68 @@
 
 .qr {
   align-self: center;
-  padding: var(--space-12);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  padding: var(--space-4) 0;
   color: var(--ink);
   line-height: 0;
 }
 
-.secretRows {
+/* For an app that cannot scan; closed until asked for. */
+.manual {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.manualToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  cursor: pointer;
+}
+
+.manualToggle:hover {
+  color: var(--ink);
+}
+
+.manualToggle > svg {
+  transition: rotate var(--spring-snappy);
+}
+
+.manualToggle[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+.manualBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
-  padding: var(--space-12) var(--space-14);
-  border-radius: var(--radius-lg);
-  background: var(--fill);
-}
-
-.secretRow {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-10);
-}
-
-.secretRow dt {
-  color: var(--ink-3);
-  font: var(--text-caption);
-  line-height: 28px;
-}
-
-.secretRow dd {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-6);
-  min-width: 0;
+  padding: var(--space-4) var(--space-12) var(--space-12);
 }
 
 .secret {
-  flex: 1;
-  font: var(--text-key-lg);
-  line-height: 28px;
+  font: var(--text-key);
   letter-spacing: 0.04em;
 }
 
-.uri {
-  flex: 1;
-  min-width: 0;
-  padding-top: var(--space-4);
-  color: var(--ink-2);
-  font: var(--text-count);
-  overflow-wrap: anywhere;
+.copies {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
 }
 
 .code {
-  max-width: 160px;
   letter-spacing: 0.2em;
+}
+
+.code::placeholder {
+  letter-spacing: normal;
 }
 
 .reauth {
@@ -252,13 +316,26 @@
   font: var(--text-caption);
 }
 
-/* Few short columns: they fit a phone, or nearly. */
-@media (width < 1024px) {
-  .mfa table {
-    min-width: 400px;
+@container (width < 530px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 860px) {
+  .island {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
 
-  .devices table {
-    min-width: 600px;
+  .who {
+    padding: var(--space-20) var(--space-16);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .access {
+    gap: var(--space-28);
+    padding: var(--space-20) var(--space-16);
   }
 }

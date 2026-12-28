@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -20,7 +21,7 @@ type Values = z.input<typeof schema>;
 const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reauth_required';
 
 /**
- * 邮箱 in 个人设置: the address, with 填写 or 修改. The server wants the
+ * 邮箱 in 个人设置: the address and a pencil that edits it. The server wants the
  * identity confirmed first; the change then runs again. Users of an identity
  * provider see the address only.
  */
@@ -72,7 +73,13 @@ export function EmailSetting() {
     <dd className={styles.withAction}>
       <span className={current ? undefined : layout.muted}>{current || EMPTY}</span>
       {canEdit && (
-        <Button size="sm" variant="link" aria-label={title} onClick={open}>
+        <Button
+          size="sm"
+          className={styles.edit}
+          icon={<PencilLine size={14} strokeWidth={2} aria-hidden />}
+          aria-label={title}
+          onClick={open}
+        >
           {current ? tr('修改') : tr('填写')}
         </Button>
       )}
