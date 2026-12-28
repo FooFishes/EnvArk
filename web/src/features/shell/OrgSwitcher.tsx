@@ -40,8 +40,6 @@ export function OrgSwitcher({ org }: { org?: string }) {
           >
             {org ? <OrgTile name={name} /> : <UserTile name={name} />}
             <span className={styles.switcherName}>{name}</span>
-            {/* On the user's own pages the menu entry shows the number. */}
-            {org && invited > 0 && <span className={styles.invited} aria-hidden />}
             <ChevronsUpDown size={14} strokeWidth={2} aria-hidden />
           </button>
         }
