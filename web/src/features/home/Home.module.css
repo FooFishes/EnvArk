@@ -2,7 +2,43 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: var(--space-14);
   padding: var(--space-16);
+  container-type: inline-size;
+}
+
+.content,
+.main,
+.orgs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  min-width: 0;
+}
+
+/* No invitation and nothing that waits: no gap above the list. */
+.main:empty {
+  display: none;
+}
+
+/* Wide enough for the quiet organizations to stand beside those where something waits. */
+@container (width >= 1080px) {
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+}
+
+@container (width >= 1400px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 480px;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* One frame around everything of an organization, or around the list of the quiet ones. */
@@ -18,9 +54,40 @@
   padding: var(--space-6);
 }
 
-.org + *,
-.invitations + * {
-  margin-top: var(--space-14);
+/* A hairline between the quiet ones that fades out before it reaches either side. */
+.lines > * + * {
+  position: relative;
+}
+
+.lines > * + *::before {
+  position: absolute;
+  top: 0;
+  right: var(--space-10);
+  left: var(--space-10);
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line) 20%, var(--line) 80%, transparent);
+  content: "";
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+/* The hovered line has a surface of its own. */
+.lines > *:hover::before,
+.lines > *:hover + *::before {
+  opacity: 0;
+}
+
+/* Nothing waits anywhere: the list has the whole width, too much for one column of short lines. */
+@container (width >= 1080px) {
+  .alone {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-14);
+  }
+
+  .alone > :nth-child(2)::before {
+    content: none;
+  }
 }
 
 /* The whole line opens the organization. */
@@ -99,6 +166,7 @@
 
 .columns {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   /* From one side of the frame to the other. */
   margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
@@ -110,14 +178,13 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-14) var(--space-6) var(--space-8);
+  padding: var(--space-6);
 }
 
 .column + .column {
   border-left: 1px solid var(--line);
 }
 
-.column > h3,
 .none {
   padding: 0 var(--space-10);
 }
@@ -182,16 +249,36 @@
   font: var(--text-caption);
 }
 
-.more {
-  align-self: flex-start;
-  padding: var(--space-4) var(--space-10);
-  border-radius: var(--radius-md);
-  color: var(--ink-2);
-  font: var(--text-ui);
+/* As far in as the rows below; a link reaches out again, so that its hover has their width. */
+.columnHead {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-10);
 }
 
-.more:hover {
-  background: var(--fill);
+.all {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 36px;
+  margin: 0 calc(-1 * var(--space-10));
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-lg);
+}
+
+.more {
+  color: var(--ink-2);
+  font: var(--text-caption);
+}
+
+.all:hover {
+  background: var(--row-hover);
+}
+
+.all:hover .more {
   color: var(--ink);
 }
 

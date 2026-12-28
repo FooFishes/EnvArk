@@ -5,8 +5,9 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: var(--on-ink);
+  /* A tint, so that it shows on every surface and leaves the weight to the name beside it. */
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink-2);
   font: 700 12px / 1 var(--font-sans);
 }
 

@@ -52,27 +52,42 @@ export function HomePage() {
 
   return (
     <section className={`${layout.island} ${styles.page}`} aria-label={tr('总览')} data-surface>
-      <Invitations />
       {me.orgs.length === 0 ? (
-        <EmptyState
-          icon={<Building2 size={22} strokeWidth={1.8} />}
-          title={tr('暂无组织')}
-          text={create || invited ? undefined : tr('收到组织的邀请邮件后，打开其中的链接即可加入')}
-          action={
-            create && (
-              <Button variant="primary" size="lg" onClick={() => setCreating(true)}>
-                {tr('新建组织')}
-              </Button>
-            )
-          }
-        />
-      ) : (
         <>
-          {full.map((o) => (
-            <OrgSection key={o.slug} org={o} onStatus={report} />
-          ))}
+          <Invitations />
+          <EmptyState
+            icon={<Building2 size={22} strokeWidth={1.8} />}
+            title={tr('暂无组织')}
+            text={create || invited ? undefined : tr('收到组织的邀请邮件后，打开其中的链接即可加入')}
+            action={
+              create && (
+                <Button variant="primary" size="lg" onClick={() => setCreating(true)}>
+                  {tr('新建组织')}
+                </Button>
+              )
+            }
+          />
+        </>
+      ) : (
+        <div className={clsx(styles.content, full.length > 0 && quiet.length > 0 && styles.split)}>
+          <div className={styles.main}>
+            <Invitations />
+            {full.length > 0 && (
+              <div className={clsx(styles.orgs, few && full.length === 2 && styles.pair)}>
+                {full.map((o) => (
+                  <OrgSection key={o.slug} org={o} onStatus={report} />
+                ))}
+              </div>
+            )}
+          </div>
           {(quiet.length > 0 || create) && (
-            <div className={clsx(styles.lines, quiet.length > 0 && styles.box)}>
+            <div
+              className={clsx(
+                styles.lines,
+                quiet.length > 0 && styles.box,
+                quiet.length > 0 && full.length === 0 && styles.alone,
+              )}
+            >
               {quiet.map((o) => (
                 <OrgSection key={o.slug} org={o} line onStatus={report} />
               ))}
@@ -90,7 +105,7 @@ export function HomePage() {
               )}
             </div>
           )}
-        </>
+        </div>
       )}
       {create && <NewOrgDialog open={creating} onOpenChange={setCreating} />}
     </section>
@@ -156,9 +171,14 @@ function OrgSection({
       {!line && (
         <div className={styles.columns}>
           <div className={styles.column}>
-            <h3 className={layout.sectionLabel}>
-              {waiting.length > 0 ? tr('等待处理（{count}）', { count: waiting.length }) : tr('等待处理')}
-            </h3>
+            <ColumnHead
+              org={org}
+              to="/o/$org/inbox"
+              title={
+                waiting.length > 0 ? tr('等待处理（{count}）', { count: waiting.length }) : tr('等待处理')
+              }
+              all={waiting.length > SHOWN ? tr('查看全部通知') : undefined}
+            />
             {waiting.length > 0 ? (
               <ul className={styles.list}>
                 {waiting.slice(0, SHOWN).map((n) => (
@@ -175,17 +195,15 @@ function OrgSection({
                 </p>
               )
             )}
-            {waiting.length > SHOWN && (
-              <Link to="/o/$org/inbox" params={{ org }} className={styles.more}>
-                {tr('查看全部通知')}
-              </Link>
-            )}
           </div>
           {secrets && data && (
             <div className={styles.column}>
-              <h3 className={layout.sectionLabel}>
-                {tr('项目（{count}）', { count: data.projects.length })}
-              </h3>
+              <ColumnHead
+                org={org}
+                to="/o/$org/projects"
+                title={tr('项目（{count}）', { count: data.projects.length })}
+                all={projects.length > SHOWN ? tr('查看全部项目') : undefined}
+              />
               {projects.length > 0 ? (
                 <ul className={styles.list}>
                   {projects.slice(0, SHOWN).map((p) => (
@@ -211,15 +229,36 @@ function OrgSection({
               ) : (
                 <p className={styles.none}>{tr('暂无项目')}</p>
               )}
-              {projects.length > SHOWN && (
-                <Link to="/o/$org/projects" params={{ org }} className={styles.more}>
-                  {tr('查看全部项目')}
-                </Link>
-              )}
             </div>
           )}
         </div>
       )}
     </section>
+  );
+}
+
+/** The heading of a column; when there is more than it shows, the whole line opens the rest. */
+function ColumnHead({
+  org,
+  to,
+  title,
+  all,
+}: {
+  org: string;
+  to: '/o/$org/inbox' | '/o/$org/projects';
+  title: string;
+  /** 查看全部项目, when the column does not show them all. */
+  all?: string;
+}) {
+  return (
+    <h3 className={clsx(layout.sectionLabel, styles.columnHead)}>
+      {all ? (
+        <Link to={to} params={{ org }} className={styles.all}>
+          <span>{title}</span> <span className={styles.more}>{all}</span>
+        </Link>
+      ) : (
+        title
+      )}
+    </h3>
   );
 }
