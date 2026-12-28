@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -350,11 +351,31 @@ func ValidUsername(s string) bool {
 	return true
 }
 
-// ValidEmail accepts an address of at most 254 characters with an '@' and no
-// whitespace. The address is not checked further: nothing is sent to it to
-// confirm it.
+// emailPattern is one name, one '@' and a domain of at least two labels. Names
+// and domains may be in any script; quoted names and IP addresses in brackets
+// are not taken. web/src/lib/email.ts checks the same.
+var emailPattern = regexp.MustCompile(
+	`^([\p{L}\p{M}\p{N}!#$%&'*+/=?^_{|}~\x60-]+(?:\.[\p{L}\p{M}\p{N}!#$%&'*+/=?^_{|}~\x60-]+)*)` +
+		`@((?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?\.)+[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?)$`)
+
+// ValidEmail tells whether s is an address a mail can be sent to, of at most
+// 254 characters. Whether anyone reads it only a mail to it can tell.
 func ValidEmail(s string) bool {
-	return s != "" && utf8.RuneCountInString(s) <= 254 && strings.Contains(s, "@") && !strings.ContainsAny(s, " \t\r\n")
+	if utf8.RuneCountInString(s) > 254 {
+		return false
+	}
+	m := emailPattern.FindStringSubmatch(s)
+	if m == nil || utf8.RuneCountInString(m[1]) > 64 {
+		return false
+	}
+	labels := strings.Split(m[2], ".")
+	for _, l := range labels {
+		if utf8.RuneCountInString(l) > 63 {
+			return false
+		}
+	}
+	// 10.0.0.1 is an address, not a domain.
+	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
 // RegistrationOpen reads from the instance settings whether anyone may

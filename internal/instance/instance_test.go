@@ -67,8 +67,18 @@ func TestValidUsername(t *testing.T) {
 }
 
 func TestValidEmail(t *testing.T) {
-	good := []string{"alice@example.com", "Bob.Smith+ops@例子.中国", "a@b", strings.Repeat("a", 252) + "@b"}
-	bad := []string{"", "alice", "alice @example.com", "alice@example.com\n", "a\t@b", strings.Repeat("a", 253) + "@b"}
+	label := strings.Repeat("d", 63)
+	good := []string{
+		"alice@example.com", "Bob.Smith+ops@例子.中国", "o'neil_1@a-b.co", "a@b.c", "x@sub.corp.local",
+		strings.Repeat("a", 64) + "@" + label + ".com",
+	}
+	bad := []string{
+		"", "alice", "alice@", "@example.com", "alice @example.com", "alice@example.com\n", " alice@example.com",
+		"a@b.comc@d.com", "a@localhost", "a@.com", "a@b..com", "a@b.com.", "a@-b.com", "a@b-.com", "a@b_c.com",
+		".a@b.com", "a.@b.com", "a..b@c.com", "a,b@c.com", "<a@b.com>", "Alice <a@b.com>", `"a b"@c.com`,
+		"a@10.0.0.1", "a@[10.0.0.1]",
+		strings.Repeat("a", 65) + "@b.com", "a@" + label + "d.com", "a@" + strings.Repeat(label+".", 4) + "com",
+	}
 	for _, s := range good {
 		if !ValidEmail(s) {
 			t.Errorf("ValidEmail(%q) = false", s)

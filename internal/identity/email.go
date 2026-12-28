@@ -24,6 +24,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/i18n"
+	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/notify"
 )
 
@@ -118,7 +119,7 @@ func (s *Service) startEmailChange(ctx context.Context, in *StartEmailChangeInpu
 		return nil, err
 	}
 	email := strings.TrimSpace(in.Body.Email)
-	if !ValidMailAddress(email) {
+	if !instance.ValidEmail(email) {
 		return nil, apierr.Invalid(apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
 	if err := RequireRecentAuth(ctx); err != nil {

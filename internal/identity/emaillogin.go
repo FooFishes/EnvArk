@@ -82,7 +82,7 @@ func (s *Service) sendLoginLink(ctx context.Context, in *SendLoginLinkInput) (*s
 		return nil, err
 	}
 	email := strings.TrimSpace(in.Body.Email)
-	if !ValidMailAddress(email) {
+	if !instance.ValidEmail(email) {
 		return nil, apierr.Invalid(apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
 	if err := s.throttleMail(ctx, "email-login", email); err != nil {

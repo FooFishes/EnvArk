@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -98,13 +97,6 @@ func HashLinkToken(token string) []byte {
 	return sum[:]
 }
 
-// ValidMailAddress tells whether a mail can be addressed to s: stricter than
-// instance.ValidEmail, which accepts addresses nothing is sent to.
-func ValidMailAddress(s string) bool {
-	a, err := mail.ParseAddress(s)
-	return err == nil && a.Address == s && instance.ValidEmail(s)
-}
-
 // NewAccount is the local account a person creates for themselves from a
 // mailed link.
 type NewAccount struct {
@@ -167,7 +159,7 @@ func (s *Service) startRegistration(ctx context.Context, in *StartRegistrationIn
 		return nil, err
 	}
 	email := strings.TrimSpace(in.Body.Email)
-	if !ValidMailAddress(email) {
+	if !instance.ValidEmail(email) {
 		return nil, apierr.Invalid(apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
 	if err := s.throttleMail(ctx, "register", email); err != nil {

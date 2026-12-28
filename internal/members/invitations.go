@@ -18,6 +18,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/httpapi"
 	"github.com/FooFishes/EnvArk/internal/i18n"
 	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
 )
 
@@ -269,7 +270,7 @@ func (s *Service) createInvitation(ctx context.Context, in *CreateInvitationInpu
 // checkInvitedEmail refuses an address no mail can be sent to and one a user
 // of the organization already has.
 func (v *orgView) checkInvitedEmail(email string) []apierr.FieldError {
-	if !identity.ValidMailAddress(email) {
+	if !instance.ValidEmail(email) {
 		return []apierr.FieldError{apierr.Field("body.email", "invalid_email", "not an email address")}
 	}
 	for _, m := range v.members {
