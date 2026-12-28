@@ -1,38 +1,44 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ApiError } from '@/api/client';
-import { changeMemberLoginMethod } from '@/api/gen/sdk.gen';
-import type { ChangeLoginMethodInputBody, OrgAccessOutputBody } from '@/api/gen/types.gen';
+import type { MemberSummary, OrgAccessOutputBody } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { db, markVerified } from '@/mocks/handlers';
-import { memberId, settingsOf, st, syncRoles, userByName } from '@/mocks/membersDb';
-import { setLoginIdp, ssoState } from '@/mocks/sso';
+import { problem, recordRequests } from '@/test/requests';
 import { server } from '@/test/setup';
-import { renderMembers, serveMembers } from './testing';
+import {
+  AUTHENTIK,
+  KEYCLOAK,
+  member,
+  orgAdmin,
+  renderMembers,
+  serveLoginProviders,
+  serveMember,
+  serveMembers,
+} from './testing';
 
 serveMembers();
+beforeEach(() => serveLoginProviders());
 
 const USERS = `/o/${ORG}/members/users`;
+const ENDPOINT = '/api/v1/orgs/:org/members/:user/login-method';
 
-function fixture(name: string) {
-  const user = db.users.find((u) => u.username === name);
-  const authentik = ssoState().idps.find((p) => p.name === 'Authentik');
-  const keycloak = ssoState().idps.find((p) => p.name === 'Keycloak');
-  if (!user || !authentik || !keycloak) throw new Error('missing fixture');
-  return { user, authentik, keycloak };
-}
+/** The request that changes a user's login method, with the version the dialog opened with. */
+const put = (username: string, body: object) => ({
+  method: 'PUT',
+  path: `/api/v1/orgs/${ORG}/members/${username}/login-method`,
+  body: { ...body, version: 'v1' },
+});
 
-/** Records the bodies sent to the login method endpoint, then lets the mock answer. */
-function capture() {
-  const posted: unknown[] = [];
+/** Answers the detail of a user, and accepts a change of their login method that makes them `after`. */
+function serveChange(before: MemberSummary, after: Partial<MemberSummary>) {
+  let current = before;
+  serveMember(before.username, () => current);
   server.use(
-    http.put('/api/v1/orgs/:org/members/:user/login-method', async ({ request }) => {
-      posted.push(await request.clone().json());
-      return undefined;
+    http.put(ENDPOINT, () => {
+      current = { ...before, idp: undefined, version: 'v2', ...after };
+      return HttpResponse.json(current);
     }),
   );
-  return posted;
 }
 
 async function openChange(username: string, as: 'alice' | 'bob' | 'carol' = 'alice') {
@@ -48,85 +54,38 @@ async function shownMethod() {
   return label.nextElementSibling?.firstElementChild?.textContent;
 }
 
-/**
- * bob edits users through the custom role 发版负责人 of his group 运维组, and carol is an
- * organization administrator. The caller's permissions follow their roles, as on the server.
- */
+/** bob edits users through the custom role 发版负责人 of his group 运维组, and is no organization administrator. */
 function customRoleEditsUsers() {
-  const release = st().roles.find((r) => r.name === '发版负责人');
-  const { user: carol } = fixture('carol');
-  if (!release) throw new Error('missing fixture');
-  release.permissions.items['members.users'] = 'edit';
-  st().bindings.push({
-    id: memberId(),
-    builtin: 'org_admin',
-    roleId: null,
-    subjectType: 'user',
-    subjectId: carol.id,
+  const release = { id: 'release-id', name: '发版负责人', builtin: false };
+  const bob = member('bob', {
+    roles: [{ binding_id: 'release-binding', role: release, via: { id: 'ops-id', name: '运维组' } }],
   });
-  syncRoles();
+  serveMember('bob', () => bob);
   server.use(
-    http.get('/api/v1/orgs/:org', () => {
-      const caller = userByName(localStorage.getItem('envark.mock.session') ?? '');
-      return HttpResponse.json<OrgAccessOutputBody>({
+    http.get('/api/v1/orgs/:org', () =>
+      HttpResponse.json<OrgAccessOutputBody>({
         slug: ORG,
-        name: db.org.name,
-        permissions: settingsOf(caller?.id ?? ''),
-      });
-    }),
+        name: 'Acme',
+        permissions: { 'members.users': 'edit' },
+      }),
+    ),
   );
 }
 
-/** dave holds organization administrator through the user group 管理员组. */
-function adminThroughGroup() {
-  const { user: dave } = fixture('dave');
-  const admins = memberId();
-  st().groups.push({
-    id: admins,
-    name: '管理员组',
-    description: '',
-    members: [{ userId: dave.id, addedAt: new Date().toISOString() }],
-  });
-  st().bindings.push({
-    id: memberId(),
-    builtin: 'org_admin',
-    roleId: null,
-    subjectType: 'group',
-    subjectId: admins,
-  });
-  syncRoles();
-}
-
-/** The detail page as one user sees another, once every request of the page has finished. */
-async function settled(username: string, as: 'alice' | 'bob') {
-  const view = renderMembers(`${USERS}/${username}`, as);
+/** The detail page as bob sees another user, once every request of the page has finished. */
+async function settled(username: string) {
+  const view = renderMembers(`${USERS}/${username}`, 'bob');
   expect(await shownMethod()).toBeTruthy();
   await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
-  return view;
-}
-
-/** What the mock server answers a login method change with, called directly. */
-async function answer(as: string, username: string, body: ChangeLoginMethodInputBody) {
-  localStorage.setItem('envark.mock.session', as);
-  try {
-    await changeMemberLoginMethod({ path: { org: ORG, user: username }, body });
-    return 'ok';
-  } catch (err) {
-    return err instanceof ApiError ? `${err.status} ${err.code}` : String(err);
-  }
 }
 
 describe('changing the login method of a user', () => {
-  // alice proved her identity a moment ago.
-  beforeEach(() => markVerified());
-
   it('switches a user to a local account with a new initial password', async () => {
-    const { user: bob, keycloak } = fixture('bob');
-    setLoginIdp(bob.id, keycloak.id);
-    const posted = capture();
+    serveChange(member('bob', { login_method: 'sso', idp: KEYCLOAK }), { login_method: 'local' });
+    const sent = recordRequests('put', ENDPOINT);
     const { user, dialog } = await openChange('bob');
 
-    const current = within(dialog).getByRole('radio', { name: /Keycloak 单点登录/ });
+    const current = await within(dialog).findByRole('radio', { name: /Keycloak 单点登录/ });
     expect(current).toHaveProperty('disabled', true);
     expect(within(dialog).getByText('当前')).toBeTruthy();
     expect(within(dialog).getByRole('radio', { name: '本地账号' })).toHaveProperty('checked', true);
@@ -140,30 +99,19 @@ describe('changing the login method of a user', () => {
     await user.type(within(dialog).getByLabelText('初始密码'), 'short');
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
     expect(await within(dialog).findByText('密码至少 10 位')).toBeTruthy();
-    expect(posted).toHaveLength(0);
+    expect(sent).toEqual([]);
 
     await user.clear(within(dialog).getByLabelText('初始密码'));
     await user.type(within(dialog).getByLabelText('初始密码'), 'a-new-password');
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
     expect(await screen.findByText('已将 bob 的登录方式改为本地账号')).toBeTruthy();
     await waitFor(async () => expect(await shownMethod()).toBe('本地账号'));
-
-    // The change carries the version the dialog opened with.
-    expect(posted).toEqual([
-      { login_method: 'local', password: 'a-new-password', version: expect.any(String) },
-    ]);
-    expect(ssoState().logins[bob.id]).toBeUndefined();
-    expect(bob.password).toBe('a-new-password');
-    expect(db.audit[0]).toMatchObject({
-      action: 'member.login_method_change',
-      resource: 'bob',
-      detail: { from_method: 'sso', from_idp: 'Keycloak', to_method: 'local' },
-    });
+    expect(sent).toEqual([put('bob', { login_method: 'local', password: 'a-new-password' })]);
   });
 
   it('switches a user to an identity provider that links them by email', async () => {
-    const { user: bob, authentik } = fixture('bob');
-    const posted = capture();
+    serveChange(member('bob'), { login_method: 'sso', idp: AUTHENTIK });
+    const sent = recordRequests('put', ENDPOINT);
     const { user, dialog } = await openChange('bob');
 
     expect(within(dialog).getByRole('radio', { name: /本地账号/ })).toHaveProperty('disabled', true);
@@ -174,27 +122,23 @@ describe('changing the login method of a user', () => {
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
     expect(await screen.findByText('已将 bob 的登录方式改为 Authentik 单点登录')).toBeTruthy();
     await waitFor(async () => expect(await shownMethod()).toBe('Authentik 单点登录'));
-
-    expect(posted).toEqual([{ login_method: 'sso', idp: authentik.id, version: expect.any(String) }]);
-    expect(ssoState().logins[bob.id]).toBe(authentik.id);
-    expect(bob.password).toBe('');
+    expect(sent).toEqual([put('bob', { login_method: 'sso', idp: AUTHENTIK.id })]);
   });
 
   it('needs an email to switch to an identity provider', async () => {
-    const posted = capture();
+    serveMember('dave', () => member('dave', { email: undefined }));
+    const sent = recordRequests('put', ENDPOINT);
     const { user, dialog } = await openChange('dave');
     await user.click(within(dialog).getByRole('radio', { name: 'Keycloak 单点登录' }));
     expect(within(dialog).getByText('用户没有邮箱，身份提供方无法按邮箱关联')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: '更换' })).toHaveProperty('disabled', true);
-    expect(posted).toHaveLength(0);
+    expect(sent).toEqual([]);
   });
 
   it('says why the server refused the change', async () => {
-    const { user: bob, authentik } = fixture('bob');
-    const { user: carol } = fixture('carol');
-    // carol waits for her first Authentik login with bob's email.
-    carol.email = bob.email;
-    setLoginIdp(carol.id, authentik.id);
+    serveMember('bob', () => member('bob'));
+    // Another user waits for their first Authentik login with bob's email.
+    server.use(http.put(ENDPOINT, () => problem(409, 'email_taken')));
     const { user, dialog } = await openChange('bob');
     await user.click(within(dialog).getByRole('radio', { name: 'Authentik 单点登录' }));
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
@@ -202,7 +146,7 @@ describe('changing the login method of a user', () => {
       'textContent',
       '已有用户以此邮箱等待通过该身份提供方首次登录',
     );
-    expect(ssoState().logins[bob.id]).toBeUndefined();
+    expect(within(dialog).getByRole('radio', { name: 'Authentik 单点登录' })).toHaveProperty('checked', true);
   });
 
   it('is not offered on your own page', async () => {
@@ -221,7 +165,8 @@ describe('changing the login method of a user', () => {
 describe("an organization administrator's login method", () => {
   it('is not offered to users who edit users through a custom role', async () => {
     customRoleEditsUsers();
-    await settled('carol', 'bob');
+    serveMember('carol', () => member('carol', { roles: [orgAdmin()] }));
+    await settled('carol');
     // bob may change carol's account otherwise.
     expect(screen.getByRole('button', { name: '停用用户' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
@@ -229,54 +174,43 @@ describe("an organization administrator's login method", () => {
 
   it('is not offered either when the role comes through a user group', async () => {
     customRoleEditsUsers();
-    adminThroughGroup();
-    await settled('dave', 'bob');
+    const group = { id: 'admins-id', name: '管理员组' };
+    serveMember('dave', () => member('dave', { roles: [orgAdmin(group)], groups: [group] }));
+    await settled('dave');
     expect(screen.getByRole('button', { name: '停用用户' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '更换登录方式' })).toBeNull();
   });
 
   it('stays offered to them for users who are not organization administrators', async () => {
     customRoleEditsUsers();
-    markVerified();
-    const { user: dave, keycloak } = fixture('dave');
-    setLoginIdp(dave.id, keycloak.id);
+    serveChange(member('dave', { login_method: 'sso', idp: KEYCLOAK }), { login_method: 'local' });
+    const sent = recordRequests('put', ENDPOINT);
     const { user, dialog } = await openChange('dave', 'bob');
     await user.type(within(dialog).getByLabelText('初始密码'), 'a-new-password');
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
     expect(await screen.findByText('已将 dave 的登录方式改为本地账号')).toBeTruthy();
-    expect(dave.password).toBe('a-new-password');
+    expect(sent).toEqual([put('dave', { login_method: 'local', password: 'a-new-password' })]);
   });
 
   it('is changed by another organization administrator', async () => {
-    customRoleEditsUsers();
-    markVerified();
-    const { user: carol, authentik } = fixture('carol');
+    serveMember('alice', () => member('alice', { roles: [orgAdmin()] }));
+    serveChange(member('carol', { roles: [orgAdmin()] }), { login_method: 'sso', idp: AUTHENTIK });
+    const sent = recordRequests('put', ENDPOINT);
     const { user, dialog } = await openChange('carol');
     await user.click(within(dialog).getByRole('radio', { name: 'Authentik 单点登录' }));
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
     expect(await screen.findByText('已将 carol 的登录方式改为 Authentik 单点登录')).toBeTruthy();
-    expect(ssoState().logins[carol.id]).toBe(authentik.id);
-  });
-
-  it('is refused by the server to a custom role, before asking to verify the identity', async () => {
-    customRoleEditsUsers();
-    const toLocal: ChangeLoginMethodInputBody = { login_method: 'local', password: 'bob-knows-this' };
-    expect(await answer('bob', 'carol', toLocal)).toBe('403 forbidden');
-    // dave is no organization administrator: bob goes on to the verification.
-    expect(await answer('bob', 'dave', toLocal)).toBe('403 reauth_required');
-    markVerified();
-    expect(await answer('bob', 'carol', toLocal)).toBe('403 forbidden');
-    expect(await answer('bob', 'dave', toLocal)).toBe('409 login_method_unchanged');
-    adminThroughGroup();
-    expect(await answer('bob', 'dave', toLocal)).toBe('403 forbidden');
-    expect(fixture('carol').user.password).toBe('envark-demo');
+    expect(sent).toEqual([put('carol', { login_method: 'sso', idp: AUTHENTIK.id })]);
   });
 });
 
 describe('verifying the identity before the change', () => {
   it('asks for the password when the last verification is older than ten minutes', async () => {
-    const { user: bob, keycloak } = fixture('bob');
-    const posted = capture();
+    serveChange(member('bob'), { login_method: 'sso', idp: KEYCLOAK });
+    server.use(http.put(ENDPOINT, () => problem(403, 'reauth_required'), { once: true }));
+    const sent = recordRequests('put', ENDPOINT);
+    const verified = recordRequests('post', '/api/v1/auth/reauth');
+    const change = put('bob', { login_method: 'sso', idp: KEYCLOAK.id });
     const { user, dialog } = await openChange('bob');
     await user.click(within(dialog).getByRole('radio', { name: 'Keycloak 单点登录' }));
     await user.click(within(dialog).getByRole('button', { name: '更换' }));
@@ -287,16 +221,15 @@ describe('verifying the identity before the change', () => {
       within(reauth).getByText('距上次验证已超过 10 分钟，更换 bob 的登录方式前需重新验证。'),
     ).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /更换登录方式/ })).toBeNull());
-    expect(ssoState().logins[bob.id]).toBeUndefined();
+    expect(sent).toEqual([change]);
 
     await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
     await user.click(within(reauth).getByRole('button', { name: '验证' }));
     expect(await screen.findByText('已将 bob 的登录方式改为 Keycloak 单点登录')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新验证身份' })).toBeNull());
     await waitFor(async () => expect(await shownMethod()).toBe('Keycloak 单点登录'));
-    expect(ssoState().logins[bob.id]).toBe(keycloak.id);
+    expect(verified.map((r) => r.body)).toEqual([{ password: 'envark-demo' }]);
     // The refused request, then the same one again.
-    const body = { login_method: 'sso', idp: keycloak.id, version: expect.any(String) };
-    expect(posted).toEqual([body, body]);
+    expect(sent).toEqual([change, change]);
   });
 });

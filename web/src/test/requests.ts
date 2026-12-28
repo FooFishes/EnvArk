@@ -31,8 +31,13 @@ export function recordRequests(method: 'post' | 'put' | 'patch' | 'delete', path
   return sent;
 }
 
-/** A 422 answer with field errors, as the server sends it. */
+/** An error answer, as the server sends it. */
+export function problem(status: number, code: string, ...errors: FieldError[]) {
+  const body: Problem = { status, code, title: code, errors };
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
+/** A 422 answer with field errors. */
 export function validationFailed(...errors: FieldError[]) {
-  const body: Problem = { status: 422, code: 'validation_failed', title: 'Unprocessable Entity', errors };
-  return HttpResponse.json(body, { status: 422, headers: { 'Content-Type': 'application/problem+json' } });
+  return problem(422, 'validation_failed', ...errors);
 }

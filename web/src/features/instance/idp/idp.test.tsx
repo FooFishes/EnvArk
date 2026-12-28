@@ -1,12 +1,53 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { IdentityProvider, IdentityProvidersOutputBody, ProviderUser } from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
-import { setLoginIdp, ssoState } from '@/mocks/sso';
+import { problem, recordRequests } from '@/test/requests';
 import { server } from '@/test/setup';
 
 const page = `/o/${ORG}/instance/idp`;
+const ENDPOINT = '/api/v1/instance/idps';
+
+function provider(name: string, issuer: string, users: ProviderUser[] = []): IdentityProvider {
+  return {
+    id: `${name.toLowerCase()}-id`,
+    name,
+    protocol: 'oidc',
+    issuer,
+    client_id: 'envark',
+    user_count: users.length,
+    users,
+    updated_at: '2026-01-01T00:00:00Z',
+    updated_by: 'alice',
+    version: 'v1',
+  };
+}
+
+const authentik = provider('Authentik', 'https://auth.example.com/application/o/envark/');
+const keycloak = (...users: ProviderUser[]) =>
+  provider('Keycloak', 'https://sso.example.com/realms/main', users);
+const corp = provider('Corp', 'https://corp.example.com/realms/corp');
+
+const org = { slug: ORG, name: 'Acme' };
+const bob: ProviderUser = { username: 'bob', display_name: 'Bob Li', org };
+const carol: ProviderUser = { username: 'carol', display_name: 'Carol Wang', org };
+
+/** Answers the provider list with what `current` returns at the time of each request. */
+function serveProviders(current: () => IdentityProvider[]) {
+  server.use(
+    http.get(ENDPOINT, () =>
+      HttpResponse.json<IdentityProvidersOutputBody>({
+        providers: current(),
+        callback_url: 'https://envark.example.com/auth/oidc/callback',
+      }),
+    ),
+  );
+}
+
+/** The answer when the server could not log in at the provider; nothing is saved. */
+const checkFailed = (field: string, code: string, value?: unknown) =>
+  problem(422, 'idp_check_failed', { location: `body.${field}`, code, value });
 
 async function openNew() {
   const view = renderApp(page);
@@ -36,6 +77,17 @@ describe('身份提供方', () => {
   });
 
   it('does not save a provider it cannot reach, and says why', async () => {
+    let providers = [authentik, keycloak()];
+    serveProviders(() => providers);
+    server.use(
+      http.post(ENDPOINT, () => checkFailed('issuer', 'discovery_unreachable'), { once: true }),
+      http.post(ENDPOINT, () => checkFailed('issuer', 'discovery_status', 404), { once: true }),
+      http.post(ENDPOINT, () => {
+        providers = [...providers, corp];
+        return HttpResponse.json(corp, { status: 201 });
+      }),
+    );
+    const sent = recordRequests('post', ENDPOINT);
     const { user, dialog } = await openNew();
     expect(within(dialog).getByText('OIDC')).toBeTruthy();
     expect(within(dialog).getByDisplayValue(/\/auth\/oidc\/callback$/)).toBeTruthy();
@@ -50,7 +102,6 @@ describe('身份提供方', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('无法连接身份提供方，未保存');
     expect(alert.textContent).toContain('无法连接 Issuer URL');
-    expect(ssoState().idps).toHaveLength(2);
 
     const issuer = within(dialog).getByLabelText('Issuer URL');
     await user.clear(issuer);
@@ -65,10 +116,20 @@ describe('身份提供方', () => {
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已新增身份提供方 Corp')).toBeTruthy();
     expect(await screen.findByRole('rowheader', { name: /Corp/ })).toBeTruthy();
-    expect(db.audit[0]).toMatchObject({ action: 'idp.create', resource: 'Corp' });
+    const post = (issuer: string) => ({
+      method: 'POST',
+      path: ENDPOINT,
+      body: { name: 'Corp', issuer, client_id: 'envark', client_secret: 'corp-secret' },
+    });
+    expect(sent).toEqual([
+      post('https://sso.invalid/realms/corp'),
+      post('https://missing.example.com/realms/corp'),
+      post('https://corp.example.com/realms/corp'),
+    ]);
   });
 
   it('checks the form before sending it', async () => {
+    const sent = recordRequests('post', ENDPOINT);
     const { user, dialog } = await openNew();
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await within(dialog).findByText('名称不能为空')).toBeTruthy();
@@ -79,9 +140,14 @@ describe('身份提供方', () => {
     await user.type(within(dialog).getByLabelText('Issuer URL'), 'http://auth.example.com');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await within(dialog).findByText('Issuer URL 需为 https 地址')).toBeTruthy();
+    expect(sent).toEqual([]);
   });
 
   it('refuses a wrong client secret and a taken name', async () => {
+    server.use(
+      http.post(ENDPOINT, () => checkFailed('client_secret', 'invalid_client'), { once: true }),
+      http.post(ENDPOINT, () => problem(409, 'name_taken', { location: 'body.name', code: 'name_taken' })),
+    );
     const { user, dialog } = await openNew();
     await user.type(within(dialog).getByLabelText('名称'), 'keycloak');
     await user.type(within(dialog).getByLabelText('Issuer URL'), 'https://corp.example.com');
@@ -98,6 +164,15 @@ describe('身份提供方', () => {
   });
 
   it('changes a provider and keeps its secret when left empty', async () => {
+    let current = authentik;
+    serveProviders(() => [current]);
+    server.use(
+      http.put(`${ENDPOINT}/:id`, () => {
+        current = { ...authentik, name: 'Authentik SSO', version: 'v2' };
+        return HttpResponse.json(current);
+      }),
+    );
+    const sent = recordRequests('put', `${ENDPOINT}/:id`);
     const { user } = renderApp(page);
     await user.click(await screen.findByRole('button', { name: '修改 Authentik' }));
     const dialog = await screen.findByRole('dialog', { name: '修改身份提供方 Authentik' });
@@ -107,14 +182,34 @@ describe('身份提供方', () => {
     await user.type(name, 'Authentik SSO');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已修改身份提供方 Authentik SSO')).toBeTruthy();
-    expect(ssoState().idps.find((p) => p.name === 'Authentik SSO')?.clientSecret).toBe('authentik-secret');
+    expect(await screen.findByRole('rowheader', { name: /Authentik SSO/ })).toBeTruthy();
+    // Without client_secret the server keeps the stored one.
+    expect(sent).toEqual([
+      {
+        method: 'PUT',
+        path: `${ENDPOINT}/${authentik.id}`,
+        body: {
+          name: 'Authentik SSO',
+          issuer: authentik.issuer,
+          client_id: authentik.client_id,
+          version: 'v1',
+        },
+      },
+    ]);
   });
 
   it('removes a provider after the name is typed and the identity confirmed', async () => {
-    const keycloak = ssoState().idps.find((p) => p.name === 'Keycloak');
-    const bob = db.users.find((u) => u.username === 'bob');
-    if (!keycloak || !bob) throw new Error('missing fixture');
-    setLoginIdp(bob.id, keycloak.id);
+    let providers = [authentik, keycloak(bob)];
+    serveProviders(() => providers);
+    server.use(
+      http.delete(`${ENDPOINT}/:id`, () => problem(403, 'reauth_required'), { once: true }),
+      http.delete(`${ENDPOINT}/:id`, () => {
+        providers = [authentik];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const sent = recordRequests('delete', `${ENDPOINT}/:id`);
+    const verified = recordRequests('post', '/api/v1/auth/reauth');
     const { user } = renderApp(page);
 
     await user.click(await screen.findByRole('button', { name: '移除 Keycloak' }));
@@ -135,16 +230,14 @@ describe('身份提供方', () => {
 
     expect(await screen.findByText('已移除身份提供方 Keycloak')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('rowheader', { name: /Keycloak/ })).toBeNull());
-    expect(ssoState().logins[bob.id]).toBeUndefined();
-    expect(db.audit[0]).toMatchObject({ action: 'idp.delete', resource: 'Keycloak' });
+    expect(verified.map((r) => r.body)).toEqual([{ password: 'envark-demo' }]);
+    // The refused request, then the same one again.
+    const removal = { method: 'DELETE', path: `${ENDPOINT}/keycloak-id`, body: undefined };
+    expect(sent).toEqual([removal, removal]);
   });
 
   it('keeps a provider whose removal would leave an organization without an administrator', async () => {
-    server.use(
-      http.delete('/api/v1/instance/idps/:id', () =>
-        HttpResponse.json({ status: 409, code: 'last_org_admin', title: 'Conflict' }, { status: 409 }),
-      ),
-    );
+    server.use(http.delete(`${ENDPOINT}/:id`, () => problem(409, 'last_org_admin')));
     const { user } = renderApp(page);
     await user.click(await screen.findByRole('button', { name: '移除 Keycloak' }));
     const confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Keycloak？' });
@@ -157,12 +250,7 @@ describe('身份提供方', () => {
   });
 
   it('lists the users of a provider before removing it, each linked to their detail page', async () => {
-    const keycloak = ssoState().idps.find((p) => p.name === 'Keycloak');
-    const bob = db.users.find((u) => u.username === 'bob');
-    const carol = db.users.find((u) => u.username === 'carol');
-    if (!keycloak || !bob || !carol) throw new Error('missing fixture');
-    setLoginIdp(carol.id, keycloak.id);
-    setLoginIdp(bob.id, keycloak.id);
+    serveProviders(() => [authentik, keycloak(bob, carol)]);
     const { user, queryClient } = renderApp(page);
 
     // Nobody logs in through Authentik: nothing to list.
@@ -196,7 +284,7 @@ describe('身份提供方', () => {
   });
 
   it('shows an empty list', async () => {
-    ssoState().idps = [];
+    serveProviders(() => []);
     renderApp(page);
     expect(await screen.findByRole('heading', { name: '暂无身份提供方' })).toBeTruthy();
   });

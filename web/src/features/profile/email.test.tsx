@@ -1,17 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { renderApp } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
-import { setLoginIdp, ssoState } from '@/mocks/sso';
+import type { MeOutputBody } from '@/api/gen/types.gen';
+import { ORG, renderApp } from '@/features/shell/testing';
+import { recordRequests } from '@/test/requests';
+import { server } from '@/test/setup';
 
-const userNamed = (name: string) => {
-  const u = db.users.find((x) => x.username === name);
-  if (!u) throw new Error(`no user ${name}`);
-  return u;
-};
+const ENDPOINT = '/api/v1/me/email';
+
+const put = (email: string) => ({ method: 'PUT', path: ENDPOINT, body: { email } });
 
 describe('邮箱 in personal settings', () => {
   it('changes the email after the identity is confirmed', async () => {
+    const sent = recordRequests('put', ENDPOINT);
     const { user } = renderApp('/profile', 'bob');
     expect(await screen.findByText('bob@acme.example')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '修改邮箱' }));
@@ -23,6 +24,7 @@ describe('邮箱 in personal settings', () => {
     await user.type(input, 'bob at new.example');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await within(dialog).findByText('邮箱格式不正确')).toBeTruthy();
+    expect(sent).toEqual([]);
 
     await user.clear(input);
     await user.type(input, ' bob@new.example ');
@@ -36,15 +38,12 @@ describe('邮箱 in personal settings', () => {
     expect(await screen.findByText('bob@new.example')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新验证身份' })).toBeNull());
     expect(screen.queryByRole('dialog', { name: '修改邮箱' })).toBeNull();
-    expect(userNamed('bob').email).toBe('bob@new.example');
-    expect(db.audit[0]).toMatchObject({
-      action: 'member.email_change',
-      actor: 'bob',
-      detail: { from_email: 'bob@acme.example', to_email: 'bob@new.example' },
-    });
+    // The refused request, then the same one again; without the spaces typed around it.
+    expect(sent).toEqual([put('bob@new.example'), put('bob@new.example')]);
   });
 
   it('fills in a missing email and removes it again', async () => {
+    const sent = recordRequests('put', ENDPOINT);
     const { user } = renderApp('/profile', 'dave');
     await user.click(await screen.findByRole('button', { name: '填写邮箱' }));
     let dialog = await screen.findByRole('dialog', { name: '填写邮箱' });
@@ -54,6 +53,7 @@ describe('邮箱 in personal settings', () => {
     await user.type(within(reauth).getByLabelText('密码'), 'envark-demo');
     await user.click(within(reauth).getByRole('button', { name: '验证' }));
     expect(await screen.findByText('dave@acme.example')).toBeTruthy();
+    expect(sent).toEqual([put('dave@acme.example'), put('dave@acme.example')]);
 
     // Verified just now: no second verification.
     await user.click(screen.getByRole('button', { name: '修改邮箱' }));
@@ -63,15 +63,28 @@ describe('邮箱 in personal settings', () => {
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已移除邮箱')).toBeTruthy();
     expect(await screen.findByRole('button', { name: '填写邮箱' })).toBeTruthy();
-    expect(userNamed('dave').email).toBeNull();
+    expect(sent.slice(2)).toEqual([put('')]);
   });
 
   it('shows the email of an identity provider user without a way to change it', async () => {
-    const carol = userNamed('carol');
-    const idp = ssoState().idps[0];
-    if (!idp) throw new Error('no provider');
-    carol.password = '';
-    setLoginIdp(carol.id, idp.id);
+    server.use(
+      http.get('/api/v1/me', () =>
+        HttpResponse.json<MeOutputBody>({
+          user: {
+            id: 'carol-id',
+            username: 'carol',
+            display_name: 'Carol Wang',
+            email: 'carol@acme.example',
+            is_instance_admin: false,
+            has_password: false,
+            totp_enabled: false,
+            passkey_enabled: false,
+            idp: { id: 'authentik-id', name: 'Authentik' },
+          },
+          orgs: [{ slug: ORG, name: 'Acme' }],
+        }),
+      ),
+    );
     renderApp('/profile', 'carol');
     expect(await screen.findByText('carol@acme.example')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '修改邮箱' })).toBeNull();

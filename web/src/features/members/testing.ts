@@ -2,8 +2,15 @@ import type { QueryClient } from '@tanstack/react-query';
 import { waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach } from 'vitest';
-import type { MetaOutputBody } from '@/api/gen/types.gen';
-import { renderApp } from '@/features/shell/testing';
+import type {
+  Grant,
+  MemberDetailOutputBody,
+  MemberSummary,
+  MetaOutputBody,
+  Provider,
+  ProvidersOutputBody,
+} from '@/api/gen/types.gen';
+import { ORG, renderApp } from '@/features/shell/testing';
 import { db } from '@/mocks/handlers';
 import { memberHandlers, resetMembers } from '@/mocks/members';
 import { server } from '@/test/setup';
@@ -44,4 +51,63 @@ export function serveMembers() {
       if (qc.isFetching() || qc.isMutating()) throw new Error('requests in flight');
     });
   });
+}
+
+export const AUTHENTIK: Provider = { id: 'authentik-id', name: 'Authentik' };
+export const KEYCLOAK: Provider = { id: 'keycloak-id', name: 'Keycloak' };
+
+/** Answers the login methods with Authentik and Keycloak. */
+export function serveLoginProviders() {
+  server.use(
+    http.get('/api/v1/auth/providers', () =>
+      HttpResponse.json<ProvidersOutputBody>({
+        password: true,
+        passkey: true,
+        providers: [AUTHENTIK, KEYCLOAK],
+      }),
+    ),
+  );
+}
+
+/** 组织管理员, granted to the user or through a user group. */
+export function orgAdmin(via?: Grant['via']): Grant {
+  return {
+    binding_id: 'org-admin-binding',
+    role: { id: 'org_admin', name: 'org_admin', builtin: true },
+    via,
+  };
+}
+
+/** A user as the server answers them: a local account with an email and no role but member. */
+export function member(username: string, over: Partial<MemberSummary> = {}): MemberSummary {
+  return {
+    id: `${username}-id`,
+    username,
+    display_name: username,
+    email: `${username}@acme.example`,
+    roles: [{ role: { id: 'member', name: 'member', builtin: true } }],
+    groups: [],
+    mfa: [],
+    login_method: 'local',
+    disabled: false,
+    shared: false,
+    joined_at: '2026-01-01T00:00:00Z',
+    version: 'v1',
+    ...over,
+  };
+}
+
+/** Answers a user's detail with what `current` returns at the time of each request. */
+export function serveMember(username: string, current: () => MemberSummary) {
+  server.use(
+    http.get(`/api/v1/orgs/${ORG}/members/${username}`, () =>
+      HttpResponse.json<MemberDetailOutputBody>({
+        member: current(),
+        groups: [],
+        policies: [],
+        permissions: {},
+        is_self: localStorage.getItem('envark.mock.session') === username,
+      }),
+    ),
+  );
 }

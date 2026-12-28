@@ -1,7 +1,18 @@
 import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { ProjectListBody } from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { recordRequests } from '@/test/requests';
+import { server } from '@/test/setup';
 import { sortEnvironments } from './envOrder';
+
+const ENDPOINT = '/api/v1/orgs/:org/projects';
+
+/** Answers the project list with no projects, as for an organization without any the caller sees. */
+function serveNoProjects(can_create: boolean) {
+  server.use(http.get(ENDPOINT, () => HttpResponse.json<ProjectListBody>({ projects: [], can_create })));
+}
 
 describe('project list', () => {
   it('lists projects and filters them by name', async () => {
@@ -33,6 +44,7 @@ describe('project list', () => {
   });
 
   it('creates a project and opens it', async () => {
+    const sent = recordRequests('post', ENDPOINT);
     const { user, router } = renderApp(`/o/${ORG}/projects`);
     await user.click(await screen.findByRole('button', { name: '新建项目' }));
     const dialog = await screen.findByRole('dialog', { name: '新建项目' });
@@ -49,6 +61,7 @@ describe('project list', () => {
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
     await waitFor(() => expect(name.getAttribute('aria-invalid')).toBe('true'));
     expect(within(dialog).getByText('仅限小写字母、数字与连字符（-）')).toBeTruthy();
+    expect(sent).toEqual([]);
 
     // A taken identifier comes back from the server under the field.
     await user.clear(name);
@@ -74,13 +87,23 @@ describe('project list', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toMatch(new RegExp(`^/o/${ORG}/projects/billing-worker`)),
     );
-    const { db } = await import('@/mocks/handlers');
-    const created = db.projects.find((p) => p.name === 'billing-worker');
-    expect([created?.displayName, created?.description]).toEqual(['账单 & 催缴', '账单生成与催缴']);
-    expect(db.envs.filter((e) => e.projectId === created?.id).map((e) => [e.name, e.color])).toEqual([
-      ['dev', 'celadon'],
-      ['prod', 'indigo'],
-      ['test', 'clay'],
+    const path = `/api/v1/orgs/${ORG}/projects`;
+    expect(sent).toEqual([
+      { method: 'POST', path, body: expect.objectContaining({ name: 'payment-api' }) },
+      {
+        method: 'POST',
+        path,
+        body: {
+          name: 'billing-worker',
+          display_name: '账单 & 催缴',
+          description: '账单生成与催缴',
+          environments: [
+            { name: 'dev', color: 'celadon' },
+            { name: 'prod', color: 'indigo' },
+            { name: 'test', color: 'clay' },
+          ],
+        },
+      },
     ]);
   });
 
@@ -132,8 +155,7 @@ describe('project list', () => {
   });
 
   it('shows the empty state when the organization has no projects', async () => {
-    const { db } = await import('@/mocks/handlers');
-    db.projects.length = 0;
+    serveNoProjects(true);
     renderApp(`/o/${ORG}/projects`);
     expect(await screen.findByText('暂无项目')).toBeTruthy();
     expect(screen.getByText('创建后可导入 .env 文件')).toBeTruthy();
@@ -142,8 +164,8 @@ describe('project list', () => {
   });
 
   it('forbids members given no project', async () => {
-    const { db } = await import('@/mocks/handlers');
-    db.memberAccess = {};
+    // The list itself answers: the page is forbidden for want of a project and of 项目 in the settings.
+    serveNoProjects(false);
     renderApp(`/o/${ORG}/projects`, 'bob');
     expect(await screen.findByText('无权访问')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
