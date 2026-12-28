@@ -2,6 +2,7 @@ import { Select as BaseSelect } from '@base-ui/react/select';
 import clsx from 'clsx';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { trackHighlight } from '@/lib/highlight';
 import { menuStyles } from '@/ui';
 import styles from './Select.module.css';
 
@@ -57,7 +58,7 @@ export function Select<T extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={6} alignItemWithTrigger={false} className={styles.positioner}>
-          <BaseSelect.Popup className={clsx(menuStyles.popup, styles.popup)}>
+          <BaseSelect.Popup ref={trackHighlight} className={clsx(menuStyles.popup, styles.popup)}>
             <BaseSelect.List>
               {options.map((o) => (
                 <BaseSelect.Item

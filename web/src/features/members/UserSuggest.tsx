@@ -1,5 +1,6 @@
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { type KeyboardEvent, useState } from 'react';
+import { trackHighlight } from '@/lib/highlight';
 import { Input, menuStyles } from '@/ui';
 import styles from './Members.module.css';
 
@@ -61,7 +62,7 @@ export function UserSuggest({
       />
       <Autocomplete.Portal>
         <Autocomplete.Positioner className={styles.suggest} sideOffset={6} align="start">
-          <Autocomplete.Popup className={menuStyles.popup}>
+          <Autocomplete.Popup ref={trackHighlight} className={menuStyles.popup}>
             <Autocomplete.List>
               {(u: string) => (
                 <Autocomplete.Item key={u} value={u} className={`${menuStyles.item} ${menuStyles.mono}`}>

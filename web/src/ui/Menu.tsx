@@ -2,6 +2,7 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import clsx from 'clsx';
 import { Check, ChevronRight } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
+import { trackHighlight } from '@/lib/highlight';
 import styles from './Menu.module.css';
 
 interface MenuProps {
@@ -18,7 +19,9 @@ export function Menu({ trigger, align = 'start', children }: MenuProps) {
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={6} align={align} style={{ zIndex: 50 }}>
-          <BaseMenu.Popup className={styles.popup}>{children}</BaseMenu.Popup>
+          <BaseMenu.Popup ref={trackHighlight} className={styles.popup}>
+            {children}
+          </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -124,7 +127,7 @@ export function MenuChoiceItem<T extends string>(props: ChoicesProps<T>) {
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={8} alignOffset={-6} style={{ zIndex: 50 }}>
-          <BaseMenu.Popup className={clsx(styles.popup, styles.submenu)}>
+          <BaseMenu.Popup ref={trackHighlight} className={clsx(styles.popup, styles.submenu)}>
             <MenuChoices {...props} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

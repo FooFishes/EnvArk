@@ -2,6 +2,7 @@ import { Select } from '@base-ui/react/select';
 import clsx from 'clsx';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { trackHighlight } from '@/lib/highlight';
 import { menuStyles } from '@/ui';
 import styles from './Picker.module.css';
 
@@ -60,7 +61,7 @@ export function Picker({
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner className={styles.positioner} sideOffset={6} alignItemWithTrigger={false}>
-          <Select.Popup className={clsx(menuStyles.popup, styles.popup)}>
+          <Select.Popup ref={trackHighlight} className={clsx(menuStyles.popup, styles.popup)}>
             <Select.List>
               {options.map((o) => (
                 <Select.Item

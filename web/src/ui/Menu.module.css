@@ -9,7 +9,6 @@
   background: var(--surface);
   box-shadow: var(--floating);
   outline: none;
-  anchor-scope: --at;
   transform-origin: var(--transform-origin);
   transition:
     opacity var(--duration-base) var(--ease-out),
@@ -57,37 +56,36 @@
     color var(--duration-instant) var(--ease-out);
 }
 
-.item[data-highlighted] {
+/* One highlight moves along with the pointer or the arrow keys; lib/highlight.ts says where to. */
+.popup::before {
+  content: "";
+  position: absolute;
+  top: var(--at-top, 0);
+  left: var(--at-left, 0);
+  z-index: -1;
+  width: var(--at-width, 0);
+  height: var(--at-height, 0);
+  border-radius: var(--radius-md);
   background: var(--fill);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    top var(--duration-fast) var(--ease-out),
+    height var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
 }
 
-/* One highlight moves along with the pointer or the arrow keys. */
-@supports (anchor-scope: --at) {
-  .item[data-highlighted] {
-    background: transparent;
-    anchor-name: --at;
-  }
+.popup[data-at]::before {
+  opacity: 1;
+}
 
-  .popup:has(.item[data-highlighted])::before {
-    content: "";
-    position: absolute;
-    position-anchor: --at;
-    top: anchor(top);
-    left: anchor(left);
-    z-index: -1;
-    width: anchor-size(width);
-    height: anchor-size(height);
-    border-radius: var(--radius-md);
-    background: var(--fill);
-    transition:
-      top var(--duration-fast) var(--ease-out),
-      height var(--duration-fast) var(--ease-out),
-      background-color var(--duration-fast) var(--ease-out);
-  }
+.popup[data-at="jump"]::before {
+  transition: none;
+}
 
-  .popup:has(.danger[data-highlighted])::before {
-    background: var(--danger-tint);
-  }
+.popup:has(.danger[data-highlighted])::before {
+  background: var(--danger-tint);
 }
 
 /* A menu item gives a little when pressed. */
