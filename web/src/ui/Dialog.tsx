@@ -216,6 +216,8 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   /** Danger styling for irreversible actions; otherwise the primary button. */
   danger?: boolean;
+  /** For a short question: a narrow dialog whose two buttons share its width. */
+  compact?: boolean;
   /** For large deletions: the name to type before the button enables. */
   confirmName?: string;
   /** Keeps the confirm button disabled, e.g. while there is nothing to confirm. */
@@ -234,6 +236,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   danger,
+  compact,
   confirmName,
   confirmDisabled,
   pending,
@@ -253,7 +256,10 @@ export function ConfirmDialog({
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={styles.backdrop} />
-        <AlertDialog.Popup ref={dialogPopup} className={clsx(styles.popup, styles.confirm)}>
+        <AlertDialog.Popup
+          ref={dialogPopup}
+          className={clsx(styles.popup, styles.confirm, compact && styles.compact)}
+        >
           <form
             className={styles.content}
             onSubmit={(e) => {

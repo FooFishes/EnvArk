@@ -7,7 +7,7 @@ import { resetSessionCache } from '@/features/entry/auth';
 import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { tr } from '@/i18n';
-import { Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
+import { ConfirmDialog, Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
 import { LanguageItem } from './LanguageMenu';
@@ -46,6 +46,7 @@ export function TopBar({ org, title }: TopBarProps) {
     },
     [setNavOpen],
   );
+  const [leaving, setLeaving] = useState(false);
   const logout = useMutation({
     ...logoutMutation(),
     onSettled: async () => {
@@ -126,8 +127,19 @@ export function TopBar({ org, title }: TopBarProps) {
           <MenuItem onClick={() => navigate({ to: '/profile' })}>{tr('个人设置')}</MenuItem>
           <LanguageItem />
           <MenuSeparator />
-          <MenuItem onClick={() => logout.mutate({})}>{tr('退出登录')}</MenuItem>
+          <MenuItem onClick={() => setLeaving(true)}>{tr('退出登录')}</MenuItem>
         </Menu>
+        <ConfirmDialog
+          open={leaving}
+          onOpenChange={setLeaving}
+          compact
+          danger
+          title={tr('确定要退出登录吗？')}
+          description={tr('退出后需要重新登录才能继续使用 EnvArk。')}
+          confirmLabel={tr('退出登录')}
+          pending={logout.isPending}
+          onConfirm={() => logout.mutate({})}
+        />
         {org && <SearchDialog org={org} open={searchOpen} onOpenChange={setSearchOpen} />}
       </header>
       <VersionNotice />

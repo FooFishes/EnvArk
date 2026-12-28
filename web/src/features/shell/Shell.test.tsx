@@ -39,6 +39,9 @@ describe('shell', () => {
     await screen.findByText('payment-api');
     await user.click(await screen.findByRole('button', { name: '用户菜单' }));
     await user.click(await screen.findByRole('menuitem', { name: '退出登录' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '确定要退出登录吗？' });
+    expect(router.state.location.pathname).toBe(`/o/${ORG}/projects`);
+    await user.click(within(confirm).getByRole('button', { name: '退出登录' }));
     expect(await screen.findByRole('button', { name: '登录' })).toBeTruthy();
     // The page's own requests survive the clearing of the session's data.
     expect(await screen.findByRole('button', { name: '使用 Authentik 登录' })).toBeTruthy();

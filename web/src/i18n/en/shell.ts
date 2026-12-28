@@ -32,4 +32,6 @@ export const shell = {
   用户菜单: 'User menu',
   'Web 控制台与服务端的版本不兼容：控制台 {console}，服务端 {version}':
     'The web console and the server are incompatible: console {console}, server {version}',
+  '确定要退出登录吗？': 'Log out?',
+  '退出后需要重新登录才能继续使用 EnvArk。': 'You will need to log in again to keep using EnvArk.',
 } as const;
