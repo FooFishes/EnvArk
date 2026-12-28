@@ -11,6 +11,7 @@ export const profile = {
   已验证邮箱: 'Email verified',
   未验证: 'Unverified',
   发送验证码: 'Send code',
+  '{seconds} 秒后重发': 'Resend in {seconds}s',
   '已发送到 {email}': 'Sent to {email}',
   填写: 'Add',
   '距上次验证已超过 10 分钟，修改邮箱前需重新验证':

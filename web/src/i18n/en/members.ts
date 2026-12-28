@@ -340,7 +340,6 @@ export const members = {
   '对方打开邮件中的链接，创建账号或用已有账号加入，{days} 天内有效':
     'They open the link in the email and join with a new or existing account. It works for {days} days',
   邮箱与用户名只能填写一个: 'Enter either an email or a username',
-  重新发送: 'Send again',
   '重新发送给 {email}': 'Send again to {email}',
   '已重新发送给 {email}': 'Sent again to {email}',
   邀请邮件没有发出: 'The invitation email wasn’t sent',

@@ -235,6 +235,25 @@
   gap: var(--space-14);
 }
 
+/* A field and the button that acts on it. */
+.sendRow {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.sendRow > input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Wide enough for each of its labels, so the countdown does not move the field. */
+.send {
+  flex: none;
+  min-width: 112px;
+  padding: 0 var(--space-12);
+  font-variant-numeric: tabular-nums;
+}
+
 .setup {
   display: flex;
   flex-direction: column;

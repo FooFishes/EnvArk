@@ -30,6 +30,9 @@ describe('邮箱 in personal settings', () => {
     let dialog = await screen.findByRole('dialog', { name: '修改邮箱' });
     const input = within(dialog).getByLabelText('邮箱');
     expect(input).toHaveProperty('value', 'bob@acme.example');
+    // Nothing to send or save yet.
+    expect(within(dialog).getByRole('button', { name: '发送验证码' })).toHaveProperty('disabled', true);
+    expect(within(dialog).getByRole('button', { name: '保存' })).toHaveProperty('disabled', true);
 
     await user.clear(input);
     await user.type(input, 'bob at new.example');
@@ -48,9 +51,12 @@ describe('邮箱 in personal settings', () => {
     expect(await screen.findByText('已发送到 bob@new.example')).toBeTruthy();
     expect(started.map((r) => r.body)).toEqual([{ email: 'bob@new.example' }, { email: 'bob@new.example' }]);
 
+    // The same dialog goes on, ready for the code.
     dialog = await screen.findByRole('dialog', { name: '修改邮箱' });
+    expect(within(dialog).getByLabelText('邮箱')).toHaveProperty('value', ' bob@new.example ');
     const code = within(dialog).getByLabelText('验证码');
-    const verify = within(dialog).getByRole('button', { name: '验证' });
+    await waitFor(() => expect(document.activeElement).toBe(code));
+    const verify = within(dialog).getByRole('button', { name: '保存' });
     await user.type(code, '123');
     await user.click(verify);
     expect(await within(dialog).findByText('仅限 6 位数字')).toBeTruthy();
@@ -66,26 +72,39 @@ describe('邮箱 in personal settings', () => {
     expect(confirmed.map((r) => r.body)).toEqual([{ code: '123456' }, { code: '654321' }]);
   });
 
-  it('says that another account has the email, and goes back to send another code', async () => {
+  it('says that another account has the email, and wants a new code for another one', async () => {
     serveMe(account('dave', { email: null, email_verified: false }));
     server.use(
       http.post(CODE, done),
-      http.put(EMAIL, () => problem(409, 'email_in_use')),
+      http.put(EMAIL, () => problem(409, 'email_in_use'), { once: true }),
+      http.put(EMAIL, done),
     );
     const started = recordRequests('post', CODE);
     const { user } = renderApp('/profile', 'dave');
     await user.click(await screen.findByRole('button', { name: '填写邮箱' }));
-    await user.type(await screen.findByLabelText('邮箱'), 'bob@acme.example');
-    await user.click(screen.getByRole('button', { name: '发送验证码' }));
-    await user.type(await screen.findByLabelText('验证码'), '123456');
-    await user.click(screen.getByRole('button', { name: '验证' }));
+    const email = await screen.findByLabelText('邮箱');
+    const code = screen.getByLabelText('验证码');
+    expect(code).toHaveProperty('disabled', true);
+    // Enter asks for the code; the same address gets no other one for a minute.
+    await user.type(email, 'bob@acme.example{Enter}');
+    expect(await screen.findByRole('button', { name: /^\d+ 秒后重发$/ })).toHaveProperty('disabled', true);
+    await user.type(code, '123456');
+    await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('此邮箱已被其他账号使用')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: '上一步' }));
-    expect(await screen.findByLabelText('邮箱')).toHaveProperty('value', 'bob@acme.example');
+    await user.clear(email);
+    await user.type(email, 'dave@acme.example');
+    expect(code).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '保存' })).toHaveProperty('disabled', true);
     await user.click(screen.getByRole('button', { name: '发送验证码' }));
-    expect(await screen.findByLabelText('验证码')).toHaveProperty('value', '');
-    expect(started).toHaveLength(2);
+    expect(await screen.findByText('已发送到 dave@acme.example')).toBeTruthy();
+    expect(code).toHaveProperty('value', '');
+    await user.type(code, '654321{Enter}');
+    expect(await screen.findByText('已修改邮箱')).toBeTruthy();
+    expect(started.map((r) => r.body)).toEqual([
+      { email: 'bob@acme.example' },
+      { email: 'dave@acme.example' },
+    ]);
   });
 
   it('verifies an email an administrator filled in', async () => {
@@ -96,8 +115,10 @@ describe('邮箱 in personal settings', () => {
     expect(await screen.findByText('未验证')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '验证邮箱' }));
     await user.click(await screen.findByRole('button', { name: '发送验证码' }));
-    await user.type(await screen.findByLabelText('验证码'), '123456');
-    await user.click(screen.getByRole('button', { name: '验证' }));
+    await screen.findByText('已发送到 bob@acme.example');
+    await user.type(screen.getByLabelText('验证码'), '123456');
+    const dialog = screen.getByRole('dialog', { name: '验证邮箱' });
+    await user.click(within(dialog).getByRole('button', { name: '验证' }));
     expect(await screen.findByText('已验证邮箱')).toBeTruthy();
     expect(started.map((r) => r.body)).toEqual([{ email: 'bob@acme.example' }]);
   });

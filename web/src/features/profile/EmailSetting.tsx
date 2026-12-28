@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PencilLine } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
@@ -26,10 +26,28 @@ type Values = z.input<typeof schema>;
 
 const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reauth_required';
 
+/** How long the server waits before it mails another code to the same address. */
+const RESEND_AFTER = 60_000;
+
+/** The whole seconds left until a time, counting down while there are any. */
+function useSecondsLeft(until: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    if (until <= Date.now()) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (until <= Date.now()) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
+
 /**
  * 邮箱 in 个人设置: the address and a pencil that edits it. The new address is
- * saved with the code mailed to it. The server wants the identity confirmed
- * first; the request then runs again.
+ * saved with the code mailed to it, asked for and typed in the same dialog.
+ * The server wants the identity confirmed first; the request then runs again.
  */
 export function EmailSetting() {
   const qc = useQueryClient();
@@ -39,10 +57,18 @@ export function EmailSetting() {
   const unverified = current !== '' && me?.user.email_verified === false;
   const [editing, setEditing] = useState(false);
   const [reauthing, setReauthing] = useState(false);
-  /** The address a code was mailed to. */
-  const [mailedTo, setMailedTo] = useState<string>();
+  /** The last code mailed: it is for this address only, and outlives the dialog. */
+  const [mailed, setMailed] = useState<{ email: string; at: number }>();
+  const [code, setCode] = useState('');
+  const [codeProblem, setCodeProblem] = useState<string>();
+  const codeInput = useRef<HTMLInputElement>(null);
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: '' } });
-  const removing = current !== '' && form.watch('email').trim() === '';
+  const email = form.watch('email').trim();
+  const removing = current !== '' && email === '';
+  /** There is nothing to verify: the address stays as it is, or none is given. */
+  const idle = email === '' || (email === current && !unverified);
+  const sent = !idle && mailed?.email === email;
+  const wait = useSecondsLeft((mailed?.at ?? 0) + RESEND_AFTER);
 
   // The server wants a fresh verification first; ask for it, then try again.
   // Other failures show in the form, also after a verification.
@@ -51,15 +77,31 @@ export function EmailSetting() {
     ...startEmailChangeMutation(),
     onSuccess: (_, { body }) => {
       setReauthing(false);
-      setMailedTo(body.email);
+      setCode('');
+      setMailed({ email: body.email, at: Date.now() });
     },
     onError,
   });
+  const confirm = useMutation({
+    ...confirmEmailChangeMutation(),
+    onSuccess: () => {
+      setMailed(undefined);
+      saved(unverified && email === current ? tr('已验证邮箱') : tr('已修改邮箱'));
+    },
+  });
   const remove = useMutation({
     ...removeEmailMutation(),
-    onSuccess: () => saved(tr('已移除邮箱')),
+    onSuccess: () => {
+      setMailed(undefined);
+      saved(tr('已移除邮箱'));
+    },
     onError,
   });
+
+  // The code is what comes next.
+  useEffect(() => {
+    if (mailed) codeInput.current?.focus();
+  }, [mailed]);
 
   function saved(message: string) {
     close();
@@ -69,13 +111,15 @@ export function EmailSetting() {
 
   function reset() {
     start.reset();
+    confirm.reset();
     remove.reset();
+    setCodeProblem(undefined);
   }
 
   function open() {
     form.reset({ email: current });
+    setCode('');
     reset();
-    setMailedTo(undefined);
     setEditing(true);
   }
 
@@ -85,18 +129,30 @@ export function EmailSetting() {
     reset();
   }
 
-  function send(email: string) {
-    if (email) start.mutate({ body: { email } });
-    else remove.mutate({});
-  }
-
-  const submit = form.handleSubmit(({ email }) => {
-    if (email === current && !unverified) return close();
-    send(email);
+  const send = form.handleSubmit((v) => {
+    reset();
+    start.mutate({ body: { email: v.email } });
   });
 
+  const submit = () => {
+    if (removing) return remove.mutate({});
+    if (!sent) return idle ? undefined : void send();
+    if (!/^\d{6}$/.test(code)) return setCodeProblem(tr('仅限 6 位数字'));
+    confirm.mutate({ body: { code } });
+  };
+
   const err = start.error ?? remove.error;
-  const emailError = form.formState.errors.email?.message ?? fieldMessage(err, 'body.email');
+  // Only who reads the mail of an address is told that another account has it.
+  const taken = confirm.error instanceof ApiError && confirm.error.code === 'email_in_use';
+  const emailError =
+    form.formState.errors.email?.message ??
+    fieldMessage(err, 'body.email') ??
+    (taken ? errorMessage(confirm.error) : undefined);
+  const codeError =
+    codeProblem ??
+    (confirm.error && !taken
+      ? (fieldMessage(confirm.error, 'body.code') ?? errorMessage(confirm.error))
+      : undefined);
   const formError = err && !emailError && !isReauth(err) ? errorMessage(err) : undefined;
   const title = unverified ? tr('验证邮箱') : current ? tr('修改邮箱') : tr('填写邮箱');
 
@@ -116,16 +172,22 @@ export function EmailSetting() {
         </Button>
       )}
       <Dialog
-        open={editing && !reauthing && mailedTo === undefined}
+        open={editing && !reauthing}
         onOpenChange={(o) => !o && close()}
         title={title}
         width={420}
-        onSubmit={() => void submit()}
+        onSubmit={submit}
         actions={
           <>
             <CancelButton onClick={close} />
-            <Button type="submit" variant="primary" size="lg" pending={start.isPending || remove.isPending}>
-              {removing ? tr('移除') : tr('发送验证码')}
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              pending={confirm.isPending || remove.isPending}
+              disabled={!removing && !sent}
+            >
+              {removing ? tr('移除') : unverified && email === current ? tr('验证') : tr('保存')}
             </Button>
           </>
         }
@@ -144,107 +206,74 @@ export function EmailSetting() {
                 inputMode="email"
                 autoComplete="email"
                 spellCheck={false}
-                autoFocus
+                autoFocus={!sent}
                 aria-describedby={describedBy}
                 invalid={invalid}
+                onKeyDown={(e) => {
+                  // 保存 waits for the code; until then Enter asks for one.
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || idle || sent) return;
+                  e.preventDefault();
+                  if (!start.isPending) void send();
+                }}
                 {...form.register('email', { onChange: reset })}
               />
             )}
           </Field>
+          <Field
+            label={tr('验证码')}
+            hint={sent ? tr('已发送到 {email}', { email }) : undefined}
+            error={codeError}
+          >
+            {({ id, describedBy, invalid }) => (
+              <div className={styles.sendRow}>
+                <Input
+                  ref={codeInput}
+                  id={id}
+                  size="lg"
+                  mono
+                  autoFocus={sent}
+                  disabled={!sent}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder={tr('输入邮件中的 6 位验证码')}
+                  className={styles.code}
+                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value.replace(/\s/g, ''));
+                    setCodeProblem(undefined);
+                    confirm.reset();
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className={styles.send}
+                  pending={start.isPending}
+                  disabled={idle || (sent && wait > 0)}
+                  onClick={() => void send()}
+                >
+                  {!sent
+                    ? tr('发送验证码')
+                    : wait > 0
+                      ? tr('{seconds} 秒后重发', { seconds: wait })
+                      : tr('重新发送')}
+                </Button>
+              </div>
+            )}
+          </Field>
         </div>
       </Dialog>
-      {editing && mailedTo !== undefined && (
-        <CodeDialog
-          email={mailedTo}
-          title={title}
-          onBack={() => {
-            reset();
-            setMailedTo(undefined);
-          }}
-          onClose={close}
-          onConfirmed={() => saved(mailedTo === current ? tr('已验证邮箱') : tr('已修改邮箱'))}
-        />
-      )}
       <ReauthDialog
         open={reauthing}
         onOpenChange={(o) => {
           if (!o) close();
         }}
         description={tr('距上次验证已超过 10 分钟，修改邮箱前需重新验证')}
-        onVerified={() => send(form.getValues('email').trim())}
+        onVerified={() => (removing ? remove.mutate({}) : void send())}
       />
     </dd>
-  );
-}
-
-/** Asks for the code mailed to the address; going back sends another one. */
-function CodeDialog({
-  email,
-  title,
-  onBack,
-  onClose,
-  onConfirmed,
-}: {
-  email: string;
-  title: string;
-  onBack: () => void;
-  onClose: () => void;
-  onConfirmed: () => void;
-}) {
-  const [code, setCode] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const confirm = useMutation({ ...confirmEmailChangeMutation(), onSuccess: onConfirmed });
-  const valid = /^\d{6}$/.test(code);
-  const codeError =
-    submitted && !valid
-      ? tr('仅限 6 位数字')
-      : confirm.error
-        ? (fieldMessage(confirm.error, 'body.code') ?? errorMessage(confirm.error))
-        : undefined;
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={title}
-      width={420}
-      onSubmit={() => {
-        setSubmitted(true);
-        if (valid) confirm.mutate({ body: { code } });
-      }}
-      actions={
-        <>
-          <Button size="lg" onClick={onBack}>
-            {tr('上一步')}
-          </Button>
-          <Button type="submit" variant="primary" size="lg" pending={confirm.isPending}>
-            {tr('验证')}
-          </Button>
-        </>
-      }
-    >
-      <Field label={tr('验证码')} hint={tr('已发送到 {email}', { email })} error={codeError}>
-        {({ id, describedBy, invalid }) => (
-          <Input
-            id={id}
-            size="lg"
-            mono
-            autoFocus
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder={tr('输入邮件中的 6 位验证码')}
-            className={styles.code}
-            aria-describedby={describedBy}
-            invalid={invalid}
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value.replace(/\s/g, ''));
-              confirm.reset();
-            }}
-          />
-        )}
-      </Field>
-    </Dialog>
   );
 }

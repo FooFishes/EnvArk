@@ -121,7 +121,7 @@ const messages: Record<string, string> = {
   invalid_email: tr('邮箱格式不正确'),
   email_in_use: tr('此邮箱已被其他账号使用'),
   invalid_email_code: tr('验证码错误'),
-  email_code_expired: tr('验证码已失效，返回上一步重新发送'),
+  email_code_expired: tr('验证码已失效，请重新发送'),
   account_locked: tr('验证失败次数过多，已退出登录，15 分钟内不能登录'),
   registration_closed: tr('未开放注册'),
   mail_not_configured: tr('还没有配置邮件发信'),
