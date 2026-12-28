@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { EventView, ListOutputBody } from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { server } from '@/test/setup';
 import { actionLabel, detailRows } from './labels';
 import { rangeSummary, resolveRange } from './range';
 
@@ -47,35 +50,48 @@ describe('audit log', () => {
   });
 
   it('keeps the page in the address, so a refresh stays on it', async () => {
-    const { db } = await import('@/mocks/handlers');
-    for (let i = 0; i < 60; i++)
-      db.audit.unshift({
-        id: `seed-${i}`,
-        at: new Date(Date.now() - i * 1000).toISOString(),
-        actorType: 'user',
-        actor: 'alice',
-        action: 'secret.read',
-        resourceType: 'secret',
-        resource: `payment-api/dev/KEY_${i}`,
-        result: 'success',
-        ip: '127.0.0.1',
-        detail: {},
-      });
+    const event = (key: string): EventView => ({
+      id: key,
+      at: '2026-12-01T00:00:00Z',
+      actor_type: 'user',
+      actor: 'alice',
+      action: 'secret.read',
+      resource_type: 'secret',
+      resource: `payment-api/dev/${key}`,
+      result: 'success',
+      ip: '127.0.0.1',
+      detail: {},
+    });
+    server.use(
+      http.get('/api/v1/orgs/:org/audit', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        const cursor = query.get('cursor');
+        const list = query.get('action') ? 'READ' : 'ALL';
+        return HttpResponse.json<ListOutputBody>({
+          events: [event(cursor === 'c2' ? `${list}_PAGE_2` : `${list}_PAGE_1`)],
+          next_cursor: cursor ? null : 'c2',
+          actions: ['secret.read', 'secret.update'],
+        });
+      }),
+    );
     const { user, router, unmount } = renderApp(`/o/${ORG}/audit`);
-    await user.click(await screen.findByRole('button', { name: '下一页' }));
-    expect(await screen.findByText('第 2 页')).toBeTruthy();
-    const pages = (router.state.location.search as { pages?: string[] }).pages;
-    expect(pages).toHaveLength(1);
+    expect(await screen.findByText('payment-api/dev/ALL_PAGE_1')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    expect(await screen.findByText('payment-api/dev/ALL_PAGE_2')).toBeTruthy();
+    expect(screen.getByText('第 2 页')).toBeTruthy();
+    expect(router.state.location.search).toEqual({ pages: ['c2'] });
     const href = router.state.location.href;
 
     // A refresh opens the same address and the same page.
     unmount();
     const again = renderApp(href);
-    expect(await screen.findByText('第 2 页')).toBeTruthy();
+    expect(await screen.findByText('payment-api/dev/ALL_PAGE_2')).toBeTruthy();
+    expect(screen.getByText('第 2 页')).toBeTruthy();
     // Another filter starts again from the first page.
     await again.user.click(screen.getByRole('button', { name: /^操作类型/ }));
     await again.user.click(await screen.findByRole('menuitem', { name: '读取密钥' }));
-    await waitFor(() => expect(again.router.state.location.search).not.toHaveProperty('pages'));
+    expect(await screen.findByText('payment-api/dev/READ_PAGE_1')).toBeTruthy();
+    expect(again.router.state.location.search).toEqual({ action: 'secret.read' });
   });
 
   it('is denied to members without the audit permission', async () => {

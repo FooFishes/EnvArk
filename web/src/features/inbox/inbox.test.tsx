@@ -1,8 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { ListCertificatesResponse } from '@/api/gen/types.gen';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  ApprovalListOutputBody,
+  ApprovalRequestView,
+  ApprovalSummaryOutputBody,
+  CertListOutputBody,
+  ListCertificatesResponse,
+} from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
+import { serveOrg } from '@/test/session';
 import { server } from '@/test/setup';
 
 const bell = (name: string | RegExp) => screen.findByRole('button', { name });
@@ -66,13 +73,45 @@ describe('the bell', () => {
   });
 
   it('shows members only what they may see', async () => {
-    const { db } = await import('@/mocks/handlers');
-    db.memberAccess = {};
+    const request = (number: number): ApprovalRequestView => ({
+      number,
+      kind: 'secret_change',
+      project: 'payment-api',
+      environment: 'prod',
+      item_count: 1,
+      note: '',
+      status: 'pending',
+      submitter: { type: 'user', name: 'dave' },
+      submitted_at: '2026-12-01T00:00:00Z',
+      expires_at: '2099-01-01T00:00:00Z',
+    });
+    const certificatesAsked = vi.fn();
+    serveOrg({ 'approvals.requests': 'edit' });
+    server.use(
+      http.get('/api/v1/orgs/:org/approval-requests-summary', () =>
+        HttpResponse.json<ApprovalSummaryOutputBody>({
+          pending: 2,
+          review: true,
+          decide: true,
+          protection: false,
+          protect: false,
+        }),
+      ),
+      http.get('/api/v1/orgs/:org/approval-requests', () =>
+        HttpResponse.json<ApprovalListOutputBody>({ requests: [request(2), request(1)] }),
+      ),
+      http.get('/api/v1/orgs/:org/certs', () => {
+        certificatesAsked();
+        return HttpResponse.json<CertListOutputBody>({ certificates: [], reminder_days: [] });
+      }),
+    );
     const { user } = renderApp(`/o/${ORG}/approvals`, 'bob');
     // bob may approve requests, but sees no certificate.
     await user.click(await bell('通知，2 条未读'));
     const rows = titles(await screen.findByRole('dialog', { name: '通知' }));
-    expect(rows.every((r) => r?.includes('请求'))).toBe(true);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain('dave 请求变更密钥');
+    expect(certificatesAsked).not.toHaveBeenCalled();
   });
 
   it('says so when nothing waits', async () => {

@@ -3,12 +3,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
-import { db } from '@/mocks/handlers';
+import { getProjectQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import type { Project } from '@/api/gen/types.gen';
 import { routeTree } from '@/routeTree.gen';
+import { problem, recordRequests } from '@/test/requests';
+import { session } from '@/test/session';
+import { server } from '@/test/setup';
 import { ToastProvider } from '@/ui';
 
 const ORG = 'k7m2xq9p';
+const PROJECT = '/api/v1/orgs/:org/projects/:project';
+const CHANGES = `${PROJECT}/environments/:env/changes`;
+const PAYMENT_API = `/api/v1/orgs/${ORG}/projects/payment-api`;
 const slow = { timeout: 4000 };
 
 let client: QueryClient | undefined;
@@ -19,7 +27,7 @@ afterEach(async () => {
   cleanup();
 });
 function renderAt(path: string, user = 'alice') {
-  localStorage.setItem('envark.mock.session', user);
+  session.start(user);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   client = queryClient;
   const router = createRouter({
@@ -37,14 +45,9 @@ function renderAt(path: string, user = 'alice') {
   return router;
 }
 
-function mockKey(project: string, env: string, key: string) {
-  const p = db.projects.find((x) => x.name === project);
-  const e = db.envs.find((x) => x.projectId === p?.id && x.name === env);
-  return db.keys.find((k) => k.envId === e?.id && k.key === key && !k.deleted);
-}
-
 describe('project page', () => {
   it('submits changes to a protected environment for approval', async () => {
+    const sent = recordRequests('post', CHANGES);
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/prod`);
     // APP_ENV already has a change waiting: request #3.
@@ -62,8 +65,24 @@ describe('project page', () => {
     expect(await screen.findByText('已提交审批 #5', undefined, slow)).toBeTruthy();
     expect(screen.getByRole('link', { name: '查看请求 #5' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: '待审批，请求 #5' }, slow)).toBeTruthy();
-    // Nothing changes until the request is approved.
-    expect(mockKey('payment-api', 'prod', 'LOG_LEVEL')?.value).toBe('info');
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: `${PAYMENT_API}/environments/prod/changes`,
+        body: {
+          changes: [
+            {
+              op: 'update',
+              secret_id: expect.any(String),
+              expected_version: expect.any(Number),
+              value_type: 'text',
+              value: 'warn',
+            },
+          ],
+          note: '降低日志级别',
+        },
+      },
+    ]);
   });
 
   it('shows 密钥 above the project in the path', async () => {
@@ -76,6 +95,7 @@ describe('project page', () => {
   });
 
   it('changes the project name and description from the project menu', async () => {
+    const sent = recordRequests('patch', PROJECT);
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
     await screen.findByRole('button', { name: '修改 LOG_LEVEL 的值' }, slow);
@@ -93,8 +113,13 @@ describe('project page', () => {
     await user.type(field, '支付服务');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已保存', undefined, slow)).toBeTruthy();
-    const saved = db.projects.find((p) => p.name === 'payment-api');
-    expect([saved?.displayName, saved?.description]).toEqual(['支付 & 对账', '支付服务']);
+    expect(sent).toEqual([
+      {
+        method: 'PATCH',
+        path: PAYMENT_API,
+        body: { display_name: '支付 & 对账', description: '支付服务', version: expect.any(String) },
+      },
+    ]);
     // The top bar shows the new name, the identifier beside it.
     const heading = screen.getByRole('heading', { level: 1 });
     expect(await within(heading).findByText('支付 & 对账', undefined, slow)).toBeTruthy();
@@ -110,19 +135,30 @@ describe('project page', () => {
     );
     await user.click(await screen.findByRole('menuitem', { name: '修改名称与说明' }));
     const dialog = await screen.findByRole('dialog', { name: '修改名称与说明' });
-    const project = db.projects.find((p) => p.name === 'payment-api');
-    if (!project) throw new Error('no project');
-    project.description = '另一位成员写的说明';
+    const loaded = client?.getQueryData<Project>(
+      getProjectQueryKey({ path: { org: ORG, project: 'payment-api' } }),
+    );
+    if (!loaded) throw new Error('no project');
+    server.use(
+      http.get(PROJECT, () =>
+        HttpResponse.json<Project>({ ...loaded, description: '另一位成员写的说明', version: 'theirs' }),
+      ),
+      http.patch(PROJECT, () => problem(409, 'stale')),
+    );
+    const sent = recordRequests('patch', PROJECT);
     const field = within(dialog).getByLabelText('说明');
     await user.clear(field);
     await user.type(field, '支付服务');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await within(dialog).findByText('内容已被其他用户修改', undefined, slow)).toBeTruthy();
-    expect(project.description).toBe('另一位成员写的说明');
     // The page loads again behind the form; the form keeps what was typed.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await client?.refetchQueries({ type: 'active' });
     expect(within(dialog).getByText('内容已被其他用户修改')).toBeTruthy();
     expect((field as HTMLTextAreaElement).value).toBe('支付服务');
+    // Saving again still names the version the form opened with, so nothing is overwritten.
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    for (const { body } of sent) expect(body).toMatchObject({ version: loaded.version });
   });
 
   it('keeps the key filter after a reload', async () => {
@@ -133,6 +169,7 @@ describe('project page', () => {
   });
 
   it('edits a value, saves after confirming and shows a toast', async () => {
+    const sent = recordRequests('post', CHANGES);
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev`);
 
@@ -151,9 +188,23 @@ describe('project page', () => {
     await user.click(within(dialog).getByRole('button', { name: '确认' }));
     expect(await screen.findByText('已保存 1 项改动', undefined, slow)).toBeTruthy();
 
-    const k = mockKey('payment-api', 'dev', 'LOG_LEVEL');
-    expect(k?.value).toBe('warn');
-    expect(k?.version).toBe(2);
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: `${PAYMENT_API}/environments/dev/changes`,
+        body: {
+          changes: [
+            {
+              op: 'update',
+              secret_id: expect.any(String),
+              expected_version: 1,
+              value_type: 'text',
+              value: 'warn',
+            },
+          ],
+        },
+      },
+    ]);
     await waitFor(() => expect(screen.queryByText('1 项未保存的改动')).toBeNull());
   });
 
@@ -172,6 +223,7 @@ describe('project page', () => {
   });
 
   it('adds a key, flags a name that already exists, and stages a deletion', async () => {
+    const sent = recordRequests('post', CHANGES);
     const user = userEvent.setup();
     renderAt(`/o/${ORG}/projects/payment-api/e/dev?folder=%2Fdb`);
 
@@ -200,7 +252,7 @@ describe('project page', () => {
     await user.click(within(confirm).getByRole('button', { name: '删除密钥' }));
     expect(await screen.findByText('待删除')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('2 项未保存的改动');
-    expect(mockKey('payment-api', 'dev', 'DATABASE_POOL_SIZE')).toBeTruthy();
+    expect(sent).toEqual([]);
   });
 
   it('hides editing for members with read access only', async () => {

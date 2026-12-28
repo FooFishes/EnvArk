@@ -3,6 +3,7 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import { queryClient } from '@/api/query';
+import { serveOrg, session } from '@/test/session';
 import { server } from '@/test/setup';
 import { ORG, renderApp } from './testing';
 
@@ -72,15 +73,14 @@ describe('shell', () => {
   });
 
   it('opens the first menu the user sees when switching organization', async () => {
-    const { db } = await import('@/mocks/handlers');
-    db.memberAccess = {};
+    // bob sees no project, so 密钥 is not the first menu; every member may open the CA certificates.
+    serveOrg({ 'approvals.requests': 'edit' });
     const { user, router } = renderApp('/profile', 'bob');
     await user.click(await screen.findByRole('button', { name: /切换组织/ }));
     expect(screen.queryByRole('menuitem', { name: '新建组织' })).toBeNull();
     await user.click(await screen.findByRole('menuitem', { name: 'Acme' }));
-    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/o\//));
-    // bob sees no project, so 密钥 is not the first menu.
-    expect(router.state.location.pathname).not.toBe(`/o/${ORG}/projects`);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/ca`));
+    expect(await screen.findByRole('region', { name: '私有 CA' })).toBeTruthy();
     expect(screen.queryByText('无权访问')).toBeNull();
   });
 
@@ -94,7 +94,7 @@ describe('shell', () => {
     const { router } = renderApp(`/o/${ORG}/projects?q=pay`);
     await screen.findByRole('table');
     // Any request that finds the session ended sends the user to login.
-    localStorage.removeItem('envark.mock.session');
+    session.end();
     await queryClient
       .fetchQuery({
         queryKey: ['expired'],

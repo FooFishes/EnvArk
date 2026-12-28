@@ -1,12 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ORG, renderApp } from '@/features/shell/testing';
-import { st } from '@/mocks/membersDb';
+import { recordRequests } from '@/test/requests';
+import { serveOrg } from '@/test/session';
 
-/** Takes 证书托管 out of every custom role, so bob is a member without certificates. */
-const withoutHosted = () => {
-  for (const r of st().roles) delete r.permissions.items['certificates.hosted'];
-};
+const EXPORT = '/api/v1/orgs/:org/projects/:project/certs/:cert/export';
+const SHOP_EXPORT = `/api/v1/orgs/${ORG}/projects/web-app/certs/shop-example-com/export`;
 
 const file = (name: string, content: string) =>
   new File([content], name, { type: 'application/octet-stream' });
@@ -84,7 +83,23 @@ describe('certificate list', () => {
   });
 
   it('sends members without the certificate group to the CA certificates', async () => {
-    withoutHosted();
+    serveOrg({}, [
+      {
+        id: 'web-app-id',
+        name: 'web-app',
+        display_name: '',
+        description: '',
+        environments: [],
+        key_count: 0,
+        referrer_count: 0,
+        certificates: false,
+        upload_certificate: false,
+        kms: false,
+        create_kms_key: false,
+        databases: false,
+        add_database: false,
+      },
+    ]);
     const { router } = renderApp(`/o/${ORG}/certs`, 'bob');
     const region = await screen.findByRole('region', { name: '私有 CA' });
     expect(router.state.location.pathname).toBe(`/o/${ORG}/ca`);
@@ -167,6 +182,7 @@ describe('certificate detail', () => {
   });
 
   it('requires an export password for PKCS#12 and JKS', async () => {
+    const sent = recordRequests('post', EXPORT);
     const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`);
     await user.click(await screen.findByRole('button', { name: '下载' }));
     const dialog = await screen.findByRole('dialog');
@@ -175,21 +191,23 @@ describe('certificate detail', () => {
     await user.click(within(dialog).getByRole('radio', { name: /PKCS#12/ }));
     await user.click(within(dialog).getByRole('button', { name: '下载' }));
     expect(within(dialog).getByText('PKCS#12 与 JKS 格式必须设置导出密码')).toBeTruthy();
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
 
     await user.type(within(dialog).getByLabelText('导出密码'), 'abc');
     await user.click(within(dialog).getByRole('button', { name: '下载' }));
     expect(within(dialog).getByText('导出密码至少 6 位')).toBeTruthy();
+    expect(sent).toEqual([]);
 
     await user.type(within(dialog).getByLabelText('导出密码'), 'def');
     await user.click(within(dialog).getByRole('button', { name: '下载' }));
     expect(await screen.findByText('已下载 shop-example-com.p12')).toBeTruthy();
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-    const { db } = await import('@/mocks/handlers');
-    expect(db.audit[0]).toMatchObject({ action: 'cert.export', detail: { private_key: true } });
+    expect(sent).toEqual([
+      { method: 'POST', path: SHOP_EXPORT, body: { format: 'pkcs12', password: 'abcdef' } },
+    ]);
   });
 
   it('downloads without the private key for viewers and hides changes', async () => {
+    const sent = recordRequests('post', EXPORT);
     const { user } = renderApp(`/o/${ORG}/certs/web-app/shop-example-com`, 'carol');
     await user.click(await screen.findByRole('button', { name: '下载' }));
     const dialog = await screen.findByRole('dialog');
@@ -198,8 +216,9 @@ describe('certificate detail', () => {
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: '下载' }));
     expect(await screen.findByText('已下载 shop-example-com.pem')).toBeTruthy();
-    const { db } = await import('@/mocks/handlers');
-    expect(db.audit[0]).toMatchObject({ action: 'cert.export', detail: { private_key: false } });
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    // The server leaves the key out by the caller's permission; the request does not ask for it.
+    expect(sent).toEqual([{ method: 'POST', path: SHOP_EXPORT, body: { format: 'pem' } }]);
   });
 
   it('uploads a new version after comparing it', async () => {

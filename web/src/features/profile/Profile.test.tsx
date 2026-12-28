@@ -2,13 +2,21 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
-import { setLoginIdp, ssoState } from '@/mocks/sso';
+import { problem, recordRequests, validationFailed } from '@/test/requests';
+import { account, serveMe } from '@/test/session';
 import { server } from '@/test/setup';
 import { groupSecret } from './TotpSection';
 
 describe('personal settings', () => {
   it('changes the password', async () => {
+    const PASSWORD = '/api/v1/me/password';
+    server.use(
+      http.post(PASSWORD, () => validationFailed({ location: 'body.current', code: 'invalid_credentials' }), {
+        once: true,
+      }),
+      http.post(PASSWORD, () => new HttpResponse(null, { status: 204 })),
+    );
+    const sent = recordRequests('post', PASSWORD);
     const { user } = renderApp('/profile');
     const login = await screen.findByRole('region', { name: '登录方式' });
     await user.click(within(login).getByRole('button', { name: '修改密码' }));
@@ -18,6 +26,7 @@ describe('personal settings', () => {
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('密码至少 10 位')).toBeTruthy();
     expect(screen.getByText('两次输入的密码不一致')).toBeTruthy();
+    expect(sent).toEqual([]);
 
     await user.clear(screen.getByLabelText('新密码'));
     await user.type(screen.getByLabelText('新密码'), 'a-new-password');
@@ -27,18 +36,19 @@ describe('personal settings', () => {
     expect(await screen.findByText('当前密码不正确')).toBeTruthy();
 
     await user.clear(screen.getByLabelText('当前密码'));
-    await user.type(screen.getByLabelText('当前密码'), 'envark-demo');
+    await user.type(screen.getByLabelText('当前密码'), 'the-old-password');
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已修改密码')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '修改密码' })).toBeNull());
-    expect(db.users.find((u) => u.username === 'alice')?.password).toBe('a-new-password');
+    expect(sent.map((r) => r.body)).toEqual([
+      { current: 'wrong-password', new: 'a-new-password' },
+      { current: 'the-old-password', new: 'a-new-password' },
+    ]);
   });
 
   it('names the identity provider of a user without a password', async () => {
-    const bob = db.users.find((u) => u.username === 'bob');
-    if (!bob) throw new Error('no user bob');
-    bob.password = '';
-    setLoginIdp(bob.id, ssoState().idps[0]?.id ?? '');
+    const idp = { id: 'authentik-id', name: 'Authentik' };
+    serveMe(account('bob', { has_password: false, idp }));
     renderApp('/profile', 'bob');
     const login = await screen.findByRole('region', { name: '登录方式' });
     expect(within(login).getByText('Authentik')).toBeTruthy();
@@ -77,20 +87,11 @@ describe('personal settings', () => {
     let verified = false;
     server.use(
       http.delete('/api/v1/me/totp', () =>
-        verified
-          ? new HttpResponse(null, { status: 204 })
-          : HttpResponse.json(
-              { status: 401, code: 'reauth_required', title: 'reauth_required' },
-              { status: 401, headers: { 'Content-Type': 'application/problem+json' } },
-            ),
+        verified ? new HttpResponse(null, { status: 204 }) : problem(401, 'reauth_required'),
       ),
       http.post('/api/v1/auth/reauth', async ({ request }) => {
         const body = (await request.json()) as { password?: string };
-        if (body.password !== 'envark-demo')
-          return HttpResponse.json(
-            { status: 401, code: 'invalid_credentials', title: 'invalid_credentials' },
-            { status: 401 },
-          );
+        if (body.password !== 'envark-demo') return problem(401, 'invalid_credentials');
         verified = true;
         return new HttpResponse(null, { status: 204 });
       }),

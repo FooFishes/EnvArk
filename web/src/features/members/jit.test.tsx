@@ -3,7 +3,6 @@ import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { MetaOutputBody } from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
 import { server } from '@/test/setup';
 import { renderMembers, serveMembers } from './testing';
 
@@ -18,7 +17,7 @@ beforeEach(() => {
       HttpResponse.json<MetaOutputBody>({
         version: 'dev (mock)',
         api_version: 1,
-        initialized: db.initialized,
+        initialized: true,
         sealed: false,
         registration: false,
         capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'jit'],
