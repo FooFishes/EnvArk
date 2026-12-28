@@ -97,18 +97,8 @@ function seed(): CliState {
 
 let state = seed();
 
-export function cliState(): CliState {
-  return state;
-}
-
 export function resetCli() {
   state = seed();
-}
-
-/** Adds a device waiting for confirmation, for tests and the dev console. */
-export function addCliRequest(userCode: string, deviceName: string, expiresInMs = TTL) {
-  const now = Date.now();
-  state.requests.push({ userCode, deviceName, createdAt: now, expiresAt: now + expiresInMs });
 }
 
 function problem(status: number, code: string, fields: FieldError[] = []) {

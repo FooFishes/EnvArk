@@ -140,13 +140,6 @@ export function resetMachines() {
   seq = 0;
 }
 
-/** The id of a machine identity by name, for tests. */
-export function machineIdOf(name: string): string {
-  const m = machines().find((x) => x.name === name);
-  if (!m) throw new Error(`no machine identity ${name}`);
-  return m.id;
-}
-
 /** A machine identity of the organization, for path policies. */
 export function machineById(id: string): { name: string; kind: 'approle' | 'oidc' } | undefined {
   const m = machines().find((x) => x.id === id);

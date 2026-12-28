@@ -94,11 +94,6 @@ function countFailure(username: string): number {
 
 const clearFailures = (username: string) => delete loginFailures[username.toLowerCase()];
 
-/** Sets an account's failure count, for tests and demos of the lockout. */
-export function setLoginFailures(username: string, count: number) {
-  loginFailures[username.toLowerCase()] = count;
-}
-
 /** When the user last proved their identity (login or reauth); deletes of projects and environments need it within 10 minutes. */
 let verifiedAt = 0;
 const REAUTH_WINDOW = 10 * 60_000;

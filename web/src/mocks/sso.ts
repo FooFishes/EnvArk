@@ -153,8 +153,7 @@ export function clearLoginIdp(userId: string) {
   delete state.logins[userId];
 }
 
-/** Binds a Passkey directly, for tests. */
-export function addPasskey(userId: string, credentialId: string, name: string): MPasskey {
+function addPasskey(userId: string, credentialId: string, name: string): MPasskey {
   const pk: MPasskey = { id: newId(), credentialId, name, createdAt: new Date().toISOString() };
   state.passkeys[userId] = [...(state.passkeys[userId] ?? []), pk];
   return pk;

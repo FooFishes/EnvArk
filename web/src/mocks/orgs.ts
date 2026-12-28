@@ -158,11 +158,6 @@ function enter(i: SideInvitation, username: string): OrgRef {
   return org;
 }
 
-/** For tests: puts a user of Acme into Harbor Labs as well. */
-export function share(username: string) {
-  orgs[0]?.members.push(username);
-}
-
 /** Whether a user of Acme is in another organization too. */
 export const isShared = (username: string) => orgs.some((o) => o.members.includes(username));
 

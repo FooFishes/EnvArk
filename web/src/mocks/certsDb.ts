@@ -8,7 +8,7 @@ import { newId } from './db';
 import { db } from './handlers';
 
 export const DAY = 86_400_000;
-export const DEFAULT_REMINDERS = [30, 14, 7, 1];
+const DEFAULT_REMINDERS = [30, 14, 7, 1];
 
 export interface MCertVersion {
   version: number;
@@ -357,17 +357,4 @@ export function resetCerts() {
 /** Whether the project holds a certificate of this name. */
 export function certExists(project: string, name: string): boolean {
   return certsState().certs.some((c) => c.project === project && c.name === name);
-}
-
-/** For tests: outgoing mail as an instance administrator would have set it up. */
-export function setUpMail() {
-  certsState().mail = {
-    host: 'smtp.example.com',
-    port: 587,
-    security: 'starttls',
-    username: '',
-    password: null,
-    from: 'envark@example.com',
-    updatedAt: new Date().toISOString(),
-  };
 }
