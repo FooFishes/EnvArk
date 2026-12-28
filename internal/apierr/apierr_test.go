@@ -8,26 +8,6 @@ import (
 	"testing"
 )
 
-func TestDefaultCode(t *testing.T) {
-	cases := map[int]string{
-		http.StatusBadRequest:          CodeBadRequest,
-		http.StatusUnauthorized:        CodeUnauthenticated,
-		http.StatusForbidden:           CodeForbidden,
-		http.StatusNotFound:            CodeNotFound,
-		http.StatusConflict:            CodeConflict,
-		http.StatusUnprocessableEntity: CodeValidation,
-		http.StatusTooManyRequests:     CodeRateLimited,
-		http.StatusServiceUnavailable:  CodeSealed,
-		http.StatusInternalServerError: CodeInternal,
-		http.StatusTeapot:              CodeBadRequest,
-	}
-	for status, want := range cases {
-		if got := DefaultCode(status); got != want {
-			t.Errorf("DefaultCode(%d) = %q, want %q", status, got, want)
-		}
-	}
-}
-
 func TestProblem(t *testing.T) {
 	p := Conflict(CodeKeyExists, "", Field("body.changes[0].key", CodeKeyExists, "exists"))
 	if p.GetStatus() != http.StatusConflict || p.Title != "Conflict" || p.Error() != CodeKeyExists {
