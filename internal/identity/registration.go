@@ -127,26 +127,18 @@ func (a NewAccount) Check() error {
 	return nil
 }
 
-// Create stores the account with the email its link was mailed to. hash is
+// Create stores the account with the email its link was mailed to, which is
+// thereby verified. hash is
 // the password's, computed before the transaction. The context returned acts
 // as the new user.
 func (a NewAccount) Create(ctx context.Context, q *gen.Queries, email, hash string) (context.Context, gen.User, error) {
 	id := uuid.NewV7()
-	err := q.CreateUser(ctx, gen.CreateUserParams{ID: id, Username: strings.TrimSpace(a.Username), Email: &email, PasswordHash: &hash})
+	err := q.CreateUser(ctx, gen.CreateUserParams{ID: id, Username: strings.TrimSpace(a.Username), Email: &email, EmailVerified: true, PasswordHash: &hash})
 	if err != nil {
 		return ctx, gen.User{}, err
 	}
 	user, err := q.GetUserByID(ctx, id)
 	return auth.WithPrincipal(ctx, &auth.Principal{UserID: user.ID, Username: user.Username}), user, err
-}
-
-// UsernameTaken turns the failure to store an account whose username exists
-// into its field error; other errors pass through.
-func UsernameTaken(err error) error {
-	if db.IsUniqueViolation(err, "users_username_key") {
-		return apierr.Conflict(apierr.CodeNameTaken, "username taken", apierr.Field("body.username", apierr.CodeNameTaken, "username taken"))
-	}
-	return err
 }
 
 func registerKey(hash []byte) string { return "envark:register:" + hex.EncodeToString(hash) }
@@ -320,7 +312,7 @@ func (s *Service) completeRegistration(ctx context.Context, in *CompleteRegistra
 			}
 		}
 		var prob *apierr.Problem
-		if errors.As(UsernameTaken(err), &prob) {
+		if errors.As(AccountTaken(err), &prob) {
 			return nil, prob
 		}
 		return nil, apierr.Internal(err)

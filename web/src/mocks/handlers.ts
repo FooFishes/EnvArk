@@ -96,6 +96,8 @@ const clearFailures = (username: string) => delete loginFailures[username.toLowe
 
 /** When the user last proved their identity (login or reauth); deletes of projects and environments need it within 10 minutes. */
 let verifiedAt = 0;
+/** The email change that waits for its code. */
+let emailChange: { user: string; email: string } | undefined;
 const REAUTH_WINDOW = 10 * 60_000;
 
 export function requireRecentAuth(): Response | null {
@@ -363,6 +365,7 @@ export const handlers = [
     if (admin) {
       admin.username = body.admin.username;
       admin.email = email || null;
+      admin.emailVerified = false;
     }
     db.org.name = body.org_name;
     return new HttpResponse(null, { status: 204 });
@@ -466,6 +469,7 @@ export const handlers = [
         username: u.username,
         display_name: u.displayName,
         email: u.email,
+        email_verified: u.emailVerified,
         is_instance_admin: u.instanceAdmin,
         totp_enabled: u.totp,
         passkey_enabled: mfaMethods(u).includes('passkey'),
@@ -493,20 +497,50 @@ export const handlers = [
     u.language = ((await request.json()) as SetLanguageInputBody).language;
     return new HttpResponse(null, { status: 204 });
   }),
-  // Like changeEmail in internal/identity/email.go.
-  http.put(`${API}/me/email`, async ({ request }) => {
+  // Like internal/identity/email.go. The mock mails nothing, so it needs no
+  // mail server; the code is always 123456.
+  http.post(`${API}/me/email/code`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
     if (loginIdp(u)) return problem(409, 'email_managed_by_idp');
     const email = ((await request.json()) as { email: string }).email.trim();
-    if (email && !isEmail(email))
+    if (!isEmail(email))
       return problem(422, 'validation_failed', [{ location: 'body.email', code: 'invalid_email' }]);
     const stale = requireRecentAuth();
     if (stale) return stale;
-    const before = u.email ?? '';
-    if (email === before) return new HttpResponse(null, { status: 204 });
-    u.email = email || null;
-    audit(u.username, 'member.email_change', 'user', u.username, { from_email: before, to_email: email });
+    emailChange = { user: u.id, email };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put(`${API}/me/email`, async ({ request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (emailChange?.user !== u.id) return problem(409, 'email_code_expired');
+    const { email } = emailChange;
+    if (((await request.json()) as { code: string }).code !== '123456')
+      return problem(422, 'validation_failed', [{ location: 'body.code', code: 'invalid_email_code' }]);
+    const same = (x: string | null) => x?.toLowerCase() === email.toLowerCase();
+    if (db.users.some((x) => x.id !== u.id && x.emailVerified && same(x.email)))
+      return problem(409, 'email_in_use');
+    emailChange = undefined;
+    audit(u.username, 'member.email_change', 'user', u.username, {
+      from_email: u.email ?? '',
+      to_email: email,
+    });
+    u.email = email;
+    u.emailVerified = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(`${API}/me/email`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    if (loginIdp(u)) return problem(409, 'email_managed_by_idp');
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    emailChange = undefined;
+    if (u.email)
+      audit(u.username, 'member.email_change', 'user', u.username, { from_email: u.email, to_email: '' });
+    u.email = null;
+    u.emailVerified = false;
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(`${API}/me/totp`, () =>

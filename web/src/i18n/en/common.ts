@@ -258,6 +258,8 @@ export const common = {
   '密码最多 256 位': 'Use at most 256 characters',
   '密码至少 10 位': 'Use at least 10 characters',
   单点登录用户需填写邮箱: 'Enter an email address for a single sign-on user',
+  此邮箱已被其他账号使用: 'Another account already uses this email address',
+  '验证码已失效，返回上一步重新发送': 'The code no longer works. Go back to send a new one',
   身份: 'Roles',
   已移除邮箱: 'Email removed',
   留空则移除邮箱: 'Leave blank to remove the email address',

@@ -208,7 +208,7 @@ func (s *Service) registerByInvitation(ctx context.Context, in *RegisterByInvita
 		return recordLinkJoin(ctx, q, inv, u.Username)
 	})
 	if err != nil {
-		return nil, fail(identity.UsernameTaken(err))
+		return nil, fail(identity.AccountTaken(err))
 	}
 	if out.SetCookie, _, err = s.Identity.BeginSession(ctx, user); err != nil {
 		return nil, apierr.Internal(err)

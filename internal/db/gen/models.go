@@ -627,6 +627,7 @@ type User struct {
 	IdpID             *uuid.UUID
 	IdpSubject        *string
 	Language          *string
+	EmailVerifiedAt   *time.Time
 }
 
 type UserGroup struct {

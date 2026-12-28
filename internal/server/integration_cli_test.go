@@ -618,7 +618,9 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 	// The login and account security stay with the Web console.
 	refused := []struct{ method, path string }{
 		{"POST", "/me/password"},
+		{"POST", "/me/email/code"},
 		{"PUT", "/me/email"},
+		{"DELETE", "/me/email"},
 		{"PUT", "/me/language"},
 		{"POST", "/me/totp"},
 		{"GET", "/me/passkeys"},

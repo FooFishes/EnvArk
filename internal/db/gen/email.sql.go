@@ -32,17 +32,23 @@ func (q *Queries) CountOtherUnboundProviderUsersByEmail(ctx context.Context, arg
 }
 
 const setUserEmail = `-- name: SetUserEmail :exec
-update users set email = $1::text, updated_at = now() where id = $2
+update users
+set email = $1::text,
+    email_verified_at = case when $2::boolean then now() end,
+    updated_at = now()
+where id = $3
 `
 
 type SetUserEmailParams struct {
-	Email *string
-	ID    uuid.UUID
+	Email    *string
+	Verified bool
+	ID       uuid.UUID
 }
 
 // Sets or clears a user's email. Logins are untouched: a user already linked
 // to an identity provider is known by the provider's subject, not the email.
+// verified is whether the user proved the email to be theirs.
 func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) error {
-	_, err := q.db.Exec(ctx, setUserEmail, arg.Email, arg.ID)
+	_, err := q.db.Exec(ctx, setUserEmail, arg.Email, arg.Verified, arg.ID)
 	return err
 }

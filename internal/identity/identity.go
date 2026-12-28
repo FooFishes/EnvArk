@@ -494,6 +494,7 @@ type User struct {
 	Username        string  `json:"username"`
 	DisplayName     string  `json:"display_name"`
 	Email           *string `json:"email"`
+	EmailVerified   bool    `json:"email_verified" doc:"The user proved with a mailed code or link that the email is theirs"`
 	IsInstanceAdmin bool    `json:"is_instance_admin"`
 	TOTPEnabled     bool    `json:"totp_enabled"`
 	PasskeyEnabled  bool    `json:"passkey_enabled" doc:"At least one Passkey is bound"`
@@ -525,7 +526,7 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	}
 	out := &MeOutput{}
 	out.Body.User = User{
-		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
+		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email, EmailVerified: user.EmailVerifiedAt != nil,
 		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, PasskeyEnabled: passkeys > 0,
 		HasPassword: user.PasswordHash != nil, Language: user.Language,
 	}

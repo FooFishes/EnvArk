@@ -1922,20 +1922,6 @@
         ],
         "type": "object"
       },
-      "ChangeEmailInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "email": {
-            "description": "The new email; empty removes it",
-            "maxLength": 254,
-            "type": "string"
-          }
-        },
-        "required": [
-          "email"
-        ],
-        "type": "object"
-      },
       "ChangeLoginMethodInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2100,6 +2086,19 @@
           "token",
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "ConfirmEmailChangeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -7787,6 +7786,20 @@
         ],
         "type": "object"
       },
+      "StartEmailChangeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
       "StartRegistrationInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9394,6 +9407,10 @@
               "null"
             ]
           },
+          "email_verified": {
+            "description": "The user proved with a mailed code or link that the email is theirs",
+            "type": "boolean"
+          },
           "has_password": {
             "type": "boolean"
           },
@@ -9432,6 +9449,7 @@
           "username",
           "display_name",
           "email",
+          "email_verified",
           "is_instance_admin",
           "totp_enabled",
           "passkey_enabled",
@@ -12226,14 +12244,41 @@
       }
     },
     "/api/v1/me/email": {
+      "delete": {
+        "description": "Needs a recent verification. Users of an identity provider cannot remove their own email.",
+        "operationId": "removeEmail",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove the email",
+        "tags": [
+          "me"
+        ]
+      },
       "put": {
-        "description": "Needs a recent verification. Users of an identity provider cannot change their own email.",
-        "operationId": "changeEmail",
+        "operationId": "confirmEmailChange",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeEmailInputBody"
+                "$ref": "#/components/schemas/ConfirmEmailChangeInputBody"
               }
             }
           },
@@ -12259,7 +12304,47 @@
             "session": []
           }
         ],
-        "summary": "Fill in, change or remove the email",
+        "summary": "Set the email with the code mailed to it",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/email/code": {
+      "post": {
+        "description": "Needs a recent verification. The email stays as it is until confirmEmailChange. Users of an identity provider cannot change their own email.",
+        "operationId": "startEmailChange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEmailChangeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Mail a code to the email to fill in or change to",
         "tags": [
           "me"
         ]

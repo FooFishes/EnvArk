@@ -443,6 +443,7 @@ export const memberHandlers = [
       username,
       displayName: (body.display_name ?? '').trim(),
       email: email || null,
+      emailVerified: false,
       password: sso ? '' : (body.password ?? ''),
       totp: false,
       instanceAdmin: false,
@@ -645,6 +646,7 @@ export const memberHandlers = [
       x.email?.trim().toLowerCase() === email.toLowerCase();
     if (idp && db.users.some(waiting)) return invalid([field('body.email', 'email_taken')]);
     m.email = email || null;
+    m.emailVerified = false;
     record(u.username, 'member.email_change', 'user', m.username, { from_email: before, to_email: email });
     return HttpResponse.json(memberSummary(m));
   }),

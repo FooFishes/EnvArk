@@ -7,6 +7,11 @@ export const profile = {
     'envark on the device can no longer read secrets until envark login is run again',
   已修改邮箱: 'Email changed',
   填写邮箱: 'Add email',
+  验证邮箱: 'Verify email',
+  已验证邮箱: 'Email verified',
+  未验证: 'Unverified',
+  发送验证码: 'Send code',
+  '已发送到 {email}': 'Sent to {email}',
   填写: 'Add',
   '距上次验证已超过 10 分钟，修改邮箱前需重新验证':
     'It has been more than 10 minutes since you last verified. Verify again to change your email address',

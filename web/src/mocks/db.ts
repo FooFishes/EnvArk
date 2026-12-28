@@ -11,6 +11,7 @@ export interface MUser {
   username: string;
   displayName: string;
   email: string | null;
+  emailVerified: boolean;
   language?: 'en' | 'zh-CN';
   password: string;
   totp: boolean;
@@ -130,6 +131,7 @@ export function createDB(initialized = true): MockDB {
         username: 'alice',
         displayName: 'Alice Chen',
         email: 'alice@acme.example',
+        emailVerified: true,
         password: 'envark-demo',
         totp: false,
         instanceAdmin: true,
@@ -140,6 +142,7 @@ export function createDB(initialized = true): MockDB {
         username: 'bob',
         displayName: 'Bob Li',
         email: 'bob@acme.example',
+        emailVerified: true,
         password: 'envark-demo',
         totp: false,
         instanceAdmin: false,
@@ -150,6 +153,7 @@ export function createDB(initialized = true): MockDB {
         username: 'carol',
         displayName: 'Carol Wang',
         email: 'carol@acme.example',
+        emailVerified: true,
         password: 'envark-demo',
         totp: true,
         instanceAdmin: false,
@@ -160,6 +164,7 @@ export function createDB(initialized = true): MockDB {
         username: 'dave',
         displayName: 'Dave Zhao',
         email: null,
+        emailVerified: false,
         password: 'envark-demo',
         totp: false,
         instanceAdmin: false,

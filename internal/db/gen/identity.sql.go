@@ -51,14 +51,15 @@ func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) error {
 }
 
 const createUser = `-- name: CreateUser :exec
-insert into users (id, username, email, display_name, password_hash, is_instance_admin, password_changed_at)
-values ($1, $2, $3, $4, $5, $6, now())
+insert into users (id, username, email, email_verified_at, display_name, password_hash, is_instance_admin, password_changed_at)
+values ($1, $2, $3, case when $4::boolean then now() end, $5, $6, $7, now())
 `
 
 type CreateUserParams struct {
 	ID              uuid.UUID
 	Username        string
 	Email           *string
+	EmailVerified   bool
 	DisplayName     string
 	PasswordHash    *string
 	IsInstanceAdmin bool
@@ -69,6 +70,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 		arg.ID,
 		arg.Username,
 		arg.Email,
+		arg.EmailVerified,
 		arg.DisplayName,
 		arg.PasswordHash,
 		arg.IsInstanceAdmin,
@@ -134,7 +136,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 }
 
 const getUserByID = `-- name: GetUserByID :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where id = $1
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -157,12 +159,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.IdpID,
 		&i.IdpSubject,
 		&i.Language,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where lower(username) = lower($1::text)
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where lower(username) = lower($1::text)
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -185,6 +188,7 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.IdpID,
 		&i.IdpSubject,
 		&i.Language,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }

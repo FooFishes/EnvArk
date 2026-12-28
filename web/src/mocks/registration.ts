@@ -61,6 +61,7 @@ function createAccount(username: string, password: string, email: string): MUser
     username,
     displayName: '',
     email,
+    emailVerified: true,
     password,
     totp: false,
     instanceAdmin: false,

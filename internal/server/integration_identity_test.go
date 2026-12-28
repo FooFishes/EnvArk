@@ -1853,21 +1853,6 @@ func TestIntegrationIdentityLockout(t *testing.T) {
 	anon.expect(http.StatusTooManyRequests, "rate_limited", "POST", "/auth/login", login("pia", identityPW))
 }
 
-// emailOf is the email GET /me reports, "" for none.
-func (c *client) emailOf() string {
-	c.t.Helper()
-	var out struct {
-		User struct {
-			Email *string `json:"email"`
-		} `json:"user"`
-	}
-	c.must("GET", "/me", nil, &out)
-	if out.User.Email == nil {
-		return ""
-	}
-	return *out.User.Email
-}
-
 func TestIntegrationIdentityEmail(t *testing.T) {
 	t.Parallel()
 	env := identityServer(t)
@@ -1887,9 +1872,7 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.admin.email", "invalid_email", "POST", "/setup", setup("alice at example.com"))
 	alice.must("POST", "/setup", setup(" alice@example.com "), nil)
 	alice.login("alice", identityPW)
-	if got := alice.emailOf(); got != "alice@example.com" {
-		t.Fatalf("alice's email after setup = %q", got)
-	}
+	alice.wantEmail("alice@example.com", false)
 	var orgs struct {
 		Orgs []struct {
 			Slug string `json:"slug"`
@@ -1916,35 +1899,8 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	carol := newClient(t, env.srv)
 	carol.ssoLogin(idp, id)
 
-	// 个人设置: a user changes their own email after confirming their identity.
 	bob := env.browser(t, "bob", identityPW)
-	bobElsewhere := env.browser(t, "bob", identityPW)
-	bobCLI := newClient(t, env.srv)
-	bobCLI.http.Transport = bearer{token: cliLogin(t, env.srv, bob)}
 	own := func(email string) map[string]string { return map[string]string{"email": email} }
-	bob.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "invalid_email", "PUT", "/me/email", own("bob@example .com"))
-	env.staleVerification(bob)
-	bob.expect(http.StatusForbidden, "reauth_required", "PUT", "/me/email", own("bob@new.example"))
-	if got := bob.emailOf(); got != "bob@example.com" {
-		t.Fatalf("bob's email changed without a verification: %q", got)
-	}
-	bob.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
-	bob.must("PUT", "/me/email", own(" bob@new.example "), nil)
-	if got := bob.emailOf(); got != "bob@new.example" {
-		t.Fatalf("bob's email = %q", got)
-	}
-	if m := alice.member(o, "bob"); m.Email != "bob@new.example" {
-		t.Fatalf("bob's email on his detail page = %q", m.Email)
-	}
-	// Changing the email logs nobody out.
-	bobElsewhere.me()
-	bobCLI.must("GET", "/auth/cli/whoami", nil, nil)
-	// An empty email removes it; saving the same email again changes nothing.
-	bob.must("PUT", "/me/email", own(""), nil)
-	if got := bob.emailOf(); got != "" {
-		t.Fatalf("bob's email after removing it = %q", got)
-	}
-	bob.must("PUT", "/me/email", own(""), nil)
 	// The language needs no verification, also for users of an identity provider.
 	for _, l := range []string{"zh-CN", "en"} {
 		carol.must("PUT", "/me/language", map[string]string{"language": l}, nil)
@@ -1961,7 +1917,8 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	carol.expect(http.StatusUnprocessableEntity, "validation_failed", "PUT", "/me/language", map[string]string{"language": "de"})
 
 	// Users of an identity provider cannot change their own email.
-	carol.expect(http.StatusConflict, "email_managed_by_idp", "PUT", "/me/email", own("carol@new.example"))
+	carol.expect(http.StatusConflict, "email_managed_by_idp", "POST", "/me/email/code", own("carol@new.example"))
+	carol.expect(http.StatusConflict, "email_managed_by_idp", "DELETE", "/me/email", nil)
 
 	// The user detail page: the same targets as disabling.
 	member := func(user string) string { return o + "/members/" + user + "/email" }
@@ -2009,7 +1966,7 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 		t.Fatalf("carol after her email changed logged in as %q", res.Username)
 	}
 
-	// Both ways are audited with the old and the new email.
+	// Changes are audited with the old and the new email.
 	var events struct {
 		Events []struct {
 			Actor    string         `json:"actor"`
@@ -2018,13 +1975,13 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 		} `json:"events"`
 	}
 	alice.must("GET", o+"/audit?action=member.email_change", nil, &events)
-	// bob twice (set, removed; saving no change is not one), nina twice, erin, dave, carol.
-	if len(events.Events) != 7 {
-		t.Fatalf("%d email changes audited, want 7: %+v", len(events.Events), events.Events)
+	// nina twice, erin, dave, carol.
+	if len(events.Events) != 5 {
+		t.Fatalf("%d email changes audited, want 5: %+v", len(events.Events), events.Events)
 	}
 	last, first := events.Events[0], events.Events[len(events.Events)-1] // newest first
-	if first.Actor != "bob" || first.Resource != "bob" || first.Detail["from_email"] != "bob@example.com" || first.Detail["to_email"] != "bob@new.example" {
-		t.Fatalf("bob's own change audited as %+v", first)
+	if first.Actor != "olga" || first.Resource != "nina" || first.Detail["from_email"] != "" || first.Detail["to_email"] != "nina@example.com" {
+		t.Fatalf("olga's change of nina audited as %+v", first)
 	}
 	if last.Actor != "alice" || last.Resource != "carol" || last.Detail["from_email"] != "carol@example.com" || last.Detail["to_email"] != "carol@new.example" {
 		t.Fatalf("alice's change of carol audited as %+v", last)

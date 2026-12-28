@@ -114,6 +114,9 @@ const messages: Record<string, string> = {
   cli_not_allowed: tr('命令行登录不能执行此操作'),
   // 邮箱与重新验证身份
   invalid_email: tr('邮箱格式不正确'),
+  email_in_use: tr('此邮箱已被其他账号使用'),
+  invalid_email_code: tr('验证码错误'),
+  email_code_expired: tr('验证码已失效，返回上一步重新发送'),
   email_managed_by_idp: tr('通过身份提供方登录的用户不能修改自己的邮箱'),
   account_locked: tr('验证失败次数过多，已退出登录，15 分钟内不能登录'),
   registration_closed: tr('未开放注册'),

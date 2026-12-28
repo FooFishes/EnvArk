@@ -28,6 +28,7 @@ export function account(username: string, over: Partial<User> = {}): User {
     username,
     display_name: username,
     email: `${username}@acme.example`,
+    email_verified: true,
     is_instance_admin: false,
     has_password: true,
     totp_enabled: false,

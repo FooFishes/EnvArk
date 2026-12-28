@@ -1,7 +1,12 @@
 -- name: SetUserEmail :exec
 -- Sets or clears a user's email. Logins are untouched: a user already linked
 -- to an identity provider is known by the provider's subject, not the email.
-update users set email = sqlc.narg(email)::text, updated_at = now() where id = @id;
+-- verified is whether the user proved the email to be theirs.
+update users
+set email = sqlc.narg(email)::text,
+    email_verified_at = case when @verified::boolean then now() end,
+    updated_at = now()
+where id = @id;
 
 -- name: CountOtherUnboundProviderUsersByEmail :one
 -- Users of a provider, other than the given one, who wait for their first

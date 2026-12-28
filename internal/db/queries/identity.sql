@@ -1,6 +1,6 @@
 -- name: CreateUser :exec
-insert into users (id, username, email, display_name, password_hash, is_instance_admin, password_changed_at)
-values ($1, $2, $3, $4, $5, $6, now());
+insert into users (id, username, email, email_verified_at, display_name, password_hash, is_instance_admin, password_changed_at)
+values (@id, @username, @email, case when @email_verified::boolean then now() end, @display_name, @password_hash, @is_instance_admin, now());
 
 -- name: GetUserByID :one
 select * from users where id = $1;

@@ -198,7 +198,7 @@ func (q *Queries) GetIdentityProvider(ctx context.Context, id uuid.UUID) (Identi
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where idp_id = $1 and idp_subject = $2::text
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where idp_id = $1 and idp_subject = $2::text
 `
 
 type GetUserByIdentityParams struct {
@@ -226,6 +226,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.IdpID,
 		&i.IdpSubject,
 		&i.Language,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
@@ -389,7 +390,7 @@ func (q *Queries) ListUserPasskeys(ctx context.Context, userID uuid.UUID) ([]Pas
 }
 
 const listUsersByEmail = `-- name: ListUsersByEmail :many
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language from users where lower(email) = lower($1::text) order by created_at
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where lower(email) = lower($1::text) order by created_at
 `
 
 // Candidates for binding a first single sign-on login; the caller applies the rules.
@@ -419,6 +420,7 @@ func (q *Queries) ListUsersByEmail(ctx context.Context, email string) ([]User, e
 			&i.IdpID,
 			&i.IdpSubject,
 			&i.Language,
+			&i.EmailVerifiedAt,
 		); err != nil {
 			return nil, err
 		}
