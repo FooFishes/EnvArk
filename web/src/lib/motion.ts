@@ -104,6 +104,9 @@ export function followHeight(el: HTMLElement | null, { clip = true }: { clip?: b
     height = next;
     // A view transition already moves the box (swapInPlace).
     if (was < 0 || Math.abs(next - was) < 2 || inViewTransition()) return;
+    // A part inside opens or closes by height on its own (ui/Reveal): the box
+    // grows with it frame by frame. Easing as well would hold it back, then jump.
+    if (el.querySelector('[data-reveal]:not([data-settled])')) return;
     const overflow = el.style.overflow;
     if (clip) el.style.overflow = 'clip';
     el.dataset.following = '';

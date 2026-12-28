@@ -67,6 +67,7 @@ export function Reveal({ show, children, className, onClosed, gap, fromBottom, s
     <div
       className={clsx(styles.reveal, fromBottom && styles.bottom, sideways && styles.sideways, className)}
       style={gap ? ({ '--reveal-gap': `${gap}px` } as CSSProperties) : undefined}
+      data-reveal=""
       data-closing={show ? undefined : ''}
       data-instant={instant.current ? '' : undefined}
       data-settled={settled ? '' : undefined}
