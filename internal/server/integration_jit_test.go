@@ -37,6 +37,7 @@ func (c *client) grants(o string, temporary bool) []grantView {
 }
 
 func TestIntegrationTemporaryGrants(t *testing.T) {
+	t.Parallel()
 	srv, d := testServerDeps(t)
 	admin := setupBackupAdmin(t, srv)
 	c, o := admin.c, admin.o
@@ -133,6 +134,7 @@ func TestIntegrationTemporaryGrants(t *testing.T) {
 }
 
 func TestIntegrationSingleUseGrants(t *testing.T) {
+	t.Parallel()
 	srv, _ := testServerDeps(t)
 	admin := setupBackupAdmin(t, srv)
 	c, o := admin.c, admin.o

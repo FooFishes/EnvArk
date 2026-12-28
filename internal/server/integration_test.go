@@ -3,7 +3,7 @@ package server
 // End-to-end test of the HTTP API against real PostgreSQL and Redis.
 //
 // It runs only when ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL are
-// set, and it WIPES that database and Redis database first. For example:
+// set, and it WIPES the databases that internal/testenv describes. For example:
 //
 //	docker compose up -d postgres redis   (then expose their ports), or any
 //	scratch PostgreSQL 16+ and Redis 7+, then
@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +25,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
-	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 func testServer(t *testing.T) *httptest.Server {
@@ -39,35 +38,17 @@ func testServer(t *testing.T) *httptest.Server {
 // for tests that drive background jobs such as schedulers directly.
 func testServerDeps(t *testing.T) (*httptest.Server, Deps) {
 	t.Helper()
-	dbURL, redisURL := os.Getenv("ENVARK_TEST_DATABASE_URL"), os.Getenv("ENVARK_TEST_REDIS_URL")
-	if dbURL == "" || redisURL == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
+	env := testenv.Get(t)
 	ctx := context.Background()
 	// Warnings and errors go to the test log, shown when a test fails or with -v.
 	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
 
-	wipe, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wipe.Pool.Exec(ctx, "drop schema public cascade; create schema public"); err != nil {
-		t.Fatal(err)
-	}
-	if err := wipe.Migrate(ctx, log); err != nil {
-		t.Fatal(err)
-	}
-	wipe.Close()
-
 	cfg := config.Config{
-		DatabaseURL: dbURL, RedisURL: redisURL, MasterKey: crypto.NewKey().Base64(),
+		DatabaseURL: env.DatabaseURL, RedisURL: env.RedisURL, MasterKey: crypto.NewKey().Base64(),
 		SessionIdle: 30 * time.Minute, SessionMaxAge: 24 * time.Hour,
 	}
 	d, closeAll, err := Open(ctx, cfg, log)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Redis.FlushDB(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
 	h, _ := Routes(d)
@@ -197,6 +178,7 @@ func (c *client) reveal(org, id string) string {
 }
 
 func TestIntegrationSecretsAndMembers(t *testing.T) {
+	t.Parallel()
 	srv := testServer(t)
 	const pw = "correct horse battery"
 	alice := newClient(t, srv)
@@ -507,6 +489,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestIntegrationMachineIdentities(t *testing.T) {
+	t.Parallel()
 	srv := testServer(t)
 	const pw = "correct horse battery"
 	alice := newClient(t, srv)

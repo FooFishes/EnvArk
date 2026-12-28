@@ -55,23 +55,28 @@ jobs:
           --health-cmd "pg_isready -U envark -d envark_test"
           --health-interval 2s
           --health-retries 30
-      redis:
-        image: redis:8-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-retries 30
     env:
       ENVARK_TEST_DATABASE_URL: postgres://envark:envark@127.0.0.1:5432/envark_test?sslmode=disable
-      ENVARK_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+      REDIS_PORTS: 6380 6381 6382 6383 6384 6385 6386 6387
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # Packages share one database, so they run one at a time.
-      - run: go test -p 1 ./...
+      # Each integration test has a Redis server to itself, so there are as
+      # many as tests that run at once (see internal/testenv).
+      - name: Start Redis servers
+        run: |
+          docker run -d --name redis --network host -e REDIS_PORTS redis:8-alpine \
+            sh -c 'for p in $REDIS_PORTS; do redis-server --port $p --bind 127.0.0.1 --save "" & done; wait'
+          urls=
+          for p in $REDIS_PORTS; do
+            timeout 60 sh -c "until docker exec redis redis-cli -p $p ping; do sleep 0.5; done"
+            urls="$urls,redis://127.0.0.1:$p/15"
+          done
+          echo "ENVARK_TEST_REDIS_URL=${urls#,}" >> "$GITHUB_ENV"
+      # Integration tests wait more than they compute: run more than one per CPU.
+      - run: go test -parallel 8 ./...
       - run: go test ./...
         working-directory: sdk/go
 

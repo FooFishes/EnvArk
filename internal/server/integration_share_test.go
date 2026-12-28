@@ -9,6 +9,7 @@ import (
 )
 
 func TestIntegrationShareLinks(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, o := certsSetup(t)
 	dev := o + "/projects/web/environments/dev"
 	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{

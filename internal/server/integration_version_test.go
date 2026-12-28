@@ -24,6 +24,7 @@ func at(v any, path ...any) any {
 }
 
 func TestIntegrationStaleForms(t *testing.T) {
+	t.Parallel()
 	srv, _ := testServerDeps(t)
 	a := setupBackupAdmin(t, srv)
 	c, o := a.c, a.o

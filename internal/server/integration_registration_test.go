@@ -39,6 +39,7 @@ func useSMTP(alice *client, smtp *certsSMTP) {
 }
 
 func TestIntegrationInviteByEmail(t *testing.T) {
+	t.Parallel()
 	e := identityServer(t)
 	alice, acme := e.setup(t)
 	alice.must("POST", acme+"/members", map[string]any{"username": "bob", "email": "bob@example.com", "password": identityPW}, nil)
@@ -144,6 +145,7 @@ func TestIntegrationInviteByEmail(t *testing.T) {
 }
 
 func TestIntegrationRegistration(t *testing.T) {
+	t.Parallel()
 	e := identityServer(t)
 	alice, acme := e.setup(t)
 	bob := certsMember(t, e.srv, alice, acme, "bob", "bob@example.com")

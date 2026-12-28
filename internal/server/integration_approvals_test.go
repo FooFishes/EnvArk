@@ -73,6 +73,7 @@ func (c *client) approvals(o, view string) []int {
 }
 
 func TestIntegrationApprovals(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, b, o := f.alice, f.bob, f.o
 	prod := f.env("payment-api", "prod")
@@ -316,6 +317,7 @@ func TestIntegrationApprovals(t *testing.T) {
 // A request that relied on a single-use grant fails when the grant was used
 // before the approval, and says so.
 func TestIntegrationApprovalSingleUseSpent(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, b, o := f.alice, f.bob, f.o
 	prod := f.env("payment-api", "prod")

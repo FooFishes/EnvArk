@@ -32,6 +32,7 @@ func (c *client) invitations(path string) []invitationRow {
 }
 
 func TestIntegrationInvitations(t *testing.T) {
+	t.Parallel()
 	srv, d, alice, acme := certsSetup(t)
 	bob := certsMember(t, srv, alice, acme, "bob", "bob@example.com")
 	carol := certsMember(t, srv, alice, acme, "carol", "", "org_admin")

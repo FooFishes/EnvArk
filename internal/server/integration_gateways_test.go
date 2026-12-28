@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	agentgw "github.com/FooFishes/EnvArk/internal/agent/gateway"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 type gatewayRow struct {
@@ -43,10 +43,11 @@ func (c *client) gateways(o string) (bool, map[string]gatewayRow) {
 }
 
 func TestIntegrationGateways(t *testing.T) {
+	t.Parallel()
 	srv, d := testServerDeps(t)
 	admin := setupBackupAdmin(t, srv)
 	c, o := admin.c, admin.o
-	target, _ := url.Parse(os.Getenv("ENVARK_TEST_DATABASE_URL"))
+	target, _ := url.Parse(testenv.Get(t).DatabaseURL)
 	port, _ := strconv.Atoi(target.Port())
 	adminPW, _ := target.User.Password()
 

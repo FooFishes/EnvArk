@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +28,7 @@ import (
 
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/db"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 const cliPassword = "correct horse battery"
@@ -69,12 +69,12 @@ type cliKit struct {
 
 func newCLIKit(t *testing.T) *cliKit {
 	t.Helper()
-	opt, err := redis.ParseURL(os.Getenv("ENVARK_TEST_REDIS_URL"))
+	opt, err := redis.ParseURL(testenv.Get(t).RedisURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rdb := redis.NewClient(opt)
-	d, err := db.Open(context.Background(), os.Getenv("ENVARK_TEST_DATABASE_URL"))
+	d, err := db.Open(context.Background(), testenv.Get(t).DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,6 +266,7 @@ func randomCode(t *testing.T, taken ...string) string {
 }
 
 func TestIntegrationCLIDeviceLogin(t *testing.T) {
+	t.Parallel()
 	srv := testServer(t)
 	k := newCLIKit(t)
 	alice, org := cliOrg(t, srv)
@@ -505,6 +506,7 @@ func (f *cliFixture) approle(name string, scopes ...string) string {
 }
 
 func TestIntegrationCLITokenAccess(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	login := f.k.loginCLI(f.srv, f.bob, "bob-laptop")
 	bob := machineClient(t, f.srv, login.AccessToken)
@@ -704,6 +706,7 @@ func (f *cliFixture) insertProvider(name string) string {
 }
 
 func TestIntegrationCLITokenEnds(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	alice := f.alice
 
@@ -953,6 +956,7 @@ func (s *sseStream) change(project, env string, keys ...string) sseEvent {
 }
 
 func TestIntegrationCLIChangeStream(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	login := f.k.loginCLI(f.srv, f.bob, "bob-laptop")
 	bot := f.approle("envarkd", "dev:/db/*")
@@ -1063,6 +1067,7 @@ func TestIntegrationCLIChangeStream(t *testing.T) {
 // stream of the identity that held it says to read everything again, so
 // envarkd drops what it may no longer read, and ends.
 func TestIntegrationCLIChangeStreamAccessChanged(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	bot := f.approle("envarkd", "dev:/db/*")
 	var bots struct {
@@ -1105,6 +1110,7 @@ func TestIntegrationCLIChangeStreamAccessChanged(t *testing.T) {
 }
 
 func TestIntegrationCLIChangeStreamReplicas(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	login := f.k.loginCLI(f.srv, f.bob, "bob-laptop")
 	other := replica(t, f.srv)

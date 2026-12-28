@@ -40,6 +40,7 @@ func (c *client) certNames(o string, projects ...string) []string {
 }
 
 func TestIntegrationCertsPathPolicies(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, o := f.alice, f.o
 	p := newCertsPKI(t)

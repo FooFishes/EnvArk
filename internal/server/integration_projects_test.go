@@ -9,6 +9,7 @@ import (
 // characters: it is set when created, changed and cleared, and search finds
 // the project by it.
 func TestIntegrationProjectDisplayName(t *testing.T) {
+	t.Parallel()
 	srv, _ := testServerDeps(t)
 	a := setupBackupAdmin(t, srv)
 	c, o := a.c, a.o

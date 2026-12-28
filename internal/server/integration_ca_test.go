@@ -65,6 +65,7 @@ func certsOf(t *testing.T, pemText string) []*x509.Certificate {
 }
 
 func TestIntegrationPrivateCA(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, b, o := f.alice, f.bob, f.o
 	cas := o + "/cas"
@@ -212,6 +213,7 @@ func csrPEM(t *testing.T, cn string, dns []string, ips []net.IP) string {
 }
 
 func TestIntegrationPrivateCAIssue(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, b, o := f.alice, f.bob, f.o
 	cas := o + "/cas"

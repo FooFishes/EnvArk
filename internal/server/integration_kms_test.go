@@ -57,6 +57,7 @@ func (c *client) kmsKeys(o string, projects ...string) []string {
 }
 
 func TestIntegrationKMS(t *testing.T) {
+	t.Parallel()
 	f := newCLIFixture(t)
 	a, o := f.alice, f.o
 	keys := o + "/projects/payment-api/kms/keys"

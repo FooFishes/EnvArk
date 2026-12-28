@@ -11,13 +11,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/FooFishes/EnvArk/internal/audit"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 type logEvent struct {
@@ -46,7 +46,8 @@ func (p instanceAuditPage) actions() []string {
 }
 
 func TestIntegrationInstanceAudit(t *testing.T) {
-	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	s := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, s.Server) // alice: instance administrator and organization administrator
 	alice := a.c
 	k := newCLIKit(t)

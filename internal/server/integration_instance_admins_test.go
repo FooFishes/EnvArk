@@ -9,6 +9,7 @@ import (
 )
 
 func TestIntegrationInstanceAdmins(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, o := certsSetup(t)
 	type admins struct {
 		Admins []struct {

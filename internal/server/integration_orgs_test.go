@@ -9,6 +9,7 @@ import (
 )
 
 func TestIntegrationCreateOrg(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, acme := certsSetup(t)
 	alice.must("POST", acme+"/members", map[string]any{"username": "bob", "password": certsPW}, nil)
 	bob := newClient(t, srv)

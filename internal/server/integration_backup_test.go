@@ -4,8 +4,7 @@ package server
 // targets, snapshots, retention, the failure notice, the scheduler and the
 // restore of a new instance. Like integration_test.go they run only when
 // ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL are set. The restore
-// also uses a second database named after the first with "_restore"
-// appended, created when missing and wiped like the first.
+// also uses a second database (testenv.SecondDatabase).
 
 import (
 	"bufio"
@@ -36,7 +35,6 @@ import (
 	"time"
 
 	"filippo.io/age"
-	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/webdav"
 
 	"github.com/FooFishes/EnvArk/internal/backup"
@@ -44,6 +42,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/crypto"
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 const backupPW = "correct horse battery"
@@ -60,29 +59,13 @@ type backupServer struct {
 	root crypto.Key
 }
 
-// startBackupServer starts a server on dbURL with a new root key. Like
-// testServer it wipes the public schema first; flushRedis also empties the
-// test Redis database.
-func startBackupServer(t *testing.T, dbURL string, flushRedis bool) backupServer {
+// startBackupServer starts a server on the empty database dbURL with a new
+// root key.
+func startBackupServer(t *testing.T, dbURL string) backupServer {
 	t.Helper()
-	redisURL := os.Getenv("ENVARK_TEST_REDIS_URL")
-	if dbURL == "" || redisURL == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
+	redisURL := testenv.Get(t).RedisURL
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	wipe, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wipe.Pool.Exec(ctx, "drop schema public cascade; create schema public"); err != nil {
-		t.Fatal(err)
-	}
-	if err := wipe.Migrate(ctx, log); err != nil {
-		t.Fatal(err)
-	}
-	wipe.Close()
 
 	root := crypto.NewKey()
 	cfg := config.Config{
@@ -92,11 +75,6 @@ func startBackupServer(t *testing.T, dbURL string, flushRedis bool) backupServer
 	d, closeAll, err := Open(ctx, cfg, log)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if flushRedis {
-		if err := d.Redis.FlushDB(ctx).Err(); err != nil {
-			t.Fatal(err)
-		}
 	}
 	h, _ := Routes(d)
 	srv := httptest.NewServer(h)
@@ -142,38 +120,6 @@ func waitSnapshotsDone(t *testing.T, d *db.DB) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Error("a snapshot was still running when the test ended")
-}
-
-// restoreDatabaseURL returns the URL of the second test database, creating it
-// when missing.
-func restoreDatabaseURL(t *testing.T) string {
-	t.Helper()
-	src := os.Getenv("ENVARK_TEST_DATABASE_URL")
-	if src == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
-	u, err := url.Parse(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := strings.TrimPrefix(u.Path, "/") + "_restore"
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	var exists bool
-	if err := conn.QueryRow(ctx, `select exists (select 1 from pg_database where datname = $1)`, name).Scan(&exists); err != nil {
-		t.Fatal(err)
-	}
-	if !exists {
-		if _, err := conn.Exec(ctx, "create database "+pgx.Identifier{name}.Sanitize()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	u.Path = "/" + name
-	return u.String()
 }
 
 // backupAdmin is the instance administrator of a test instance.
@@ -434,7 +380,8 @@ func dirNames(t *testing.T, dir string) []string {
 var objectName = regexp.MustCompile(`^envark-snapshot-\d{8}-\d{6}-[0-9a-f]{12}\.snap(\.age)?$`)
 
 func TestIntegrationBackupSnapshots(t *testing.T) {
-	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	s := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, s.Server)
 	c := a.c
 
@@ -789,7 +736,8 @@ func snapshotHeader(t *testing.T, raw []byte) backup.Header {
 }
 
 func TestIntegrationBackupRetention(t *testing.T) {
-	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	s := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, s.Server)
 	c := a.c
 
@@ -938,7 +886,8 @@ func byID(rows []backupSnapshot) map[string]backupSnapshot {
 }
 
 func TestIntegrationBackupScheduler(t *testing.T) {
-	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	s := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, s.Server)
 	dir := t.TempDir()
 	var target backupTarget
@@ -1048,7 +997,8 @@ values (gen_random_uuid(), gen_random_uuid(), 'schedule', $1, 'local', 'local', 
 // stopped replica are marked failed while the others run, and the failure
 // notice follows the last run finished on every target.
 func TestIntegrationBackupSealedAndInterrupted(t *testing.T) {
-	s := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	s := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, s.Server)
 	dir := t.TempDir()
 	var target backupTarget
@@ -1304,7 +1254,8 @@ func selfSigned(t *testing.T) (pemFile []byte, key *ecdsa.PrivateKey) {
 }
 
 func TestIntegrationBackupRestore(t *testing.T) {
-	src := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	src := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, src.Server)
 	c, o := a.c, a.o
 
@@ -1409,7 +1360,7 @@ func TestIntegrationBackupRestore(t *testing.T) {
 	}
 
 	// A new instance on an empty database, with a root key of its own.
-	dst := startBackupServer(t, restoreDatabaseURL(t), false)
+	dst := startBackupServer(t, testenv.SecondDatabase(t))
 	n := newClient(t, dst.Server)
 	if n.initialized() {
 		t.Fatal("the new instance is initialized")
@@ -1652,7 +1603,8 @@ func exportedKey(t *testing.T, content []byte) *ecdsa.PrivateKey {
 }
 
 func TestIntegrationBackupRestoreOlderSnapshot(t *testing.T) {
-	src := startBackupServer(t, os.Getenv("ENVARK_TEST_DATABASE_URL"), true)
+	t.Parallel()
+	src := startBackupServer(t, testenv.Get(t).DatabaseURL)
 	a := setupBackupAdmin(t, src.Server)
 	c, o := a.c, a.o
 	c.must("POST", o+"/projects", map[string]any{"name": "payment-api", "environments": []map[string]string{{"name": "dev", "color": "celadon"}}}, nil)
@@ -1675,7 +1627,7 @@ func TestIntegrationBackupRestoreOlderSnapshot(t *testing.T) {
 	// The same data as a server before the retention count would have written it.
 	older := olderSnapshot(t, raw, a.kit, "backup_settings", "retention")
 
-	dst := startBackupServer(t, restoreDatabaseURL(t), false)
+	dst := startBackupServer(t, testenv.SecondDatabase(t))
 	n := newClient(t, dst.Server)
 	n.expectRestore(http.StatusAccepted, "", older, a.kit, "")
 	st := n.waitRestore()

@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/FooFishes/EnvArk/internal/providers"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 func TestNewPasswordAndUsername(t *testing.T) {
@@ -161,11 +162,7 @@ func TestPostgresAccounts(t *testing.T) {
 }
 
 func redisConfig(t *testing.T) Config {
-	raw := os.Getenv("ENVARK_TEST_REDIS_URL")
-	if raw == "" {
-		t.Skip("ENVARK_TEST_REDIS_URL is not set")
-	}
-	o, err := redis.ParseURL(raw)
+	o, err := redis.ParseURL(testenv.RedisURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}

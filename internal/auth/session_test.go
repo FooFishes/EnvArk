@@ -2,20 +2,17 @@ package auth
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 func TestIdleRequestsDoNotKeepTheSessionAlive(t *testing.T) {
-	url := os.Getenv("ENVARK_TEST_REDIS_URL")
-	if url == "" {
-		t.Skip("ENVARK_TEST_REDIS_URL not set")
-	}
-	opt, err := redis.ParseURL(url)
+	opt, err := redis.ParseURL(testenv.RedisURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}

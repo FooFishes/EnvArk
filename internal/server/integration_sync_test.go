@@ -117,6 +117,7 @@ func getTarget(c *client, path string) syncTarget {
 }
 
 func TestIntegrationSync(t *testing.T) {
+	t.Parallel()
 	srv, d := testServerDeps(t)
 	admin := setupBackupAdmin(t, srv)
 	c, o := admin.c, admin.o

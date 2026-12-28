@@ -32,6 +32,7 @@ func searchFor(c *client, o, q string) []string {
 }
 
 func TestIntegrationSearch(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, o := certsSetup(t)
 	alice.must("POST", o+"/projects", map[string]any{"name": "payments", "environments": []map[string]string{{"name": "prod", "color": "indigo"}}}, nil)
 	dev := o + "/projects/web/environments/dev"

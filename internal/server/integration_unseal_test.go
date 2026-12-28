@@ -54,6 +54,7 @@ func restart(t *testing.T, cfg config.Config) (*httptest.Server, error) {
 }
 
 func TestIntegrationManualUnseal(t *testing.T) {
+	t.Parallel()
 	srv, deps := testServerDeps(t)
 	cfg, _ := testConfigs.Load(srv.URL)
 	auto := cfg.(config.Config)

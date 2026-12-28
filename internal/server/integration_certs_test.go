@@ -431,6 +431,7 @@ func days(n int) time.Time { return time.Now().Add(time.Duration(n)*24*time.Hour
 // Certificates ------------------------------------------------------------------
 
 func TestIntegrationCertsUploadAndExport(t *testing.T) {
+	t.Parallel()
 	srv, d, alice, o := certsSetup(t)
 	ctx := context.Background()
 	p := newCertsPKI(t)
@@ -1057,6 +1058,7 @@ type certsReminderBody struct {
 }
 
 func TestIntegrationCertsReminders(t *testing.T) {
+	t.Parallel()
 	srv, d, alice, o := certsSetup(t)
 	ctx := context.Background()
 	org := strings.TrimPrefix(o, "/orgs/")
@@ -1426,6 +1428,7 @@ type mailSettingsView struct {
 }
 
 func TestIntegrationCertsMailSettings(t *testing.T) {
+	t.Parallel()
 	srv, d, alice, o := certsSetup(t)
 	ctx := context.Background()
 	const password = "smtp-secret-pw"

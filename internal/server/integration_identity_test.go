@@ -23,7 +23,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -39,9 +38,9 @@ import (
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
-	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 const identityPW = "correct horse battery"
@@ -58,24 +57,9 @@ type identityEnv struct {
 // so the public address names localhost.
 func identityServer(t *testing.T) *identityEnv {
 	t.Helper()
-	dbURL, redisURL := os.Getenv("ENVARK_TEST_DATABASE_URL"), os.Getenv("ENVARK_TEST_REDIS_URL")
-	if dbURL == "" || redisURL == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
+	env := testenv.Get(t)
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	wipe, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wipe.Pool.Exec(ctx, "drop schema public cascade; create schema public"); err != nil {
-		t.Fatal(err)
-	}
-	if err := wipe.Migrate(ctx, log); err != nil {
-		t.Fatal(err)
-	}
-	wipe.Close()
 
 	srv := httptest.NewUnstartedServer(nil)
 	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
@@ -84,15 +68,12 @@ func identityServer(t *testing.T) *identityEnv {
 	}
 	public := "http://localhost:" + port
 	cfg := config.Config{
-		DatabaseURL: dbURL, RedisURL: redisURL, MasterKey: crypto.NewKey().Base64(),
+		DatabaseURL: env.DatabaseURL, RedisURL: env.RedisURL, MasterKey: crypto.NewKey().Base64(),
 		SessionIdle: 30 * time.Minute, SessionMaxAge: 24 * time.Hour, PublicURL: public,
 	}
 	d, closeAll, err := Open(ctx, cfg, log)
 	if err != nil {
 		srv.Close()
-		t.Fatal(err)
-	}
-	if err := d.Redis.FlushDB(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
 	h, _ := Routes(d)
@@ -886,6 +867,7 @@ func (c *client) bindPasskey(a *softPasskey, name string) string {
 // ---------------------------------------------------------------------------
 
 func TestIntegrationIdentityProviders(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	anon := newClient(t, env.srv)
@@ -992,6 +974,7 @@ func TestIntegrationIdentityProviders(t *testing.T) {
 }
 
 func TestIntegrationIdentityWithoutPublicURL(t *testing.T) {
+	t.Parallel()
 	srv := testServer(t) // no ENVARK_PUBLIC_URL
 	alice := newClient(t, srv)
 	var kit struct {
@@ -1026,6 +1009,7 @@ func TestIntegrationIdentityWithoutPublicURL(t *testing.T) {
 }
 
 func TestIntegrationIdentitySSOLogin(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
@@ -1235,6 +1219,7 @@ func cliLogin(t *testing.T, srv *httptest.Server, browser *client) string {
 }
 
 func TestIntegrationIdentityLoginMethod(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	idpA := newFakeOIDC(t, "envark-a", "secret-a", env.callbackURL())
@@ -1486,6 +1471,7 @@ func TestIntegrationIdentityLoginMethod(t *testing.T) {
 // Removing a provider must leave the instance and each organization of its
 // users an administrator who can log in.
 func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
@@ -1545,6 +1531,7 @@ func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
 // The last organization administrator check takes the organization's lock,
 // so two changes cannot both count the other's administrator.
 func TestIntegrationOrgAdminCheckWaitsForLock(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	org, err := env.deps.DB.GetOrgBySlug(t.Context(), strings.TrimPrefix(o, "/orgs/"))
@@ -1597,6 +1584,7 @@ func TestIntegrationOrgAdminCheckWaitsForLock(t *testing.T) {
 // A locked account cannot log in or confirm its identity through the
 // provider either.
 func TestIntegrationIdentitySSOLockout(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
@@ -1634,6 +1622,7 @@ func TestIntegrationIdentitySSOLockout(t *testing.T) {
 }
 
 func TestIntegrationIdentityTOTP(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	alice.must("POST", o+"/members", map[string]any{"username": "bob", "password": identityPW}, nil)
@@ -1689,6 +1678,7 @@ func TestIntegrationIdentityTOTP(t *testing.T) {
 }
 
 func TestIntegrationIdentityPasskey(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	alice.must("POST", o+"/members", map[string]any{"username": "bob", "password": identityPW}, nil)
@@ -1793,6 +1783,7 @@ func TestIntegrationIdentityPasskey(t *testing.T) {
 }
 
 func TestIntegrationIdentityLockout(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	for _, u := range []string{"luke", "tina", "pia"} {
@@ -1878,6 +1869,7 @@ func (c *client) emailOf() string {
 }
 
 func TestIntegrationIdentityEmail(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 
 	// The instance administrator may give an email at setup; it is checked like any other.
@@ -2040,6 +2032,7 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 }
 
 func TestIntegrationIdentityReauthLockout(t *testing.T) {
+	t.Parallel()
 	env := identityServer(t)
 	alice, o := env.setup(t)
 	for _, u := range []string{"luke", "tina"} {

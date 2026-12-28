@@ -13,6 +13,7 @@ import (
 // A rollback that brings back a reference needs the read permission on its
 // source, as writing the reference does.
 func TestIntegrationRollbackReferenceNeedsSourceRead(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, o := certsSetup(t)
 	alice.must("POST", o+"/projects", map[string]any{"name": "shared", "environments": []map[string]string{{"name": "prod", "color": "celadon"}}}, nil)
 	alice.must("POST", o+"/projects/shared/environments/prod/changes", map[string]any{"changes": []map[string]any{

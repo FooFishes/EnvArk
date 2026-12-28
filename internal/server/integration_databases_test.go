@@ -9,7 +9,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +20,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/providers/databases"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 type dbRotation struct {
@@ -87,12 +87,13 @@ func pgLogin(t *testing.T, base *url.URL, user, pw string) error {
 }
 
 func TestIntegrationDatabases(t *testing.T) {
+	t.Parallel()
 	srv, d := testServerDeps(t)
 	admin := setupBackupAdmin(t, srv)
 	c, o := admin.c, admin.o
 	ctx := context.Background()
 	worker := &databases.Service{DB: d.DB, Keys: d.Keys, Secrets: NotifyingSecrets(d), Log: d.Log}
-	target, _ := url.Parse(os.Getenv("ENVARK_TEST_DATABASE_URL"))
+	target, _ := url.Parse(testenv.Get(t).DatabaseURL)
 	port, _ := strconv.Atoi(target.Port())
 	adminPW, _ := target.User.Password()
 
@@ -280,7 +281,7 @@ func TestIntegrationDatabases(t *testing.T) {
 	}
 
 	// Redis: an ACL user per temporary account.
-	ro, err := redis.ParseURL(os.Getenv("ENVARK_TEST_REDIS_URL"))
+	ro, err := redis.ParseURL(testenv.Get(t).RedisURL)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,6 +40,7 @@ type limitedOrgSettingsView struct {
 }
 
 func TestIntegrationInstanceLimits(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, o := certsSetup(t)
 	dev := o + "/projects/web/environments/dev"
 
@@ -108,6 +109,7 @@ func TestIntegrationInstanceLimits(t *testing.T) {
 // A file up to the largest limit an organization may set goes through, base64
 // and all; a request too large for any file is refused with the current limit.
 func TestIntegrationLargeFileValues(t *testing.T) {
+	t.Parallel()
 	_, _, alice, o := certsSetup(t)
 	dev := o + "/projects/web/environments/dev"
 	alice.must("PATCH", o+"/settings", map[string]any{"file_size_limit": 100 << 20}, nil)

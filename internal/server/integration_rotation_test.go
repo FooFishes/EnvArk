@@ -24,6 +24,7 @@ type rotationView struct {
 }
 
 func TestIntegrationRootKeyRotation(t *testing.T) {
+	t.Parallel()
 	srv, d, alice, o := certsSetup(t)
 	dev := o + "/projects/web/environments/dev"
 	alice.must("POST", dev+"/changes", map[string]any{"changes": []map[string]any{
@@ -118,6 +119,7 @@ func TestIntegrationRootKeyRotation(t *testing.T) {
 }
 
 func TestIntegrationRootKeyRotationShares(t *testing.T) {
+	t.Parallel()
 	srv, _, alice, _ := certsSetup(t)
 	// Switch to manual unseal by 5 shares, 3 of which unseal.
 	var sw struct {

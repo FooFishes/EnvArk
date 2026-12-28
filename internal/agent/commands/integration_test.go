@@ -2,8 +2,8 @@ package commands
 
 // End-to-end tests of envark and envarkd against a real server on PostgreSQL
 // and Redis. They run only when ENVARK_TEST_DATABASE_URL and
-// ENVARK_TEST_REDIS_URL are set, and WIPE that database and Redis database,
-// like internal/server/integration_test.go. The keychain is the in-memory
+// ENVARK_TEST_REDIS_URL are set, and WIPE the databases that
+// internal/testenv describes. The keychain is the in-memory
 // mock TestMain installs (go-keyring's MockInit).
 
 import (
@@ -31,8 +31,8 @@ import (
 	"github.com/FooFishes/EnvArk/internal/agent/secretstore"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
-	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/server"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 const itPassword = "correct horse battery"
@@ -40,32 +40,15 @@ const itPassword = "correct horse battery"
 // itServer starts envark-server on a wiped database.
 func itServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	dbURL, redisURL := os.Getenv("ENVARK_TEST_DATABASE_URL"), os.Getenv("ENVARK_TEST_REDIS_URL")
-	if dbURL == "" || redisURL == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
+	env := testenv.Get(t)
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	wipe, err := db.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wipe.Pool.Exec(ctx, "drop schema public cascade; create schema public"); err != nil {
-		t.Fatal(err)
-	}
-	if err := wipe.Migrate(ctx, log); err != nil {
-		t.Fatal(err)
-	}
-	wipe.Close()
 	cfg := config.Config{
-		DatabaseURL: dbURL, RedisURL: redisURL, MasterKey: crypto.NewKey().Base64(),
+		DatabaseURL: env.DatabaseURL, RedisURL: env.RedisURL, MasterKey: crypto.NewKey().Base64(),
 		SessionIdle: 30 * time.Minute, SessionMaxAge: 24 * time.Hour,
 	}
 	d, closeAll, err := server.Open(ctx, cfg, log)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Redis.FlushDB(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
 	h, _ := server.Routes(d)

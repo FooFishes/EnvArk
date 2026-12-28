@@ -2,7 +2,7 @@ package gateway
 
 // These tests run a gateway port and a gateway against PostgreSQL and Redis.
 // They run only when ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL are
-// set; the database is wiped.
+// set, on the databases that internal/testenv describes.
 
 import (
 	"bufio"
@@ -16,7 +16,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -37,6 +36,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/seal"
+	"github.com/FooFishes/EnvArk/internal/testenv"
 )
 
 type rig struct {
@@ -51,23 +51,14 @@ type rig struct {
 
 func setup(t *testing.T) *rig {
 	t.Helper()
-	dbURL, redisURL := os.Getenv("ENVARK_TEST_DATABASE_URL"), os.Getenv("ENVARK_TEST_REDIS_URL")
-	if dbURL == "" || redisURL == "" {
-		t.Skip("set ENVARK_TEST_DATABASE_URL and ENVARK_TEST_REDIS_URL to run integration tests")
-	}
+	env := testenv.Get(t)
 	ctx := t.Context()
 	log := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	d, err := db.Open(ctx, dbURL)
+	d, err := db.Open(ctx, env.DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	if _, err := d.Pool.Exec(ctx, "drop schema public cascade; create schema public"); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx, log); err != nil {
-		t.Fatal(err)
-	}
 	root := crypto.NewKey()
 	keys := seal.NewKeyring(root)
 	sys, err := keys.WrapSystemKey(crypto.NewKey())
@@ -83,11 +74,11 @@ func setup(t *testing.T) *rig {
 	if err := d.CreateOrg(ctx, gen.CreateOrgParams{ID: org, Slug: "acme", Name: "Acme", MasterKey: []byte{}, Settings: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
-	ru, err := url.Parse(redisURL)
+	ru, err := url.Parse(env.RedisURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opt, err := redis.ParseURL(redisURL)
+	opt, err := redis.ParseURL(env.RedisURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +186,7 @@ func TestGatewayCarriesConnections(t *testing.T) {
 	_ = c.Close()
 
 	// PostgreSQL logs in through the tunnel; the gateway resolves the host.
-	pu, err := url.Parse(os.Getenv("ENVARK_TEST_DATABASE_URL"))
+	pu, err := url.Parse(testenv.Get(t).DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
