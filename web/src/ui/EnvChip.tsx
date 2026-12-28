@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Lock, Plus } from 'lucide-react';
 import type { ButtonHTMLAttributes } from 'react';
 import { tr } from '@/i18n';
+import { CapText } from './CapText';
 import styles from './EnvChip.module.css';
 
 export type EnvColor = 'celadon' | 'mist' | 'gamboge' | 'clay' | 'graphite' | 'indigo';
@@ -44,7 +45,7 @@ interface EnvChipProps {
 export function EnvChip({ name, color, protectedEnv, pill, className }: EnvChipProps) {
   return (
     <span className={clsx(styles.chip, pill && styles.pill, envClass(color), className)}>
-      {name}
+      <CapText>{name}</CapText>
       {protectedEnv && <Lock size={11} strokeWidth={2.6} role="img" aria-label={tr('受保护')} />}
     </span>
   );
@@ -68,7 +69,7 @@ export function EnvRadio({ name, color, checked, className, ...rest }: EnvRadioP
       className={clsx(styles.chip, styles.radio, envClass(color), className)}
       {...rest}
     >
-      {name}
+      <CapText>{name}</CapText>
     </button>
   );
 }
@@ -78,7 +79,7 @@ export function EnvAddChip(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className={clsx(styles.chip, styles.add)} {...props}>
       <Plus size={12} strokeWidth={2.6} aria-hidden />
-      {props.children ?? tr('添加')}
+      <CapText>{props.children ?? tr('添加')}</CapText>
     </button>
   );
 }

@@ -1,0 +1,5 @@
+/* Browsers without text-box fall back to the whole-pixel line heights of tokens.css. */
+.text {
+  display: block;
+  text-box: trim-both cap alphabetic;
+}

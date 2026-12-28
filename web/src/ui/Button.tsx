@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import styles from './Button.module.css';
+import { CapText } from './CapText';
 import { Tooltip } from './Tooltip';
 
 export type ButtonVariant =
@@ -59,7 +60,8 @@ export function Button({
     >
       {/* The spinner takes the icon's place, or lies over the label: the button never changes width. */}
       {icon && <span className={styles.lead}>{icon}</span>}
-      <span className={styles.label}>{children}</span>
+      {/* A link is as tall as its line, so it keeps the whole line. */}
+      <span className={styles.label}>{variant === 'link' ? children : <CapText>{children}</CapText>}</span>
       {pending && (
         <span className={clsx(styles.spinner, icon ? styles.overIcon : styles.overLabel)} aria-hidden>
           <LoaderCircle size={15} strokeWidth={2.4} className={styles.spin} />

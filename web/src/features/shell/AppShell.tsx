@@ -27,7 +27,7 @@ import { useMyInvitations } from '@/features/home/Invitations';
 import { hasCapability } from '@/features/session/session';
 import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
-import { Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
+import { CapText, Count, LoadingLine, layout, Mark, Wordmark } from '@/ui';
 import styles from './AppShell.module.css';
 import { visibleMenus } from './menus';
 import { OrgSwitcher } from './OrgSwitcher';
@@ -74,7 +74,7 @@ function NavItem({ entry, gap, current }: { entry: NavEntry; gap: boolean; curre
       aria-current={current ? 'page' : undefined}
     >
       <Icon size={17} strokeWidth={1.8} data-move={entry.move ?? 'lift'} aria-hidden />
-      {entry.label}
+      <CapText>{entry.label}</CapText>
       {Boolean(entry.count) && (
         <>
           <span className={styles.count} aria-hidden>

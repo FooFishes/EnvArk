@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import { tr } from '@/i18n';
+import { CapText } from './CapText';
 import styles from './Tag.module.css';
 
 export type TagVariant = 'default' | 'outline' | 'ink' | 'quiet' | 'weak' | 'danger';
@@ -18,7 +19,7 @@ export function Tag({
   return (
     <span className={clsx(styles.tag, variant !== 'default' && styles[variant])}>
       {icon}
-      {children}
+      <CapText>{children}</CapText>
     </span>
   );
 }
@@ -37,7 +38,7 @@ export function ChangeTag({ mark }: { mark: ChangeMark }) {
   return (
     <span className={clsx(styles.tag, styles.mark)}>
       <b aria-hidden>{sym}</b>
-      {text}
+      <CapText>{text}</CapText>
     </span>
   );
 }

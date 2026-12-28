@@ -1,5 +1,6 @@
 export { BlurText } from './BlurText';
 export { Button, buttonClass, IconButton } from './Button';
+export { CapText } from './CapText';
 export { ChangeBar } from './ChangeBar';
 export { ChipInput } from './ChipInput';
 export { Checkbox, FilterChip, Switch } from './Controls';
