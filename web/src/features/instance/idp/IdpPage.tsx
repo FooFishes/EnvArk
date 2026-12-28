@@ -247,13 +247,11 @@ function RemoveIdpDialog({
   };
 
   const name = provider?.name ?? '';
-  const users = provider?.user_count ?? 0;
+  // The others log in with a password or another provider.
+  const stranded = (provider?.users ?? []).filter((u) => !u.other_login);
   const description =
-    users > 0
-      ? tr('通过 {name} 登录的 {users} 名用户将无法登录，登录页面不再显示「使用 {name} 登录」。', {
-          name,
-          users,
-        })
+    stranded.length > 0
+      ? tr('{users} 名用户只能通过 {name} 登录，移除后将无法登录。', { name, users: stranded.length })
       : tr('登录页面不再显示「使用 {name} 登录」。', { name });
 
   return (
@@ -270,20 +268,20 @@ function RemoveIdpDialog({
         error={error}
         onConfirm={() => void confirm()}
       >
-        {provider && provider.users.length > 0 && <ProviderUsers org={org} users={provider.users} />}
+        {stranded.length > 0 && <ProviderUsers org={org} users={stranded} />}
       </ConfirmDialog>
       {dialog}
     </>
   );
 }
 
-/** The users who log in through a provider, each linked to the page where their login method changes. */
+/** The users who log in through a provider only, each linked to the page where they can be given a password. */
 function ProviderUsers({ org, users }: { org: string; users: ProviderUser[] }) {
   const headId = useId();
   return (
     <section className={styles.users} aria-labelledby={headId}>
       <h3 id={headId} className={styles.usersHead}>
-        {tr('先在用户详情页更换这些用户的登录方式')}
+        {tr('先在用户详情页为这些用户设置密码')}
       </h3>
       <ul className={styles.userList}>
         {users.map((u) => (

@@ -43,12 +43,12 @@ const (
 // registerTTL is how long the link of a registration mail works.
 const registerTTL = 24 * time.Hour
 
-// Registration mails: one a minute to an address, and a bounded number an
+// Mails with a link to register or to log in: one of each a minute to an address, and a bounded number an
 // hour from one client address.
 const (
-	registerMailEvery  = time.Minute
-	registerMailPerIP  = 20
-	registerMailWindow = time.Hour
+	linkMailEvery  = time.Minute
+	linkMailPerIP  = 20
+	linkMailWindow = time.Hour
 )
 
 func registerRegistration(api *httpapi.API, s *Service) {
@@ -170,7 +170,7 @@ func (s *Service) startRegistration(ctx context.Context, in *StartRegistrationIn
 	if !ValidMailAddress(email) {
 		return nil, apierr.Invalid(apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
-	if err := s.throttleRegistration(ctx, email); err != nil {
+	if err := s.throttleMail(ctx, "register", email); err != nil {
 		return nil, err
 	}
 	cfg, err := notify.LoadMail(ctx, s.DB.Queries, s.Keys)
@@ -187,7 +187,7 @@ func (s *Service) startRegistration(ctx context.Context, in *StartRegistrationIn
 	subject, text := registrationMail(i18n.FromContext(ctx), s.PublicURL+"/register/"+url.PathEscape(token))
 	if err := cfg.Send(ctx, notify.Mail{To: []string{email}, Subject: subject, Text: text}); err != nil {
 		s.Log.WarnContext(ctx, "registration mail failed", "host", cfg.Host, "err", err)
-		s.Redis.Del(ctx, registerKey(hash), registerMailKey(email))
+		s.Redis.Del(ctx, registerKey(hash), throttledMailKey("register", email))
 		return nil, apierr.New(http.StatusBadGateway, notify.CodeMailSendFailed, "the mail server did not take the mail")
 	}
 	return nil, nil
@@ -200,27 +200,28 @@ func registrationMail(l i18n.Lang, link string) (subject, text string) {
 			"打开下面的链接，设置用户名与密码。链接 24 小时内有效，只能使用一次：\n\n"+link+"\n\n如果不是你在注册，忽略这封邮件即可。\n")
 }
 
-func registerMailKey(email string) string {
-	return "envark:register-mail:" + hex.EncodeToString(HashLinkToken(strings.ToLower(email)))
+// throttledMailKey remembers that a mail of a kind just went to an address.
+func throttledMailKey(kind, email string) string {
+	return "envark:" + kind + "-mail:" + hex.EncodeToString(HashLinkToken(strings.ToLower(email)))
 }
 
-// throttleRegistration keeps the form from being used to flood an address, or
-// many addresses from one place.
-func (s *Service) throttleRegistration(ctx context.Context, email string) error {
-	limited := apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many registration mails")
+// throttleMail keeps a form that anyone can send from being used to flood an
+// address, or many addresses from one place.
+func (s *Service) throttleMail(ctx context.Context, kind, email string) error {
+	limited := apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many mails")
 	if ip := audit.ClientIP(ctx); ip != "" {
-		key := "envark:register-ip:" + ip
+		key := "envark:" + kind + "-ip:" + ip
 		pipe := s.Redis.TxPipeline()
 		n := pipe.Incr(ctx, key)
-		pipe.ExpireNX(ctx, key, registerMailWindow)
+		pipe.ExpireNX(ctx, key, linkMailWindow)
 		if _, err := pipe.Exec(ctx); err != nil {
 			return apierr.Internal(err)
 		}
-		if n.Val() > registerMailPerIP {
+		if n.Val() > linkMailPerIP {
 			return limited
 		}
 	}
-	first, err := s.Redis.SetNX(ctx, registerMailKey(email), 1, registerMailEvery).Result()
+	first, err := s.Redis.SetNX(ctx, throttledMailKey(kind, email), 1, linkMailEvery).Result()
 	if err != nil {
 		return apierr.Internal(err)
 	}
@@ -338,23 +339,31 @@ type RegistrationSettingsOutput struct {
 	}
 }
 
+// mailMissing is the code of what the server lacks to mail links, or empty.
+func (s *Service) mailMissing(settings json.RawMessage) string {
+	var all struct {
+		Mail json.RawMessage `json:"mail"`
+	}
+	switch err := json.Unmarshal(settings, &all); {
+	case s.PublicURL == "":
+		return CodePublicURLMissing
+	case err != nil || len(all.Mail) == 0:
+		return CodeMailNotConfigured
+	}
+	return ""
+}
+
 // registrationView describes the setting and what it still needs.
 func (s *Service) registrationView(raw json.RawMessage) (*RegistrationSettingsOutput, error) {
 	var all struct {
 		Registration registrationSetting `json:"registration"`
-		Mail         json.RawMessage     `json:"mail"`
 	}
 	if err := json.Unmarshal(raw, &all); err != nil {
 		return nil, err
 	}
 	out := &RegistrationSettingsOutput{}
 	out.Body.Open = all.Registration.Open
-	switch {
-	case s.PublicURL == "":
-		out.Body.Missing = CodePublicURLMissing
-	case len(all.Mail) == 0:
-		out.Body.Missing = CodeMailNotConfigured
-	}
+	out.Body.Missing = s.mailMissing(raw)
 	out.Body.Version = version.Of(all.Registration)
 	return out, nil
 }

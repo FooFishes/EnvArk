@@ -30,6 +30,9 @@ type Session struct {
 	VerifiedAt time.Time `json:"verified"`
 	// MFAPending is set after the password step while a second factor is due.
 	MFAPending bool `json:"mfa_pending,omitempty"`
+	// ByEmail: the login came through a mailed link, which also serves whoever
+	// forgot the password.
+	ByEmail bool `json:"by_email,omitempty"`
 }
 
 // Sessions stores sessions in Redis.

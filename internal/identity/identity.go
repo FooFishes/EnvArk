@@ -25,6 +25,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db"
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/httpapi"
+	"github.com/FooFishes/EnvArk/internal/instance"
 	"github.com/FooFishes/EnvArk/internal/policy"
 	"github.com/FooFishes/EnvArk/internal/seal"
 )
@@ -62,7 +63,8 @@ func Register(api *httpapi.API, s *Service) {
 	tags := []string{"auth"}
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "login", Method: http.MethodPost, Path: "/auth/login",
-		Summary: "Log in with username and password", Tags: tags,
+		Summary: "Log in with a password", Tags: tags,
+		Description: "The username, or the verified email instead. While the instance does not allow passwords, only its administrators can use theirs: others get login_method_disabled.",
 	}, s.login)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "loginTOTP", Method: http.MethodPost, Path: "/auth/login/totp",
@@ -93,8 +95,8 @@ func Register(api *httpapi.API, s *Service) {
 	}, s.me)
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "changePassword", Method: http.MethodPost, Path: "/me/password",
-		Summary:     "Change the password",
-		Description: "Users of an identity provider cannot set a password.",
+		Summary:     "Set or change the password",
+		Description: "A first password needs a recent verification, a change the current password.",
 		Tags:        me, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.changePassword)
 	huma.Register(api.V1, huma.Operation{
@@ -120,6 +122,10 @@ func Register(api *httpapi.API, s *Service) {
 	registerEmail(api, s)
 	registerLanguage(api, s)
 	registerRegistration(api, s)
+	registerLoginMethods(api, s)
+	registerLoginSettings(api, s)
+	registerPasskeyLogin(api, s)
+	registerEmailLogin(api, s)
 }
 
 // SessionCookieOutput sets or clears the session cookie.
@@ -130,7 +136,7 @@ type SessionCookieOutput struct {
 // LoginInput is the password step.
 type LoginInput struct {
 	Body struct {
-		Username string `json:"username" minLength:"1" maxLength:"64"`
+		Username string `json:"username" minLength:"1" maxLength:"254" doc:"The username or the verified email"`
 		Password string `json:"password" minLength:"1" maxLength:"256"`
 	}
 }
@@ -149,23 +155,35 @@ type LoginOutput struct {
 
 func failKey(username string) string { return "envark:login-fail:" + strings.ToLower(username) }
 
+// loginUser finds the account a person names at login: by username, or by
+// verified email, which an '@' tells apart as usernames have none.
+func (s *Service) loginUser(ctx context.Context, name string) (gen.User, error) {
+	if strings.Contains(name, "@") {
+		return s.DB.GetUserByVerifiedEmail(ctx, name)
+	}
+	return s.DB.GetUserByUsername(ctx, name)
+}
+
 func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, error) {
+	user, err := s.loginUser(ctx, strings.TrimSpace(in.Body.Username))
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	// The username and the email of an account share one count.
 	username := strings.TrimSpace(in.Body.Username)
+	if err == nil {
+		username = user.Username
+	}
 	fails, _ := s.Redis.Get(ctx, failKey(username)).Int()
 	if fails >= maxLoginFailures {
 		return nil, apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, "too many failed attempts")
-	}
-	user, err := s.DB.GetUserByUsername(ctx, username)
-	if err != nil && !db.IsNotFound(err) {
-		return nil, apierr.Internal(err)
 	}
 	var known *uuid.UUID
 	if err == nil {
 		known = &user.ID
 	}
 	ok := false
-	// A user bound to an identity provider logs in only through it.
-	if err == nil && user.PasswordHash != nil && user.IdpID == nil && user.DisabledAt == nil {
+	if err == nil && user.PasswordHash != nil && user.DisabledAt == nil {
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
 		if err != nil {
 			return nil, apierr.Internal(err)
@@ -176,6 +194,15 @@ func (s *Service) login(ctx context.Context, in *LoginInput) (*LoginOutput, erro
 	if !ok {
 		s.recordFailure(ctx, username, known)
 		return nil, apierr.New(http.StatusUnauthorized, apierr.CodeInvalidCredentials, "wrong username or password")
+	}
+	allowed, err := s.LoginPolicy(ctx)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
+	// Unsealing takes the password of an instance administrator, and a broken
+	// identity provider is repaired by one: theirs always works.
+	if !allowed.Password && !user.IsInstanceAdmin {
+		return nil, ErrMethodDisabled()
 	}
 	cookie, res, err := s.BeginSession(ctx, user)
 	if err != nil {
@@ -206,22 +233,45 @@ func (s *Service) mfaMethods(ctx context.Context, user gen.User) ([]string, erro
 }
 
 // BeginSession starts the session of a user who passed the first factor (a
-// password or an identity provider). With a second factor bound, the session
-// waits for it; otherwise the login is complete and recorded.
+// password, an identity provider or a mailed link). With a second factor
+// bound, the session waits for it; otherwise the login is complete and
+// recorded.
 func (s *Service) BeginSession(ctx context.Context, user gen.User) (http.Cookie, LoginResult, error) {
+	return s.beginSession(ctx, user, false)
+}
+
+func (s *Service) beginSession(ctx context.Context, user gen.User, byEmail bool) (http.Cookie, LoginResult, error) {
 	methods, err := s.mfaMethods(ctx, user)
 	if err != nil {
 		return http.Cookie{}, LoginResult{}, err
 	}
 	mfa := len(methods) > 0
-	token, _, err := s.Sessions.Create(ctx, user.ID, mfa)
+	cookie, err := s.startSession(ctx, user, mfa, byEmail)
+	return cookie, LoginResult{MFARequired: mfa, MFAMethods: methods}, err
+}
+
+// startSession starts a session and, unless a second factor is due, records
+// the login as complete.
+func (s *Service) startSession(ctx context.Context, user gen.User, mfaPending, byEmail bool) (http.Cookie, error) {
+	token, err := s.createSession(ctx, user.ID, mfaPending, byEmail)
 	if err != nil {
-		return http.Cookie{}, LoginResult{}, err
+		return http.Cookie{}, err
 	}
-	if !mfa {
+	if !mfaPending {
 		s.recordLogin(auth.WithPrincipal(ctx, &auth.Principal{UserID: user.ID, Username: user.Username}), user)
 	}
-	return httpapi.SessionCookie(token, s.CookieSecure, 0), LoginResult{MFARequired: mfa, MFAMethods: methods}, nil
+	return httpapi.SessionCookie(token, s.CookieSecure, 0), nil
+}
+
+// createSession starts a session and returns its token. byEmail says that the
+// login came through a mailed link.
+func (s *Service) createSession(ctx context.Context, user uuid.UUID, mfaPending, byEmail bool) (string, error) {
+	token, sess, err := s.Sessions.Create(ctx, user, mfaPending)
+	if err != nil || !byEmail {
+		return token, err
+	}
+	sess.ByEmail = true
+	return token, s.Sessions.Update(ctx, sess)
 }
 
 // recordFailure counts a failed login and records it for the account's
@@ -286,7 +336,7 @@ func (s *Service) loginTOTP(ctx context.Context, in *TOTPInput) (*SessionCookieO
 	s.Redis.Del(ctx, fk)
 	// Issue a fresh token so the pre-MFA token cannot be reused.
 	_ = s.Sessions.Delete(ctx, p.Session)
-	token, _, err := s.Sessions.Create(ctx, user.ID, false)
+	token, err := s.createSession(ctx, user.ID, false, p.Session.ByEmail)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -331,7 +381,7 @@ func (s *Service) reauth(ctx context.Context, in *ReauthInput) (*struct{}, error
 	}
 	ok := false
 	switch {
-	case in.Body.Password != "" && user.PasswordHash != nil && user.IdpID == nil:
+	case in.Body.Password != "" && user.PasswordHash != nil:
 		ok, err = auth.VerifyPassword(*user.PasswordHash, in.Body.Password)
 	case in.Body.Code != "" && user.TotpEnabledAt != nil:
 		ok, err = s.checkTOTP(ctx, user, in.Body.Code)
@@ -450,9 +500,11 @@ func RequireRecentAuth(ctx context.Context) error {
 // ProvidersOutput lists login options.
 type ProvidersOutput struct {
 	Body struct {
-		Password  bool       `json:"password" doc:"Username and password login is available"`
-		Passkey   bool       `json:"passkey" doc:"Passkeys can be bound and used as a second factor"`
-		Providers []Provider `json:"providers"`
+		Password     bool       `json:"password" doc:"Everyone may log in with a password; otherwise only instance administrators"`
+		Passkey      bool       `json:"passkey" doc:"Passkeys can be bound and used as a second factor"`
+		PasskeyLogin bool       `json:"passkey_login" doc:"A Passkey alone logs in"`
+		EmailLink    bool       `json:"email_link" doc:"A link to log in can be mailed"`
+		Providers    []Provider `json:"providers"`
 	}
 }
 
@@ -463,11 +515,24 @@ type Provider struct {
 }
 
 func (s *Service) providers(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
+	raw, err := s.DB.GetInstanceSettings(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return nil, apierr.Internal(err)
+	}
+	if err != nil {
+		raw = json.RawMessage(`{}`) // not initialized yet
+	}
+	allowed, err := instance.LoginPolicyOf(raw)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	out := &ProvidersOutput{}
-	out.Body.Password = true
+	out.Body.Password = allowed.Password
 	out.Body.Passkey = s.Passkeys != nil
+	out.Body.PasskeyLogin = allowed.Passkey && s.Passkeys != nil
+	out.Body.EmailLink = allowed.EmailLink && s.mailMissing(raw) == ""
 	out.Body.Providers = []Provider{}
-	if !s.SSO {
+	if !s.SSO || !allowed.SSO {
 		return out, nil
 	}
 	rows, err := s.DB.ListIdentityProviders(ctx)
@@ -490,18 +555,18 @@ type MeOutput struct {
 
 // User is the caller's account.
 type User struct {
-	ID              string  `json:"id" format:"uuid"`
-	Username        string  `json:"username"`
-	DisplayName     string  `json:"display_name"`
-	Email           *string `json:"email"`
-	EmailVerified   bool    `json:"email_verified" doc:"The user proved with a mailed code or link that the email is theirs"`
-	IsInstanceAdmin bool    `json:"is_instance_admin"`
-	TOTPEnabled     bool    `json:"totp_enabled"`
-	PasskeyEnabled  bool    `json:"passkey_enabled" doc:"At least one Passkey is bound"`
-	HasPassword     bool    `json:"has_password"`
-	Language        *string `json:"language,omitempty" enum:"en,zh-CN" doc:"The language of the console and of mails; absent until one is set"`
-	// IdP is the identity provider the user logs in with, when not a local account.
-	IdP *Provider `json:"idp,omitempty" doc:"The identity provider the user logs in with; absent for local accounts"`
+	ID              string          `json:"id" format:"uuid"`
+	Username        string          `json:"username"`
+	DisplayName     string          `json:"display_name"`
+	Email           *string         `json:"email"`
+	EmailVerified   bool            `json:"email_verified" doc:"The user proved with a mailed code or link that the email is theirs"`
+	IsInstanceAdmin bool            `json:"is_instance_admin"`
+	TOTPEnabled     bool            `json:"totp_enabled"`
+	PasskeyEnabled  bool            `json:"passkey_enabled" doc:"At least one Passkey is bound"`
+	HasPassword     bool            `json:"has_password"`
+	NeedsCurrent    bool            `json:"current_password_required" doc:"A new password takes the current one; not without one, nor right after a login through a mailed link"`
+	Language        *string         `json:"language,omitempty" enum:"en,zh-CN" doc:"The language of the console and of mails; absent until one is set"`
+	Identities      []BoundIdentity `json:"identities" doc:"The identity providers the user can log in through"`
 }
 
 // OrgRef names an organization.
@@ -524,19 +589,15 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
+	identities, err := s.boundIdentities(ctx, p.UserID)
+	if err != nil {
+		return nil, apierr.Internal(err)
+	}
 	out := &MeOutput{}
 	out.Body.User = User{
 		ID: user.ID.String(), Username: user.Username, DisplayName: user.DisplayName, Email: user.Email, EmailVerified: user.EmailVerifiedAt != nil,
 		IsInstanceAdmin: user.IsInstanceAdmin, TOTPEnabled: user.TotpEnabledAt != nil, PasskeyEnabled: passkeys > 0,
-		HasPassword: user.PasswordHash != nil, Language: user.Language,
-	}
-	if user.IdpID != nil {
-		idp, err := s.DB.GetIdentityProvider(ctx, *user.IdpID)
-		if err == nil {
-			out.Body.User.IdP = &Provider{ID: idp.ID.String(), Name: idp.Name}
-		} else if !db.IsNotFound(err) {
-			return nil, apierr.Internal(err)
-		}
+		HasPassword: user.PasswordHash != nil, NeedsCurrent: needsCurrentPassword(auth.FromContext(ctx), user), Language: user.Language, Identities: identities,
 	}
 	out.Body.Orgs = make([]OrgRef, 0, len(orgs))
 	for _, o := range orgs {
@@ -545,16 +606,20 @@ func (s *Service) me(ctx context.Context, _ *struct{}) (*MeOutput, error) {
 	return out, nil
 }
 
-// CodePasswordFromIdP: users of an identity provider log in only through it
-// and cannot set a password.
-const CodePasswordFromIdP = "password_managed_by_idp"
-
-// ChangePasswordInput replaces the password.
+// ChangePasswordInput sets or replaces the password.
 type ChangePasswordInput struct {
 	Body struct {
-		Current string `json:"current" maxLength:"256"`
+		Current string `json:"current,omitempty" maxLength:"256" doc:"Left out while current_password_required is false"`
 		New     string `json:"new" minLength:"1" maxLength:"256"`
 	}
+}
+
+// needsCurrentPassword tells whether a new password takes the current one:
+// not without one, and not right after a login through a mailed link, the way
+// back for whoever forgot it.
+func needsCurrentPassword(p *auth.Principal, user gen.User) bool {
+	forgot := p.Session != nil && p.Session.ByEmail && p.RecentlyVerified(time.Now(), ReauthWindow)
+	return user.PasswordHash != nil && !forgot
 }
 
 func (s *Service) changePassword(ctx context.Context, in *ChangePasswordInput) (*struct{}, error) {
@@ -563,12 +628,11 @@ func (s *Service) changePassword(ctx context.Context, in *ChangePasswordInput) (
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	// Users of an identity provider have no password: setting one would let
-	// them log in around the provider.
-	if user.IdpID != nil {
-		return nil, apierr.Conflict(CodePasswordFromIdP, "users of an identity provider cannot set a password")
-	}
-	if user.PasswordHash != nil {
+	if !needsCurrentPassword(p, user) {
+		if err := RequireRecentAuth(ctx); err != nil {
+			return nil, err
+		}
+	} else {
 		ok, err := auth.VerifyPassword(*user.PasswordHash, in.Body.Current)
 		if err != nil {
 			return nil, apierr.Internal(err)
@@ -586,6 +650,12 @@ func (s *Service) changePassword(ctx context.Context, in *ChangePasswordInput) (
 	}
 	if err := s.DB.SetUserPassword(ctx, gen.SetUserPasswordParams{ID: user.ID, PasswordHash: &hash}); err != nil {
 		return nil, apierr.Internal(err)
+	}
+	if p.Session.ByEmail {
+		p.Session.ByEmail = false
+		if err := s.Sessions.Update(ctx, p.Session); err != nil {
+			return nil, apierr.Internal(err)
+		}
 	}
 	// Log out every other browser that knew the old password.
 	if err := s.Sessions.DeleteAllForUser(ctx, user.ID, p.Session.ID); err != nil {

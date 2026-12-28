@@ -80,7 +80,7 @@ const (
 	ActionPolicyExpire      = "policy.expire"
 	ActionPolicyUsedUp      = "policy.used_up"
 
-	ActionMemberLoginMethodChange = "member.login_method_change"
+	ActionMemberPasswordReset     = "member.password_reset"
 	ActionBackupTargetCreate      = "backup.target_create"
 	ActionBackupTargetUpdate      = "backup.target_update"
 	ActionBackupTargetDelete      = "backup.target_delete"
@@ -107,6 +107,9 @@ const (
 	ActionIdpDelete               = "idp.delete"
 	ActionPasskeyCreate           = "passkey.create"
 	ActionPasskeyDelete           = "passkey.delete"
+	ActionIdentityBind            = "identity.bind"
+	ActionIdentityUnbind          = "identity.unbind"
+	ActionInstanceLogin           = "instance.login_update"
 	ActionCLILogin                = "cli.login"
 	ActionCLILoginDenied          = "cli.login_denied"
 	ActionCLILogout               = "cli.logout"
@@ -163,7 +166,7 @@ var AllActions = []string{
 	ActionEnvRollback, ActionProjectCreate, ActionProjectUpdate, ActionProjectDelete,
 	ActionEnvCreate, ActionEnvDelete, ActionFolderCreate, ActionFolderDelete,
 	ActionSettingsUpdate, ActionLogin, ActionLoginFailed, ActionLogout, ActionInstanceInit,
-	ActionMemberCreate, ActionMemberDisable, ActionMemberEnable, ActionMemberLoginMethodChange,
+	ActionMemberCreate, ActionMemberDisable, ActionMemberEnable, ActionMemberPasswordReset,
 	ActionGroupCreate, ActionGroupUpdate, ActionGroupDelete, ActionGroupMemberAdd, ActionGroupMemberRemove,
 	ActionRoleCreate, ActionRoleUpdate, ActionRoleDelete, ActionRoleGrant, ActionRoleRevoke,
 	ActionPolicyCreate, ActionPolicyDelete, ActionPolicyExpire, ActionPolicyUsedUp,
@@ -172,8 +175,8 @@ var AllActions = []string{
 	ActionMachineCreate, ActionMachineUpdate, ActionMachineDelete, ActionMachineSecretRegenerate,
 	ActionMachineLogin, ActionMachineLoginFailed, ActionMachineRenew,
 	ActionCertCreate, ActionCertVersion, ActionCertDelete, ActionCertExport, ActionCertExpiryReminder,
-	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionUserRegister, ActionOrgCreate,
-	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete,
+	ActionMailUpdate, ActionInstanceUnseal, ActionInstanceCustody, ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionInstanceLogin, ActionUserRegister, ActionOrgCreate,
+	ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete, ActionPasskeyCreate, ActionPasskeyDelete, ActionIdentityBind, ActionIdentityUnbind,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionBackupRetentionUpdate,
 	ActionMemberEmailChange, ActionMemberInvite, ActionMemberInviteWithdraw, ActionMemberInviteDecline, ActionMemberJoin,
@@ -194,11 +197,11 @@ var AllActions = []string{
 // recorded without an organization belongs here as well as in AllActions.
 var InstanceActions = []string{
 	ActionBackupSnapshot, ActionInstanceRestore, ActionInstanceUnseal, ActionInstanceCustody,
-	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionUserRegister, ActionOrgCreate,
+	ActionInstanceAdminGrant, ActionInstanceAdminRevoke, ActionInstanceRootKeyRotate, ActionInstanceLimits, ActionInstanceRegistration, ActionInstanceLogin, ActionUserRegister, ActionOrgCreate,
 	ActionBackupTargetCreate, ActionBackupTargetUpdate, ActionBackupTargetDelete,
 	ActionBackupKeySet, ActionBackupKeyClear, ActionBackupRetentionUpdate,
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,
-	ActionLogin, ActionLoginFailed, ActionLogout, ActionPasskeyCreate, ActionPasskeyDelete,
+	ActionLogin, ActionLoginFailed, ActionLogout, ActionPasskeyCreate, ActionPasskeyDelete, ActionIdentityBind, ActionIdentityUnbind,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionMachineLoginFailed,
 }

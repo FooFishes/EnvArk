@@ -8,25 +8,28 @@ import (
 	"github.com/FooFishes/EnvArk/internal/db/gen"
 )
 
-func TestMemberLoginMethod(t *testing.T) {
+func TestMemberLogins(t *testing.T) {
 	f := newFixture()
-	idp := uuid.NewV7()
-	name := "GitHub"
 	f.v.logins = map[uuid.UUID]gen.ListOrgMemberLoginsRow{
 		f.alice: {ID: f.alice, HasPassword: true, PasskeyCount: 2},
-		f.bob:   {ID: f.bob, IdpID: &idp, IdpName: &name},
+		f.bob:   {ID: f.bob},
 		f.carol: {ID: f.carol},
+		f.dave:  {ID: f.dave, PasskeyCount: 1},
 	}
+	github := Ref{ID: uuid.NewV7().String(), Name: "GitHub"}
+	f.v.identities = map[uuid.UUID][]Ref{f.alice: {github}, f.bob: {github}}
 	got := func(id uuid.UUID) MemberSummary { return f.v.memberSummary(f.v.memberByID[id]) }
 
-	if a := got(f.alice); a.LoginMethod != LoginLocal || a.IdP != nil || !slices.Contains(a.MFA, "passkey") {
-		t.Errorf("alice = %s %v %v, want local with a passkey", a.LoginMethod, a.IdP, a.MFA)
+	if a := got(f.alice); !a.HasPassword || !slices.Equal(a.Identities, []Ref{github}) || !slices.Contains(a.MFA, "passkey") || a.unclaimed() {
+		t.Errorf("alice = %+v, want a password next to GitHub, and a passkey", a)
 	}
-	if b := got(f.bob); b.LoginMethod != LoginSSO || b.IdP == nil || b.IdP.Name != "GitHub" || len(b.MFA) != 0 {
-		t.Errorf("bob = %s %v %v, want sso through GitHub", b.LoginMethod, b.IdP, b.MFA)
+	if b := got(f.bob); b.HasPassword || !slices.Equal(b.Identities, []Ref{github}) || b.unclaimed() {
+		t.Errorf("bob = %+v, want GitHub alone", b)
 	}
-	// carol's provider was removed and she has no password.
-	if c := got(f.carol); c.LoginMethod != LoginNone {
-		t.Errorf("carol = %s, want none", c.LoginMethod)
+	if c := got(f.carol); c.Identities == nil || !c.unclaimed() {
+		t.Errorf("carol = %+v, want no login method yet", c)
+	}
+	if d := got(f.dave); d.unclaimed() {
+		t.Errorf("dave = %+v, want claimed by the passkey", d)
 	}
 }

@@ -58,7 +58,7 @@ type InstanceAdmin struct {
 	DisplayName string  `json:"display_name"`
 	Email       *string `json:"email,omitempty"`
 	Disabled    bool    `json:"disabled"`
-	CanLogIn    bool    `json:"can_log_in" doc:"Enabled, with a password or an identity provider; a user of a removed identity provider cannot log in"`
+	CanLogIn    bool    `json:"can_log_in" doc:"Enabled, with a password or an allowed identity provider"`
 	You         bool    `json:"you" doc:"The caller"`
 }
 

@@ -20,8 +20,6 @@ export const profile = {
   解绑: 'Remove',
   '已添加 Passkey': 'Passkey added',
   '解绑 Passkey {name}？': 'Remove passkey {name}?',
-  解绑后不能再用它完成两步验证和重新验证身份:
-    'It can no longer be used for two-factor authentication or to verify your identity',
   '距上次验证已超过 10 分钟，解绑 Passkey {name} 前需重新验证':
     'It has been more than 10 minutes since you last verified. Verify again to remove passkey {name}',
   '用于区分多个 Passkey，如 MacBook Pro': 'Helps you tell your passkeys apart, such as MacBook Pro',
@@ -49,4 +47,21 @@ export const profile = {
   手动输入密钥: 'Enter the key manually',
   复制密钥: 'Copy secret key',
   复制链接: 'Copy link',
+  已移除密码: 'Password removed',
+  '已解绑 {name}': '{name} removed',
+  已设置: 'Set',
+  未设置: 'Not set',
+  移除密码: 'Remove password',
+  '解绑 {name}': 'Remove {name}',
+  '绑定 {name}': 'Add {name}',
+  '移除密码？': 'Remove password?',
+  '解绑 {name}？': 'Remove {name}?',
+  '移除后不能再用密码登录，其他浏览器上的登录将退出':
+    'You can no longer log in with a password, and your other browsers are logged out',
+  '解绑后不能再通过 {name} 登录，其他浏览器上的登录将退出':
+    'You can no longer log in through {name}, and your other browsers are logged out',
+  '距上次验证已超过 10 分钟，修改登录方式前需重新验证':
+    'It has been more than 10 minutes since you last verified. Verify again to change your login methods',
+  解绑后不能再用它登录和验证身份: 'It can no longer be used to log in or to verify your identity',
+  已设置密码: 'Password set',
 } as const;

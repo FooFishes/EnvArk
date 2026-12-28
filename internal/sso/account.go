@@ -2,10 +2,10 @@ package sso
 
 import (
 	"errors"
-	"strings"
-	"uuid"
 
 	"github.com/FooFishes/EnvArk/internal/db/gen"
+	"github.com/FooFishes/EnvArk/internal/identity"
+	"github.com/FooFishes/EnvArk/internal/instance"
 )
 
 // Account mapping errors.
@@ -14,50 +14,40 @@ var (
 	errNoAccount = errors.New("sso: no account for this identity")
 	// errDisabled means the user exists but is disabled.
 	errDisabled = errors.New("sso: account disabled")
+	// errBindRequired means an account names the email, but its owner has to
+	// bind the identity by hand.
+	errBindRequired = errors.New("sso: identity must be bound by the account's owner")
 )
 
-// resolveAccount decides which user an identity from provider idp logs in as.
+// resolved is the account a new identity gets: an existing one, or one to
+// create.
+type resolved struct {
+	user   gen.User
+	claim  bool // the first use of an account an administrator added
+	create bool
+}
+
+// resolveAccount decides which account an identity that is not bound yet
+// logs in as. The provider vouches for email, and rows are the accounts that
+// name it.
 //
-//   - A user already bound to this provider and subject is that user.
-//   - Otherwise the identity may claim a user that an administrator added with
-//     this provider as login method and that no identity has claimed yet, when
-//     the provider vouches for the email (email_verified) and it equals the
-//     user's email. The subject is then bound to the user for good.
-//   - Nothing else matches: local accounts are never reachable through single
-//     sign-on, an unverified email matches nobody, two candidates match
-//     nobody, and no account is created on the fly.
-//
-// bound is the user found by provider and subject, if any; byEmail are the
-// users whose email equals the identity's email, in any login method.
-func resolveAccount(idp uuid.UUID, id Identity, bound *gen.User, byEmail []gen.User) (user gen.User, bind bool, err error) {
-	if bound != nil {
-		if bound.IdpID == nil || *bound.IdpID != idp {
-			return gen.User{}, false, errNoAccount
-		}
-		if bound.DisabledAt != nil {
-			return gen.User{}, false, errDisabled
-		}
-		return *bound, false, nil
+//   - The account that verified the same email, or that an administrator added
+//     for it and nobody has used, is the person's.
+//   - An instance administrator is not reached this way: whoever runs a
+//     provider could otherwise become one. They bind the identity themselves.
+//   - Neither is an account in use that names the email unverified.
+//   - Without an account, one is created when the email's domain is allowed.
+func resolveAccount(rows []gen.ListUsersByEmailRow, email string, allowed instance.LoginPolicy) (resolved, error) {
+	owner := identity.OwnerOfEmail(rows)
+	switch {
+	case owner.User != nil && owner.User.DisabledAt != nil:
+		return resolved{}, errDisabled
+	case owner.User != nil && owner.User.IsInstanceAdmin, owner.Taken:
+		return resolved{}, errBindRequired
+	case owner.User != nil:
+		return resolved{user: *owner.User, claim: owner.Claim}, nil
+	case allowed.MayCreateAccount(email):
+		return resolved{create: true}, nil
 	}
-	email := strings.TrimSpace(id.Email)
-	if email == "" || !id.EmailVerified {
-		return gen.User{}, false, errNoAccount
-	}
-	var match []gen.User
-	for _, u := range byEmail {
-		if u.IdpID == nil || *u.IdpID != idp || u.IdpSubject != nil || u.PasswordHash != nil {
-			continue
-		}
-		if u.Email == nil || !strings.EqualFold(strings.TrimSpace(*u.Email), email) {
-			continue
-		}
-		match = append(match, u)
-	}
-	if len(match) != 1 {
-		return gen.User{}, false, errNoAccount
-	}
-	if match[0].DisabledAt != nil {
-		return gen.User{}, false, errDisabled
-	}
-	return match[0], true, nil
+	return resolved{}, errNoAccount
 }

@@ -6,9 +6,9 @@ import (
 )
 
 func TestCheckMemberEmail(t *testing.T) {
-	local := MemberSummary{LoginMethod: LoginLocal, Email: "dave@example.com"}
-	viaIdP := MemberSummary{LoginMethod: LoginSSO, IdP: &Ref{ID: "idp", Name: "GitHub"}, Email: "erin@example.com"}
-	stranded := MemberSummary{LoginMethod: LoginNone, Email: "fay@example.com"}
+	local := MemberSummary{HasPassword: true, Email: "dave@example.com"}
+	viaIdP := MemberSummary{Identities: []Ref{{ID: "idp", Name: "GitHub"}}, Email: "erin@example.com"}
+	unclaimed := MemberSummary{Email: "fay@example.com"}
 
 	for _, c := range []struct {
 		name  string
@@ -18,7 +18,8 @@ func TestCheckMemberEmail(t *testing.T) {
 		{"local, new email", local, "dave@new.example"},
 		{"local, no email", local, ""},
 		{"provider user, new email", viaIdP, "erin@new.example"},
-		{"provider removed, no email", stranded, ""},
+		{"provider user, no email", viaIdP, ""},
+		{"not logged in yet, new email", unclaimed, "fay@new.example"},
 	} {
 		if err := checkMemberEmail(c.cur, c.email); err != nil {
 			t.Errorf("%s: %v", c.name, err)
@@ -31,7 +32,7 @@ func TestCheckMemberEmail(t *testing.T) {
 	}{
 		{"not an email", "dave", "invalid_email", local},
 		{"whitespace inside", "dave @example.com", "invalid_email", local},
-		{"provider user without an email", "", CodeEmailRequired, viaIdP},
+		{"not logged in yet, no email", "", CodeEmailRequired, unclaimed},
 	} {
 		p := problemOf(t, checkMemberEmail(c.cur, c.email))
 		if p.Status != http.StatusUnprocessableEntity || len(p.Errors) != 1 || p.Errors[0].Location != "body.email" || p.Errors[0].Code != c.code {

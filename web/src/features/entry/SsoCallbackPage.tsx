@@ -1,12 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { finishSsoLoginMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { ApiError } from '@/api/client';
+import { finishSsoLoginMutation, getMeQueryKey } from '@/api/gen/@tanstack/react-query.gen';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
-import { Button } from '@/ui';
-import { redirectSearch, rememberPendingLogin, resetSessionCache, safeRedirect } from './auth';
+import { Button, useToast } from '@/ui';
+import { safeRedirect, useEnter } from './auth';
 import { EntryPage, ErrorBanner, entryStyles as styles } from './EntryLayout';
+
+const BINDING_ERRORS = ['identity_in_use', 'identity_bound'];
 
 export interface SsoCallbackSearch {
   state?: string;
@@ -22,27 +25,25 @@ export function validateSsoCallbackSearch(search: Record<string, unknown>): SsoC
 
 /**
  * Where the identity provider sends the browser back. Hands state and code
- * to the server, which finishes the login (or the re-verification) once.
+ * to the server, which finishes the login, the re-verification or the binding
+ * of a login method once.
  */
 export function SsoCallbackPage({ search }: { search: SsoCallbackSearch }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const enter = useEnter();
+  const toast = useToast();
   const sent = useRef(false);
 
   const finish = useMutation({
     ...finishSsoLoginMutation(),
     onSuccess: async (res) => {
       const redirect = safeRedirect(res.redirect);
-      if (res.reauth) {
-        await navigate({ href: redirect ?? '/', replace: true });
-        return;
+      if (!res.reauth && !res.bound) return enter(res, redirect);
+      if (res.bound) {
+        await qc.invalidateQueries({ queryKey: getMeQueryKey() });
+        toast(tr('已绑定登录方式'));
       }
-      if (res.mfa_required) {
-        rememberPendingLogin(res.username, res.mfa_methods);
-        await navigate({ to: '/login/verify', search: redirectSearch(redirect), replace: true });
-        return;
-      }
-      resetSessionCache(qc);
       await navigate({ href: redirect ?? '/', replace: true });
     },
   });
@@ -68,14 +69,21 @@ export function SsoCallbackPage({ search }: { search: SsoCallbackSearch }) {
         ? errorMessage(finish.error)
         : undefined;
 
+  // Only a binding fails for these: the user is still logged in.
+  const binding = finish.error instanceof ApiError && BINDING_ERRORS.includes(finish.error.code);
+
   return (
     <EntryPage>
       <h1 className={styles.title}>{tr('单点登录')}</h1>
       {failure ? (
         <>
           <ErrorBanner>{failure}</ErrorBanner>
-          <Button variant="primary" size="lg" onClick={() => void navigate({ to: '/login', replace: true })}>
-            {tr('返回登录')}
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => void navigate({ to: binding ? '/profile' : '/login', replace: true })}
+          >
+            {binding ? tr('返回个人设置') : tr('返回登录')}
           </Button>
         </>
       ) : (

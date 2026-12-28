@@ -3,7 +3,6 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/features/shell/testing';
 import { problem, recordRequests, validationFailed } from '@/test/requests';
-import { account, serveMe } from '@/test/session';
 import { server } from '@/test/setup';
 import { groupSecret } from './TotpSection';
 
@@ -44,16 +43,6 @@ describe('personal settings', () => {
       { current: 'wrong-password', new: 'a-new-password' },
       { current: 'the-old-password', new: 'a-new-password' },
     ]);
-  });
-
-  it('names the identity provider of a user without a password', async () => {
-    const idp = { id: 'authentik-id', name: 'Authentik' };
-    serveMe(account('bob', { has_password: false, idp }));
-    renderApp('/profile', 'bob');
-    const login = await screen.findByRole('region', { name: '登录方式' });
-    expect(within(login).getByText('Authentik')).toBeTruthy();
-    expect(within(login).getByText('单点登录')).toBeTruthy();
-    expect(within(login).queryByRole('button', { name: '修改密码' })).toBeNull();
   });
 
   it('shows the language, which the account learns from the first browser', async () => {

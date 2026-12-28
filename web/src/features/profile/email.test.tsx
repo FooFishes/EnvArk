@@ -113,13 +113,4 @@ describe('邮箱 in personal settings', () => {
     expect(await screen.findByText('已移除邮箱')).toBeTruthy();
     expect(removed).toHaveLength(1);
   });
-
-  it('shows the email of an identity provider user without a way to change it', async () => {
-    const idp = { id: 'authentik-id', name: 'Authentik' };
-    serveMe(account('carol', { has_password: false, email_verified: false, idp }));
-    renderApp('/profile', 'carol');
-    expect(await screen.findByText('carol@acme.example')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '修改邮箱' })).toBeNull();
-    expect(screen.queryByText('未验证')).toBeNull();
-  });
 });

@@ -40,7 +40,7 @@ var alice = map[string]any{"sub": "u-123", "email": "alice@example.com", "email_
 // login runs a login up to the callback and returns what the callback gets.
 func (fx *flowFixture) begin(t *testing.T) (state, code, binding string) {
 	t.Helper()
-	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", nil)
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", purpose{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestIDTokenChecks(t *testing.T) {
 
 func TestEmailVerifiedAsString(t *testing.T) {
 	fx := newFlowFixture(t)
-	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "", nil)
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "", purpose{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestEmailVerifiedAsString(t *testing.T) {
 func TestReauthAsksTheProviderToAuthenticateAgain(t *testing.T) {
 	fx := newFlowFixture(t)
 	uid := uuid.NewV7()
-	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", &uid)
+	authURL, binding, err := fx.flow.begin(context.Background(), fx.cfg, "/o/acme/projects", purpose{Mode: modeReauth, User: uid})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestReauthAsksTheProviderToAuthenticateAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !pending.Reauth || pending.User != uid {
+	if pending.Mode != modeReauth || pending.User != uid {
 		t.Fatalf("pending = %+v, want a reauth of %s", pending, uid)
 	}
 	if !id.AuthTime.Equal(at) {

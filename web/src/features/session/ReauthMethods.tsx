@@ -1,10 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLocation } from '@tanstack/react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { KeyRound } from 'lucide-react';
 import { ApiError } from '@/api/client';
-import { getMeOptions, startSsoReauthMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { getMeOptions, logoutMutation, startSsoReauthMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { reauth, startPasskeyReauth } from '@/api/gen/sdk.gen';
-import { browser } from '@/features/entry/auth';
+import { browser, resetSessionCache } from '@/features/entry/auth';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { answerWithPasskey } from '@/lib/passkey';
@@ -20,16 +20,11 @@ async function reauthWithPasskey() {
   await reauth({ body: { passkey }, throwOnError: true });
 }
 
-/** Whether the user can confirm their identity in a way other than a password or code. */
-export function useOtherReauthMethods() {
-  const { data: me } = useQuery(getMeOptions());
-  return { passkey: Boolean(me?.user.passkey_enabled), idp: me?.user.idp };
-}
-
 /**
- * The other ways to pass 重新验证身份: a bound Passkey, or the identity
- * provider an SSO user logs in through. The provider round trip leaves the
- * page and comes back to it; the waiting action is then started again.
+ * The other ways to pass 重新验证身份: a bound Passkey, or an identity provider
+ * the user has bound. The provider round trip leaves the page and comes back
+ * to it; the waiting action is then started again. Whoever has no way at all,
+ * as after a login through a mailed link, logs in again.
  */
 export function OtherReauthMethods({
   divider,
@@ -39,7 +34,9 @@ export function OtherReauthMethods({
   divider: boolean;
   onVerified: () => Promise<void> | void;
 }) {
-  const { passkey, idp } = useOtherReauthMethods();
+  const { data: me } = useQuery(getMeOptions());
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const href = useLocation({ select: (l) => l.href });
   const lockedOut = useLockedOut();
   const withPasskey = useMutation({
@@ -55,7 +52,24 @@ export function OtherReauthMethods({
     onSuccess: (res) => browser.assign(res.authorization_url),
   });
 
-  if (!passkey && !idp) return null;
+  const logout = useMutation({
+    ...logoutMutation(),
+    onSettled: async () => {
+      await navigate({ to: '/login', search: { redirect: href } });
+      resetSessionCache(qc);
+    },
+  });
+
+  if (!me) return null;
+  const { passkey_enabled: passkey, identities, has_password, totp_enabled } = me.user;
+  if (!passkey && identities.length === 0) {
+    if (has_password || totp_enabled) return null;
+    return (
+      <Button variant="primary" size="lg" pending={logout.isPending} onClick={() => logout.mutate({})}>
+        {tr('重新登录')}
+      </Button>
+    );
+  }
   const err = withPasskey.error ?? withIdp.error;
   // A refused Passkey comes back as wrong credentials, like a wrong password.
   const message =
@@ -84,20 +98,22 @@ export function OtherReauthMethods({
           {tr('使用 Passkey 验证')}
         </Button>
       )}
-      {idp && (
+      {identities.map((idp) => (
         <Button
+          key={idp.id}
           variant="secondary"
           size="lg"
           icon={<IdpIcon name={idp.name} />}
-          pending={withIdp.isPending || withIdp.isSuccess}
+          pending={(withIdp.isPending || withIdp.isSuccess) && withIdp.variables.body.provider === idp.id}
+          disabled={withIdp.isPending || withIdp.isSuccess}
           onClick={() => {
             withPasskey.reset();
-            withIdp.mutate({ body: { redirect: href } });
+            withIdp.mutate({ body: { provider: idp.id, redirect: href } });
           }}
         >
           {tr('通过 {name} 验证', { name: idp.name })}
         </Button>
-      )}
+      ))}
     </>
   );
 }

@@ -136,7 +136,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 }
 
 const getUserByID = `-- name: GetUserByID :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where id = $1
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, language, email_verified_at from users where id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -156,8 +156,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.LastLoginAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IdpID,
-		&i.IdpSubject,
 		&i.Language,
 		&i.EmailVerifiedAt,
 	)
@@ -165,7 +163,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where lower(username) = lower($1::text)
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, language, email_verified_at from users where lower(username) = lower($1::text)
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -185,8 +183,6 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.LastLoginAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IdpID,
-		&i.IdpSubject,
 		&i.Language,
 		&i.EmailVerifiedAt,
 	)
@@ -257,6 +253,15 @@ func (q *Queries) ListUserOrgs(ctx context.Context, userID uuid.UUID) ([]ListUse
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeUserPassword = `-- name: RemoveUserPassword :exec
+update users set password_hash = null, updated_at = now() where id = $1
+`
+
+func (q *Queries) RemoveUserPassword(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeUserPassword, id)
+	return err
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec

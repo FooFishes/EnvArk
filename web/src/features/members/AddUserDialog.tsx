@@ -8,7 +8,6 @@ import {
   createInvitationMutation,
   createMemberMutation,
   listGroupsOptions,
-  listLoginProvidersOptions,
   listRolesOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
 import { tr } from '@/i18n';
@@ -21,11 +20,9 @@ import {
   FilterChip,
   fieldStyles,
   Input,
-  identityProduct,
   layout,
   Menu,
   MenuItem,
-  ProductName,
   useToast,
 } from '@/ui';
 import { invalidateMembers, useMembersAccess } from './access';
@@ -37,12 +34,10 @@ import { Chip } from './ui';
 
 const USERNAME_RULE = tr('仅限字母、数字与 . _ -');
 
-/** The login method: 本地账号, or the id of an identity provider. */
-const LOCAL = 'local';
-
-/** Invitations take the place of a login method: by email, or of an account by its username. */
+/** How the user is added: invited by email, an existing account invited by its username, or an account made here. */
 const MAIL = 'mail';
 const INVITE = 'invite';
+const CREATE = 'create';
 
 const schema = z
   .object({
@@ -66,8 +61,9 @@ const schema = z
     else if (v.username.length > 64) problem('username', tr('用户名最多 64 个字符'));
     else if (!/^[A-Za-z0-9._-]+$/.test(v.username)) problem('username', USERNAME_RULE);
     if (v.method === INVITE) return;
-    if (v.method === LOCAL && v.password.length < 10) problem('password', tr('密码至少 10 位'));
-    if (v.method !== LOCAL && !v.email.trim()) problem('email', tr('单点登录用户需填写邮箱'));
+    if (v.password && v.password.length < 10) problem('password', tr('密码至少 10 位'));
+    // Without a password, the first login finds the account by its email.
+    if (!v.password && !v.email) problem('email', tr('没有初始密码时需填写邮箱'));
   });
 
 type FormValues = z.input<typeof schema>;
@@ -79,8 +75,8 @@ interface Choice {
 
 /**
  * 添加用户: an invitation by email, an invitation of an account the instance
- * already has, or an account made here, with an initial password or for an
- * identity provider; then roles and groups.
+ * already has, or an account made here, with an initial password or an email
+ * that the first login finds it by; then roles and groups.
  */
 export function AddUserDialog({
   org,
@@ -98,8 +94,6 @@ export function AddUserDialog({
   const canGroups = access.groups === 'edit';
   const { data: roles } = useQuery({ ...listRolesOptions({ path: { org } }), enabled: open && canRoles });
   const { data: groups } = useQuery({ ...listGroupsOptions({ path: { org } }), enabled: open && canGroups });
-  const { data: login } = useQuery({ ...listLoginProvidersOptions(), enabled: open });
-  const idps = login?.providers ?? [];
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { username: '', email: '', method: MAIL, password: '' },
@@ -107,7 +101,6 @@ export function AddUserDialog({
   const method = form.watch('method');
   const mailing = method === MAIL;
   const inviting = mailing || method === INVITE;
-  const sso = method !== LOCAL && !inviting;
   const [link, setLink] = useState<InviteLink>();
   const [chosenRoles, setChosenRoles] = useState<Choice[]>([]);
   const [chosenGroups, setChosenGroups] = useState<Choice[]>([]);
@@ -174,7 +167,7 @@ export function AddUserDialog({
       body: {
         username,
         email: v.email?.trim() || undefined,
-        ...(v.method === LOCAL ? { password: v.password } : { login_method: 'sso' as const, idp: v.method }),
+        password: v.password || undefined,
         ...grants,
       },
     });
@@ -188,11 +181,9 @@ export function AddUserDialog({
       : memberFieldError(err, 'body.username'));
   const emailError = form.formState.errors.email?.message ?? memberFieldError(err, 'body.email');
   const passwordError = form.formState.errors.password?.message ?? memberFieldError(err, 'body.password');
-  const methodError = memberFieldError(err, 'body.idp');
   const rolesError = memberFieldError(err, 'body.roles');
   const groupsError = memberFieldError(err, 'body.groups');
-  const shownUnderFields =
-    usernameError || emailError || passwordError || methodError || rolesError || groupsError;
+  const shownUnderFields = usernameError || emailError || passwordError || rolesError || groupsError;
   const formError = err && !shownUnderFields ? memberError(err) : undefined;
 
   return (
@@ -227,31 +218,11 @@ export function AddUserDialog({
               <FilterChip pressed={method === INVITE} onClick={() => choose(INVITE)}>
                 {tr('邀请已有账号')}
               </FilterChip>
-              <FilterChip pressed={!inviting} onClick={() => inviting && choose(LOCAL)}>
+              <FilterChip pressed={!inviting} onClick={() => choose(CREATE)}>
                 {tr('直接新建账号')}
               </FilterChip>
             </div>
           </fieldset>
-          {idps.length > 0 && !inviting && (
-            <fieldset className={styles.fieldset}>
-              <legend className={fieldStyles.label}>{tr('登录方式')}</legend>
-              <div className={styles.chips}>
-                {[
-                  { id: LOCAL, name: tr('本地账号'), idp: undefined },
-                  ...idps.map((p) => ({
-                    id: p.id,
-                    name: tr('{name} 单点登录', { name: p.name }),
-                    idp: p.name,
-                  })),
-                ].map((c) => (
-                  <FilterChip key={c.id} pressed={method === c.id} onClick={() => choose(c.id)}>
-                    <ProductName product={identityProduct(c.idp)}>{c.name}</ProductName>
-                  </FilterChip>
-                ))}
-              </div>
-              {methodError && <p className={fieldStyles.error}>{methodError}</p>}
-            </fieldset>
-          )}
           <div className={inviting ? undefined : styles.pair}>
             {!mailing && (
               <Field
@@ -278,9 +249,7 @@ export function AddUserDialog({
                 hint={
                   mailing
                     ? tr('对方打开邮件中的链接，创建账号或用已有账号加入，{days} 天内有效', { days: 7 })
-                    : sso
-                      ? tr('首次登录时用身份提供方核实过的邮箱对应此用户')
-                      : undefined
+                    : undefined
                 }
                 error={emailError}
               >
@@ -299,8 +268,12 @@ export function AddUserDialog({
               </Field>
             )}
           </div>
-          {method === LOCAL && (
-            <Field label={tr('初始密码')} hint={tr('至少 10 位')} error={passwordError}>
+          {!inviting && (
+            <Field
+              label={tr('初始密码')}
+              hint={tr('可留空，用户凭邮箱通过单点登录或邮件链接首次登录')}
+              error={passwordError}
+            >
               {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}

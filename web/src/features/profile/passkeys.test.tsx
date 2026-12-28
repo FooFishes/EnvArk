@@ -117,7 +117,13 @@ describe('Passkeys in personal settings', () => {
   it('hides Passkeys when the server has not enabled them', async () => {
     server.use(
       http.get('/api/v1/auth/providers', () =>
-        HttpResponse.json<ProvidersOutputBody>({ password: true, passkey: false, providers: [] }),
+        HttpResponse.json<ProvidersOutputBody>({
+          password: true,
+          passkey: false,
+          passkey_login: false,
+          email_link: false,
+          providers: [],
+        }),
       ),
     );
     const { queryClient } = renderApp('/profile');
@@ -158,11 +164,15 @@ describe('Passkeys in personal settings', () => {
     expect(removals).toEqual([removal, removal]);
   });
 
-  it('lets a user of an identity provider confirm through the provider', async () => {
+  it('lets a user confirm through any provider they have bound', async () => {
     const assign = vi.spyOn(browser, 'assign').mockImplementation(() => {});
-    const idp = { id: 'authentik-id', name: 'Authentik' };
+    const identities = ['Authentik', 'Keycloak'].map((name) => ({
+      id: `${name.toLowerCase()}-id`,
+      name,
+      bound_at: '2026-01-01T00:00:00Z',
+    }));
     const url = '/auth/oidc/callback?state=s1&code=c1';
-    serveMe(account('bob', { has_password: false, passkey_enabled: true, idp }));
+    serveMe(account('bob', { has_password: false, passkey_enabled: true, identities }));
     servePasskeys(passkey('iPhone'));
     refuseFirstRemoval();
     server.use(
@@ -179,8 +189,8 @@ describe('Passkeys in personal settings', () => {
     const reauth = await screen.findByRole('dialog', { name: '重新验证身份' });
     // No password and no authenticator app: only a Passkey or the provider.
     expect(within(reauth).queryByLabelText('密码')).toBeNull();
-    await user.click(within(reauth).getByRole('button', { name: '通过 Authentik 验证' }));
+    await user.click(within(reauth).getByRole('button', { name: '通过 Keycloak 验证' }));
     await waitFor(() => expect(assign.mock.calls).toEqual([[url]]));
-    expect(sent.map((r) => r.body)).toEqual([{ redirect: '/profile' }]);
+    expect(sent.map((r) => r.body)).toEqual([{ provider: 'keycloak-id', redirect: '/profile' }]);
   });
 });

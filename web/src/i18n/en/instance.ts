@@ -128,11 +128,8 @@ export const instance = {
   没有匹配的身份提供方: 'No matching identity providers',
   '移除身份提供方 {name}': 'Remove identity provider {name}',
   '已移除身份提供方 {name}': 'Removed identity provider {name}',
-  '通过 {name} 登录的 {users} 名用户将无法登录，登录页面不再显示「使用 {name} 登录」。':
-    '{users} {users, plural, one {user who logs} other {users who log}} in through {name} will no longer be able to log in, and the login page no longer offers “Log in with {name}”.',
   '登录页面不再显示「使用 {name} 登录」。': 'The login page will no longer offer “Log in with {name}”.',
   '移除身份提供方 {name}？': 'Remove identity provider {name}?',
-  先在用户详情页更换这些用户的登录方式: 'Change the login method of these users on their pages first',
   '无法连接 Issuer URL': 'Can’t reach the issuer URL',
   'Issuer URL 下的 /.well-known/openid-configuration 返回 {v}':
     '/.well-known/openid-configuration under the issuer URL returned {v}',
@@ -146,10 +143,6 @@ export const instance = {
   无法连接身份提供方的令牌端点: 'Can’t reach the identity provider’s token endpoint',
   'Client ID 或 Client Secret 不正确': 'Incorrect Client ID or Client Secret',
   此客户端未获准使用授权码登录: 'This client isn’t allowed to use the authorization code flow',
-  '移除后组织中将没有可登录的组织管理员，先为这些用户更换登录方式':
-    'The organization would have no organization admin who can log in; change the login method of these users first',
-  '移除后将没有可登录的实例管理员，先为这些用户更换登录方式':
-    'There would be no instance admin who can log in; change the login method of these users first',
   单个文件大小上限的默认值: 'Default maximum size of a single file',
   '内置默认 {default}': 'Built-in default {default}',
   组织可设的最大值: 'Maximum an organization can set',
@@ -234,10 +227,20 @@ export const instance = {
   已关闭注册: 'Registration closed',
   '任何人都可以用邮箱注册账号；注册后不属于任何组织，加入组织仍需要邀请':
     'Anyone can register with an email address. They start outside every organization and still need an invitation to join one',
-  只有收到组织邀请的人可以创建账号: 'Only people invited to an organization can create an account',
-  '注册链接通过邮件发送，需要先配置邮件发信':
-    'Registration links are sent by email, so set up outgoing mail first',
   配置邮件发信: 'Set up outgoing mail',
   '需要先在服务端设置公开地址 ENVARK_PUBLIC_URL':
     'Set the public address ENVARK_PUBLIC_URL on the server first',
+  '{users} 名用户只能通过 {name} 登录，移除后将无法登录。':
+    '{users} {users, plural, one {user} other {users}} can log in only through {name} and will be locked out.',
+  先在用户详情页为这些用户设置密码: 'Set a password for these users on their pages first',
+  '移除后组织中将没有可登录的组织管理员，先为这些用户设置密码':
+    'The organization would have no organization admin who can log in; set a password for these users first',
+  '移除后将没有可登录的实例管理员，先为这些用户设置密码':
+    'There would be no instance admin who can log in; set a password for these users first',
+  '已允许{name}登录': '{name} login allowed',
+  '已停用{name}登录': '{name} login turned off',
+  实例管理员仍可使用密码登录: 'Instance admins can still log in with a password',
+  新账号: 'New accounts',
+  已修改邮箱域名: 'Email domains changed',
+  需要先配置邮件发信: 'Needs outgoing mail to be set up first',
 } as const;

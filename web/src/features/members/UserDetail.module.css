@@ -142,3 +142,10 @@
   gap: var(--space-8);
   margin-top: auto;
 }
+
+.logins {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-10);
+}

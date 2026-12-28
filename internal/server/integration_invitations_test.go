@@ -138,10 +138,10 @@ func TestIntegrationInvitations(t *testing.T) {
 	}
 
 	// Neither organization's administrator can take the shared account over.
-	local := map[string]string{"login_method": "local", "password": "another long password"}
+	local := map[string]string{"password": "another long password"}
 	for c, o := range map[*client]string{carol: acme, dave: harbor} {
 		c.expect(http.StatusConflict, "account_shared", "PUT", o+"/members/bob/email", map[string]string{"email": "evil@example.com"})
-		c.expect(http.StatusConflict, "account_shared", "PUT", o+"/members/bob/login-method", local)
+		c.expect(http.StatusConflict, "account_shared", "PUT", o+"/members/bob/password", local)
 	}
 	// An instance administrator still can.
 	alice.must("PUT", acme+"/members/bob/email", map[string]string{"email": "bob@example.com"}, nil)
@@ -166,7 +166,7 @@ func TestIntegrationInvitations(t *testing.T) {
 	if m := carol.member(acme, "bob"); m.Disabled {
 		t.Fatalf("bob in Acme = %+v", m)
 	}
-	carol.expect(http.StatusConflict, "account_shared", "PUT", acme+"/members/bob/login-method", local)
+	carol.expect(http.StatusConflict, "account_shared", "PUT", acme+"/members/bob/password", local)
 	dave.must("POST", harbor+"/members/bob/enable", nil, nil)
 	bob.must("GET", harbor, nil, nil)
 }

@@ -82,7 +82,7 @@ afterEach(() => {
 describe('login', () => {
   it('logs in and opens the overview of the user’s organizations', async () => {
     const { router, user } = renderAt('/login');
-    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(router)).toBe('/'));
@@ -91,7 +91,7 @@ describe('login', () => {
   it('returns to the page in the redirect param', async () => {
     const target = '/profile';
     const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
-    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(router)).toBe(target));
@@ -99,7 +99,7 @@ describe('login', () => {
 
   it('ignores a redirect to another site', async () => {
     const { router, user } = renderAt(`/login?redirect=${encodeURIComponent('//evil.example/x')}`);
-    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(router)).toBe('/'));
@@ -107,7 +107,7 @@ describe('login', () => {
 
   it('says the account or password is wrong without saying which', async () => {
     const { router, user } = renderAt('/login');
-    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'wrong-password');
     await user.click(screen.getByRole('button', { name: '登录' }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', '账号或密码不正确');
@@ -118,14 +118,20 @@ describe('login', () => {
   it('requires both fields before sending', async () => {
     const { user } = renderAt('/login');
     await user.click(await screen.findByRole('button', { name: '登录' }));
-    expect(await screen.findByText('账号不能为空')).toBeTruthy();
+    expect(await screen.findByText('用户名或邮箱不能为空')).toBeTruthy();
     expect(screen.getByText('密码不能为空')).toBeTruthy();
   });
 
-  it('hides the single sign-on divider when there are no identity providers', async () => {
+  it('shows no divider while a password is the only way', async () => {
     server.use(
       http.get('/api/v1/auth/providers', () =>
-        HttpResponse.json<ProvidersOutputBody>({ password: true, passkey: true, providers: [] }),
+        HttpResponse.json<ProvidersOutputBody>({
+          password: true,
+          passkey: true,
+          passkey_login: false,
+          email_link: false,
+          providers: [],
+        }),
       ),
     );
     renderAt('/login');
@@ -144,7 +150,7 @@ describe('two-step verification', () => {
   it('asks for the code, rejects a wrong one, then logs in', async () => {
     const target = '/profile';
     const { router, user } = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
-    await user.type(await screen.findByLabelText('账号'), 'carol');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'carol');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
 
@@ -166,7 +172,7 @@ describe('two-step verification', () => {
 
   it('ends the login at the wrong code that reaches the limit', async () => {
     const { router, user } = renderAt('/login');
-    await user.type(await screen.findByLabelText('账号'), 'carol');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'carol');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(router)).toBe('/login/verify'));

@@ -13,66 +13,14 @@ import (
 	"uuid"
 )
 
-const bindUserIdentity = `-- name: BindUserIdentity :execrows
-update users set idp_subject = $1::text, updated_at = now()
-where id = $2 and idp_id = $3 and idp_subject is null
+const canUserLogIn = `-- name: CanUserLogIn :one
+select can_log_in($1::uuid)::boolean
 `
 
-type BindUserIdentityParams struct {
-	Subject string
-	ID      uuid.UUID
-	IdpID   *uuid.UUID
-}
-
-func (q *Queries) BindUserIdentity(ctx context.Context, arg BindUserIdentityParams) (int64, error) {
-	result, err := q.db.Exec(ctx, bindUserIdentity, arg.Subject, arg.ID, arg.IdpID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const clearIdentityProviderSubjects = `-- name: ClearIdentityProviderSubjects :many
-update users set idp_subject = null, password_hash = null, updated_at = now() where idp_id = $1
-returning id
-`
-
-// Unbinds the users of a provider before it is removed; they keep their
-// account but cannot log in: any password they have is cleared too. Returns
-// them, so their logins can be ended.
-func (q *Queries) ClearIdentityProviderSubjects(ctx context.Context, idpID *uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, clearIdentityProviderSubjects, idpID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const countUnboundProviderUsersByEmail = `-- name: CountUnboundProviderUsersByEmail :one
-select count(*)::int from users
-where idp_id = $1 and idp_subject is null and lower(email) = lower($2::text)
-`
-
-type CountUnboundProviderUsersByEmailParams struct {
-	IdpID *uuid.UUID
-	Email string
-}
-
-func (q *Queries) CountUnboundProviderUsersByEmail(ctx context.Context, arg CountUnboundProviderUsersByEmailParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countUnboundProviderUsersByEmail, arg.IdpID, arg.Email)
-	var column_1 int32
+// Whether the user has a login method that the instance allows.
+func (q *Queries) CanUserLogIn(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, canUserLogIn, id)
+	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
 }
@@ -146,6 +94,30 @@ func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) er
 	return err
 }
 
+const createUserIdentity = `-- name: CreateUserIdentity :exec
+insert into user_identities (user_id, idp_id, subject, email, last_used_at)
+values ($1, $2, $3, $4, $5)
+`
+
+type CreateUserIdentityParams struct {
+	UserID     uuid.UUID
+	IdpID      uuid.UUID
+	Subject    string
+	Email      string
+	LastUsedAt *time.Time
+}
+
+func (q *Queries) CreateUserIdentity(ctx context.Context, arg CreateUserIdentityParams) error {
+	_, err := q.db.Exec(ctx, createUserIdentity,
+		arg.UserID,
+		arg.IdpID,
+		arg.Subject,
+		arg.Email,
+		arg.LastUsedAt,
+	)
+	return err
+}
+
 const deleteIdentityProvider = `-- name: DeleteIdentityProvider :execrows
 delete from identity_providers where id = $1
 `
@@ -175,6 +147,23 @@ func (q *Queries) DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (i
 	return result.RowsAffected(), nil
 }
 
+const deleteUserIdentity = `-- name: DeleteUserIdentity :execrows
+delete from user_identities where user_id = $1 and idp_id = $2
+`
+
+type DeleteUserIdentityParams struct {
+	UserID uuid.UUID
+	IdpID  uuid.UUID
+}
+
+func (q *Queries) DeleteUserIdentity(ctx context.Context, arg DeleteUserIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserIdentity, arg.UserID, arg.IdpID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getIdentityProvider = `-- name: GetIdentityProvider :one
 select id, name, issuer, client_id, client_secret, client_secret_key, created_at, updated_at, updated_by, updated_by_name from identity_providers where id = $1
 `
@@ -198,11 +187,12 @@ func (q *Queries) GetIdentityProvider(ctx context.Context, id uuid.UUID) (Identi
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where idp_id = $1 and idp_subject = $2::text
+select u.id, u.username, u.email, u.display_name, u.password_hash, u.totp_secret, u.totp_enabled_at, u.is_instance_admin, u.disabled_at, u.password_changed_at, u.last_login_at, u.created_at, u.updated_at, u.language, u.email_verified_at from users u join user_identities d on d.user_id = u.id
+where d.idp_id = $1 and d.subject = $2
 `
 
 type GetUserByIdentityParams struct {
-	IdpID   *uuid.UUID
+	IdpID   uuid.UUID
 	Subject string
 }
 
@@ -223,23 +213,49 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.LastLoginAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IdpID,
-		&i.IdpSubject,
 		&i.Language,
 		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
+const listIdentityProviderUserIDs = `-- name: ListIdentityProviderUserIDs :many
+select u.id from users u
+where exists (select 1 from user_identities d where d.user_id = u.id and d.idp_id = $1)
+order by u.id
+for update
+`
+
+// Locks the users with an identity at a provider, before it is removed.
+func (q *Queries) ListIdentityProviderUserIDs(ctx context.Context, idpID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listIdentityProviderUserIDs, idpID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdentityProviderUserOrgs = `-- name: ListIdentityProviderUserOrgs :many
-select distinct m.org_id from org_members m join users u on u.id = m.user_id
-where u.idp_id = $1
+select distinct m.org_id from org_members m join user_identities d on d.user_id = m.user_id
+where d.idp_id = $1
 order by m.org_id
 `
 
 // The organizations the users of a provider belong to, in a fixed order so
 // that their rows are always locked in the same order.
-func (q *Queries) ListIdentityProviderUserOrgs(ctx context.Context, idpID *uuid.UUID) ([]uuid.UUID, error) {
+func (q *Queries) ListIdentityProviderUserOrgs(ctx context.Context, idpID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listIdentityProviderUserOrgs, idpID)
 	if err != nil {
 		return nil, err
@@ -259,8 +275,58 @@ func (q *Queries) ListIdentityProviderUserOrgs(ctx context.Context, idpID *uuid.
 	return items, nil
 }
 
+const listIdentityProviderUsers = `-- name: ListIdentityProviderUsers :many
+select d.idp_id, u.username, u.display_name,
+       (u.password_hash is not null
+        or exists (select 1 from user_identities x where x.user_id = u.id and x.idp_id <> d.idp_id))::boolean as other_login,
+       o.slug as org_slug, o.name as org_name
+from user_identities d
+join users u on u.id = d.user_id
+left join org_members m on m.user_id = u.id
+left join orgs o on o.id = m.org_id
+order by lower(u.username), o.slug
+`
+
+type ListIdentityProviderUsersRow struct {
+	IdpID       uuid.UUID
+	Username    string
+	DisplayName string
+	OtherLogin  bool
+	OrgSlug     *string
+	OrgName     *string
+}
+
+// The users with an identity at each provider, once per organization they
+// belong to.
+func (q *Queries) ListIdentityProviderUsers(ctx context.Context) ([]ListIdentityProviderUsersRow, error) {
+	rows, err := q.db.Query(ctx, listIdentityProviderUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIdentityProviderUsersRow{}
+	for rows.Next() {
+		var i ListIdentityProviderUsersRow
+		if err := rows.Scan(
+			&i.IdpID,
+			&i.Username,
+			&i.DisplayName,
+			&i.OtherLogin,
+			&i.OrgSlug,
+			&i.OrgName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdentityProviders = `-- name: ListIdentityProviders :many
-select p.id, p.name, p.issuer, p.client_id, p.client_secret, p.client_secret_key, p.created_at, p.updated_at, p.updated_by, p.updated_by_name, (select count(*) from users u where u.idp_id = p.id)::int as user_count
+select p.id, p.name, p.issuer, p.client_id, p.client_secret, p.client_secret_key, p.created_at, p.updated_at, p.updated_by, p.updated_by_name, (select count(*) from user_identities d where d.idp_id = p.id)::int as user_count
 from identity_providers p
 order by lower(p.name)
 `
@@ -311,19 +377,51 @@ func (q *Queries) ListIdentityProviders(ctx context.Context) ([]ListIdentityProv
 	return items, nil
 }
 
+const listOrgMemberIdentities = `-- name: ListOrgMemberIdentities :many
+select d.user_id, d.idp_id, p.name
+from org_members m
+join user_identities d on d.user_id = m.user_id
+join identity_providers p on p.id = d.idp_id
+where m.org_id = $1
+order by lower(p.name)
+`
+
+type ListOrgMemberIdentitiesRow struct {
+	UserID uuid.UUID
+	IdpID  uuid.UUID
+	Name   string
+}
+
+func (q *Queries) ListOrgMemberIdentities(ctx context.Context, orgID uuid.UUID) ([]ListOrgMemberIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listOrgMemberIdentities, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrgMemberIdentitiesRow{}
+	for rows.Next() {
+		var i ListOrgMemberIdentitiesRow
+		if err := rows.Scan(&i.UserID, &i.IdpID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrgMemberLogins = `-- name: ListOrgMemberLogins :many
-select u.id, u.idp_id, p.name as idp_name, (u.password_hash is not null)::boolean as has_password,
+select u.id, (u.password_hash is not null)::boolean as has_password,
        (select count(*) from passkeys k where k.user_id = u.id)::int as passkey_count
 from org_members m
 join users u on u.id = m.user_id
-left join identity_providers p on p.id = u.idp_id
 where m.org_id = $1
 `
 
 type ListOrgMemberLoginsRow struct {
 	ID           uuid.UUID
-	IdpID        *uuid.UUID
-	IdpName      *string
 	HasPassword  bool
 	PasskeyCount int32
 }
@@ -338,12 +436,47 @@ func (q *Queries) ListOrgMemberLogins(ctx context.Context, orgID uuid.UUID) ([]L
 	items := []ListOrgMemberLoginsRow{}
 	for rows.Next() {
 		var i ListOrgMemberLoginsRow
+		if err := rows.Scan(&i.ID, &i.HasPassword, &i.PasskeyCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserIdentities = `-- name: ListUserIdentities :many
+select d.idp_id, p.name, d.email, d.created_at, d.last_used_at
+from user_identities d join identity_providers p on p.id = d.idp_id
+where d.user_id = $1
+order by lower(p.name)
+`
+
+type ListUserIdentitiesRow struct {
+	IdpID      uuid.UUID
+	Name       string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
+func (q *Queries) ListUserIdentities(ctx context.Context, userID uuid.UUID) ([]ListUserIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listUserIdentities, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserIdentitiesRow{}
+	for rows.Next() {
+		var i ListUserIdentitiesRow
 		if err := rows.Scan(
-			&i.ID,
 			&i.IdpID,
-			&i.IdpName,
-			&i.HasPassword,
-			&i.PasskeyCount,
+			&i.Name,
+			&i.Email,
+			&i.CreatedAt,
+			&i.LastUsedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -390,37 +523,48 @@ func (q *Queries) ListUserPasskeys(ctx context.Context, userID uuid.UUID) ([]Pas
 }
 
 const listUsersByEmail = `-- name: ListUsersByEmail :many
-select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, idp_id, idp_subject, language, email_verified_at from users where lower(email) = lower($1::text) order by created_at
+select u.id, u.username, u.email, u.display_name, u.password_hash, u.totp_secret, u.totp_enabled_at, u.is_instance_admin, u.disabled_at, u.password_changed_at, u.last_login_at, u.created_at, u.updated_at, u.language, u.email_verified_at,
+       (u.password_hash is null and not u.is_instance_admin
+        and not exists (select 1 from user_identities d where d.user_id = u.id)
+        and not exists (select 1 from passkeys k where k.user_id = u.id))::boolean as unclaimed
+from users u
+where lower(u.email) = lower($1::text)
+order by u.created_at
 `
 
-// Candidates for binding a first single sign-on login; the caller applies the rules.
-func (q *Queries) ListUsersByEmail(ctx context.Context, email string) ([]User, error) {
+type ListUsersByEmailRow struct {
+	User      User
+	Unclaimed bool
+}
+
+// The accounts with an email, verified or not. An account nobody has used
+// yet, which an administrator added without a password, is unclaimed.
+func (q *Queries) ListUsersByEmail(ctx context.Context, email string) ([]ListUsersByEmailRow, error) {
 	rows, err := q.db.Query(ctx, listUsersByEmail, email)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []User{}
+	items := []ListUsersByEmailRow{}
 	for rows.Next() {
-		var i User
+		var i ListUsersByEmailRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Username,
-			&i.Email,
-			&i.DisplayName,
-			&i.PasswordHash,
-			&i.TotpSecret,
-			&i.TotpEnabledAt,
-			&i.IsInstanceAdmin,
-			&i.DisabledAt,
-			&i.PasswordChangedAt,
-			&i.LastLoginAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.IdpID,
-			&i.IdpSubject,
-			&i.Language,
-			&i.EmailVerifiedAt,
+			&i.User.ID,
+			&i.User.Username,
+			&i.User.Email,
+			&i.User.DisplayName,
+			&i.User.PasswordHash,
+			&i.User.TotpSecret,
+			&i.User.TotpEnabledAt,
+			&i.User.IsInstanceAdmin,
+			&i.User.DisabledAt,
+			&i.User.PasswordChangedAt,
+			&i.User.LastLoginAt,
+			&i.User.CreatedAt,
+			&i.User.UpdatedAt,
+			&i.User.Language,
+			&i.User.EmailVerifiedAt,
+			&i.Unclaimed,
 		); err != nil {
 			return nil, err
 		}
@@ -432,17 +576,12 @@ func (q *Queries) ListUsersByEmail(ctx context.Context, email string) ([]User, e
 	return items, nil
 }
 
-const setUserIdentityProvider = `-- name: SetUserIdentityProvider :exec
-update users set idp_id = $2, idp_subject = null, updated_at = now() where id = $1
+const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec
+update users set email_verified_at = now(), updated_at = now() where id = $1 and email_verified_at is null
 `
 
-type SetUserIdentityProviderParams struct {
-	ID    uuid.UUID
-	IdpID *uuid.UUID
-}
-
-func (q *Queries) SetUserIdentityProvider(ctx context.Context, arg SetUserIdentityProviderParams) error {
-	_, err := q.db.Exec(ctx, setUserIdentityProvider, arg.ID, arg.IdpID)
+func (q *Queries) MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markUserEmailVerified, id)
 	return err
 }
 
@@ -497,4 +636,20 @@ func (q *Queries) UpdatePasskeyUse(ctx context.Context, arg UpdatePasskeyUsePara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const useUserIdentity = `-- name: UseUserIdentity :exec
+update user_identities set last_used_at = now(), email = $1
+where idp_id = $2 and subject = $3
+`
+
+type UseUserIdentityParams struct {
+	Email   string
+	IdpID   uuid.UUID
+	Subject string
+}
+
+func (q *Queries) UseUserIdentity(ctx context.Context, arg UseUserIdentityParams) error {
+	_, err := q.db.Exec(ctx, useUserIdentity, arg.Email, arg.IdpID, arg.Subject)
+	return err
 }

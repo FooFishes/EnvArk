@@ -68,6 +68,8 @@ export function serveLoginProviders() {
       HttpResponse.json<ProvidersOutputBody>({
         password: true,
         passkey: true,
+        passkey_login: true,
+        email_link: false,
         providers: [AUTHENTIK, KEYCLOAK],
       }),
     ),
@@ -83,7 +85,7 @@ export function orgAdmin(via?: Grant['via']): Grant {
   };
 }
 
-/** A user as the server answers them: a local account with an email and no role but member. */
+/** A user as the server answers them: with a password, an email and no role but member. */
 export function member(username: string, over: Partial<MemberSummary> = {}): MemberSummary {
   return {
     id: `${username}-id`,
@@ -93,7 +95,8 @@ export function member(username: string, over: Partial<MemberSummary> = {}): Mem
     roles: [{ role: { id: 'member', name: 'member', builtin: true } }],
     groups: [],
     mfa: [],
-    login_method: 'local',
+    has_password: true,
+    identities: [],
     disabled: false,
     shared: false,
     joined_at: '2026-01-01T00:00:00Z',

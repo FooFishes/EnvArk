@@ -21,7 +21,7 @@ export const session = {
   user: () => localStorage.getItem(SESSION),
 };
 
-/** The own account as the server answers it: a local one with a password and no second factor. */
+/** The own account as the server answers it: one with a password, no identity provider and no second factor. */
 export function account(username: string, over: Partial<User> = {}): User {
   return {
     id: `${username}-id`,
@@ -31,6 +31,8 @@ export function account(username: string, over: Partial<User> = {}): User {
     email_verified: true,
     is_instance_admin: false,
     has_password: true,
+    current_password_required: over.has_password ?? true,
+    identities: [],
     totp_enabled: false,
     passkey_enabled: false,
     language: 'zh-CN',

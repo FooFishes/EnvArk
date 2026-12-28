@@ -115,7 +115,7 @@ describe('命令行登录确认页', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(router.state.location.search).toMatchObject({ redirect: '/cli/confirm?code=WDJB-MJHT' });
 
-    await user.type(await screen.findByLabelText('账号'), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱'), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/cli/confirm'));

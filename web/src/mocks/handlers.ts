@@ -55,7 +55,7 @@ import { account, userByName } from './membersDb';
 import { orgsOf } from './orgs';
 import { registrationOpen } from './registration';
 import { mockSealed } from './rootKey';
-import { checkPasskeyAnswer, loginIdp, loginMethod, mfaMethods, ssoState } from './sso';
+import { checkPasskeyAnswer, hasLogin, identitiesOf, loginPolicy, mayUsePassword, mfaMethods } from './sso';
 import { boundTargets } from './sync';
 import { staleAnswer, versionOf } from './version';
 
@@ -80,8 +80,8 @@ export function resetDB(initialized = true) {
 let loginFailures: Record<string, number> = {};
 const MAX_LOGIN_FAILURES = 10;
 
-/** Enabled, with a password or an identity provider, like the server counts. */
-const canLogIn = (u: MUser) => !account(u).disabled && loginMethod(u) !== 'none';
+/** Enabled, with an allowed password or identity, like the server counts. */
+const canLogIn = (u: MUser) => !account(u).disabled && hasLogin(u);
 
 const isLocked = (username: string) => (loginFailures[username.toLowerCase()] ?? 0) >= MAX_LOGIN_FAILURES;
 
@@ -372,24 +372,21 @@ export const handlers = [
   }),
 
   // Auth -------------------------------------------------------------------
-  http.get(`${API}/auth/providers`, () =>
-    HttpResponse.json({
-      password: true,
-      passkey: ssoState().passkey,
-      providers: ssoState().idps.map((p) => ({ id: p.id, name: p.name })),
-    }),
-  ),
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(250);
     const body = (await request.json()) as LoginInputBody;
-    if (isLocked(body.username.trim())) return problem(429, 'rate_limited');
-    const u = db.users.find((x) => x.username === body.username.trim());
-    // Users of an identity provider have no password.
+    const name = body.username.trim();
+    // A verified email stands for the username.
+    const u =
+      db.users.find((x) => x.username === name) ??
+      db.users.find((x) => x.emailVerified && x.email?.toLowerCase() === name.toLowerCase());
+    if (isLocked(u?.username ?? name)) return problem(429, 'rate_limited');
     if (!u?.password || u.password !== body.password || account(u).disabled) {
-      countFailure(body.username.trim());
+      countFailure(u?.username ?? name);
       audit(body.username, 'auth.login_failed', 'user', body.username);
       return problem(401, 'invalid_credentials');
     }
+    if (!mayUsePassword(u)) return problem(403, 'login_method_disabled');
     const methods = mfaMethods(u);
     localStorage.setItem(SESSION_KEY, methods.length ? `pending:${u.username}` : u.username);
     if (!methods.length) {
@@ -474,7 +471,8 @@ export const handlers = [
         totp_enabled: u.totp,
         passkey_enabled: mfaMethods(u).includes('passkey'),
         has_password: Boolean(u.password),
-        idp: loginIdp(u),
+        current_password_required: Boolean(u.password),
+        identities: identitiesOf(u),
         language: u.language,
       },
       orgs: orgsOf(u),
@@ -483,12 +481,27 @@ export const handlers = [
   http.post(`${API}/me/password`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    const body = (await request.json()) as { current: string; new: string };
-    if (body.current !== u.password)
+    const body = (await request.json()) as { current?: string; new: string };
+    if (!loginPolicy().password && !u.instanceAdmin) return problem(403, 'login_method_disabled');
+    if (!u.password) {
+      const stale = requireRecentAuth();
+      if (stale) return stale;
+    } else if (body.current !== u.password)
       return problem(422, 'validation_failed', [{ location: 'body.current', code: 'invalid_credentials' }]);
     if (body.new.length < 10)
       return problem(422, 'validation_failed', [{ location: 'body.new', code: 'password_too_short' }]);
     u.password = body.new;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(`${API}/me/password`, () => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    if (!u.password) return problem(404, 'not_found');
+    if (u.instanceAdmin) return problem(409, 'admin_password_required');
+    if (!hasLogin(u, 'password')) return problem(409, 'last_login_method');
+    u.password = '';
     return new HttpResponse(null, { status: 204 });
   }),
   http.put(`${API}/me/language`, async ({ request }) => {
@@ -502,7 +515,6 @@ export const handlers = [
   http.post(`${API}/me/email/code`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    if (loginIdp(u)) return problem(409, 'email_managed_by_idp');
     const email = ((await request.json()) as { email: string }).email.trim();
     if (!isEmail(email))
       return problem(422, 'validation_failed', [{ location: 'body.email', code: 'invalid_email' }]);
@@ -533,7 +545,6 @@ export const handlers = [
   http.delete(`${API}/me/email`, () => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    if (loginIdp(u)) return problem(409, 'email_managed_by_idp');
     const stale = requireRecentAuth();
     if (stale) return stale;
     emailChange = undefined;
@@ -1418,6 +1429,7 @@ const INSTANCE_ACTIONS = [
   'instance.root_key_rotate',
   'instance.limits_update',
   'instance.registration_update',
+  'instance.login_update',
   'user.register',
   'idp.create',
   'idp.update',

@@ -58,6 +58,8 @@ describe('single sign-on', () => {
         HttpResponse.json<ProvidersOutputBody>({
           password: true,
           passkey: true,
+          passkey_login: false,
+          email_link: false,
           providers: [
             { id: 'authentik-id', name: 'Authentik' },
             { id: 'keycloak-id', name: 'Keycloak' },
@@ -144,6 +146,33 @@ describe('single sign-on', () => {
     expect(screen.getByRole('button', { name: '返回登录' })).toBeTruthy();
   });
 
+  it('returns to the page that bound the provider', async () => {
+    session.start('bob');
+    server.use(
+      http.post(CALLBACK, () =>
+        HttpResponse.json<SsoCallbackOutputBody>({
+          mfa_required: false,
+          mfa_methods: [],
+          username: 'bob',
+          redirect: '/profile',
+          bound: true,
+        }),
+      ),
+    );
+    const { router } = renderAt(RETURN);
+    expect(await screen.findByText('已绑定登录方式')).toBeTruthy();
+    await waitFor(() => expect(pathname(router)).toBe('/profile'));
+  });
+
+  it('leads back to the personal settings when the identity belongs to someone else', async () => {
+    session.start('bob');
+    server.use(http.post(CALLBACK, () => problem(409, 'identity_in_use')));
+    const { router, user } = renderAt(RETURN);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '此身份已绑定到其他账号');
+    await user.click(screen.getByRole('button', { name: '返回个人设置' }));
+    await waitFor(() => expect(pathname(router)).toBe('/profile'));
+  });
+
   it('says when the provider refused the login', async () => {
     const { router, user } = renderAt('/auth/oidc/callback?error=access_denied&state=x');
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', '身份提供方拒绝了登录');
@@ -172,7 +201,7 @@ describe('two-step verification with a Passkey', () => {
     const sent = recordRequests('post', PASSKEY);
     const target = '/profile';
     const view = renderAt(`/login?redirect=${encodeURIComponent(target)}`);
-    await view.user.type(await screen.findByLabelText('账号'), 'bob');
+    await view.user.type(await screen.findByLabelText('用户名或邮箱'), 'bob');
     await view.user.type(screen.getByLabelText('密码'), 'bobs-password');
     await view.user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(pathname(view.router)).toBe('/login/verify'));

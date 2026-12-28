@@ -15,9 +15,9 @@ export const ORG = 'k7m2xq9p';
 
 /**
  * Renders the whole console at a path, logged in as a mock user (alice is
- * organization admin, bob a member, carol an auditor). For component tests.
+ * organization admin, bob a member, carol an auditor), or as nobody. For component tests.
  */
-export function renderApp(path: string, user: 'alice' | 'bob' | 'carol' | 'dave' = 'alice') {
+export function renderApp(path: string, user: 'alice' | 'bob' | 'carol' | 'dave' | '' = 'alice') {
   localStorage.setItem('envark.mock.session', user);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 15_000 }, mutations: { retry: false } },

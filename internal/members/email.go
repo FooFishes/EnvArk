@@ -30,18 +30,18 @@ type ChangeMemberEmailInput struct {
 	Org  string `path:"org" doc:"Organization slug"`
 	User string `path:"user" doc:"Username"`
 	Body struct {
-		Email string `json:"email" maxLength:"254" doc:"The new email; empty removes it, except for users of an identity provider"`
+		Email string `json:"email" maxLength:"254" doc:"The new email; empty removes it, except for a user without any login method yet, whom it identifies at the first login"`
 		version.Given
 	}
 }
 
 // checkMemberEmail validates the email (trimmed) an administrator gives the
 // user cur, by the rules of adding a user: a filled-in email must look like
-// one, and a user of an identity provider keeps one.
+// one, and a user who has not logged in yet keeps the one that identifies them.
 func checkMemberEmail(cur MemberSummary, email string) error {
 	switch {
-	case email == "" && cur.LoginMethod == LoginSSO:
-		return apierr.Invalid(apierr.Field("body.email", CodeEmailRequired, "users of an identity provider need an email"))
+	case email == "" && cur.unclaimed():
+		return apierr.Invalid(apierr.Field("body.email", CodeEmailRequired, "the email identifies the user at the first login"))
 	case email != "" && !instance.ValidEmail(email):
 		return apierr.Invalid(apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
@@ -84,20 +84,13 @@ func (s *Service) changeEmail(ctx context.Context, in *ChangeMemberEmailInput) (
 	if email == cur.Email {
 		return &MemberOutput{Body: cur}, nil
 	}
-	user, err := s.DB.GetUserByID(ctx, m.ID)
-	if err != nil {
-		return nil, apierr.Internal(err)
-	}
-	// A user still waiting for the first login through their provider is
-	// linked by this email then: as when adding a user, no other user of the
-	// provider may be waiting with the same one.
-	if user.IdpID != nil && user.IdpSubject == nil && email != "" {
-		n, err := s.DB.CountOtherUnboundProviderUsersByEmail(ctx, gen.CountOtherUnboundProviderUsersByEmailParams{IdpID: user.IdpID, ID: user.ID, Email: email})
+	if email != "" && cur.unclaimed() {
+		n, err := s.DB.CountOtherUsersByEmail(ctx, gen.CountOtherUsersByEmailParams{ID: m.ID, Email: email})
 		if err != nil {
 			return nil, apierr.Internal(err)
 		}
 		if n > 0 {
-			return nil, apierr.Invalid(apierr.Field("body.email", CodeEmailTaken, "another user of this provider waits for this email"))
+			return nil, apierr.Invalid(errEmailTaken())
 		}
 	}
 	var next *string

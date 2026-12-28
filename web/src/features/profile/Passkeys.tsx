@@ -118,7 +118,7 @@ export function usePasskeys(): { tiles: ReactNode; dialogs: ReactNode } {
           }
         }}
         title={tr('解绑 Passkey {name}？', { name: removing?.name ?? '' })}
-        description={tr('解绑后不能再用它完成两步验证和重新验证身份')}
+        description={tr('解绑后不能再用它登录和验证身份')}
         confirmLabel={tr('解绑')}
         danger
         pending={remove.isPending}

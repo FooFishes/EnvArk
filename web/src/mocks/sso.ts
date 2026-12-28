@@ -1,32 +1,42 @@
 /**
  * Mock API of 单点登录 and Passkey: identity providers (实例设置 › 身份提供方),
- * the OIDC round trip and the WebAuthn ceremonies. Follows the server's rules
- * (internal/sso, internal/identity/passkey.go):
+ * the OIDC round trip, login links, the WebAuthn ceremonies and the ways of
+ * logging in the instance allows. Follows the server's rules (internal/sso,
+ * internal/identity):
  *
  * - Saving a provider checks it first. In the mock, issuers on a `.invalid`
  *   host cannot be reached, issuers on a `missing.` host answer 404, and the
  *   client secret `wrong-secret` is refused.
- * - The mock provider approves at once and logs in the first user added with
- *   it; without one the callback answers sso_no_account.
+ * - The mock provider approves at once as the first user bound to it. Without
+ *   one it is whoever was added with an email and no password, who gets bound;
+ *   without either the callback answers sso_no_account.
+ * - No mail goes out: the token of a login link is the address itself.
  * - Every Passkey challenge is answered at most once, and an answer must carry
  *   the challenge it answers.
  */
 import { HttpResponse, http } from 'msw';
 import type {
+  BoundIdentity,
   CreatePasskeyInputBody,
+  EmailLoginOutputBody,
   FieldError,
   IdentityProvider,
   IdentityProviderBody,
   IdentityProvidersOutputBody,
+  LoginSettingsOutputBody,
   PasskeyAssertionInputBody,
   PasskeyView,
   Problem,
+  ProvidersOutputBody,
   SsoCallbackInputBody,
   SsoCallbackOutputBody,
   SsoReauthInputBody,
   SsoStartInputBody,
   UpdateIdentityProviderData,
+  UpdateLoginSettingsInputBody,
 } from '@/api/gen/types.gen';
+import { isEmail } from '@/lib/email';
+import { certsState } from './certsDb';
 import { type MUser, newId } from './db';
 import { db, markVerified, requireRecentAuth } from './handlers';
 import { account } from './membersDb';
@@ -59,18 +69,35 @@ interface Pending {
   provider: string;
   code: string;
   redirect?: string;
-  /** Set when an SSO user confirms their identity again. */
-  reauth?: string;
+  /** Set when a logged-in user confirms their identity again, or binds the provider. */
+  user?: { id: string; mode: 'reauth' | 'bind' };
 }
+
+/** An identity at a provider that logs a user in. */
+interface MIdentity {
+  userId: string;
+  idpId: string;
+  email?: string;
+  boundAt: string;
+  lastUsedAt?: string;
+}
+
+type Policy = Pick<
+  LoginSettingsOutputBody,
+  'password' | 'sso' | 'passkey' | 'email_link' | 'allowed_domains'
+>;
 
 interface SsoState {
   /** WebAuthn is configured (ENVARK_PUBLIC_URL is set). */
   passkey: boolean;
   idps: MIdp[];
-  /** The provider each SSO user logs in through, by user id. */
-  logins: Record<string, string>;
+  identities: MIdentity[];
+  /** The ways of logging in the instance allows. */
+  policy: Policy;
+  /** The addresses with an unused login link, and where each goes afterwards. */
+  links: Record<string, string | undefined>;
   passkeys: Record<string, MPasskey[]>;
-  /** Outstanding challenges by `reg|login|reauth:<user id>`. */
+  /** Outstanding challenges by `reg|login|reauth:<user id>`, and `only` for a login by Passkey alone. */
   challenges: Record<string, string>;
   /** Started logins at a provider, by state. */
   pending: Record<string, Pending>;
@@ -100,7 +127,9 @@ function seed(): SsoState {
         updatedBy: 'alice',
       },
     ],
-    logins: {},
+    identities: [],
+    policy: { password: true, sso: true, passkey: true, email_link: false, allowed_domains: [] },
+    links: {},
     passkeys: {},
     challenges: {},
     pending: {},
@@ -127,30 +156,57 @@ export function mfaMethods(u: MUser): ('totp' | 'passkey')[] {
   return out;
 }
 
-/** The provider an SSO user logs in through. */
-export function loginIdp(u: MUser): { id: string; name: string } | undefined {
-  const idp = state.idps.find((p) => p.id === state.logins[u.id]);
-  return idp ? { id: idp.id, name: idp.name } : undefined;
+/** The identities a user logs in with, by the name of their provider. */
+export function identitiesOf(u: MUser): BoundIdentity[] {
+  return state.identities
+    .filter((i) => i.userId === u.id)
+    .flatMap((i) => {
+      const idp = idpById(i.idpId);
+      return idp
+        ? [{ id: idp.id, name: idp.name, email: i.email, bound_at: i.boundAt, last_used_at: i.lastUsedAt }]
+        : [];
+    })
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-/** How a user logs in, as the member list shows it. */
-export function loginMethod(u: MUser): 'local' | 'sso' | 'none' {
-  if (loginIdp(u)) return 'sso';
-  return u.password ? 'local' : 'none';
+export const loginPolicy = (): Policy => state.policy;
+
+const mailMissing = () => certsState().mail === null;
+
+/** Whether a password logs this user in: the instance allows it, or they administer the instance. */
+export const mayUsePassword = (u: MUser) => state.policy.password || u.instanceAdmin;
+
+/** Whether an allowed password or identity is left to log in with, besides the one given up. */
+export function hasLogin(u: MUser, without?: 'password' | { idp: string }): boolean {
+  if (u.password && without !== 'password' && mayUsePassword(u)) return true;
+  const gone = typeof without === 'object' ? without.idp : undefined;
+  return state.policy.sso && state.identities.some((i) => i.userId === u.id && i.idpId !== gone);
 }
 
 export function idpById(id: unknown): MIdp | undefined {
   return state.idps.find((p) => p.id === id);
 }
 
-/** Makes a user log in through a provider (adding a user with 单点登录). */
-export function setLoginIdp(userId: string, idpId: string) {
-  state.logins[userId] = idpId;
+function bind(u: MUser, idp: MIdp): MIdentity {
+  const identity: MIdentity = {
+    userId: u.id,
+    idpId: idp.id,
+    email: u.email ?? undefined,
+    boundAt: new Date().toISOString(),
+  };
+  state.identities.push(identity);
+  return identity;
 }
 
-/** Makes a user stop logging in through a provider (switching to a local account). */
-export function clearLoginIdp(userId: string) {
-  delete state.logins[userId];
+/** Logs the user in, up to the second factor they have; the answer of every such login. */
+function logIn(u: MUser): EmailLoginOutputBody {
+  const methods = mfaMethods(u);
+  localStorage.setItem(SESSION_KEY, methods.length ? `pending:${u.username}` : u.username);
+  if (!methods.length) {
+    markVerified();
+    record(u.username, 'auth.login', 'user', u.username);
+  }
+  return { mfa_required: methods.length > 0, mfa_methods: methods, username: u.username };
 }
 
 function addPasskey(userId: string, credentialId: string, name: string): MPasskey {
@@ -283,12 +339,13 @@ function requestOptions(u: MUser, purpose: 'login' | 'reauth') {
 function idpView(p: MIdp, withUsers = false): IdentityProvider {
   // The mock instance has one organization, which every user belongs to.
   const users = db.users
-    .filter((u) => state.logins[u.id] === p.id)
+    .filter((u) => state.identities.some((i) => i.userId === u.id && i.idpId === p.id))
     .sort((a, b) => a.username.toLowerCase().localeCompare(b.username.toLowerCase()))
     .map((u) => ({
       username: u.username,
       display_name: u.displayName || undefined,
       org: { slug: db.org.slug, name: db.org.name },
+      other_login: hasLogin(u, { idp: p.id }),
     }));
   return {
     id: p.id,
@@ -350,13 +407,22 @@ const nameTaken = (name: string, except?: string) =>
 const localPath = (p: string | undefined) =>
   p?.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') ? p : undefined;
 
-function startAt(provider: MIdp, redirect: string | undefined, reauth?: string) {
+function startAt(provider: MIdp, redirect: string | undefined, user?: Pending['user']) {
   const s = randomToken();
   const code = randomToken();
-  state.pending[s] = { provider: provider.id, code, redirect: localPath(redirect), reauth };
+  state.pending[s] = { provider: provider.id, code, redirect: localPath(redirect), user };
   // The mock provider approves at once and sends the browser straight back.
   const q = new URLSearchParams({ state: s, code });
   return HttpResponse.json({ authorization_url: `/auth/oidc/callback?${q}` });
+}
+
+function loginSettings(): LoginSettingsOutputBody {
+  const p = state.policy;
+  return {
+    ...p,
+    missing: mailMissing() ? 'mail_not_configured' : undefined,
+    version: versionOf(p.password, p.sso, p.passkey, p.email_link, p.allowed_domains.join(' ')),
+  };
 }
 
 // Handlers ----------------------------------------------------------------------
@@ -432,19 +498,88 @@ export const ssoHandlers = [
     const p = idpById(params.id);
     if (!p) return problem(404, 'not_found');
     state.idps = state.idps.filter((x) => x.id !== p.id);
-    for (const [uid, idp] of Object.entries(state.logins)) if (idp === p.id) delete state.logins[uid];
+    state.identities = state.identities.filter((i) => i.idpId !== p.id);
     record(u.username, 'idp.delete', 'idp', p.name);
     return noContent();
+  }),
+
+  // The ways of logging in -------------------------------------------------------
+  http.get(`${API}/auth/providers`, () => {
+    const p = state.policy;
+    return HttpResponse.json<ProvidersOutputBody>({
+      password: p.password,
+      passkey: state.passkey,
+      passkey_login: state.passkey && p.passkey,
+      email_link: p.email_link && !mailMissing(),
+      providers: p.sso ? state.idps.map((x) => ({ id: x.id, name: x.name })) : [],
+    });
+  }),
+
+  http.get(`${API}/instance/login`, () => {
+    const u = requireInstanceAdmin();
+    if (u instanceof Response) return u;
+    return HttpResponse.json(loginSettings());
+  }),
+
+  http.put(`${API}/instance/login`, async ({ request }) => {
+    const u = requireInstanceAdmin();
+    if (u instanceof Response) return u;
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const { version, ...next } = (await request.json()) as UpdateLoginSettingsInputBody;
+    const domains = next.allowed_domains.map((d) => d.trim().replace(/^@/, '').toLowerCase());
+    const wrong = domains.flatMap((d, i) =>
+      /^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(d)
+        ? []
+        : [{ location: `body.allowed_domains[${i}]`, code: 'invalid_domain' }],
+    );
+    if (wrong.length) return invalid(wrong);
+    if (!next.password && !next.sso && !next.passkey && !next.email_link)
+      return problem(409, 'login_method_required');
+    const refused = staleAnswer(version, loginSettings().version);
+    if (refused) return refused;
+    if (next.email_link && !state.policy.email_link && mailMissing())
+      return problem(409, 'mail_not_configured');
+    state.policy = { ...next, allowed_domains: [...new Set(domains)].sort() };
+    record(u.username, 'instance.login_update', 'instance', 'login', { ...state.policy });
+    return HttpResponse.json(loginSettings());
   }),
 
   // Login through a provider ----------------------------------------------------
   http.post(`${API}/auth/oidc/reauth`, async ({ request }) => {
     const u = requireUser();
     if (u instanceof Response) return u;
-    const idp = idpById(state.logins[u.id]);
-    if (!idp) return problem(409, 'conflict');
     const body = (await request.json()) as SsoReauthInputBody;
-    return startAt(idp, body.redirect, u.id);
+    const bound = identitiesOf(u);
+    const idp = idpById((body.provider ? bound.find((i) => i.id === body.provider) : bound[0])?.id);
+    if (!idp) return problem(409, 'conflict');
+    return startAt(idp, body.redirect, { id: u.id, mode: 'reauth' });
+  }),
+
+  http.post(`${API}/me/identities/:provider/start`, async ({ params, request }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    if (!state.policy.sso) return problem(403, 'login_method_disabled');
+    const idp = idpById(params.provider);
+    if (!idp) return problem(404, 'not_found');
+    if (identitiesOf(u).some((i) => i.id === idp.id)) return problem(409, 'identity_bound');
+    const body = (await request.json()) as SsoStartInputBody;
+    return startAt(idp, body.redirect, { id: u.id, mode: 'bind' });
+  }),
+
+  http.delete(`${API}/me/identities/:provider`, ({ params }) => {
+    const u = requireUser();
+    if (u instanceof Response) return u;
+    const stale = requireRecentAuth();
+    if (stale) return stale;
+    const idp = idpById(params.provider);
+    if (!idp || !identitiesOf(u).some((i) => i.id === idp.id)) return problem(404, 'not_found');
+    if (!hasLogin(u, { idp: idp.id })) return problem(409, 'last_login_method');
+    state.identities = state.identities.filter((i) => i.userId !== u.id || i.idpId !== idp.id);
+    record(u.username, 'identity.unbind', 'user', u.username, { idp: idp.name });
+    return noContent();
   }),
 
   http.post(`${API}/auth/oidc/callback`, async ({ request }) => {
@@ -454,47 +589,98 @@ export const ssoHandlers = [
     const idp = idpById(pending?.provider);
     if (!pending || pending.code !== body.code || !idp) return problem(400, 'sso_state_invalid');
 
-    if (pending.reauth) {
+    if (pending.user) {
       const s = sessionUser();
-      if (!s || s.pending || s.user.id !== pending.reauth) return problem(401, 'unauthenticated');
-      markVerified();
+      if (!s || s.pending || s.user.id !== pending.user.id) return problem(401, 'unauthenticated');
+      const binding = pending.user.mode === 'bind';
+      if (binding) {
+        bind(s.user, idp);
+        record(s.user.username, 'identity.bind', 'user', s.user.username, { idp: idp.name });
+      } else markVerified();
       return HttpResponse.json<SsoCallbackOutputBody>({
         mfa_required: false,
         mfa_methods: [],
         username: s.user.username,
         redirect: pending.redirect,
-        reauth: true,
+        reauth: !binding,
+        bound: binding,
       });
     }
 
-    const user = db.users.find((u) => state.logins[u.id] === idp.id);
-    if (!user) {
-      record(idp.name, 'auth.login_failed', 'idp', idp.name, { reason: 'no_account' });
-      return problem(403, 'sso_no_account');
-    }
-    if (account(user).disabled) {
-      record(idp.name, 'auth.login_failed', 'idp', idp.name, { reason: 'disabled' });
-      return problem(403, 'account_disabled');
-    }
-    const methods = mfaMethods(user);
-    localStorage.setItem(SESSION_KEY, methods.length ? `pending:${user.username}` : user.username);
-    if (!methods.length) {
-      markVerified();
-      record(user.username, 'auth.login', 'user', user.username);
-    }
-    return HttpResponse.json<SsoCallbackOutputBody>({
-      mfa_required: methods.length > 0,
-      mfa_methods: methods,
-      username: user.username,
-      redirect: pending.redirect,
-    });
+    if (!state.policy.sso) return problem(403, 'login_method_disabled');
+    const refuse = (code: string, reason: string) => {
+      record(idp.name, 'auth.login_failed', 'idp', idp.name, { reason });
+      return problem(403, code);
+    };
+    let identity = state.identities.find((i) => i.idpId === idp.id);
+    const user = identity
+      ? db.users.find((u) => u.id === identity?.userId)
+      : db.users.find((u) => u.email && !u.password && !identitiesOf(u).length);
+    if (!user) return refuse('sso_no_account', 'no_account');
+    if (account(user).disabled) return refuse('account_disabled', 'disabled');
+    identity ??= bind(user, idp);
+    identity.lastUsedAt = new Date().toISOString();
+    return HttpResponse.json<SsoCallbackOutputBody>({ ...logIn(user), redirect: pending.redirect });
   }),
 
   http.post(`${API}/auth/oidc/:provider/start`, async ({ params, request }) => {
+    if (!state.policy.sso) return problem(403, 'login_method_disabled');
     const idp = idpById(params.provider);
     if (!idp) return problem(404, 'not_found');
     const body = (await request.json()) as SsoStartInputBody;
     return startAt(idp, body.redirect);
+  }),
+
+  // Login by a mailed link --------------------------------------------------------
+  http.post(`${API}/auth/email`, async ({ request }) => {
+    if (!state.policy.email_link || mailMissing()) return problem(403, 'login_method_disabled');
+    const body = (await request.json()) as { email: string; redirect?: string };
+    const email = body.email.trim().toLowerCase();
+    if (!isEmail(email)) return invalid([{ location: 'body.email', code: 'invalid_email' }]);
+    if (email in state.links) return problem(429, 'rate_limited');
+    state.links[email] = localPath(body.redirect);
+    return noContent();
+  }),
+
+  http.post(`${API}/auth/email/login`, async ({ request }) => {
+    const { token } = (await request.json()) as { token: string };
+    const user = db.users.find((u) => u.email?.toLowerCase() === token && (u.emailVerified || !hasLogin(u)));
+    if (!(token in state.links) || !user || account(user).disabled || !state.policy.email_link)
+      return problem(401, 'login_link_invalid');
+    const redirect = state.links[token];
+    delete state.links[token];
+    user.emailVerified = true;
+    return HttpResponse.json<EmailLoginOutputBody>({ ...logIn(user), redirect });
+  }),
+
+  // Login by Passkey alone ----------------------------------------------------------
+  http.post(`${API}/auth/passkey/start`, () => {
+    if (!state.passkey) return problem(409, 'passkey_unavailable');
+    if (!state.policy.passkey) return problem(403, 'login_method_disabled');
+    const challenge = randomToken();
+    state.challenges.only = challenge;
+    return HttpResponse.json({
+      options: { challenge, timeout: 300_000, rpId: rpId(), userVerification: 'required' },
+    });
+  }),
+
+  http.post(`${API}/auth/passkey`, async ({ request }) => {
+    if (!state.policy.passkey) return problem(403, 'login_method_disabled');
+    const answer = ((await request.json()) as PasskeyAssertionInputBody).credential;
+    const challenge = state.challenges.only;
+    delete state.challenges.only;
+    if (!challenge) return problem(409, 'challenge_expired');
+    const id = credentialId(answer);
+    const user = db.users.find((u) => state.passkeys[u.id]?.some((p) => p.credentialId === id));
+    const cd = clientData(answer);
+    if (!user || account(user).disabled || cd?.type !== 'webauthn.get' || cd.challenge !== challenge)
+      return problem(401, 'invalid_passkey');
+    for (const p of state.passkeys[user.id] ?? [])
+      if (p.credentialId === id) p.lastUsedAt = new Date().toISOString();
+    localStorage.setItem(SESSION_KEY, user.username);
+    markVerified();
+    record(user.username, 'auth.login', 'user', user.username);
+    return noContent();
   }),
 
   // Passkeys at login and reauth ------------------------------------------------
@@ -562,7 +748,11 @@ export const ssoHandlers = [
         ],
         timeout: 300_000,
         excludeCredentials: bound.map((p) => ({ type: 'public-key', id: p.credentialId })),
-        authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          requireResidentKey: true,
+          userVerification: 'preferred',
+        },
         attestation: 'none',
       },
     });

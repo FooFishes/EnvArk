@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ORG } from '@/features/shell/testing';
 import { recordRequests, validationFailed } from '@/test/requests';
 import { server } from '@/test/setup';
-import { AUTHENTIK, member, renderMembers, serveMember, serveMembers } from './testing';
+import { member, renderMembers, serveMember, serveMembers } from './testing';
 
 serveMembers();
 
@@ -64,8 +64,8 @@ describe('changing the email of a user', () => {
     ]);
   });
 
-  it('keeps an email for a user of an identity provider, and no two waiting with it', async () => {
-    const bob = member('bob', { login_method: 'sso', idp: AUTHENTIK });
+  it('keeps an email for a user whose first login finds them by it, and no two with the same', async () => {
+    const bob = member('bob', { has_password: false });
     serveMember('bob', () => bob);
     server.use(
       http.put(
@@ -74,7 +74,7 @@ describe('changing the email of a user', () => {
           validationFailed({
             location: 'body.email',
             code: 'email_taken',
-            message: 'another user of this provider waits for this email',
+            message: 'another account has this email',
           }),
         { once: true },
       ),
@@ -87,18 +87,18 @@ describe('changing the email of a user', () => {
 
     await user.clear(input);
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
-    expect(await within(dialog).findByText('单点登录用户需填写邮箱')).toBeTruthy();
+    expect(await within(dialog).findByText('邮箱不能为空')).toBeTruthy();
     expect(sent).toEqual([]);
 
-    // A typo is fixed here, but not into the email another user waits with.
+    // A typo is fixed here, but not into the email of another account.
     await user.type(input, 'Carol@acme.example');
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
-    expect(await within(dialog).findByText('已有用户以此邮箱等待通过该身份提供方首次登录')).toBeTruthy();
+    expect(await within(dialog).findByText('此邮箱已被其他账号使用')).toBeTruthy();
     expect(input).toHaveProperty('value', 'Carol@acme.example');
 
     await user.clear(input);
     await user.type(input, 'bob@acme.com');
-    expect(within(dialog).queryByText('已有用户以此邮箱等待通过该身份提供方首次登录')).toBeNull();
+    expect(within(dialog).queryByText('此邮箱已被其他账号使用')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已将 bob 的邮箱改为 bob@acme.com')).toBeTruthy();
     expect(sent).toEqual([

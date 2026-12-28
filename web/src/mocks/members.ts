@@ -7,7 +7,6 @@
 import { HttpResponse, http } from 'msw';
 import type {
   BuiltinRole,
-  ChangeLoginMethodInputBody,
   CreateGroupInputBody,
   CreateInvitationInputBody,
   CreateMemberInputBody,
@@ -74,7 +73,7 @@ import {
   userByName,
 } from './membersDb';
 import { isShared, OUTSIDERS } from './orgs';
-import { clearLoginIdp, idpById, loginIdp, loginMethod, mfaMethods, setLoginIdp, ssoState } from './sso';
+import { identitiesOf, mfaMethods } from './sso';
 import { staleAnswer, versionOf } from './version';
 
 export { resetMembers };
@@ -185,10 +184,8 @@ function userGrants(u: MUser): Grant[] {
   return out.sort((a, b) => roleRank(a.role) - roleRank(b.role));
 }
 
-/** Like the server: the email and the login method an administrator changes. */
-function memberVersion(u: MUser): string {
-  return versionOf(u.email ?? '', loginMethod(u), loginIdp(u)?.id ?? '');
-}
+/** Like the server: the email an administrator changes. */
+const memberVersion = (u: MUser) => versionOf(u.email ?? '');
 
 function memberSummary(u: MUser): MemberSummary {
   const acc = account(u);
@@ -200,8 +197,8 @@ function memberSummary(u: MUser): MemberSummary {
     roles: userGrants(u),
     groups: groupsOf(u.id).map((g) => ({ id: g.id, name: g.name })),
     mfa: mfaMethods(u),
-    login_method: loginMethod(u),
-    idp: loginIdp(u),
+    has_password: Boolean(u.password),
+    identities: identitiesOf(u).map((i) => ({ id: i.id, name: i.name })),
     disabled: acc.disabled,
     shared: isShared(u.username),
     last_login_at: acc.lastLoginAt ?? undefined,
@@ -412,16 +409,12 @@ export const memberHandlers = [
     if (!usernamePattern.test(username)) fields.push(field('body.username', 'invalid_username'));
     if (email && (!email.includes('@') || /\s/.test(email)))
       fields.push(field('body.email', 'invalid_email'));
-    const sso = body.login_method === 'sso';
-    const idp = sso ? idpById(body.idp) : undefined;
-    if (!sso && [...(body.password ?? '')].length < 10)
+    if (body.password && [...body.password].length < 10)
       fields.push(field('body.password', 'password_too_short'));
-    if (sso && body.password) fields.push(field('body.password', 'password_not_allowed'));
-    if (sso && !idp) fields.push(field('body.idp', 'idp_not_found'));
-    if (sso && !email) fields.push(field('body.email', 'email_required'));
-    const waiting = (x: MUser) =>
-      ssoState().logins[x.id] === idp?.id && x.email?.toLowerCase() === email.toLowerCase();
-    if (idp && email && db.users.some(waiting)) fields.push(field('body.email', 'email_taken'));
+    if (!body.password && !email) fields.push(field('body.email', 'email_required'));
+    // Whoever has no password is found by the email at their first login.
+    const same = (x: MUser) => x.email?.toLowerCase() === email.toLowerCase();
+    if (!body.password && email && db.users.some(same)) fields.push(field('body.email', 'email_taken'));
     const roles: { builtin: BuiltinGrant | null; roleId: string | null }[] = [];
     (body.roles ?? []).forEach((id, i) => {
       if (id === 'member') return;
@@ -444,25 +437,18 @@ export const memberHandlers = [
       displayName: (body.display_name ?? '').trim(),
       email: email || null,
       emailVerified: false,
-      password: sso ? '' : (body.password ?? ''),
+      password: body.password ?? '',
       totp: false,
       instanceAdmin: false,
       role: 'member',
     };
     db.users.push(created);
     account(created);
-    if (idp) setLoginIdp(created.id, idp.id);
     for (const r of roles) addBinding(r, 'user', created.id);
     const now = new Date().toISOString();
     for (const g of groups) g.members.push({ userId: created.id, addedAt: now });
     syncRoles();
-    record(
-      u.username,
-      'member.create',
-      'user',
-      username,
-      idp ? { login_method: 'sso', idp: idp.name } : { login_method: 'local' },
-    );
+    record(u.username, 'member.create', 'user', username);
     return HttpResponse.json(memberSummary(created), { status: 201 });
   }),
 
@@ -571,58 +557,27 @@ export const memberHandlers = [
     }),
   ),
 
-  // Like changeLoginMethod in internal/members/loginmethod.go.
-  http.put(`${API}/members/:user/login-method`, async ({ params, request }) => {
+  // Like resetPassword in internal/members/password.go.
+  http.put(`${API}/members/:user/password`, async ({ params, request }) => {
     const u = allow(params.org, 'members.users', 'edit');
     if (u instanceof Response) return u;
     const m = userByName(String(params.user));
     if (!m) return problem(404, 'not_found');
     if (m.id === u.id) return problem(409, 'self_not_allowed');
     if (m.instanceAdmin && !u.instanceAdmin) return problem(403, 'forbidden');
-    // Like guardAdminLogin: only an organization administrator changes another's login method.
+    // Like guardAdminLogin: only an organization administrator changes another's password.
     if (holdsBuiltin(m.id, 'org_admin') && !holdsBuiltin(u.id, 'org_admin')) return problem(403, 'forbidden');
     if (isShared(m.username) && !u.instanceAdmin) return problem(409, 'account_shared');
     const stale = requireRecentAuth();
     if (stale) return stale;
-    const body = (await request.json()) as ChangeLoginMethodInputBody;
-    const refused = staleAnswer(body.version, memberVersion(m));
-    if (refused) return refused;
-    const sso = body.login_method === 'sso';
-    const idp = sso ? idpById(body.idp) : undefined;
-    const fields: FieldError[] = [];
-    if (!sso && [...(body.password ?? '')].length < 10)
-      fields.push(field('body.password', 'password_too_short'));
-    if (sso && body.password) fields.push(field('body.password', 'password_not_allowed'));
-    if (sso && !idp) fields.push(field('body.idp', 'idp_not_found'));
-    if (fields.length) return invalid(fields);
-    const before = { method: loginMethod(m), idp: loginIdp(m) };
-    const same = idp ? before.idp?.id === idp.id : before.method === 'local';
-    if (same) return problem(409, 'login_method_unchanged');
-    const email = (m.email ?? '').trim().toLowerCase();
-    if (idp && !email) return problem(409, 'email_required');
-    const waiting = (x: MUser) =>
-      ssoState().logins[x.id] === idp?.id && x.email?.trim().toLowerCase() === email;
-    if (idp && db.users.some(waiting)) return problem(409, 'email_taken');
-
-    if (idp) {
-      m.password = '';
-      setLoginIdp(m.id, idp.id);
-    } else {
-      m.password = body.password ?? '';
-      clearLoginIdp(m.id);
-    }
-    record(u.username, 'member.login_method_change', 'user', m.username, {
-      from_method: before.method,
-      ...(before.idp && { from_idp: before.idp.name }),
-      to_method: idp ? 'sso' : 'local',
-      ...(idp && { to_idp: idp.name }),
-    });
+    const { password } = (await request.json()) as { password: string };
+    if ([...password].length < 10) return invalid([field('body.password', 'password_too_short')]);
+    m.password = password;
+    record(u.username, 'member.password_reset', 'user', m.username);
     return HttpResponse.json(memberSummary(m));
   }),
 
-  // Like changeEmail in internal/members/email.go. The mock does not track
-  // first logins through a provider: every user of the provider counts as
-  // waiting for one, as when adding a user.
+  // Like changeEmail in internal/members/email.go.
   http.put(`${API}/members/:user/email`, async ({ params, request }) => {
     const u = allow(params.org, 'members.users', 'edit');
     if (u instanceof Response) return u;
@@ -635,16 +590,15 @@ export const memberHandlers = [
     const refused = staleAnswer(sent.version, memberVersion(m));
     if (refused) return refused;
     const email = sent.email.trim();
-    const idp = loginIdp(m);
-    if (!email && idp) return invalid([field('body.email', 'email_required')]);
+    // Without a password or an identity, the email is all that leads to the account.
+    const waiting = !m.password && !identitiesOf(m).length;
+    if (!email && waiting) return invalid([field('body.email', 'email_required')]);
     if (email && !isEmail(email)) return invalid([field('body.email', 'invalid_email')]);
     const before = m.email ?? '';
     if (email === before) return HttpResponse.json(memberSummary(m));
-    const waiting = (x: MUser) =>
-      x.id !== m.id &&
-      ssoState().logins[x.id] === idp?.id &&
-      x.email?.trim().toLowerCase() === email.toLowerCase();
-    if (idp && db.users.some(waiting)) return invalid([field('body.email', 'email_taken')]);
+    const taken = (x: MUser) =>
+      x.id !== m.id && (waiting || x.emailVerified) && x.email?.toLowerCase() === email.toLowerCase();
+    if (email && db.users.some(taken)) return invalid([field('body.email', 'email_taken')]);
     m.email = email || null;
     m.emailVerified = false;
     record(u.username, 'member.email_change', 'user', m.username, { from_email: before, to_email: email });

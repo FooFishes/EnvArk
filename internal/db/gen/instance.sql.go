@@ -116,6 +116,15 @@ func (q *Queries) SetInstanceLimits(ctx context.Context, limits json.RawMessage)
 	return err
 }
 
+const setInstanceLogin = `-- name: SetInstanceLogin :exec
+update instance set settings = jsonb_set(settings, '{login}', $1::jsonb) where singleton
+`
+
+func (q *Queries) SetInstanceLogin(ctx context.Context, login json.RawMessage) error {
+	_, err := q.db.Exec(ctx, setInstanceLogin, login)
+	return err
+}
+
 const setInstanceRegistration = `-- name: SetInstanceRegistration :exec
 update instance set settings = jsonb_set(settings, '{registration}', $1::jsonb) where singleton
 `

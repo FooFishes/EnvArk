@@ -177,6 +177,12 @@
   font: var(--text-caption);
 }
 
+.tileMetaText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .addTile {
   display: grid;
 }

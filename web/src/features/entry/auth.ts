@@ -1,4 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { useCallback } from 'react';
 import { ApiError } from '@/api/client';
 import {
   getMeQueryKey,
@@ -88,6 +91,31 @@ export function pendingMethods(): MfaMethod[] {
   const raw = sessionStorage.getItem(PENDING_METHODS) ?? '';
   const methods = raw.split(',').filter((m): m is MfaMethod => m === 'totp' || m === 'passkey');
   return methods.length ? methods : ['totp'];
+}
+
+/** The answer to a first login step. */
+interface LoginStep {
+  username: string;
+  mfa_required: boolean;
+  mfa_methods: MfaMethod[];
+}
+
+/** Goes on after a first login step: to the second factor when one is due, else into the console. */
+export function useEnter() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return useCallback(
+    async (step: LoginStep | null, redirect?: string) => {
+      if (step?.mfa_required) {
+        rememberPendingLogin(step.username, step.mfa_methods);
+        await navigate({ to: '/login/verify', search: redirectSearch(redirect), replace: true });
+        return;
+      }
+      resetSessionCache(qc);
+      await navigate({ href: redirect ?? '/', replace: true });
+    },
+    [qc, navigate],
+  );
 }
 
 export function clearPendingLogin() {

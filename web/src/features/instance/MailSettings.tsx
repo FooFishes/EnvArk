@@ -4,12 +4,14 @@ import { useId, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import {
   deleteMailSettingsMutation,
+  getLoginSettingsQueryKey,
   getMailSettingsOptions,
   getMailSettingsQueryKey,
   getMeOptions,
   getMetaQueryKey,
   getOrgAccessOptions,
   getRegistrationSettingsQueryKey,
+  listLoginProvidersQueryKey,
   testMailSettingsMutation,
   updateMailSettingsMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
@@ -84,10 +86,12 @@ export function MailSettings({ org }: { org: string }) {
   // The version the draft started from, sent back with the save.
   const [version, setVersion] = useState(data.version);
   const [clearing, setClearing] = useState(false);
-  // Registration is open only while mail can be sent.
+  // Registration is open, and links log in, only while mail can be sent.
   const registrationMayChange = () => {
     void qc.invalidateQueries({ queryKey: getRegistrationSettingsQueryKey() });
     void qc.invalidateQueries({ queryKey: getMetaQueryKey() });
+    void qc.invalidateQueries({ queryKey: getLoginSettingsQueryKey() });
+    void qc.invalidateQueries({ queryKey: listLoginProvidersQueryKey() });
   };
   const saved = (next: Mail) => {
     qc.setQueryData(getMailSettingsQueryKey(), next);

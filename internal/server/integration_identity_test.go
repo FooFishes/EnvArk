@@ -38,7 +38,6 @@ import (
 	"github.com/FooFishes/EnvArk/internal/auth"
 	"github.com/FooFishes/EnvArk/internal/config"
 	"github.com/FooFishes/EnvArk/internal/crypto"
-	"github.com/FooFishes/EnvArk/internal/db/gen"
 	"github.com/FooFishes/EnvArk/internal/identity"
 	"github.com/FooFishes/EnvArk/internal/testenv"
 )
@@ -181,11 +180,11 @@ func (c *client) expectField(status int, code, field, fieldCode, method, path st
 type identityMember struct {
 	Username    string `json:"username"`
 	Email       string `json:"email"`
-	LoginMethod string `json:"login_method"`
-	IdP         *struct {
+	HasPassword bool   `json:"has_password"`
+	Identities  []struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
-	} `json:"idp"`
+	} `json:"identities"`
 	MFA         []string   `json:"mfa"`
 	Disabled    bool       `json:"disabled"`
 	LastLoginAt *time.Time `json:"last_login_at"`
@@ -207,10 +206,12 @@ type identityMe struct {
 		TOTPEnabled    bool   `json:"totp_enabled"`
 		PasskeyEnabled bool   `json:"passkey_enabled"`
 		HasPassword    bool   `json:"has_password"`
-		IdP            *struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"idp"`
+		Identities     []struct {
+			ID         string     `json:"id"`
+			Name       string     `json:"name"`
+			Email      string     `json:"email"`
+			LastUsedAt *time.Time `json:"last_used_at"`
+		} `json:"identities"`
 	} `json:"user"`
 }
 
@@ -511,6 +512,7 @@ type ssoAnswer struct {
 	Username    string   `json:"username"`
 	Redirect    string   `json:"redirect"`
 	Reauth      bool     `json:"reauth"`
+	Bound       bool     `json:"bound"`
 }
 
 // ssoStart starts a login through a provider, as the login page's button does.
@@ -559,8 +561,9 @@ type identityProvider struct {
 	ClientID  string `json:"client_id"`
 	UserCount int    `json:"user_count"`
 	Users     []struct {
-		Username string `json:"username"`
-		Org      *struct {
+		Username   string `json:"username"`
+		OtherLogin bool   `json:"other_login"`
+		Org        *struct {
 			Slug string `json:"slug"`
 		} `json:"org"`
 	} `json:"users"`
@@ -695,6 +698,8 @@ type softPasskey struct {
 	counter    uint32
 	origin     string
 	userHandle []byte
+	// unverified: the device answers without having verified its user.
+	unverified bool
 }
 
 func newSoftPasskey(t *testing.T, origin string) *softPasskey {
@@ -798,7 +803,11 @@ func (a *softPasskey) create(t *testing.T, o passkeyCreation) json.RawMessage {
 func (a *softPasskey) get(t *testing.T, o passkeyRequest) json.RawMessage {
 	t.Helper()
 	cd := a.clientData(protocol.AssertCeremony, o.Challenge)
-	ad := a.authData(o.RPID, protocol.FlagUserPresent|protocol.FlagUserVerified, nil)
+	flags := protocol.FlagUserPresent | protocol.FlagUserVerified
+	if a.unverified {
+		flags = protocol.FlagUserPresent
+	}
+	ad := a.authData(o.RPID, flags, nil)
 	h := sha256.Sum256(cd)
 	digest := sha256.Sum256(append(slices.Clone(ad), h[:]...))
 	sig, err := ecdsa.SignASN1(rand.Reader, a.key, digest[:])
@@ -936,28 +945,23 @@ func TestIntegrationIdentityProviders(t *testing.T) {
 	bob.expect(http.StatusForbidden, "forbidden", "POST", "/instance/idps", form("Other", idp.issuer(), idp.secret))
 	bob.expect(http.StatusForbidden, "forbidden", "DELETE", "/instance/idps/"+id, nil)
 
-	// Adding a user who logs in through the provider: an email, no password.
-	sso := func(username, email string) map[string]any {
-		return map[string]any{"username": username, "email": email, "login_method": "sso", "idp": id}
+	// Adding a user without a password: the email identifies them.
+	invited := func(username, email string) map[string]any {
+		return map[string]any{"username": username, "email": email}
 	}
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_required", "POST", o+"/members", sso("carol", ""))
-	withPassword := sso("carol", "carol@example.com")
-	withPassword["password"] = identityPW
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.password", "password_not_allowed", "POST", o+"/members", withPassword)
-	unknown := sso("carol", "carol@example.com")
-	unknown["idp"] = "0193a000-0000-7000-8000-00000000a001"
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.idp", "idp_not_found", "POST", o+"/members", unknown)
-
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_required", "POST", o+"/members", invited("carol", ""))
 	var carol identityMember
-	alice.must("POST", o+"/members", sso("carol", "carol@example.com"), &carol)
-	if carol.LoginMethod != "sso" || carol.IdP == nil || carol.IdP.ID != id || carol.IdP.Name != "Authentik" {
+	alice.must("POST", o+"/members", invited("carol", "carol@example.com"), &carol)
+	if carol.HasPassword || len(carol.Identities) != 0 {
 		t.Fatalf("carol = %+v", carol)
 	}
-	// Two users waiting for the same email would both be passed over.
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_taken", "POST", o+"/members", sso("carol2", "Carol@Example.com"))
+	// Two users waiting for the same email could not be told apart.
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_taken", "POST", o+"/members", invited("carol2", "Carol@Example.com"))
 
+	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
+	newClient(t, env.srv).ssoLogin(idp, id)
 	got := alice.providers()["Authentik"]
-	if got.UserCount != 1 || len(got.Users) != 1 || got.Users[0].Username != "carol" || got.Users[0].Org == nil || "/orgs/"+got.Users[0].Org.Slug != o {
+	if got.UserCount != 1 || len(got.Users) != 1 || got.Users[0].Username != "carol" || got.Users[0].OtherLogin || got.Users[0].Org == nil || "/orgs/"+got.Users[0].Org.Slug != o {
 		t.Fatalf("provider = %+v", got)
 	}
 
@@ -1015,11 +1019,12 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
 	id := alice.connect(idp, "Authentik")
 	addSSO := func(username, email string) {
-		alice.must("POST", o+"/members", map[string]any{"username": username, "email": email, "login_method": "sso", "idp": id}, nil)
+		alice.must("POST", o+"/members", map[string]any{"username": username, "email": email}, nil)
 	}
 	addSSO("carol", "carol@example.com")
 	addSSO("dave", "dave@example.com")
-	// erin is a local account with an email; single sign-on never reaches it.
+	// erin has a password and an email she has not verified: single sign-on
+	// does not reach her account, nor make her a second one.
 	alice.must("POST", o+"/members", map[string]any{"username": "erin", "password": identityPW, "email": "erin@example.com"}, nil)
 	carolAtIdP := oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true, Name: "Carol"}
 
@@ -1072,7 +1077,7 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 		t.Fatalf("callback = %+v", res)
 	}
 	me := browser.me()
-	if me.User.Username != "carol" || me.User.HasPassword || me.User.IdP == nil || me.User.IdP.Name != "Authentik" {
+	if me.User.Username != "carol" || me.User.HasPassword || len(me.User.Identities) != 1 || me.User.Identities[0].Name != "Authentik" || me.User.Identities[0].LastUsedAt == nil {
 		t.Fatalf("/me = %+v", me)
 	}
 	if m := alice.member(o, "carol"); m.LastLoginAt == nil {
@@ -1083,8 +1088,10 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 		t.Fatalf("replayed state: %d %s", status, problem)
 	}
 
+	browser.wantEmail("carol@example.com", true)
+
 	// From now on carol is known by her subject: a new email does not matter,
-	// and another identity with her email is nobody.
+	// and another identity with her email is not hers.
 	moved := carolAtIdP
 	moved.Email = "carol@new.example"
 	idp.logIn(moved)
@@ -1092,10 +1099,9 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 		t.Fatalf("carol with a new email logged in as %q", res.Username)
 	}
 	idp.logIn(oidcPerson{Sub: "u-mallory", Email: "carol@example.com", EmailVerified: true})
-	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_no_account")
-	// A local account is never reached through single sign-on.
+	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_bind_required")
 	idp.logIn(oidcPerson{Sub: "u-erin", Email: "erin@example.com", EmailVerified: true})
-	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_no_account")
+	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_bind_required")
 	// Some providers put the email in the userinfo response only.
 	idp.logIn(oidcPerson{Sub: "u-dave", Email: "dave@example.com", EmailVerified: true, EmailInUserinfo: true})
 	if res := newClient(t, env.srv).ssoLogin(idp, id); res.Username != "dave" {
@@ -1173,31 +1179,9 @@ func TestIntegrationIdentitySSOLogin(t *testing.T) {
 	}
 	carol.must("DELETE", "/me/totp", nil, nil)
 
-	// Users with a password confirm with it instead.
+	// Without a bound provider there is none to confirm with.
 	erin := env.browser(t, "erin", identityPW)
 	erin.expect(http.StatusConflict, "conflict", "POST", "/auth/oidc/reauth", map[string]string{})
-
-	// A user of a provider cannot set a password to log in around it.
-	carol.expect(http.StatusConflict, "password_managed_by_idp", "POST", "/me/password", map[string]string{"current": "", "new": identityPW})
-	// Nor does a password stored anyway let them in: their password login fails,
-	// and so does a password reauth.
-	hash, err := auth.HashPassword(identityPW)
-	if err != nil {
-		t.Fatal(err)
-	}
-	carolID, err := env.deps.DB.GetUserByUsername(t.Context(), "carol")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := env.deps.DB.SetUserPassword(t.Context(), gen.SetUserPasswordParams{ID: carolID.ID, PasswordHash: &hash}); err != nil {
-		t.Fatal(err)
-	}
-	newClient(t, env.srv).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login",
-		map[string]string{"username": "carol", "password": identityPW})
-	// Removing the provider leaves its users unable to log in at all.
-	alice.must("DELETE", "/instance/idps/"+id, nil, nil)
-	newClient(t, env.srv).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login",
-		map[string]string{"username": "carol", "password": identityPW})
 }
 
 // cliLogin logs a command-line device in as the user of browser and returns
@@ -1218,256 +1202,6 @@ func cliLogin(t *testing.T, srv *httptest.Server, browser *client) string {
 	return tok.AccessToken
 }
 
-func TestIntegrationIdentityLoginMethod(t *testing.T) {
-	t.Parallel()
-	env := identityServer(t)
-	alice, o := env.setup(t)
-	idpA := newFakeOIDC(t, "envark-a", "secret-a", env.callbackURL())
-	idpB := newFakeOIDC(t, "envark-b", "secret-b", env.callbackURL())
-	a, b := alice.connect(idpA, "Authentik"), alice.connect(idpB, "Keycloak")
-	alice.must("POST", o+"/members", map[string]any{"username": "bob", "password": identityPW, "email": "bob@example.com"}, nil)
-	alice.must("POST", o+"/members", map[string]any{"username": "olga", "password": identityPW, "roles": []string{"org_admin"}}, nil)
-	alice.must("POST", o+"/members", map[string]any{"username": "nina", "password": identityPW}, nil)
-	toSSO := func(idp string) map[string]string { return map[string]string{"login_method": "sso", "idp": idp} }
-	toLocal := func(password string) map[string]string {
-		return map[string]string{"login_method": "local", "password": password}
-	}
-	method := o + "/members/%s/login-method"
-	put := func(c *client, user string, body any) identityMember {
-		t.Helper()
-		var out identityMember
-		c.must("PUT", fmt.Sprintf(method, user), body, &out)
-		return out
-	}
-
-	// Who may change whose login method.
-	olga := env.browser(t, "olga", identityPW)
-	bob := env.browser(t, "bob", identityPW)
-	alice.expect(http.StatusConflict, "self_not_allowed", "PUT", fmt.Sprintf(method, "alice"), toSSO(a))
-	olga.expect(http.StatusConflict, "self_not_allowed", "PUT", fmt.Sprintf(method, "olga"), toSSO(a))
-	olga.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "alice"), toLocal("another horse battery"))
-	bob.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "nina"), toLocal("another horse battery"))
-	alice.expect(http.StatusNotFound, "not_found", "PUT", fmt.Sprintf(method, "nobody"), toSSO(a))
-	alice.expect(http.StatusConflict, "login_method_unchanged", "PUT", fmt.Sprintf(method, "bob"), toLocal("another horse battery"))
-	alice.expect(http.StatusConflict, "email_required", "PUT", fmt.Sprintf(method, "nina"), toSSO(a))
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.password", "password_not_allowed",
-		"PUT", fmt.Sprintf(method, "bob"), map[string]string{"login_method": "sso", "idp": a, "password": identityPW})
-
-	// local → Authentik. Every login of bob ends; his password is gone.
-	device := bob.enrolTOTP()
-	bob = newClient(t, env.srv)
-	bob.loginTOTP("bob", identityPW, device)
-	cli := cliLogin(t, env.srv, bob)
-	cliClient := func() *client { c := newClient(t, env.srv); c.http.Transport = bearer{token: cli}; return c }
-	cliClient().must("GET", "/auth/cli/whoami", nil, nil)
-
-	m := put(olga, "bob", toSSO(a))
-	if m.LoginMethod != "sso" || m.IdP == nil || m.IdP.Name != "Authentik" {
-		t.Fatalf("bob after the change = %+v", m)
-	}
-	// Two-step verification stays.
-	if !slices.Equal(m.MFA, []string{"totp"}) {
-		t.Fatalf("bob's second factors after the change = %v", m.MFA)
-	}
-	bob.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
-	cliClient().expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/cli/whoami", nil)
-	newClient(t, env.srv).expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/login", map[string]string{"username": "bob", "password": identityPW})
-	alice.expect(http.StatusConflict, "login_method_unchanged", "PUT", fmt.Sprintf(method, "bob"), toSSO(a))
-
-	// The first login through Authentik links bob by email, then asks for his code.
-	bobAtA := oidcPerson{Sub: "a-bob", Email: "bob@example.com", EmailVerified: true}
-	idpA.logIn(bobAtA)
-	bob = newClient(t, env.srv)
-	if res := bob.ssoLogin(idpA, a); res.Username != "bob" || !res.MFARequired {
-		t.Fatalf("bob through Authentik = %+v", res)
-	}
-	bob.must("POST", "/auth/login/totp", map[string]string{"code": device.code()}, nil)
-
-	// Authentik → Keycloak: Authentik no longer logs bob in; Keycloak links him again by email.
-	put(alice, "bob", toSSO(b))
-	bob.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
-	newClient(t, env.srv).ssoLoginFails(idpA, a, http.StatusForbidden, "sso_no_account")
-	idpB.logIn(oidcPerson{Sub: "kc-1234", Email: "BOB@example.com", EmailVerified: true})
-	bob = newClient(t, env.srv)
-	if res := bob.ssoLogin(idpB, b); res.Username != "bob" {
-		t.Fatalf("bob through Keycloak = %+v", res)
-	}
-
-	// Back to Authentik: the old link is gone, the next login links him again.
-	put(alice, "bob", toSSO(a))
-	newClient(t, env.srv).ssoLoginFails(idpB, b, http.StatusForbidden, "sso_no_account")
-	idpA.logIn(oidcPerson{Sub: "a-bob-2", Email: "bob@example.com", EmailVerified: true})
-	if res := newClient(t, env.srv).ssoLogin(idpA, a); res.Username != "bob" {
-		t.Fatalf("bob back through Authentik = %+v", res)
-	}
-
-	// Authentik → local with a new initial password.
-	m = put(alice, "bob", toLocal("brand new horse battery"))
-	if m.LoginMethod != "local" || m.IdP != nil {
-		t.Fatalf("bob after switching to local = %+v", m)
-	}
-	newClient(t, env.srv).ssoLoginFails(idpA, a, http.StatusForbidden, "sso_no_account")
-	newClient(t, env.srv).passwordStep("bob", "brand new horse battery", "totp")
-
-	var events struct {
-		Events []struct {
-			Resource string         `json:"resource"`
-			Detail   map[string]any `json:"detail"`
-		} `json:"events"`
-	}
-	alice.must("GET", o+"/audit?action=member.login_method_change", nil, &events)
-	if len(events.Events) != 4 {
-		t.Fatalf("%d login method changes audited, want 4", len(events.Events))
-	}
-	first, last := events.Events[3].Detail, events.Events[0].Detail // newest first
-	if first["from_method"] != "local" || first["to_method"] != "sso" || first["to_idp"] != "Authentik" ||
-		last["from_method"] != "sso" || last["from_idp"] != "Authentik" || last["to_method"] != "local" {
-		t.Fatalf("audit details: first %v, last %v", first, last)
-	}
-
-	// A provider user still waiting for the first login keeps the email.
-	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": a}, nil)
-	alice.must("POST", o+"/members", map[string]any{"username": "dave", "password": identityPW, "email": "Carol@example.com"}, nil)
-	alice.expect(http.StatusConflict, "email_taken", "PUT", fmt.Sprintf(method, "dave"), toSSO(a))
-
-	// A disabled user can be switched and stays disabled.
-	alice.must("POST", o+"/members/dave/disable", nil, nil)
-	if m := put(alice, "dave", toSSO(b)); !m.Disabled || m.LoginMethod != "sso" {
-		t.Fatalf("disabled dave after the change = %+v", m)
-	}
-	idpB.logIn(oidcPerson{Sub: "kc-dave", Email: "carol@example.com", EmailVerified: true})
-	newClient(t, env.srv).ssoLoginFails(idpB, b, http.StatusForbidden, "account_disabled")
-	put(alice, "bob", toSSO(b))
-	// An organization administrator adds frank with Keycloak, picked from the
-	// login page's provider list as the console does; frank then logs in
-	// through Keycloak in a browser and on the command line.
-	var offered struct {
-		Providers []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"providers"`
-	}
-	olga.must("GET", "/auth/providers", nil, &offered)
-	keycloak := ""
-	for _, p := range offered.Providers {
-		if p.Name == "Keycloak" {
-			keycloak = p.ID
-		}
-	}
-	if keycloak != b {
-		t.Fatalf("login page providers = %+v", offered.Providers)
-	}
-	olga.must("POST", o+"/members", map[string]any{"username": "frank", "email": "frank@example.com", "login_method": "sso", "idp": keycloak}, nil)
-	idpB.logIn(oidcPerson{Sub: "kc-frank", Email: "frank@example.com", EmailVerified: true})
-	frank := newClient(t, env.srv)
-	frank.ssoLogin(idpB, b)
-	frankCLI := newClient(t, env.srv)
-	frankCLI.http.Transport = bearer{token: cliLogin(t, env.srv, frank)}
-	frankCLI.must("GET", "/auth/cli/whoami", nil, nil)
-
-	// Removing a provider lists its users first, and needs a recent verification.
-	got := alice.providers()["Keycloak"]
-	var users []string
-	for _, u := range got.Users {
-		users = append(users, u.Username)
-		if u.Org == nil || "/orgs/"+u.Org.Slug != o {
-			t.Fatalf("Keycloak user %s without the organization: %+v", u.Username, u)
-		}
-	}
-	if got.UserCount != 3 || !slices.Equal(users, []string{"bob", "dave", "frank"}) {
-		t.Fatalf("Keycloak lists %v (%d users)", users, got.UserCount)
-	}
-	// frank is an organization administrator through Keycloak only.
-	var frankID struct {
-		Member struct {
-			ID string `json:"id"`
-		} `json:"member"`
-	}
-	alice.must("GET", o+"/members/frank", nil, &frankID)
-	alice.must("POST", o+"/role-bindings", map[string]any{"role": "org_admin", "subject_type": "user", "subject_id": frankID.Member.ID}, nil)
-	org, err := env.deps.DB.GetOrgBySlug(t.Context(), strings.TrimPrefix(o, "/orgs/"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminsBefore, err := env.deps.DB.CountActiveOrgAdmins(t.Context(), org.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.staleVerification(alice)
-	alice.expect(http.StatusForbidden, "reauth_required", "DELETE", "/instance/idps/"+b, nil)
-	alice.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
-	alice.must("DELETE", "/instance/idps/"+b, nil, nil)
-	// Without a login method frank no longer counts as an administrator who can log in.
-	if after, err := env.deps.DB.CountActiveOrgAdmins(t.Context(), org.ID); err != nil || after != adminsBefore-1 {
-		t.Fatalf("organization administrators who can log in: %d before, %d after (%v)", adminsBefore, after, err)
-	}
-
-	// Its users keep their accounts but cannot log in until they get another
-	// login method; logins they still have end, as on a login method change.
-	if m := alice.member(o, "bob"); m.LoginMethod != "none" || m.IdP != nil {
-		t.Fatalf("bob after removing Keycloak = %+v", m)
-	}
-	frank.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
-	frankCLI.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/auth/cli/whoami", nil)
-	alice.me() // the administrator who removed it stays logged in
-	newClient(t, env.srv).expect(http.StatusNotFound, "not_found", "POST", "/auth/oidc/"+b+"/start", map[string]string{})
-	if _, ok := alice.providers()["Keycloak"]; ok {
-		t.Fatal("Keycloak is still listed")
-	}
-	put(alice, "bob", toLocal("third horse battery"))
-	newClient(t, env.srv).passwordStep("bob", "third horse battery", "totp")
-
-	// Only an organization administrator changes an organization
-	// administrator's login method, held directly (olga) or through a user
-	// group (gus). hugo edits users through a custom role and could otherwise
-	// set a password he knows on their accounts.
-	var role struct {
-		ID string `json:"id"`
-	}
-	alice.must("POST", o+"/roles", map[string]any{"name": "user admins", "permissions": map[string]any{
-		"groups": map[string]string{}, "items": map[string]string{"members.users": "edit"},
-	}}, &role)
-	alice.must("POST", o+"/members", map[string]any{"username": "hugo", "password": identityPW, "roles": []string{role.ID}}, nil)
-	alice.must("POST", o+"/members", map[string]any{"username": "gus", "password": identityPW, "email": "gus@example.com"}, nil)
-	var admins struct {
-		Group struct {
-			ID string `json:"id"`
-		} `json:"group"`
-	}
-	alice.must("POST", o+"/groups", map[string]any{"name": "admins", "members": []string{"gus"}}, &admins)
-	alice.must("POST", o+"/role-bindings", map[string]string{"role": "org_admin", "subject_type": "group", "subject_id": admins.Group.ID}, nil)
-	hugo := env.browser(t, "hugo", identityPW)
-	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "olga"), toLocal("hugo knows this one"))
-	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
-	if m := alice.member(o, "gus"); m.LoginMethod != "local" {
-		t.Fatalf("gus after hugo's refused change = %+v", m)
-	}
-	// He still changes users who are not organization administrators.
-	if m := put(hugo, "bob", toSSO(a)); m.LoginMethod != "sso" || m.IdP == nil || m.IdP.Name != "Authentik" {
-		t.Fatalf("bob after hugo's change = %+v", m)
-	}
-
-	// A change needs a verification within the last ten minutes. A refused
-	// caller is refused before being asked to verify.
-	env.staleVerification(hugo)
-	hugo.expect(http.StatusForbidden, "forbidden", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
-	hugo.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "bob"), toLocal("fourth horse battery"))
-	if m := alice.member(o, "bob"); m.LoginMethod != "sso" {
-		t.Fatalf("bob after hugo's change without a recent verification = %+v", m)
-	}
-	env.staleVerification(olga)
-	olga.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
-	if m := alice.member(o, "gus"); m.LoginMethod != "local" {
-		t.Fatalf("gus before olga verified again = %+v", m)
-	}
-	olga.expect(http.StatusUnauthorized, "invalid_credentials", "POST", "/auth/reauth", map[string]string{"password": "wrong horse battery"})
-	olga.expect(http.StatusForbidden, "reauth_required", "PUT", fmt.Sprintf(method, "gus"), toSSO(a))
-	olga.must("POST", "/auth/reauth", map[string]string{"password": identityPW}, nil)
-	if m := put(olga, "gus", toSSO(a)); m.LoginMethod != "sso" || m.IdP == nil || m.IdP.Name != "Authentik" {
-		t.Fatalf("gus after olga's change = %+v", m)
-	}
-}
-
 // Removing a provider must leave the instance and each organization of its
 // users an administrator who can log in.
 func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
@@ -1476,7 +1210,7 @@ func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
 	alice, o := env.setup(t)
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
 	id := alice.connect(idp, "Authentik")
-	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com"}, nil)
 	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
 	carol := newClient(t, env.srv)
 	carol.ssoLogin(idp, id)
@@ -1524,8 +1258,12 @@ func TestIntegrationIdentityProviderRemovalKeepsAdmins(t *testing.T) {
 
 	// With another instance administrator who can log in, it goes.
 	carol.must("POST", "/instance/admins", map[string]string{"username": "alice"}, nil)
+	carolElsewhere := newClient(t, env.srv)
+	carolElsewhere.ssoLogin(idp, id)
 	carol.must("DELETE", "/instance/idps/"+id, nil, nil)
-	carol.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
+	// The logins of its users end, but not the one that removed it.
+	carolElsewhere.expect(http.StatusUnauthorized, "unauthenticated", "GET", "/me", nil)
+	carol.me()
 }
 
 // The last organization administrator check takes the organization's lock,
@@ -1589,7 +1327,7 @@ func TestIntegrationIdentitySSOLockout(t *testing.T) {
 	alice, o := env.setup(t)
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
 	id := alice.connect(idp, "Authentik")
-	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com"}, nil)
 	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
 	carol := newClient(t, env.srv)
 	carol.ssoLogin(idp, id)
@@ -1887,10 +1625,10 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 		{"username": "bob", "password": identityPW, "email": "bob@example.com"},
 		{"username": "olga", "password": identityPW, "roles": []string{"org_admin"}},
 		{"username": "nina", "password": identityPW},
-		{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id},
+		{"username": "carol", "email": "carol@example.com"},
 		// dave waits for his first login through Authentik, under a mistyped email.
-		{"username": "dave", "email": "dave@exmaple.com", "login_method": "sso", "idp": id},
-		{"username": "erin", "email": "erin@example.com", "login_method": "sso", "idp": id},
+		{"username": "dave", "email": "dave@exmaple.com"},
+		{"username": "erin", "email": "erin@example.com"},
 	} {
 		alice.must("POST", o+"/members", u, nil)
 	}
@@ -1916,10 +1654,6 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	}
 	carol.expect(http.StatusUnprocessableEntity, "validation_failed", "PUT", "/me/language", map[string]string{"language": "de"})
 
-	// Users of an identity provider cannot change their own email.
-	carol.expect(http.StatusConflict, "email_managed_by_idp", "POST", "/me/email/code", own("carol@new.example"))
-	carol.expect(http.StatusConflict, "email_managed_by_idp", "DELETE", "/me/email", nil)
-
 	// The user detail page: the same targets as disabling.
 	member := func(user string) string { return o + "/members/" + user + "/email" }
 	put := func(c *client, user, email string) identityMember {
@@ -1937,16 +1671,16 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	if m := put(olga, "nina", "nina@example.com"); m.Email != "nina@example.com" {
 		t.Fatalf("nina after the change = %+v", m)
 	}
-	// Users of a provider keep an email.
-	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_required", "PUT", member("carol"), own(" "))
+	// A user nobody has logged in as yet keeps an email.
+	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_required", "PUT", member("dave"), own(" "))
 
 	// A typo in the email of a user waiting for the first login is fixed here;
-	// two users waiting with the same email would both be passed over.
+	// the new one must be nobody else's.
 	daveAtIdP := oidcPerson{Sub: "u-dave", Email: "dave@example.com", EmailVerified: true}
 	idp.logIn(daveAtIdP)
 	newClient(t, env.srv).ssoLoginFails(idp, id, http.StatusForbidden, "sso_no_account")
 	alice.expectField(http.StatusUnprocessableEntity, "validation_failed", "body.email", "email_taken", "PUT", member("dave"), own("ERIN@example.com"))
-	// erin's own email is no clash for her, nor is it for a local account.
+	// erin's own email is no clash for her, and a user with a password may note any.
 	if m := put(alice, "erin", "Erin@example.com"); m.Email != "Erin@example.com" {
 		t.Fatalf("erin after the change = %+v", m)
 	}
@@ -1957,7 +1691,7 @@ func TestIntegrationIdentityEmail(t *testing.T) {
 	}
 
 	// A linked user keeps logging in by subject, and stays logged in.
-	if m := put(alice, "carol", "carol@new.example"); m.Email != "carol@new.example" || m.LoginMethod != "sso" {
+	if m := put(alice, "carol", "carol@new.example"); m.Email != "carol@new.example" || len(m.Identities) != 1 {
 		t.Fatalf("carol after the change = %+v", m)
 	}
 	carol.me()
@@ -2062,7 +1796,7 @@ func TestIntegrationIdentityReauthLockout(t *testing.T) {
 	// does not count.
 	idp := newFakeOIDC(t, "envark-console", "s3cret", env.callbackURL())
 	id := alice.connect(idp, "Authentik")
-	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com", "login_method": "sso", "idp": id}, nil)
+	alice.must("POST", o+"/members", map[string]any{"username": "carol", "email": "carol@example.com"}, nil)
 	idp.logIn(oidcPerson{Sub: "u-carol", Email: "carol@example.com", EmailVerified: true})
 	carol := newClient(t, env.srv)
 	carol.ssoLogin(idp, id)

@@ -11,24 +11,48 @@ import (
 	"uuid"
 )
 
-const countOtherUnboundProviderUsersByEmail = `-- name: CountOtherUnboundProviderUsersByEmail :one
-select count(*)::int from users
-where idp_id = $1 and idp_subject is null and id <> $2 and lower(email) = lower($3::text)
+const countOtherUsersByEmail = `-- name: CountOtherUsersByEmail :one
+select count(*)::int from users where id <> $1 and lower(email) = lower($2::text)
 `
 
-type CountOtherUnboundProviderUsersByEmailParams struct {
-	IdpID *uuid.UUID
+type CountOtherUsersByEmailParams struct {
 	ID    uuid.UUID
 	Email string
 }
 
-// Users of a provider, other than the given one, who wait for their first
-// login with this email: two such users would both be passed over.
-func (q *Queries) CountOtherUnboundProviderUsersByEmail(ctx context.Context, arg CountOtherUnboundProviderUsersByEmailParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countOtherUnboundProviderUsersByEmail, arg.IdpID, arg.ID, arg.Email)
+// Accounts other than the given one with an email, verified or not.
+func (q *Queries) CountOtherUsersByEmail(ctx context.Context, arg CountOtherUsersByEmailParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countOtherUsersByEmail, arg.ID, arg.Email)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const getUserByVerifiedEmail = `-- name: GetUserByVerifiedEmail :one
+select id, username, email, display_name, password_hash, totp_secret, totp_enabled_at, is_instance_admin, disabled_at, password_changed_at, last_login_at, created_at, updated_at, language, email_verified_at from users where lower(email) = lower($1::text) and email_verified_at is not null
+`
+
+func (q *Queries) GetUserByVerifiedEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByVerifiedEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.TotpSecret,
+		&i.TotpEnabledAt,
+		&i.IsInstanceAdmin,
+		&i.DisabledAt,
+		&i.PasswordChangedAt,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Language,
+		&i.EmailVerifiedAt,
+	)
+	return i, err
 }
 
 const setUserEmail = `-- name: SetUserEmail :exec
@@ -45,8 +69,8 @@ type SetUserEmailParams struct {
 	ID       uuid.UUID
 }
 
-// Sets or clears a user's email. Logins are untouched: a user already linked
-// to an identity provider is known by the provider's subject, not the email.
+// Sets or clears a user's email. Logins are untouched: an identity provider
+// knows a user by the subject, not the email.
 // verified is whether the user proved the email to be theirs.
 func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) error {
 	_, err := q.db.Exec(ctx, setUserEmail, arg.Email, arg.Verified, arg.ID)

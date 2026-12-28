@@ -29,16 +29,14 @@ const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reau
 /**
  * 邮箱 in 个人设置: the address and a pencil that edits it. The new address is
  * saved with the code mailed to it. The server wants the identity confirmed
- * first; the request then runs again. Users of an identity provider see the
- * address only.
+ * first; the request then runs again.
  */
 export function EmailSetting() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: me } = useQuery(getMeOptions());
   const current = me?.user.email ?? '';
-  const canEdit = me !== undefined && !me.user.idp;
-  const unverified = canEdit && current !== '' && !me.user.email_verified;
+  const unverified = current !== '' && me?.user.email_verified === false;
   const [editing, setEditing] = useState(false);
   const [reauthing, setReauthing] = useState(false);
   /** The address a code was mailed to. */
@@ -106,7 +104,7 @@ export function EmailSetting() {
     <dd className={styles.withAction}>
       <span className={current ? undefined : layout.muted}>{current || EMPTY}</span>
       {unverified && <Tag variant="outline">{tr('未验证')}</Tag>}
-      {canEdit && (
+      {me && (
         <Button
           size="sm"
           className={styles.edit}

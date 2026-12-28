@@ -33,11 +33,11 @@ import {
 import { invalidateMembers, useMembersAccess, useMeta } from './access';
 import { EmailRow } from './EmailDialog';
 import { memberError } from './errors';
-import { hasOtherLogin, LoginMethodDialog, useLoginOptions, useMayChangeLogin } from './LoginMethodDialog';
 import { builtinRoleNames, builtinRoleScope, grantableBuiltins, mfaText, roleName } from './labels';
 import styles from './Members.module.css';
 import { visibleMenus } from './menus';
 import { permissionSummary } from './permissions';
+import { ResetPasswordDialog, useMayResetPassword } from './ResetPasswordDialog';
 import d from './UserDetail.module.css';
 import { ActionTags, Avatar, longDate, ScopeView, SectionHead, useEnvColors } from './ui';
 
@@ -64,7 +64,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const [source, setSource] = useState<Source>('all');
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [disabling, setDisabling] = useState(false);
-  const [changingLogin, setChangingLogin] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const m = data.member;
   const refresh = () => invalidateMembers(qc);
@@ -91,16 +91,15 @@ export function UserDetail({ org, username }: { org: string; username: string })
   const groupChoices = (groups?.groups ?? []).filter((g) => !m.groups.some((x) => x.id === g.id));
 
   // Instance administrators answer to the instance; only another instance administrator can
-  // disable one or change their login method.
+  // disable one or reset their password.
   const instanceAdmin = m.roles.some((g) => g.role.id === 'instance_admin');
   const canManage =
     access.users === 'edit' && !data.is_self && (!instanceAdmin || Boolean(me?.user.is_instance_admin));
   // An account of several organizations is not one organization's to change.
   const canChangeAccount = canManage && (!m.shared || Boolean(me?.user.is_instance_admin));
-  const loginOptions = useLoginOptions(canChangeAccount);
-  // An organization administrator's login method is changed only by another one.
-  const mayChangeLogin = useMayChangeLogin(org, m, canChangeAccount);
-  const canChangeLogin = canChangeAccount && mayChangeLogin && hasOtherLogin(m, loginOptions);
+  // An organization administrator's password is reset only by another one.
+  const mayReset = useMayResetPassword(org, m, canChangeAccount);
+  const canReset = canChangeAccount && mayReset;
 
   const roleRows = m.roles.filter((g) => source === 'all' || (source === 'self' ? !g.via : Boolean(g.via)));
   const policyRows = data.policies.filter(
@@ -126,17 +125,15 @@ export function UserDetail({ org, username }: { org: string; username: string })
           <EmailRow org={org} member={m} canEdit={canChangeAccount} />
           <dt>{tr('登录方式')}</dt>
           <dd className={d.withAction}>
-            <span className={m.login_method === 'none' ? styles.none : undefined}>
-              <ProductName product={identityProduct(m.idp?.name)}>{loginMethodText(m)}</ProductName>
-            </span>
-            {canChangeLogin && (
+            <LoginMethods member={m} />
+            {canReset && (
               <Button
                 size="sm"
                 variant="link"
-                aria-label={tr('更换登录方式')}
-                onClick={() => setChangingLogin(true)}
+                aria-label={m.has_password ? tr('重设密码') : tr('设置密码')}
+                onClick={() => setResetting(true)}
               >
-                {tr('更换')}
+                {m.has_password ? tr('重设密码') : tr('设置密码')}
               </Button>
             )}
           </dd>
@@ -148,9 +145,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
           <dd className={m.last_login_at ? undefined : styles.none}>{relativeTime(m.last_login_at)}</dd>
         </dl>
         {canManage && !canChangeAccount && (
-          <p className={styles.meta}>
-            {tr('该账号还属于其他组织，邮箱与登录方式只能由本人或实例管理员修改。')}
-          </p>
+          <p className={styles.meta}>{tr('该账号还属于其他组织，邮箱与密码只能由本人或实例管理员修改。')}</p>
         )}
         {sectionError && (
           <p role="alert" className={styles.error}>
@@ -493,9 +488,7 @@ export function UserDetail({ org, username }: { org: string; username: string })
           )
         }
       />
-      {canChangeAccount && (
-        <LoginMethodDialog org={org} member={m} open={changingLogin} onOpenChange={setChangingLogin} />
-      )}
+      {canReset && <ResetPasswordDialog org={org} member={m} open={resetting} onOpenChange={setResetting} />}
     </div>
   );
 }
@@ -599,9 +592,18 @@ function PolicyRow({
   );
 }
 
-/** How a user logs in: 本地账号, Authentik 单点登录, or nothing left after the provider was removed. */
-function loginMethodText(m: MemberSummary): string {
-  if (m.login_method === 'sso') return tr('{name} 单点登录', { name: m.idp?.name ?? '' });
-  if (m.login_method === 'none') return tr('无（身份提供方已移除）');
-  return tr('本地账号');
+/** How a user logs in: 密码, Authentik; or not yet, until the first login with their email. */
+function LoginMethods({ member: m }: { member: MemberSummary }) {
+  if (!m.has_password && m.identities.length === 0)
+    return <span className={styles.none}>{tr('尚未登录')}</span>;
+  return (
+    <span className={d.logins}>
+      {m.has_password && <span>{tr('密码')}</span>}
+      {m.identities.map((i) => (
+        <ProductName key={i.id} product={identityProduct(i.name)}>
+          {i.name}
+        </ProductName>
+      ))}
+    </span>
+  );
 }

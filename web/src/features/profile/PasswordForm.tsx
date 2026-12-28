@@ -1,26 +1,31 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
-import { changePasswordMutation } from '@/api/gen/@tanstack/react-query.gen';
+import { changePasswordMutation, getMeQueryKey } from '@/api/gen/@tanstack/react-query.gen';
+import type { User } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { errorMessage, fieldMessage, messageFor } from '@/lib/errors';
 import { Button, CancelButton, Dialog, Field, Input, layout, useToast } from '@/ui';
 import styles from './Profile.module.css';
+import { ReauthDialog } from './ReauthDialog';
 
 const MIN_LENGTH = 10;
 
-const schema = z
-  .object({
-    current: z.string().min(1, tr('当前密码不能为空')),
-    next: z.string().min(MIN_LENGTH, messageFor('password_too_short')).max(256, tr('密码最多 256 位')),
-    confirm: z.string(),
-  })
-  .refine((v) => v.confirm === v.next, { path: ['confirm'], message: tr('两次输入的密码不一致') });
+const schema = (needsCurrent: boolean) =>
+  z
+    .object({
+      current: z.string().min(needsCurrent ? 1 : 0, tr('当前密码不能为空')),
+      next: z.string().min(MIN_LENGTH, messageFor('password_too_short')).max(256, tr('密码最多 256 位')),
+      confirm: z.string(),
+    })
+    .refine((v) => v.confirm === v.next, { path: ['confirm'], message: tr('两次输入的密码不一致') });
 
-type Values = z.input<typeof schema>;
+type Values = z.input<ReturnType<typeof schema>>;
+
+const isReauth = (err: unknown) => err instanceof ApiError && err.code === 'reauth_required';
 
 /** The server's answer for one field, with a clearer text for a wrong current password. */
 function serverFieldError(err: unknown, location: string): string | undefined {
@@ -33,24 +38,36 @@ function serverFieldError(err: unknown, location: string): string | undefined {
   return fieldMessage(err, location);
 }
 
-/** The 修改密码 button and its dialog: current, new (at least 10 characters) and a confirmation. */
-export function ChangePassword() {
+/**
+ * The button that sets or changes the password, and its dialog: current, new
+ * (at least 10 characters) and a confirmation. Without a password, and right
+ * after a login through a mailed link, there is no current one to ask for.
+ */
+export function PasswordSetting({ user }: { user: User }) {
+  const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [reauthing, setReauthing] = useState(false);
+  const first = !user.has_password;
+  const needsCurrent = user.current_password_required;
+  const title = first ? tr('设置密码') : tr('修改密码');
   const form = useForm<Values>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema(needsCurrent)),
     defaultValues: { current: '', next: '', confirm: '' },
   });
   const change = useMutation({
     ...changePasswordMutation(),
     onSuccess: () => {
       close();
-      toast(tr('已修改密码'));
+      void qc.invalidateQueries({ queryKey: getMeQueryKey() });
+      toast(first ? tr('已设置密码') : tr('已修改密码'));
     },
+    onError: (err) => setReauthing(isReauth(err)),
   });
 
   function close() {
     setOpen(false);
+    setReauthing(false);
     form.reset();
     change.reset();
   }
@@ -59,19 +76,26 @@ export function ChangePassword() {
   const errors = form.formState.errors;
   const currentError = errors.current?.message ?? serverFieldError(err, 'body.current');
   const nextError = errors.next?.message ?? serverFieldError(err, 'body.new');
-  const formError = err && !currentError && !nextError ? errorMessage(err) : undefined;
+  const formError = err && !isReauth(err) && !currentError && !nextError ? errorMessage(err) : undefined;
 
-  const submit = form.handleSubmit((v) => change.mutate({ body: { current: v.current, new: v.next } }));
+  const submit = form.handleSubmit((v) =>
+    change.mutate({ body: { current: needsCurrent ? v.current : undefined, new: v.next } }),
+  );
 
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        {tr('修改密码')}
+      <Button
+        size="sm"
+        variant={first ? 'primary' : undefined}
+        aria-label={title}
+        onClick={() => setOpen(true)}
+      >
+        {first ? tr('设置') : tr('修改')}
       </Button>
       <Dialog
-        open={open}
+        open={open && !reauthing}
         onOpenChange={(o) => (o ? setOpen(true) : close())}
-        title={tr('修改密码')}
+        title={title}
         width={420}
         onSubmit={() => void submit()}
         actions={
@@ -89,19 +113,21 @@ export function ChangePassword() {
               {formError}
             </p>
           )}
-          <Field label={tr('当前密码')} error={currentError}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                type="password"
-                size="lg"
-                autoComplete="current-password"
-                aria-describedby={describedBy}
-                invalid={invalid}
-                {...form.register('current', { onChange: () => change.reset() })}
-              />
-            )}
-          </Field>
+          {needsCurrent && (
+            <Field label={tr('当前密码')} error={currentError}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  type="password"
+                  size="lg"
+                  autoComplete="current-password"
+                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  {...form.register('current', { onChange: () => change.reset() })}
+                />
+              )}
+            </Field>
+          )}
           <Field label={tr('新密码')} hint={tr('至少 {min} 位', { min: MIN_LENGTH })} error={nextError}>
             {({ id, describedBy, invalid }) => (
               <Input
@@ -130,6 +156,14 @@ export function ChangePassword() {
           </Field>
         </div>
       </Dialog>
+      <ReauthDialog
+        open={reauthing}
+        onOpenChange={(o) => {
+          if (!o) close();
+        }}
+        description={tr('距上次验证已超过 10 分钟，修改登录方式前需重新验证')}
+        onVerified={() => void submit()}
+      />
     </>
   );
 }

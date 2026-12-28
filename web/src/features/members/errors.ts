@@ -27,6 +27,8 @@ const messages: Record<string, string> = {
   single_use_spent: tr('单次有效的授权已用于这个对象'),
   unknown_setting: tr('设置项不存在'),
   invalid_level: tr('权限只能是查看或修改'),
+  email_required: tr('没有初始密码时需填写邮箱'),
+  email_taken: tr('此邮箱已被其他账号使用'),
   email_or_username: tr('邮箱与用户名只能填写一个'),
   user_not_found: tr('没有这个用户名的账号'),
   already_member: tr('已是本组织的用户'),

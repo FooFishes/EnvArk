@@ -29,9 +29,6 @@ import (
 
 // Error codes of the own email.
 const (
-	// CodeEmailFromIdP: users of an identity provider cannot change their own
-	// email; an organization administrator changes it on the user detail page.
-	CodeEmailFromIdP = "email_managed_by_idp"
 	// CodeEmailInUse: another account has verified the email.
 	CodeEmailInUse = "email_in_use"
 	// CodeInvalidEmailCode: the code is not the one mailed.
@@ -56,7 +53,7 @@ func registerEmail(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "startEmailChange", Method: http.MethodPost, Path: "/me/email/code",
 		Summary:     "Mail a code to the email to fill in or change to",
-		Description: "Needs a recent verification. The email stays as it is until confirmEmailChange. Users of an identity provider cannot change their own email.",
+		Description: "Needs a recent verification. The email stays as it is until confirmEmailChange.",
 		Tags:        tags, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.startEmailChange)
 	huma.Register(api.V1, huma.Operation{
@@ -67,7 +64,7 @@ func registerEmail(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, huma.Operation{
 		OperationID: "removeEmail", Method: http.MethodDelete, Path: "/me/email",
 		Summary:     "Remove the email",
-		Description: "Needs a recent verification. Users of an identity provider cannot remove their own email.",
+		Description: "Needs a recent verification.",
 		Tags:        tags, DefaultStatus: http.StatusNoContent, Security: httpapi.BrowserAuth,
 	}, s.removeEmail)
 }
@@ -99,15 +96,11 @@ func newEmailCode() string {
 	return fmt.Sprintf("%06d", n.Int64())
 }
 
-// ownEmailUser loads the caller, who must log in with a password rather than
-// through an identity provider.
+// ownEmailUser loads the caller.
 func (s *Service) ownEmailUser(ctx context.Context) (gen.User, error) {
 	user, err := s.DB.GetUserByID(ctx, auth.FromContext(ctx).UserID)
 	if err != nil {
 		return gen.User{}, apierr.Internal(err)
-	}
-	if user.IdpID != nil {
-		return gen.User{}, apierr.Conflict(CodeEmailFromIdP, "users of an identity provider cannot change their own email")
 	}
 	return user, nil
 }

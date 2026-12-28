@@ -77,7 +77,8 @@ export function stubPasskeys(): FakeAuthenticator {
   const get = vi.fn<GetFn>(async ({ publicKey }) => {
     if (cancel) throw dismissed();
     const allowed = (publicKey.allowCredentials ?? []).map((c) => toB64url(c.id));
-    const id = held.find((x) => allowed.includes(x));
+    // Without a list the site takes any credential it finds here.
+    const id = allowed.length ? held.find((x) => allowed.includes(x)) : held[0];
     if (!id) throw dismissed();
     return credential(id, {
       clientDataJSON: clientDataJSON('webauthn.get', publicKey.challenge),

@@ -93,7 +93,7 @@
 
 ### 🛡️ 权限与审计
 - 组织、用户组、内置与自定义身份、路径策略
-- 本地账号（两步验证、Passkey）或 OIDC 单点登录
+- 密码、Passkey、邮件链接、OIDC 单点登录可并存；两步验证支持 TOTP 与 Passkey
 - 机器身份：AppRole，或面向 CI 的 OIDC 联邦认证（无需保存 Secret）
 - 审批、临时授权（按时间或单次有效）、可导出的审计日志
 
@@ -230,7 +230,7 @@ SDK 位于 [`sdk/go`](sdk/go)。其他语言直接调用 [`api/openapi.json`](ap
 | `ENVARK_DATABASE_URL` | — | PostgreSQL 连接地址 |
 | `ENVARK_REDIS_URL` | — | Redis 连接地址（Redis 7 及以上） |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | 根密钥，或保存根密钥的文件；都不设置时手动解封 |
-| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey 与开放注册都需要它 |
+| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey、登录链接与开放注册都需要它 |
 | `ENVARK_HTTP_ADDR` | `:8080` | API 的监听地址 |
 | `ENVARK_COOKIE_SECURE` | `true` | 会话 Cookie 带 Secure 标记；只在 HTTP 试用时设为 `false` |
 | `ENVARK_TRUSTED_PROXIES` | — | 信任其 `X-Forwarded-For` 的代理网段 |

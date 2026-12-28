@@ -685,6 +685,37 @@
         ],
         "type": "object"
       },
+      "BoundIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "bound_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "description": "The account at the provider, as it last named it",
+            "type": "string"
+          },
+          "id": {
+            "description": "Identity provider id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "Identity provider name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bound_at"
+        ],
+        "type": "object"
+      },
       "BuiltinRole": {
         "additionalProperties": false,
         "properties": {
@@ -1922,41 +1953,11 @@
         ],
         "type": "object"
       },
-      "ChangeLoginMethodInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "idp": {
-            "description": "Identity provider id; required for sso",
-            "type": "string"
-          },
-          "login_method": {
-            "description": "local: a password the administrator sets now; sso: an identity provider",
-            "enum": [
-              "local",
-              "sso"
-            ],
-            "type": "string"
-          },
-          "password": {
-            "description": "New initial password; required for local, not allowed for sso",
-            "maxLength": 256,
-            "type": "string"
-          },
-          "version": {
-            "description": "The version of the resource the change was made from; omitted, the change overwrites",
-            "type": "string"
-          }
-        },
-        "required": [
-          "login_method"
-        ],
-        "type": "object"
-      },
       "ChangeMemberEmailInputBody": {
         "additionalProperties": false,
         "properties": {
           "email": {
-            "description": "The new email; empty removes it, except for users of an identity provider",
+            "description": "The new email; empty removes it, except for a user without any login method yet, whom it identifies at the first login",
             "maxLength": 254,
             "type": "string"
           },
@@ -1974,6 +1975,7 @@
         "additionalProperties": false,
         "properties": {
           "current": {
+            "description": "Left out while current_password_required is false",
             "maxLength": 256,
             "type": "string"
           },
@@ -1984,7 +1986,6 @@
           }
         },
         "required": [
-          "current",
           "new"
         ],
         "type": "object"
@@ -2426,7 +2427,7 @@
             "type": "string"
           },
           "email": {
-            "description": "Required for sso: the first login through the provider must present this verified email",
+            "description": "Required without a password: the first login with this verified email makes the account the user's",
             "maxLength": 254,
             "type": "string"
           },
@@ -2437,20 +2438,8 @@
             },
             "type": "array"
           },
-          "idp": {
-            "description": "Identity provider id; required for sso",
-            "type": "string"
-          },
-          "login_method": {
-            "description": "local (default) or sso",
-            "enum": [
-              "local",
-              "sso"
-            ],
-            "type": "string"
-          },
           "password": {
-            "description": "Initial password; required for local accounts, not allowed for sso",
+            "description": "Initial password. Without one the user first logs in through an identity provider or a mailed link",
             "maxLength": 256,
             "type": "string"
           },
@@ -2968,6 +2957,40 @@
         },
         "required": [
           "deleted_keys"
+        ],
+        "type": "object"
+      },
+      "EmailLoginOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mfa_methods": {
+            "description": "Second factors the user has set up",
+            "items": {
+              "enum": [
+                "totp",
+                "passkey"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mfa_required": {
+            "description": "A second factor must be completed before the session is usable",
+            "type": "boolean"
+          },
+          "redirect": {
+            "description": "Console path to open, as passed to sendLoginLink",
+            "type": "string"
+          },
+          "username": {
+            "description": "The user the link logged in",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "mfa_required",
+          "mfa_methods"
         ],
         "type": "object"
       },
@@ -3694,12 +3717,12 @@
             "type": "string"
           },
           "user_count": {
-            "description": "Users who log in through this provider",
+            "description": "Users who can log in through this provider",
             "format": "int64",
             "type": "integer"
           },
           "users": {
-            "description": "Users who log in through this provider, once per organization they belong to; empty outside the provider list",
+            "description": "Users who can log in through this provider, once per organization they belong to; empty outside the provider list",
             "items": {
               "$ref": "#/components/schemas/ProviderUser"
             },
@@ -3779,7 +3802,7 @@
         "additionalProperties": false,
         "properties": {
           "can_log_in": {
-            "description": "Enabled, with a password or an identity provider; a user of a removed identity provider cannot log in",
+            "description": "Enabled, with a password or an allowed identity provider",
             "type": "boolean"
           },
           "disabled": {
@@ -4705,7 +4728,8 @@
             "type": "string"
           },
           "username": {
-            "maxLength": 64,
+            "description": "The username or the verified email",
+            "maxLength": 254,
             "minLength": 1,
             "type": "string"
           }
@@ -4738,6 +4762,55 @@
         "required": [
           "mfa_required",
           "mfa_methods"
+        ],
+        "type": "object"
+      },
+      "LoginSettingsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_domains": {
+            "description": "Email domains whose owners get an account at their first login through an identity provider; empty for none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "email_link": {
+            "description": "A link mailed to the user",
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "What the server lacks to mail links; they are not offered without it",
+            "enum": [
+              "mail_not_configured",
+              "public_url_missing"
+            ],
+            "type": "string"
+          },
+          "passkey": {
+            "description": "A Passkey alone; as a second factor it always works",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "Username or email with a password; instance administrators can always use theirs",
+            "type": "boolean"
+          },
+          "sso": {
+            "description": "The connected identity providers",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "sso",
+          "passkey",
+          "email_link",
+          "allowed_domains",
+          "version"
         ],
         "type": "object"
       },
@@ -5037,12 +5110,18 @@
             },
             "type": "array"
           },
+          "has_password": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
-          "idp": {
-            "$ref": "#/components/schemas/Ref",
-            "description": "The identity provider of an sso user"
+          "identities": {
+            "description": "The identity providers the user can log in through",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
           },
           "joined_at": {
             "format": "date-time",
@@ -5050,15 +5129,6 @@
           },
           "last_login_at": {
             "format": "date-time",
-            "type": "string"
-          },
-          "login_method": {
-            "description": "local: username and password; sso: an identity provider; none: neither is left, e.g. after the provider was removed",
-            "enum": [
-              "local",
-              "sso",
-              "none"
-            ],
             "type": "string"
           },
           "mfa": {
@@ -5075,7 +5145,7 @@
             "type": "array"
           },
           "shared": {
-            "description": "The account also belongs to other organizations: only the user or an instance administrator changes its email and login method, and disabling it bars it from this organization alone",
+            "description": "The account also belongs to other organizations: only the user or an instance administrator changes its email and password, and disabling it bars it from this organization alone",
             "type": "boolean"
           },
           "username": {
@@ -5093,7 +5163,8 @@
           "roles",
           "groups",
           "mfa",
-          "login_method",
+          "has_password",
+          "identities",
           "disabled",
           "shared",
           "joined_at",
@@ -5580,6 +5651,30 @@
         ],
         "type": "object"
       },
+      "PasskeyLoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "AuthenticationResponseJSON from navigator.credentials.get"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyLoginOptionsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "description": "PublicKeyCredentialRequestOptionsJSON"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "type": "object"
+      },
       "PasskeyOptionsOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6058,12 +6153,17 @@
             "$ref": "#/components/schemas/ProviderUserOrg",
             "description": "An organization the user belongs to; absent for a user in none"
           },
+          "other_login": {
+            "description": "The user also has a password or another identity provider",
+            "type": "boolean"
+          },
           "username": {
             "type": "string"
           }
         },
         "required": [
-          "username"
+          "username",
+          "other_login"
         ],
         "type": "object"
       },
@@ -6086,12 +6186,20 @@
       "ProvidersOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "email_link": {
+            "description": "A link to log in can be mailed",
+            "type": "boolean"
+          },
           "passkey": {
             "description": "Passkeys can be bound and used as a second factor",
             "type": "boolean"
           },
+          "passkey_login": {
+            "description": "A Passkey alone logs in",
+            "type": "boolean"
+          },
           "password": {
-            "description": "Username and password login is available",
+            "description": "Everyone may log in with a password; otherwise only instance administrators",
             "type": "boolean"
           },
           "providers": {
@@ -6104,6 +6212,8 @@
         "required": [
           "password",
           "passkey",
+          "passkey_login",
+          "email_link",
           "providers"
         ],
         "type": "object"
@@ -6511,6 +6621,20 @@
           "expires_in",
           "renewals",
           "max_renewals"
+        ],
+        "type": "object"
+      },
+      "ResetPasswordInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -7221,6 +7345,10 @@
       "SSOCallbackOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "bound": {
+            "description": "The identity was bound to the user of the current session; no new session was created",
+            "type": "boolean"
+          },
           "mfa_methods": {
             "description": "Second factors the user has set up",
             "items": {
@@ -7259,6 +7387,11 @@
       "SSOReauthInputBody": {
         "additionalProperties": false,
         "properties": {
+          "provider": {
+            "description": "One of the user's bound identity providers; left out, the first one",
+            "format": "uuid",
+            "type": "string"
+          },
           "redirect": {
             "description": "Console path to open afterwards",
             "maxLength": 2048,
@@ -7533,6 +7666,25 @@
           "secret",
           "versions",
           "referrers"
+        ],
+        "type": "object"
+      },
+      "SendLoginLinkInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 1,
+            "type": "string"
+          },
+          "redirect": {
+            "description": "Console path to open after login",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -9017,6 +9169,46 @@
         },
         "type": "object"
       },
+      "UpdateLoginSettingsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_domains": {
+            "description": "Email domains whose owners get an account at their first login through an identity provider; empty for none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "email_link": {
+            "description": "A link mailed to the user",
+            "type": "boolean"
+          },
+          "passkey": {
+            "description": "A Passkey alone; as a second factor it always works",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "Username or email with a password; instance administrators can always use theirs",
+            "type": "boolean"
+          },
+          "sso": {
+            "description": "The connected identity providers",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "sso",
+          "passkey",
+          "email_link",
+          "allowed_domains"
+        ],
+        "type": "object"
+      },
       "UpdateMailInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9398,6 +9590,10 @@
       "User": {
         "additionalProperties": false,
         "properties": {
+          "current_password_required": {
+            "description": "A new password takes the current one; not without one, nor right after a login through a mailed link",
+            "type": "boolean"
+          },
           "display_name": {
             "type": "string"
           },
@@ -9418,9 +9614,12 @@
             "format": "uuid",
             "type": "string"
           },
-          "idp": {
-            "$ref": "#/components/schemas/Provider",
-            "description": "The identity provider the user logs in with; absent for local accounts"
+          "identities": {
+            "description": "The identity providers the user can log in through",
+            "items": {
+              "$ref": "#/components/schemas/BoundIdentity"
+            },
+            "type": "array"
           },
           "is_instance_admin": {
             "type": "boolean"
@@ -9453,7 +9652,9 @@
           "is_instance_admin",
           "totp_enabled",
           "passkey_enabled",
-          "has_password"
+          "has_password",
+          "current_password_required",
+          "identities"
         ],
         "type": "object"
       },
@@ -9953,8 +10154,92 @@
         ]
       }
     },
+    "/api/v1/auth/email": {
+      "post": {
+        "description": "The answer is the same whether or not an account has the address; only an existing account gets a mail.",
+        "operationId": "sendLoginLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendLoginLinkInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mail a link to log in with",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/email/login": {
+      "post": {
+        "operationId": "loginEmailLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailLoginOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Log in with a mailed link",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
+        "description": "The username, or the verified email instead. While the instance does not allow passwords, only its administrators can use theirs: others get login_method_disabled.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -9995,7 +10280,7 @@
             "description": "Error"
           }
         },
-        "summary": "Log in with username and password",
+        "summary": "Log in with a password",
         "tags": [
           "auth"
         ]
@@ -10363,11 +10648,11 @@
             }
           },
           {
-            "description": "The session to confirm, after startSSOReauth",
+            "description": "The session of the user, after startSSOReauth or startIdentityBinding",
             "in": "cookie",
             "name": "envark_session",
             "schema": {
-              "description": "The session to confirm, after startSSOReauth",
+              "description": "The session of the user, after startSSOReauth or startIdentityBinding",
               "type": "string"
             }
           }
@@ -10411,7 +10696,7 @@
             "description": "Error"
           }
         },
-        "summary": "Finish logging in (or confirming identity) through an identity provider",
+        "summary": "Finish logging in, confirming identity or binding through an identity provider",
         "tags": [
           "auth"
         ]
@@ -10419,7 +10704,7 @@
     },
     "/api/v1/auth/oidc/reauth": {
       "post": {
-        "description": "For users without a password: the provider authenticates them again and finishSSOLogin then counts as a recent verification of the current session.",
+        "description": "The provider authenticates the user again and finishSSOLogin then counts as a recent verification of the current session.",
         "operationId": "startSSOReauth",
         "requestBody": {
           "content": {
@@ -10465,7 +10750,7 @@
             "session": []
           }
         ],
-        "summary": "Confirm identity again through the user's identity provider",
+        "summary": "Confirm identity again through a bound identity provider",
         "tags": [
           "auth"
         ]
@@ -10526,6 +10811,98 @@
           }
         },
         "summary": "Start logging in through an identity provider",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkey": {
+      "post": {
+        "description": "The device must have verified the user, with a PIN or biometrics. That makes two factors, so no other one is asked for.",
+        "operationId": "loginPasskeyOnly",
+        "parameters": [
+          {
+            "description": "Set by startPasskeyOnlyLogin",
+            "in": "cookie",
+            "name": "envark_passkey",
+            "schema": {
+              "description": "Set by startPasskeyOnlyLogin",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Log in with a Passkey alone",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkey/start": {
+      "post": {
+        "description": "The device offers the Passkeys it holds for this server, so no account is named.",
+        "operationId": "startPasskeyOnlyLogin",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyLoginOptionsOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start logging in with a Passkey alone",
         "tags": [
           "auth"
         ]
@@ -11287,7 +11664,7 @@
     },
     "/api/v1/instance/idps/{id}": {
       "delete": {
-        "description": "Its users can no longer log in. Refused with last_instance_admin or last_org_admin when the instance, or an organization of its users, would be left without an administrator who can log in.",
+        "description": "Its users can no longer log in through it, and their logins end. Refused with last_instance_admin or last_org_admin when the instance, or an organization of its users, would be left without an administrator who can log in.",
         "operationId": "deleteIdentityProvider",
         "parameters": [
           {
@@ -11469,6 +11846,93 @@
           }
         ],
         "summary": "Change the limits and defaults for every organization",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/login": {
+      "get": {
+        "operationId": "getLoginSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The allowed ways of logging in",
+        "tags": [
+          "instance"
+        ]
+      },
+      "put": {
+        "description": "Takes effect at the next login: sessions, passwords and bound identities stay. Refused with last_instance_admin when no instance administrator could log in any more.",
+        "operationId": "updateLoginSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLoginSettingsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Choose the allowed ways of logging in",
         "tags": [
           "instance"
         ]
@@ -12245,7 +12709,7 @@
     },
     "/api/v1/me/email": {
       "delete": {
-        "description": "Needs a recent verification. Users of an identity provider cannot remove their own email.",
+        "description": "Needs a recent verification.",
         "operationId": "removeEmail",
         "responses": {
           "204": {
@@ -12312,7 +12776,7 @@
     },
     "/api/v1/me/email/code": {
       "post": {
-        "description": "Needs a recent verification. The email stays as it is until confirmEmailChange. Users of an identity provider cannot change their own email.",
+        "description": "Needs a recent verification. The email stays as it is until confirmEmailChange.",
         "operationId": "startEmailChange",
         "requestBody": {
           "content": {
@@ -12345,6 +12809,112 @@
           }
         ],
         "summary": "Mail a code to the email to fill in or change to",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/identities/{provider}": {
+      "delete": {
+        "description": "Needs a recent verification. Refused with last_login_method when no allowed login method would be left. Other logins of the user end.",
+        "operationId": "unbindIdentity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Unbind an identity provider",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/identities/{provider}/start": {
+      "post": {
+        "description": "Needs a recent verification. finishSSOLogin binds the identity the provider confirms to the user of the current session; its email need not be the account's.",
+        "operationId": "startIdentityBinding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSOStartInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSOStartOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start binding an identity provider as a login method",
         "tags": [
           "me"
         ]
@@ -12680,8 +13250,36 @@
       }
     },
     "/api/v1/me/password": {
+      "delete": {
+        "description": "Needs a recent verification. Refused with last_login_method when no allowed login method would be left, and with admin_password_required for instance administrators. Other logins of the user end.",
+        "operationId": "removePassword",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove the password",
+        "tags": [
+          "me"
+        ]
+      },
       "post": {
-        "description": "Users of an identity provider cannot set a password.",
+        "description": "A first password needs a recent verification, a change the current password.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
@@ -12713,7 +13311,7 @@
             "session": []
           }
         ],
-        "summary": "Change the password",
+        "summary": "Set or change the password",
         "tags": [
           "me"
         ]
@@ -17175,9 +17773,10 @@
         ]
       }
     },
-    "/api/v1/orgs/{org}/members/{user}/login-method": {
+    "/api/v1/orgs/{org}/members/{user}/password": {
       "put": {
-        "operationId": "changeMemberLoginMethod",
+        "description": "Needs a recent verification. The user's other login methods stay.",
+        "operationId": "resetMemberPassword",
         "parameters": [
           {
             "description": "Organization slug",
@@ -17204,7 +17803,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeLoginMethodInputBody"
+                "$ref": "#/components/schemas/ResetPasswordInputBody"
               }
             }
           },
@@ -17240,7 +17839,7 @@
             "cli": []
           }
         ],
-        "summary": "Switch a user to a local account or an identity provider and end their logins",
+        "summary": "Set a user's password and end their logins",
         "tags": [
           "members"
         ]

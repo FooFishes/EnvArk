@@ -76,15 +76,13 @@ delete from role_bindings where org_id = $1 and subject_type = $2 and subject_id
 select 1 from orgs where id = $1 for no key update;
 
 -- name: CountActiveOrgAdmins :one
--- Enabled organization members who can log in, with a password or through
--- an identity provider, and hold the organization administrator role,
--- directly or through a user group. A user of a removed identity provider
--- has neither and cannot log in.
+-- Enabled organization members who can log in and hold the organization
+-- administrator role, directly or through a user group.
 select count(distinct u.id)::int
 from users u
 join org_members m on m.user_id = u.id and m.org_id = @org_id and m.disabled_at is null
 where u.disabled_at is null
-  and (u.password_hash is not null or u.idp_id is not null)
+  and can_log_in(u.id)
   and exists (
     select 1 from role_bindings b
     where b.org_id = @org_id and b.builtin_role = 'org_admin'
@@ -120,7 +118,7 @@ order by e.position, f.path, s.key;
 -- name: ListInstanceAdmins :many
 -- Locks the rows so that two removals cannot both leave the other in place.
 select id, username, display_name, email, disabled_at,
-       (disabled_at is null and (password_hash is not null or idp_id is not null))::boolean as can_log_in
+       (disabled_at is null and can_log_in(id))::boolean as can_log_in
 from users
 where is_instance_admin
 order by lower(username)
@@ -132,4 +130,4 @@ update users set is_instance_admin = @is_instance_admin where id = @id;
 -- name: CountActiveInstanceAdmins :one
 -- Instance administrators who can log in.
 select count(*) from users
-where is_instance_admin and disabled_at is null and (password_hash is not null or idp_id is not null);
+where is_instance_admin and disabled_at is null and can_log_in(id);

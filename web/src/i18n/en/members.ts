@@ -20,15 +20,9 @@ export const members = {
   '已邀请过，等待对方接受': 'Already invited; waiting for them to accept',
   '该账号还属于其他组织，只能由本人或实例管理员修改':
     'This account also belongs to other organizations; only its owner or an instance admin can change it',
-  '该账号还属于其他组织，邮箱与登录方式只能由本人或实例管理员修改。':
-    'This account also belongs to other organizations. Only its owner or an instance admin can change its email address and login method.',
   '{user}将无法进入本组织，在其他组织中不受影响；身份、用户组与路径策略保留。':
     '{user} can no longer enter this organization; other organizations aren’t affected. Roles, user groups and path policies are kept.',
-  '{name} 单点登录': '{name} single sign-on',
-  首次登录时用身份提供方核实过的邮箱对应此用户:
-    'At the first login, the email address verified by the identity provider is matched to this user',
   初始密码: 'Initial password',
-  '至少 10 位': 'At least 10 characters',
   添加身份: 'Add role',
   用户组: 'User groups',
   自己的邮箱在个人设置中修改: 'Change your own email address in your personal settings',
@@ -82,17 +76,6 @@ export const members = {
   '{name}将立即失去{project}中{scope}的{actions}权限。':
     '{name} immediately loses these permissions on {scope} in {project}: {actions}.',
   '已收回{name}的临时授权': 'Revoked the temporary grant of {name}',
-  不能更换自己的登录方式: 'You can’t change your own login method',
-  用户已在使用该登录方式: 'The user already uses this login method',
-  '用户没有邮箱，身份提供方无法按邮箱关联':
-    'The user has no email address for the identity provider to match',
-  '密码至少 {min} 位': 'Use at least {min} characters',
-  '更换{user}的登录方式': 'Change the login method of {user}',
-  '已将{user}的登录方式改为{name}': 'Changed the login method of {user} to {name}',
-  '下次通过{idp}登录时按邮箱{email}关联':
-    'Matched by the email address {email} at the next login through {idp}',
-  '{user}已登录的浏览器与命令行都将退出，身份、用户组与路径策略保留。':
-    '{user} is logged out of all browsers and command lines. Roles, user groups and path policies stay.',
   '按 环境:路径 书写，末尾的 * 匹配该文件夹下的全部密钥与子文件夹；KMS 密钥写作 kms:* 或 kms:密钥名，证书写作 cert:* 或 cert:证书名，签发模板写作 tpl:* 或 tpl:模板名，数据库连接写作 db:* 或 db:连接名':
     'Written as environment:path, where a trailing * matches every secret and subfolder of the folder. KMS keys are kms:* or kms:key-name, certificates cert:* or cert:name, issuance templates tpl:* or tpl:name, database connections db:* or db:name',
   长期: 'No expiry',
@@ -207,7 +190,6 @@ export const members = {
     '{user} can no longer log in, and open sessions end immediately. Roles, user groups and path policies stay.',
   '已停用用户 {username}': 'Disabled user {username}',
   '用户组 {group}': 'User group {group}',
-  '无（身份提供方已移除）': 'None (identity provider removed)',
   筛选用户: 'Filter users',
   '未绑定两步验证（{count}）': 'Without two-factor authentication ({count})',
   '已停用（{count}）': 'Disabled ({count})',
@@ -366,4 +348,14 @@ export const members = {
     'The invitation is ready, but outgoing mail isn’t set up or failed. Send this link to {email} so they can join',
   '拿到链接的人都可以加入，关闭后不再显示':
     'Anyone with the link can join. It isn’t shown again after closing',
+  没有初始密码时需填写邮箱: 'Enter an email when there is no initial password',
+  '可留空，用户凭邮箱通过单点登录或邮件链接首次登录':
+    'Optional. Without one, the user first logs in with their email through single sign-on or an email link',
+  重设密码: 'Reset password',
+  '重设{user}的密码': 'Reset the password of {user}',
+  '已重设{user}的密码': 'Password of {user} reset',
+  该用户已登录的浏览器与命令行都将退出: 'Logs the user out of all browsers and command lines',
+  '该账号还属于其他组织，邮箱与密码只能由本人或实例管理员修改。':
+    'This account also belongs to other organizations, so only its owner or an instance admin can change its email and password.',
+  尚未登录: 'Not logged in yet',
 } as const;

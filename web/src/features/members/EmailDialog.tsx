@@ -55,8 +55,8 @@ export function EmailRow({ org, member, canEdit }: { org: string; member: Member
 }
 
 /**
- * 修改邮箱: a new address, or none for a local account. A user of an
- * identity provider keeps one: their first login through it is linked by it.
+ * 修改邮箱: a new address, or none. A user without any way to log in yet keeps
+ * one: their first login finds the account by it.
  */
 function EmailDialog({
   org,
@@ -72,7 +72,7 @@ function EmailDialog({
   const qc = useQueryClient();
   const toast = useToast();
   const current = member.email ?? '';
-  const sso = member.login_method === 'sso';
+  const needed = !member.has_password && member.identities.length === 0 && !member.mfa.includes('passkey');
   // What the form loaded: data loaded again while it is open does not move it.
   const loaded = useAtOpen(open, { email: current, version: member.version });
   const version = loaded.version;
@@ -97,8 +97,8 @@ function EmailDialog({
   }
 
   const submit = form.handleSubmit((v) => {
-    if (sso && !v.email) {
-      form.setError('email', { message: tr('单点登录用户需填写邮箱') });
+    if (needed && !v.email) {
+      form.setError('email', { message: tr('邮箱不能为空') });
       return;
     }
     if (v.email === loaded.email) return close();
@@ -132,7 +132,7 @@ function EmailDialog({
             {formError}
           </p>
         )}
-        <Field label={tr('邮箱')} hint={sso ? undefined : tr('留空则移除邮箱')} error={fieldError}>
+        <Field label={tr('邮箱')} hint={needed ? undefined : tr('留空则移除邮箱')} error={fieldError}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

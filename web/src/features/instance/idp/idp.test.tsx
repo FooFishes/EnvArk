@@ -30,8 +30,10 @@ const keycloak = (...users: ProviderUser[]) =>
 const corp = provider('Corp', 'https://corp.example.com/realms/corp');
 
 const org = { slug: ORG, name: 'Acme' };
-const bob: ProviderUser = { username: 'bob', display_name: 'Bob Li', org };
-const carol: ProviderUser = { username: 'carol', display_name: 'Carol Wang', org };
+const bob: ProviderUser = { username: 'bob', display_name: 'Bob Li', org, other_login: false };
+const carol: ProviderUser = { username: 'carol', display_name: 'Carol Wang', org, other_login: false };
+/** alice logs in with a password as well. */
+const alice: ProviderUser = { username: 'alice', display_name: 'Alice', org, other_login: true };
 
 /** Answers the provider list with what `current` returns at the time of each request. */
 function serveProviders(current: () => IdentityProvider[]) {
@@ -214,11 +216,7 @@ describe('身份提供方', () => {
 
     await user.click(await screen.findByRole('button', { name: '移除 Keycloak' }));
     const confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Keycloak？' });
-    expect(
-      within(confirm).getByText(
-        '通过 Keycloak 登录的 1 名用户将无法登录，登录页面不再显示「使用 Keycloak 登录」。',
-      ),
-    ).toBeTruthy();
+    expect(within(confirm).getByText('1 名用户只能通过 Keycloak 登录，移除后将无法登录。')).toBeTruthy();
     const remove = within(confirm).getByRole('button', { name: '移除' });
     expect(remove).toHaveProperty('disabled', true);
     await user.type(within(confirm).getByLabelText('输入 Keycloak 以确认'), 'Keycloak');
@@ -244,16 +242,16 @@ describe('身份提供方', () => {
     await user.type(within(confirm).getByLabelText('输入 Keycloak 以确认'), 'Keycloak');
     await user.click(within(confirm).getByRole('button', { name: '移除' }));
     expect(
-      await within(confirm).findByText('移除后组织中将没有可登录的组织管理员，先为这些用户更换登录方式'),
+      await within(confirm).findByText('移除后组织中将没有可登录的组织管理员，先为这些用户设置密码'),
     ).toBeTruthy();
     expect(screen.getByRole('rowheader', { name: /Keycloak/, hidden: true })).toBeTruthy();
   });
 
-  it('lists the users of a provider before removing it, each linked to their detail page', async () => {
-    serveProviders(() => [authentik, keycloak(bob, carol)]);
+  it('lists the users who would be locked out before removing a provider, each linked to their detail page', async () => {
+    serveProviders(() => [provider('Authentik', authentik.issuer, [alice]), keycloak(alice, bob, carol)]);
     const { user, queryClient } = renderApp(page);
 
-    // Nobody logs in through Authentik: nothing to list.
+    // Everyone at Authentik has another way in: nothing to list.
     await user.click(await screen.findByRole('button', { name: '移除 Authentik' }));
     let confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Authentik？' });
     expect(within(confirm).queryByRole('region')).toBeNull();
@@ -262,8 +260,8 @@ describe('身份提供方', () => {
 
     await user.click(screen.getByRole('button', { name: '移除 Keycloak' }));
     confirm = await screen.findByRole('alertdialog', { name: '移除身份提供方 Keycloak？' });
-    expect(within(confirm).getByText(/通过 Keycloak 登录的 2 名用户将无法登录/)).toBeTruthy();
-    const users = within(confirm).getByRole('region', { name: '先在用户详情页更换这些用户的登录方式' });
+    expect(within(confirm).getByText(/2 名用户只能通过 Keycloak 登录/)).toBeTruthy();
+    const users = within(confirm).getByRole('region', { name: '先在用户详情页为这些用户设置密码' });
     const links = within(users).getAllByRole('link');
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['bob', `/o/${ORG}/members/users/bob`],
@@ -272,7 +270,7 @@ describe('身份提供方', () => {
     expect(within(users).getByText('Bob Li')).toBeTruthy();
 
     await user.click(links[0] as HTMLElement);
-    expect(await screen.findByRole('button', { name: '更换登录方式' }, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '重设密码' }, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // The detail page's requests finish before the mock handlers reset.
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));

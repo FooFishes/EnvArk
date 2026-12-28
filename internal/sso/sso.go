@@ -39,6 +39,13 @@ const (
 	CodeSSOFailed      = "sso_failed"
 	CodeSSONoAccount   = "sso_no_account"
 	CodeAccountOff     = "account_disabled"
+	// CodeSSOBindRequired: an account names the email, but only its owner can
+	// say that the identity is theirs, by logging in and binding it.
+	CodeSSOBindRequired = "sso_bind_required"
+	// CodeIdentityInUse: the identity logs another account in.
+	CodeIdentityInUse = "identity_in_use"
+	// CodeIdentityBound: the account has an identity at the provider already.
+	CodeIdentityBound = "identity_bound"
 )
 
 // CallbackPath is where identity providers send the browser back to, below
@@ -88,7 +95,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "createIdentityProvider", Method: http.MethodPost, Path: base, Summary: "Connect an OIDC identity provider after checking it can be reached", DefaultStatus: http.StatusCreated}), s.create)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "updateIdentityProvider", Method: http.MethodPut, Path: base + "/{id}", Summary: "Change an OIDC identity provider after checking it can be reached"}), s.update)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "deleteIdentityProvider", Method: http.MethodDelete, Path: base + "/{id}", Summary: "Remove an OIDC identity provider",
-		Description:   "Its users can no longer log in. Refused with last_instance_admin or last_org_admin when the instance, or an organization of its users, would be left without an administrator who can log in.",
+		Description:   "Its users can no longer log in through it, and their logins end. Refused with last_instance_admin or last_org_admin when the instance, or an organization of its users, would be left without an administrator who can log in.",
 		DefaultStatus: http.StatusNoContent}), s.remove)
 	registerLogin(api, s)
 }
@@ -160,11 +167,11 @@ type IdentityProvider struct {
 	Protocol  string    `json:"protocol" enum:"oidc"`
 	Issuer    string    `json:"issuer"`
 	ClientID  string    `json:"client_id"`
-	UserCount int       `json:"user_count" doc:"Users who log in through this provider"`
+	UserCount int       `json:"user_count" doc:"Users who can log in through this provider"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UpdatedBy string    `json:"updated_by,omitempty"`
 	// Users lets the removal confirmation name who would be locked out.
-	Users []ProviderUser `json:"users" doc:"Users who log in through this provider, once per organization they belong to; empty outside the provider list"`
+	Users []ProviderUser `json:"users" doc:"Users who can log in through this provider, once per organization they belong to; empty outside the provider list"`
 	version.Field
 }
 
@@ -174,11 +181,12 @@ func providerVersion(name, issuer, clientID string) string {
 	return version.Of(name, issuer, clientID)
 }
 
-// ProviderUser is a user who logs in through a provider.
+// ProviderUser is a user with an identity at a provider.
 type ProviderUser struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name,omitempty"`
-	// Org is where an administrator changes the user's login method.
+	OtherLogin  bool   `json:"other_login" doc:"The user also has a password or another identity provider"`
+	// Org is where an administrator can give the user a password.
 	Org *ProviderUserOrg `json:"org,omitempty" doc:"An organization the user belongs to; absent for a user in none"`
 }
 
@@ -192,7 +200,7 @@ type ProviderUserOrg struct {
 func providerUsers(rows []gen.ListIdentityProviderUsersRow) map[uuid.UUID][]ProviderUser {
 	out := map[uuid.UUID][]ProviderUser{}
 	for _, r := range rows {
-		u := ProviderUser{Username: r.Username, DisplayName: r.DisplayName}
+		u := ProviderUser{Username: r.Username, DisplayName: r.DisplayName, OtherLogin: r.OtherLogin}
 		if r.OrgSlug != nil && r.OrgName != nil {
 			u.Org = &ProviderUserOrg{Slug: *r.OrgSlug, Name: *r.OrgName}
 		}
@@ -418,13 +426,15 @@ func (s *Service) update(ctx context.Context, in *UpdateProviderInput) (*Provide
 	}}, nil
 }
 
-// remove deletes a provider. Its users keep their accounts but can no longer
-// log in until an administrator gives them another login method; the logins
-// they have end, as on a login method change. The removal is refused when it
+// remove deletes a provider, and with it the identities bound at it. Users
+// without another login method can no longer log in until an administrator
+// gives them a password. The logins of its users end, except the caller's
+// own session. The removal is refused when it
 // would leave the instance, or an organization of its users, without an
 // administrator who can log in.
 func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, error) {
-	if _, err := requireAdmin(ctx); err != nil {
+	p, err := requireAdmin(ctx)
+	if err != nil {
 		return nil, err
 	}
 	if err := identity.RequireRecentAuth(ctx); err != nil {
@@ -448,15 +458,13 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 		if _, err := q.ListInstanceAdmins(ctx); err != nil {
 			return err
 		}
-		orgs, err := q.ListIdentityProviderUserOrgs(ctx, &id)
+		orgs, err := q.ListIdentityProviderUserOrgs(ctx, id)
 		if err != nil {
 			return err
 		}
-		if users, err = q.ClearIdentityProviderSubjects(ctx, &id); err != nil {
+		if users, err = q.ListIdentityProviderUserIDs(ctx, id); err != nil {
 			return err
 		}
-		// Users without a password see no change to it, so the trigger
-		// that ends command-line logins does not fire: end them here.
 		for _, u := range users {
 			if err := q.DeleteAllUserCLITokens(ctx, u); err != nil {
 				return err
@@ -465,8 +473,8 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 		if _, err := q.DeleteIdentityProvider(ctx, id); err != nil {
 			return err
 		}
-		// Its users can no longer log in: the instance and every
-		// organization they belong to must keep an administrator who can.
+		// The identities went with it: the instance and every organization of
+		// its users must keep an administrator who can log in.
 		n, err := q.CountActiveInstanceAdmins(ctx)
 		if err != nil {
 			return err
@@ -490,7 +498,11 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 	}
 	s.flow.forget(id)
 	for _, u := range users {
-		if err := s.Identity.Sessions.DeleteAllForUser(ctx, u, ""); err != nil {
+		keep := ""
+		if u == p.UserID && p.Session != nil {
+			keep = p.Session.ID
+		}
+		if err := s.Identity.Sessions.DeleteAllForUser(ctx, u, keep); err != nil {
 			s.Log.ErrorContext(ctx, "end the sessions of a provider user", "user", u, "err", err)
 		}
 	}

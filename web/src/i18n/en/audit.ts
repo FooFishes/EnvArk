@@ -134,10 +134,6 @@ export const audit = {
   一并删除的路径策略: 'Path policies deleted with it',
   '{plain} 份': '{plain}',
   原保留份数: 'Previously kept',
-  原登录方式: 'Previous login method',
-  新登录方式: 'New login method',
-  原身份提供方: 'Previous identity provider',
-  新身份提供方: 'New identity provider',
   原邮箱: 'Previous email',
   新邮箱: 'New email',
   失败次数达到上限: 'Failure limit reached',
@@ -150,4 +146,7 @@ export const audit = {
   修改注册设置: 'Changed registration settings',
   '注册账号||action': 'Registered an account',
   受邀邮箱: 'Invited email',
+  重设用户密码: 'Reset user password',
+  绑定登录方式: 'Add login method',
+  解绑登录方式: 'Remove login method',
 } as const;

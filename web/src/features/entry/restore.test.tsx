@@ -108,7 +108,7 @@ describe('从快照恢复', () => {
 
     await user.click(screen.getByRole('button', { name: '前往登录' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(await screen.findByLabelText('账号')).toBeTruthy();
+    expect(await screen.findByLabelText('用户名或邮箱')).toBeTruthy();
   });
 
   it('restores with the recovery code typed in place of the kit', async () => {

@@ -70,11 +70,14 @@ export function Switch({
   onCheckedChange,
   disabled,
   label,
+  hideLabel,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
   label: ReactNode;
+  /** The label shows elsewhere; here it is only read out. */
+  hideLabel?: boolean;
 }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside
@@ -87,7 +90,7 @@ export function Switch({
       >
         <BaseSwitch.Thumb className={styles.thumb} />
       </BaseSwitch.Root>
-      {label}
+      {hideLabel ? <span className="sr-only">{label}</span> : label}
     </label>
   );
 }

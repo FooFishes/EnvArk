@@ -51,7 +51,7 @@ describe('重新验证身份 failing too often', () => {
     expect(sent).toEqual([{ method: 'POST', path: REAUTH, body: { password: 'wrong-password' } }]);
 
     // The account stays locked, even with the right password.
-    await user.type(screen.getByLabelText('账号'), 'carol');
+    await user.type(screen.getByLabelText('用户名或邮箱'), 'carol');
     await user.type(screen.getByLabelText('密码'), 'right-password');
     await user.click(screen.getByRole('button', { name: '登录' }));
     expect(await screen.findByText('尝试次数过多，稍后再试')).toBeTruthy();

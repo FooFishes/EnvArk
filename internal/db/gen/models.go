@@ -624,8 +624,6 @@ type User struct {
 	LastLoginAt       *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
-	IdpID             *uuid.UUID
-	IdpSubject        *string
 	Language          *string
 	EmailVerifiedAt   *time.Time
 }
@@ -642,4 +640,13 @@ type UserGroupMember struct {
 	GroupID uuid.UUID
 	UserID  uuid.UUID
 	AddedAt time.Time
+}
+
+type UserIdentity struct {
+	UserID     uuid.UUID
+	IdpID      uuid.UUID
+	Subject    string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }

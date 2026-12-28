@@ -51,7 +51,7 @@ export const itemLabels: Record<string, string> = {
   'instance.root_key': tr('根密钥解封'),
   'instance.backup': tr('备份与恢复'),
   'instance.idp': tr('身份提供方'),
-  'instance.registration': tr('注册'),
+  'instance.registration': tr('登录与注册'),
   'instance.admins': tr('实例管理员||many'),
   'instance.limits': tr('全局上限与默认值'),
   'members.users': tr('用户'),

@@ -11,6 +11,9 @@ select * from users where lower(username) = lower(@username::text);
 -- name: SetUserPassword :exec
 update users set password_hash = $2, password_changed_at = now(), updated_at = now() where id = $1;
 
+-- name: RemoveUserPassword :exec
+update users set password_hash = null, updated_at = now() where id = $1;
+
 -- name: SetUserTOTP :exec
 update users set totp_secret = $2, totp_enabled_at = $3, updated_at = now() where id = $1;
 

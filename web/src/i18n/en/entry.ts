@@ -114,4 +114,14 @@ export const entry = {
   发送注册链接: 'Send registration link',
   重新注册可以收到新的链接: 'Register again to get a new link',
   创建账号: 'Create account',
+  用户名或邮箱: 'Username or email',
+  用户名或邮箱不能为空: 'Enter your username or email',
+  使用邮件链接登录: 'Log in with an email link',
+  使用密码登录: 'Log in with a password',
+  实例管理员登录: 'Instance admin login',
+  发送登录链接: 'Send login link',
+  '如果 {email} 属于某个账号，登录链接已发送到该邮箱，15 分钟内有效':
+    'If {email} belongs to an account, a login link was sent to it. It works for 15 minutes',
+  已绑定登录方式: 'Login method added',
+  返回个人设置: 'Back to personal settings',
 } as const;

@@ -32,11 +32,11 @@ export const instanceTabs = [
     to: '/o/$org/instance/idp',
   },
   {
-    key: 'registration',
-    label: tr('注册'),
+    key: 'login',
+    label: tr('登录与注册'),
     capability: 'registration',
     item: 'instance.registration',
-    to: '/o/$org/instance/registration',
+    to: '/o/$org/instance/login',
   },
   {
     key: 'admins',

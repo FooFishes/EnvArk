@@ -132,7 +132,7 @@ describe('invitation link', () => {
     serveInvitation({ has_account: true });
     const { router, user } = renderAt('/invite/t1');
     await user.click(await screen.findByRole('button', { name: '登录后加入' }, slow));
-    await user.type(await screen.findByLabelText('账号', undefined, slow), 'alice');
+    await user.type(await screen.findByLabelText('用户名或邮箱', undefined, slow), 'alice');
     await user.type(screen.getByLabelText('密码'), 'envark-demo');
     await user.click(screen.getByRole('button', { name: '登录' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/invite/t1'), slow);
@@ -178,7 +178,7 @@ describe('registration', () => {
   it('is closed at first: no way in from the login page', async () => {
     serveRegistration(false);
     renderAt('/login');
-    await screen.findByLabelText('账号', undefined, slow);
+    await screen.findByLabelText('用户名或邮箱', undefined, slow);
     expect(screen.queryByRole('button', { name: '注册账号' })).toBeNull();
     cleanup();
     renderAt('/register');
@@ -243,7 +243,7 @@ describe('registration', () => {
       }),
     );
     const sent = recordRequests('put', SETTINGS);
-    const { user } = renderAt(`/o/${ORG}/instance/registration`, 'alice');
+    const { user } = renderAt(`/o/${ORG}/instance/login`, 'alice');
     const box = await screen.findByRole('switch', { name: '开放注册' }, slow);
     expect(box.getAttribute('aria-checked')).toBe('false');
     await user.click(box);
@@ -263,11 +263,11 @@ describe('registration', () => {
       ),
     );
     const sent = recordRequests('put', SETTINGS);
-    const { user } = renderAt(`/o/${ORG}/instance/registration`, 'alice');
+    const { user } = renderAt(`/o/${ORG}/instance/login`, 'alice');
     const box = await screen.findByRole('switch', { name: '开放注册' }, slow);
     expect(box.getAttribute('aria-disabled')).toBe('true');
     await user.click(box);
-    expect(screen.getByRole('link', { name: '配置邮件发信' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: '配置邮件发信' }).length).toBeGreaterThan(0);
     expect(sent).toEqual([]);
   });
 });

@@ -2,12 +2,11 @@ package members
 
 import (
 	"context"
-	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,7 +38,7 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "getMember", Method: http.MethodGet, Path: o + "/members/{user}", Summary: "Get a user with roles, groups and effective permissions"}), s.getMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "disableMember", Method: http.MethodPost, Path: o + "/members/{user}/disable", Summary: "Disable a user and end their sessions; a user of several organizations is only barred from this one", DefaultStatus: http.StatusNoContent}), s.disableMember)
 	huma.Register(api.V1, reg(huma.Operation{OperationID: "enableMember", Method: http.MethodPost, Path: o + "/members/{user}/enable", Summary: "Enable a disabled user", DefaultStatus: http.StatusNoContent}), s.enableMember)
-	huma.Register(api.V1, reg(huma.Operation{OperationID: "changeMemberLoginMethod", Method: http.MethodPut, Path: o + "/members/{user}/login-method", Summary: "Switch a user to a local account or an identity provider and end their logins"}), s.changeLoginMethod)
+	huma.Register(api.V1, reg(huma.Operation{OperationID: "resetMemberPassword", Method: http.MethodPut, Path: o + "/members/{user}/password", Summary: "Set a user's password and end their logins", Description: "Needs a recent verification. The user's other login methods stay."}), s.resetPassword)
 	registerGroups(api, reg, s)
 	registerRoles(api, reg, s)
 	registerPolicies(api, reg, s)
@@ -68,23 +67,36 @@ type MemberSummary struct {
 	Roles       []Grant    `json:"roles"`
 	Groups      []Ref      `json:"groups"`
 	MFA         []string   `json:"mfa" doc:"Bound second factors, e.g. totp"`
-	LoginMethod string     `json:"login_method" enum:"local,sso,none" doc:"local: username and password; sso: an identity provider; none: neither is left, e.g. after the provider was removed"`
-	IdP         *Ref       `json:"idp,omitempty" doc:"The identity provider of an sso user"`
+	HasPassword bool       `json:"has_password"`
+	Identities  []Ref      `json:"identities" doc:"The identity providers the user can log in through"`
 	Disabled    bool       `json:"disabled"`
-	Shared      bool       `json:"shared" doc:"The account also belongs to other organizations: only the user or an instance administrator changes its email and login method, and disabling it bars it from this organization alone"`
+	Shared      bool       `json:"shared" doc:"The account also belongs to other organizations: only the user or an instance administrator changes its email and password, and disabling it bars it from this organization alone"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	JoinedAt    time.Time  `json:"joined_at"`
 	version.Field
 }
 
-// memberVersion covers what an administrator changes on a user's page: the
-// email and the login method.
-func memberVersion(m MemberSummary) string {
-	idp := ""
-	if m.IdP != nil {
-		idp = m.IdP.ID
-	}
-	return version.Of(m.Email, m.LoginMethod, idp)
+// memberVersion covers what an administrator changes on a user's page.
+func memberVersion(m MemberSummary) string { return version.Of(m.Email) }
+
+// unclaimed tells whether the user has no login method yet: the first login
+// with the verified email, through an identity provider or a mailed link,
+// makes the account theirs.
+func (m MemberSummary) unclaimed() bool {
+	return !m.HasPassword && len(m.Identities) == 0 && !slices.Contains(m.MFA, "passkey")
+}
+
+// Error codes of the email of a user without a password.
+const (
+	// CodeEmailRequired: without a password only the email identifies them.
+	CodeEmailRequired = "email_required"
+	// CodeEmailTaken: another account names the email, so the first login
+	// could not tell the two apart.
+	CodeEmailTaken = "email_taken"
+)
+
+func errEmailTaken() apierr.FieldError {
+	return apierr.Field("body.email", CodeEmailTaken, "another account has this email")
 }
 
 // disabled tells whether a user cannot enter the organization: their account
@@ -106,18 +118,9 @@ func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
 	if m.TotpEnabledAt != nil {
 		out.MFA = append(out.MFA, "totp")
 	}
-	out.LoginMethod = LoginLocal
+	out.Identities = append([]Ref{}, v.identities[m.ID]...)
 	if l, ok := v.logins[m.ID]; ok {
-		switch {
-		case l.IdpID != nil:
-			out.LoginMethod = LoginSSO
-			out.IdP = &Ref{ID: l.IdpID.String()}
-			if l.IdpName != nil {
-				out.IdP.Name = *l.IdpName
-			}
-		case !l.HasPassword:
-			out.LoginMethod = LoginNone
-		}
+		out.HasPassword = l.HasPassword
 		if l.PasskeyCount > 0 {
 			out.MFA = append(out.MFA, "passkey")
 		}
@@ -125,13 +128,6 @@ func (v *orgView) memberSummary(m gen.ListOrgMembersRow) MemberSummary {
 	out.Version = memberVersion(out)
 	return out
 }
-
-// Login methods of a user.
-const (
-	LoginLocal = "local"
-	LoginSSO   = "sso"
-	LoginNone  = "none"
-)
 
 // MembersOutput lists users.
 type MembersOutput struct {
@@ -160,17 +156,14 @@ func (s *Service) listMembers(ctx context.Context, in *OrgPath) (*MembersOutput,
 	return out, nil
 }
 
-// CreateMemberInput adds a local account, or a user who logs in through an
-// identity provider.
+// CreateMemberInput adds an account to the organization.
 type CreateMemberInput struct {
 	Org  string `path:"org"`
 	Body struct {
 		Username    string   `json:"username" minLength:"1" maxLength:"64"`
-		Email       string   `json:"email,omitempty" maxLength:"254" doc:"Required for sso: the first login through the provider must present this verified email"`
+		Email       string   `json:"email,omitempty" maxLength:"254" doc:"Required without a password: the first login with this verified email makes the account the user's"`
 		DisplayName string   `json:"display_name,omitempty" maxLength:"64"`
-		LoginMethod string   `json:"login_method,omitempty" enum:"local,sso" doc:"local (default) or sso"`
-		IdP         string   `json:"idp,omitempty" doc:"Identity provider id; required for sso"`
-		Password    string   `json:"password,omitempty" maxLength:"256" doc:"Initial password; required for local accounts, not allowed for sso"`
+		Password    string   `json:"password,omitempty" maxLength:"256" doc:"Initial password. Without one the user first logs in through an identity provider or a mailed link"`
 		Roles       []string `json:"roles,omitempty" doc:"org_admin, auditor or custom role ids; member is implied"`
 		Groups      []string `json:"groups,omitempty" doc:"User group ids"`
 	}
@@ -202,37 +195,18 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 	if email != "" && !instance.ValidEmail(email) {
 		fields = append(fields, apierr.Field("body.email", "invalid_email", "not an email address"))
 	}
-	sso := b.LoginMethod == LoginSSO
-	var idp gen.IdentityProvider
 	switch {
-	case !sso && utf8.RuneCountInString(b.Password) < auth.MinPasswordLength:
-		fields = append(fields, apierr.Field("body.password", "password_too_short", fmt.Sprintf("at least %d characters", auth.MinPasswordLength)))
-	case sso && b.Password != "":
-		fields = append(fields, apierr.Field("body.password", "password_not_allowed", "users of an identity provider have no password"))
-	}
-	if sso {
-		if id, perr := uuid.Parse(b.IdP); perr == nil {
-			found, err := s.DB.GetIdentityProvider(ctx, id)
-			switch {
-			case err == nil:
-				idp = found
-			case !db.IsNotFound(err):
-				return nil, apierr.Internal(err)
-			}
+	case b.Password != "":
+		fields = append(fields, checkPassword(b.Password)...)
+	case email == "":
+		fields = append(fields, apierr.Field("body.email", CodeEmailRequired, "without a password the email identifies the user at the first login"))
+	default:
+		n, err := s.DB.CountOtherUsersByEmail(ctx, gen.CountOtherUsersByEmailParams{Email: email})
+		if err != nil {
+			return nil, apierr.Internal(err)
 		}
-		if idp.ID == uuid.Nil() {
-			fields = append(fields, apierr.Field("body.idp", "idp_not_found", "no such identity provider"))
-		}
-		if email == "" {
-			fields = append(fields, apierr.Field("body.email", "email_required", "the provider's verified email identifies the user on first login"))
-		} else if idp.ID != uuid.Nil() {
-			n, err := s.DB.CountUnboundProviderUsersByEmail(ctx, gen.CountUnboundProviderUsersByEmailParams{IdpID: &idp.ID, Email: email})
-			if err != nil {
-				return nil, apierr.Internal(err)
-			}
-			if n > 0 {
-				fields = append(fields, apierr.Field("body.email", "email_taken", "another user of this provider waits for this email"))
-			}
+		if n > 0 {
+			fields = append(fields, errEmailTaken())
 		}
 	}
 	v, err := loadView(ctx, s.DB.Queries, acc.Org.ID)
@@ -247,7 +221,7 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 		return nil, apierr.Invalid(fields...)
 	}
 	var hash *string
-	if !sso {
+	if b.Password != "" {
 		h, err := auth.HashPassword(b.Password)
 		if err != nil {
 			return nil, apierr.Internal(err)
@@ -255,10 +229,6 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 		hash = &h
 	}
 	uid := uuid.NewV7()
-	detail := map[string]any{"login_method": LoginLocal}
-	if sso {
-		detail = map[string]any{"login_method": LoginSSO, "idp": idp.Name}
-	}
 	var emailPtr *string
 	if email != "" {
 		emailPtr = &email
@@ -268,11 +238,6 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 			ID: uid, Username: username, Email: emailPtr, DisplayName: strings.TrimSpace(b.DisplayName), PasswordHash: hash,
 		}); err != nil {
 			return err
-		}
-		if sso {
-			if err := q.SetUserIdentityProvider(ctx, gen.SetUserIdentityProviderParams{ID: uid, IdpID: &idp.ID}); err != nil {
-				return err
-			}
 		}
 		if err := q.AddOrgMember(ctx, gen.AddOrgMemberParams{OrgID: acc.Org.ID, UserID: uid}); err != nil {
 			return err
@@ -287,7 +252,7 @@ func (s *Service) createMember(ctx context.Context, in *CreateMemberInput) (*Mem
 				return err
 			}
 		}
-		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: audit.ActionMemberCreate, ResourceType: "user", Resource: username, Detail: detail})
+		return audit.Record(ctx, q, audit.Event{OrgID: &acc.Org.ID, Action: audit.ActionMemberCreate, ResourceType: "user", Resource: username})
 	})
 	if db.IsUniqueViolation(err, "") {
 		return nil, apierr.Conflict(apierr.CodeNameTaken, "username taken", apierr.Field("body.username", apierr.CodeNameTaken, "username taken"))

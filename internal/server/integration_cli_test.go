@@ -618,6 +618,9 @@ func TestIntegrationCLITokenAccess(t *testing.T) {
 	// The login and account security stay with the Web console.
 	refused := []struct{ method, path string }{
 		{"POST", "/me/password"},
+		{"DELETE", "/me/password"},
+		{"POST", "/me/identities/" + login.Device.ID + "/start"},
+		{"DELETE", "/me/identities/" + login.Device.ID},
 		{"POST", "/me/email/code"},
 		{"PUT", "/me/email"},
 		{"DELETE", "/me/email"},
@@ -749,20 +752,23 @@ func TestIntegrationCLITokenEnds(t *testing.T) {
 	f.expectGone(tok.AccessToken, f.bobID, "disable")
 	alice.must("POST", f.o+"/members/bob/enable", nil, nil)
 
-	// A login method change ends them too, also between two identity
-	// providers, where no password changes and the trigger does not fire.
+	// An administrator setting a new password ends them too, and so does
+	// giving up a login method.
 	f.bob.login("bob", "another horse battery")
 	tok = f.k.loginCLI(f.srv, f.bob, "laptop")
-	okta, entra := f.insertProvider("okta"), f.insertProvider("entra")
-	alice.must("PUT", f.o+"/members/bob/login-method", map[string]string{"login_method": "sso", "idp": okta}, nil)
-	f.expectGone(tok.AccessToken, f.bobID, "local to sso")
-	sso := f.insertToken(f.bobID, "sso-laptop")
-	machineClient(t, f.srv, sso).must("GET", "/auth/cli/whoami", nil, nil)
-	alice.must("PUT", f.o+"/members/bob/login-method", map[string]string{"login_method": "sso", "idp": entra}, nil)
-	f.expectGone(sso, f.bobID, "sso to sso")
+	alice.must("PUT", f.o+"/members/bob/password", map[string]string{"password": "third horse battery"}, nil)
+	f.expectGone(tok.AccessToken, f.bobID, "password reset")
+	f.bob.login("bob", "third horse battery")
+	tok = f.k.loginCLI(f.srv, f.bob, "laptop")
+	okta := f.insertProvider("okta")
+	if _, err := f.k.db.Pool.Exec(context.Background(), "insert into user_identities (user_id, idp_id, subject) values ($1, $2, 'bob')", f.bobID, okta); err != nil {
+		t.Fatal(err)
+	}
+	f.bob.must("DELETE", "/me/identities/"+okta, nil, nil)
+	f.expectGone(tok.AccessToken, f.bobID, "unbinding an identity")
 
 	// The trigger itself, for any code path that changes the password.
-	sso = f.insertToken(f.bobID, "sso-laptop")
+	sso := f.insertToken(f.bobID, "sso-laptop")
 	if _, err := f.k.db.Pool.Exec(context.Background(), "update users set password_hash = 'x' where id = $1", f.bobID); err != nil {
 		t.Fatal(err)
 	}

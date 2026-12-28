@@ -28,7 +28,9 @@ const actions: Record<string, string> = {
   'member.create': tr('添加用户'),
   'member.disable': tr('停用用户'),
   'member.enable': tr('启用用户'),
-  'member.login_method_change': tr('更换登录方式'),
+  'member.password_reset': tr('重设用户密码'),
+  'identity.bind': tr('绑定登录方式'),
+  'identity.unbind': tr('解绑登录方式'),
   'group.create': tr('新建用户组'),
   'group.update': tr('修改用户组'),
   'group.delete': tr('删除用户组'),
@@ -69,6 +71,7 @@ const actions: Record<string, string> = {
   'instance.root_key_rotate': tr('轮换根密钥'),
   'instance.limits_update': tr('修改全局上限与默认值'),
   'instance.registration_update': tr('修改注册设置'),
+  'instance.login_update': tr('修改登录设置'),
   'user.register': tr('注册账号||action'),
   'instance.admin_grant': tr('添加实例管理员'),
   'instance.admin_revoke': tr('移除实例管理员'),
@@ -199,8 +202,6 @@ const purposes: Record<string, string> = {
 };
 
 const machineKinds: Record<string, string> = { approle: 'AppRole', oidc: tr('OIDC 联邦认证') };
-
-const loginMethods: Record<string, string> = { local: tr('本地账号'), sso: tr('单点登录'), none: tr('无') };
 
 const machineFields: Record<string, string> = {
   name: tr('名称'),
@@ -400,18 +401,21 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: tr('保留份数'), value: tr('{plain} 份', { plain: plain(value) }) };
       case 'previous_retention':
         return { label: tr('原保留份数'), value: tr('{plain} 份', { plain: plain(value) }) };
-      case 'login_method':
-        return { label: tr('登录方式'), value: loginMethods[String(value)] ?? plain(value) };
-      case 'from_method':
-        return { label: tr('原登录方式'), value: loginMethods[String(value)] ?? plain(value) };
-      case 'to_method':
-        return { label: tr('新登录方式'), value: loginMethods[String(value)] ?? plain(value) };
       case 'idp':
         return { label: tr('身份提供方||one'), value: plain(value) };
-      case 'from_idp':
-        return { label: tr('原身份提供方'), value: plain(value) };
-      case 'to_idp':
-        return { label: tr('新身份提供方'), value: plain(value) };
+      case 'password':
+        return { label: tr('密码'), value: value ? tr('是') : tr('否') };
+      case 'sso':
+        return { label: tr('单点登录'), value: value ? tr('是') : tr('否') };
+      case 'passkey':
+        return { label: 'Passkey', value: value ? tr('是') : tr('否') };
+      case 'email_link':
+        return { label: tr('邮件链接'), value: value ? tr('是') : tr('否') };
+      case 'allowed_domains':
+        return {
+          label: tr('自动创建账号的邮箱域名'),
+          value: Array.isArray(value) && value.length ? value.join(tr('、')) : tr('无'),
+        };
       case 'invited_email':
         return { label: tr('受邀邮箱'), value: plain(value), mono: true };
       case 'email':

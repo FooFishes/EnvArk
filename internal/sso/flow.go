@@ -46,9 +46,21 @@ type pendingLogin struct {
 	// that only the browser that started the login can finish it.
 	Binding  string `json:"b"`
 	Redirect string `json:"r,omitempty"`
-	// Reauth marks a re-verification of the logged-in User instead of a login.
-	Reauth bool      `json:"a,omitempty"`
-	User   uuid.UUID `json:"u,omitzero"`
+	purpose
+}
+
+// Modes of a round trip to the provider.
+const (
+	modeLogin  = ""
+	modeReauth = "reauth" // User confirms their identity
+	modeBind   = "bind"   // User adds the identity as a login method
+)
+
+// purpose is what the round trip is for. The zero value is a login; the
+// others are for the logged-in User.
+type purpose struct {
+	Mode string    `json:"m,omitempty"`
+	User uuid.UUID `json:"u,omitzero"`
 }
 
 // stateStore keeps pending logins by their state value. take returns a
@@ -164,20 +176,19 @@ func (f *flow) oauth(cfg providerConfig, p *oidc.Provider) *oauth2.Config {
 }
 
 // begin starts a login at the provider. It returns the URL to send the
-// browser to and the binding value to store in the browser's cookie. With
-// reauth set, the provider is asked to authenticate the person again even if
+// browser to and the binding value to store in the browser's cookie. For a
+// reauth, the provider is asked to authenticate the person again even if
 // they are still logged in there.
-func (f *flow) begin(ctx context.Context, cfg providerConfig, redirect string, reauth *uuid.UUID) (authURL, binding string, err error) {
+func (f *flow) begin(ctx context.Context, cfg providerConfig, redirect string, why purpose) (authURL, binding string, err error) {
 	p, err := f.provider(ctx, cfg)
 	if err != nil {
 		return "", "", err
 	}
 	state, nonce, binding := randomToken(), randomToken(), randomToken()
 	verifier := oauth2.GenerateVerifier()
-	pending := pendingLogin{Provider: cfg.ID, Nonce: nonce, Verifier: verifier, Binding: hashHex(binding), Redirect: redirect}
+	pending := pendingLogin{Provider: cfg.ID, Nonce: nonce, Verifier: verifier, Binding: hashHex(binding), Redirect: redirect, purpose: why}
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
-	if reauth != nil {
-		pending.Reauth, pending.User = true, *reauth
+	if why.Mode == modeReauth {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
 	}
 	if err := f.states.put(ctx, state, pending); err != nil {

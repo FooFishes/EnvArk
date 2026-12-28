@@ -57,7 +57,9 @@ func NewPasskeys(pub config.Public) (*Passkeys, error) {
 		RPDisplayName: "EnvArk",
 		RPOrigins:     pub.Origins,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
-			ResidentKey:      protocol.ResidentKeyRequirementPreferred,
+			// A Passkey alone logs in only when the device can find it without
+			// being told the account.
+			ResidentKey:      protocol.ResidentKeyRequirementRequired,
 			UserVerification: protocol.VerificationPreferred,
 		},
 		AttestationPreference: protocol.PreferNoAttestation,
@@ -163,6 +165,11 @@ func (p *Passkeys) finishAssertion(u *passkeyUser, sess webauthn.SessionData, re
 	if err != nil {
 		return gen.UpdatePasskeyUseParams{}, err
 	}
+	return passkeyUse(u, cred)
+}
+
+// passkeyUse returns what a verified assertion writes back.
+func passkeyUse(u *passkeyUser, cred *webauthn.Credential) (gen.UpdatePasskeyUseParams, error) {
 	if cred.Authenticator.CloneWarning {
 		return gen.UpdatePasskeyUseParams{}, errPasskeyClone
 	}
@@ -340,7 +347,7 @@ func (s *Service) loginPasskey(ctx context.Context, in *PasskeyAssertionInput) (
 	s.Redis.Del(ctx, fk)
 	// Issue a fresh token so the pre-MFA token cannot be reused.
 	_ = s.Sessions.Delete(ctx, p.Session)
-	token, _, err := s.Sessions.Create(ctx, u.user.ID, false)
+	token, err := s.createSession(ctx, u.user.ID, false, p.Session.ByEmail)
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}

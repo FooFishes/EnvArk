@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -370,6 +371,43 @@ func RegistrationOpen(settings json.RawMessage) bool {
 		return false
 	}
 	return all.Registration.Open && len(all.Mail) > 0
+}
+
+// LoginPolicy is which ways of logging in the instance allows, for every
+// organization. Turning one off takes effect at the next login: sessions and
+// what users have set up stay.
+type LoginPolicy struct {
+	Password bool `json:"password" doc:"Username or email with a password; instance administrators can always use theirs"`
+	SSO      bool `json:"sso" doc:"The connected identity providers"`
+	Passkey  bool `json:"passkey" doc:"A Passkey alone; as a second factor it always works"`
+	// EmailLink additionally needs a mail server and a public address.
+	EmailLink bool `json:"email_link" doc:"A link mailed to the user"`
+	// AllowedDomains are the email domains whose owners get an account at
+	// their first login through an identity provider. Empty: nobody.
+	AllowedDomains []string `json:"allowed_domains" nullable:"false" doc:"Email domains whose owners get an account at their first login through an identity provider; empty for none"`
+}
+
+// LoginPolicyOf reads the login policy from the instance settings. A setting
+// that is missing has its default; the database function can_log_in reads
+// password and sso the same way.
+func LoginPolicyOf(settings json.RawMessage) (LoginPolicy, error) {
+	all := struct {
+		Login LoginPolicy `json:"login"`
+	}{LoginPolicy{Password: true, SSO: true, Passkey: true}}
+	if err := json.Unmarshal(settings, &all); err != nil {
+		return LoginPolicy{}, err
+	}
+	if all.Login.AllowedDomains == nil {
+		all.Login.AllowedDomains = []string{}
+	}
+	return all.Login, nil
+}
+
+// MayCreateAccount reports whether the owner of a verified email gets an
+// account at their first login. Subdomains do not count.
+func (p LoginPolicy) MayCreateAccount(email string) bool {
+	at := strings.LastIndexByte(email, '@')
+	return at > 0 && slices.Contains(p.AllowedDomains, strings.ToLower(email[at+1:]))
 }
 
 // NewOrgSlug returns a short random identifier used in organization URLs.
