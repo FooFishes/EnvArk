@@ -1,7 +1,10 @@
 import { screen, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { MetaOutputBody, RestoreStatus } from '@/api/gen/types.gen';
 import { renderApp } from '@/features/shell/testing';
-import { db, resetDB } from '@/mocks/handlers';
+import { problem } from '@/test/requests';
+import { session } from '@/test/session';
 import { server } from '@/test/setup';
 
 const FINGERPRINT = 'SHA256:9c41 7ad2 03fe 6b18';
@@ -37,18 +40,55 @@ const kitFile = (fingerprint = FINGERPRINT) =>
 /** A root key recovery code as a recovery kit prints it. */
 const CODE = 'MFRG-GZDF-MZTW-Q2LK-NNWG-23TP-OBYX-E43U-OV3H-O6LZ-PIYT-EMZU-GU3D';
 
+const RESTORE = '/api/v1/setup/restore';
+
+/**
+ * Serves a fresh instance that takes any snapshot: half the rows are written
+ * at the first look, all at the next. Returns the uploaded forms.
+ */
+function serveRestore() {
+  const uploads: FormData[] = [];
+  let status: RestoreStatus = { state: 'idle', rows_written: 0, rows_total: 0, upgrade: false };
+  server.use(
+    http.get('/api/v1/meta', () =>
+      HttpResponse.json<MetaOutputBody>({
+        version: 'v1.3.2',
+        api_version: 1,
+        initialized: status.state === 'succeeded',
+        sealed: false,
+        registration: false,
+        capabilities: ['secrets', 'audit', 'backup'],
+      }),
+    ),
+    http.post(RESTORE, async ({ request }) => {
+      uploads.push(await request.formData());
+      status = { state: 'running', rows_written: 0, rows_total: 40, upgrade: false };
+      return HttpResponse.json<RestoreStatus>(status, { status: 202 });
+    }),
+    http.get(RESTORE, () => {
+      if (status.state === 'running') {
+        const rows_written = status.rows_written + 20;
+        status = { ...status, rows_written, state: rows_written === 40 ? 'succeeded' : 'running' };
+      }
+      return HttpResponse.json<RestoreStatus>(status);
+    }),
+  );
+  return uploads;
+}
+
 /** The fresh instance's restore page; nobody is logged in. */
 function open() {
-  resetDB(false);
+  const uploads = serveRestore();
   const view = renderApp('/setup/restore');
-  localStorage.removeItem('envark.mock.session');
-  return view;
+  session.end();
+  return { ...view, uploads };
 }
 
 describe('从快照恢复', () => {
   it('restores a snapshot and sends the user to login', async () => {
-    const { user, router } = open();
-    await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
+    const { user, router, uploads } = open();
+    const snapshot = snapshotFile();
+    await user.upload(await screen.findByLabelText('快照包'), snapshot);
     expect(await screen.findByText(/快照包，来自 EnvArk v1\.3\.2/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
@@ -59,23 +99,20 @@ describe('从快照恢复', () => {
     expect(await screen.findByRole('progressbar', { name: '恢复进度' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: '恢复完成' }, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByText('已写入 40 行，共 40 行')).toBeTruthy();
-    expect(db.initialized).toBe(true);
+    expect(uploads).toHaveLength(1);
+    const sent = uploads[0];
+    expect(sent?.get('snapshot')).toHaveProperty('name', snapshot.name);
+    expect(sent?.get('recovery_kit')).toHaveProperty('name', 'envark-recovery-kit.txt');
+    expect(sent?.has('recovery_code')).toBe(false);
+    expect(sent?.has('backup_key')).toBe(false);
 
     await user.click(screen.getByRole('button', { name: '前往登录' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    await user.type(await screen.findByLabelText('账号'), 'alice');
-    await user.type(screen.getByLabelText('密码'), 'envark-demo');
-    await user.click(screen.getByRole('button', { name: '登录' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(await screen.findByLabelText('账号')).toBeTruthy();
   });
 
   it('restores with the recovery code typed in place of the kit', async () => {
-    const { user } = open();
-    let sent: FormData | undefined;
-    server.events.on('request:start', async ({ request }) => {
-      if (request.method === 'POST' && request.url.endsWith('/setup/restore'))
-        sent = await request.clone().formData();
-    });
+    const { user, uploads } = open();
     await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
     await user.click(await screen.findByRole('button', { name: '下一步' }));
 
@@ -85,16 +122,16 @@ describe('从快照恢复', () => {
     await user.type(input, 'abcd-efgh');
     await user.click(screen.getByRole('button', { name: '开始恢复' }));
     expect(await screen.findByText('根密钥恢复码格式不正确')).toBeTruthy();
-    expect(db.initialized).toBe(false);
+    expect(uploads).toEqual([]);
 
     // Lower case, without separators.
     await user.clear(input);
     await user.type(input, CODE.toLowerCase().replaceAll('-', ''));
     await user.click(screen.getByRole('button', { name: '开始恢复' }));
     expect(await screen.findByRole('heading', { name: '恢复完成' }, { timeout: 5000 })).toBeTruthy();
-    expect(sent?.get('recovery_code')).toBe(CODE.replaceAll('-', ''));
-    expect(sent?.has('recovery_kit')).toBe(false);
-    server.events.removeAllListeners();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]?.get('recovery_code')).toBe(CODE.replaceAll('-', ''));
+    expect(uploads[0]?.has('recovery_kit')).toBe(false);
   });
 
   it('rejects a file that is not a snapshot, or one from a newer version', async () => {
@@ -133,8 +170,27 @@ describe('从快照恢复', () => {
     expect(screen.getByRole('button', { name: '开始恢复' })).toHaveProperty('disabled', true);
   });
 
+  it('goes back to the kit step when the server refuses the recovery code', async () => {
+    const { user } = open();
+    server.use(http.post(RESTORE, () => problem(422, 'kit_code_invalid')));
+    await user.upload(await screen.findByLabelText('快照包'), snapshotFile());
+    await user.click(await screen.findByRole('button', { name: '下一步' }));
+    await user.click(await screen.findByRole('button', { name: '改为输入根密钥恢复码' }));
+    await user.type(screen.getByLabelText('根密钥恢复码'), CODE);
+    await user.click(screen.getByRole('button', { name: '开始恢复' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '根密钥恢复码格式不正确');
+    expect(screen.getByRole('heading', { name: '输入根密钥恢复码' })).toBeTruthy();
+  });
+
   it('asks for the backup private key of an encrypted snapshot', async () => {
     const { user } = open();
+    const keys: unknown[] = [];
+    server.use(
+      http.post(RESTORE, async ({ request }) => {
+        keys.push((await request.formData()).get('backup_key'));
+        return problem(422, 'backup_key_mismatch');
+      }),
+    );
     await user.upload(await screen.findByLabelText('快照包'), encryptedFile());
     expect(await screen.findByText('快照包，已用备份公钥加密')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '下一步' }));
@@ -148,6 +204,6 @@ describe('从快照恢复', () => {
     // The server finds the key does not open the snapshot: back to the first step.
     expect(await screen.findByText('私钥与快照包的备份公钥不匹配')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '选择快照包' })).toBeTruthy();
-    expect(db.initialized).toBe(false);
+    expect(keys).toEqual(['AGE-SECRET-KEY-1WRONG']);
   });
 });

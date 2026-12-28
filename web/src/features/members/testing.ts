@@ -3,16 +3,21 @@ import { waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach } from 'vitest';
 import type {
+  CreatePolicyInputBody,
   Grant,
   MemberDetailOutputBody,
   MemberSummary,
   MetaOutputBody,
+  PoliciesOutputBody,
+  Policy,
   Provider,
   ProvidersOutputBody,
+  Subject,
 } from '@/api/gen/types.gen';
 import { ORG, renderApp } from '@/features/shell/testing';
 import { db } from '@/mocks/handlers';
 import { memberHandlers, resetMembers } from '@/mocks/members';
+import { recordRequests } from '@/test/requests';
 import { server } from '@/test/setup';
 
 let client: QueryClient | null = null;
@@ -110,4 +115,29 @@ export function serveMember(username: string, current: () => MemberSummary) {
       }),
     ),
   );
+}
+
+/** Serves the path policies: none at first, then those created for the subject. Returns the requests that create one. */
+export function servePolicies(subject: Subject) {
+  const POLICIES = '/api/v1/orgs/:org/policies';
+  const policies: Policy[] = [];
+  server.use(
+    http.get(POLICIES, () => HttpResponse.json<PoliciesOutputBody>({ policies })),
+    http.post<never, CreatePolicyInputBody>(POLICIES, async ({ request }) => {
+      const body = await request.json();
+      const created: Policy = {
+        id: `policy-${policies.length + 1}`,
+        subject,
+        project: { id: `${body.project}-id`, name: body.project },
+        scope: body.scope,
+        actions: body.actions,
+        single_use: false,
+        created_at: '2026-12-01T00:00:00Z',
+        created_by: 'alice',
+      };
+      policies.push(created);
+      return HttpResponse.json<Policy>(created, { status: 201 });
+    }),
+  );
+  return recordRequests('post', POLICIES);
 }

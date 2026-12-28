@@ -2,11 +2,21 @@ import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
-import { findEnv } from '@/mocks/handlers';
+import type {
+  EnvironmentViewBody,
+  HistoryEntry,
+  HistoryOutputBody,
+  RollbackEnvironmentOutputBody,
+  RollbackPreviewOutputBody,
+} from '@/api/gen/types.gen';
+import { recordRequests } from '@/test/requests';
 import { server } from '@/test/setup';
 import { renderAt } from './renderAt';
 
 const URL = '/o/k7m2xq9p/projects/payment-api/e/prod/history';
+const ENVIRONMENT = '/api/v1/orgs/:org/projects/:project/environments/:env';
+const ROLLBACK = `${ENVIRONMENT}/rollback`;
+const ROLLBACK_PATH = '/api/v1/orgs/k7m2xq9p/projects/payment-api/environments/prod/rollback';
 
 afterEach(() => cleanup());
 
@@ -31,15 +41,43 @@ describe('environment history', () => {
   });
 
   it('previews the keys a rollback changes, then applies it', async () => {
-    const prod = findEnv('payment-api', 'prod');
-    if (prod) prod.e.protected = false;
-    const posted: unknown[] = [];
+    const batch = (over: Partial<HistoryEntry>, version: number): HistoryEntry => ({
+      id: `batch-${version}`,
+      at: `2026-12-0${version}T08:00:00Z`,
+      by: 'alice',
+      kind: 'edit',
+      rollback_to: null,
+      hidden: 0,
+      items: [{ secret_id: 'db-id', folder: '/db', key: 'DATABASE_URL', op: 'update', version }],
+      ...over,
+    });
+    const entries = [batch({}, 2), batch({}, 1)];
+    const previewed: (string | null)[] = [];
     server.use(
-      http.post('/api/v1/orgs/:org/projects/:project/environments/:env/rollback', async ({ request }) => {
-        posted.push(await request.clone().json());
-        return undefined;
+      http.get(ENVIRONMENT, () =>
+        HttpResponse.json<EnvironmentViewBody>({
+          environment: { name: 'prod', color: 'clay', protected: false, key_count: 1 },
+          can: { rollback: true, delete: true },
+          file_size_limit: 1_048_576,
+          folders: [],
+          secrets: [],
+        }),
+      ),
+      http.get(`${ENVIRONMENT}/history`, () =>
+        HttpResponse.json<HistoryOutputBody>({ entries, more: false }),
+      ),
+      http.get(ROLLBACK, ({ request }) => {
+        previewed.push(new globalThis.URL(request.url).searchParams.get('at'));
+        return HttpResponse.json<RollbackPreviewOutputBody>({
+          changes: [{ change: 'update', folder: '/db', key: 'DATABASE_URL', secret_id: 'db-id' }],
+        });
+      }),
+      http.post(ROLLBACK, () => {
+        entries.unshift(batch({ kind: 'rollback', rollback_to: '2026-12-01T08:00:00Z' }, 3));
+        return HttpResponse.json<RollbackEnvironmentOutputBody>({ changed: 1, changeset_id: 'batch-3' });
       }),
     );
+    const posted = recordRequests('post', ROLLBACK);
     const user = userEvent.setup();
     const { settled } = renderAt(URL);
 
@@ -55,16 +93,17 @@ describe('environment history', () => {
     expect(row && within(row).getByText('修改')).toBeTruthy();
     expect(dialog.textContent).not.toContain('postgres://');
 
+    expect(previewed).toEqual(['2026-12-01T08:00:00Z']);
     await user.click(within(dialog).getByRole('button', { name: '回滚' }));
-    expect(await screen.findByText(/^已回滚 \d+ 项$/)).toBeTruthy();
-    expect(posted).toHaveLength(1);
-    expect(posted[0]).toHaveProperty('at');
+    expect(await screen.findByText('已回滚 1 项')).toBeTruthy();
+    expect(posted).toEqual([{ method: 'POST', path: ROLLBACK_PATH, body: { at: '2026-12-01T08:00:00Z' } }]);
     // The history now starts with the rollback, naming the point it restored.
     expect(await screen.findByText(/^回滚到 /)).toBeTruthy();
     await settled();
   });
 
   it('submits the rollback of a protected environment for approval', async () => {
+    const posted = recordRequests('post', ROLLBACK);
     const user = userEvent.setup();
     const { settled } = renderAt(URL);
     const buttons = await screen.findAllByRole('button', { name: '回滚到此时间点' }, { timeout: 3000 });
@@ -80,15 +119,18 @@ describe('environment history', () => {
     await user.type(within(dialog).getByLabelText('变更说明'), '撤回错误的改动');
     await user.click(submit);
     expect(await screen.findByText('已提交审批 #5')).toBeTruthy();
+    expect(posted).toEqual([
+      {
+        method: 'POST',
+        path: ROLLBACK_PATH,
+        body: { at: expect.any(String), note: '撤回错误的改动' },
+      },
+    ]);
     await settled();
   });
 
   it('disables the rollback when nothing would change', async () => {
-    server.use(
-      http.get('/api/v1/orgs/:org/projects/:project/environments/:env/rollback', () =>
-        HttpResponse.json({ changes: [] }),
-      ),
-    );
+    server.use(http.get(ROLLBACK, () => HttpResponse.json<RollbackPreviewOutputBody>({ changes: [] })));
     const user = userEvent.setup();
     const { settled } = renderAt(URL);
     const buttons = await screen.findAllByRole('button', { name: '回滚到此时间点' }, { timeout: 3000 });

@@ -1,29 +1,28 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { MetaOutputBody } from '@/api/gen/types.gen';
+import type {
+  AppRole,
+  AppRoleDetailOutputBody,
+  MachinesOutputBody,
+  MetaOutputBody,
+  TrustRule,
+} from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { machineIdOf } from '@/mocks/machines';
-import { st } from '@/mocks/membersDb';
+import { recordRequests } from '@/test/requests';
 import { server } from '@/test/setup';
-import { renderMembers } from '../testing';
+import { renderMembers, servePolicies } from '../testing';
 import { serveMachines } from './testing';
 
 serveMachines();
 
 const MACHINES = `/o/${ORG}/members/machines`;
 
-/** Gives a machine identity a path policy in the mock. */
-function grant(name: string) {
-  st().policies.push({
-    id: 'policy-for-test',
-    subjectType: 'machine',
-    subjectId: machineIdOf(name),
-    project: 'payment-api',
-    scope: 'prod:/*',
-    actions: ['list', 'read'],
-    createdAt: new Date().toISOString(),
-  });
+/** Opens a machine identity from the list. */
+async function openMachine(name: string, as?: 'alice' | 'carol') {
+  const view = renderMembers(MACHINES, as);
+  await view.user.click(await screen.findByRole('link', { name }, { timeout: 3000 }));
+  return view;
 }
 
 describe('machine identities', () => {
@@ -62,13 +61,7 @@ describe('machine identities', () => {
   });
 
   it('creates an AppRole and shows its Secret once', async () => {
-    const posted: unknown[] = [];
-    server.use(
-      http.post('/api/v1/orgs/:org/approles', async ({ request }) => {
-        posted.push(await request.clone().json());
-        return undefined;
-      }),
-    );
+    const posted = recordRequests('post', '/api/v1/orgs/:org/approles');
     const { user } = renderMembers(MACHINES);
     await user.click(await screen.findByRole('button', { name: '新建 AppRole' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
@@ -94,7 +87,7 @@ describe('machine identities', () => {
     await user.type(name, 'ci-mobile-build');
     await user.click(within(dialog).getByRole('button', { name: '新建' }));
     const created = await screen.findByRole('dialog', { name: 'AppRole 已创建' });
-    expect(posted.at(-1)).toMatchObject({
+    expect(posted.at(-1)?.body).toMatchObject({
       name: 'ci-mobile-build',
       ip_allowlist: ['10.0.12.7/24'],
       max_renewals: 12,
@@ -119,10 +112,47 @@ describe('machine identities', () => {
   });
 
   it('deletes an AppRole with its path policies after confirming', async () => {
-    grant('jenkins-deploy');
-    const { user, router, queryClient } = renderMembers(
-      `${MACHINES}/approles/${machineIdOf('jenkins-deploy')}`,
+    const role = (name: string, policy_count: number): AppRole => ({
+      id: `${name}-id`,
+      name,
+      client_id: `ar_${name}`,
+      status: 'active',
+      ip_allowlist: ['10.0.8.0/24'],
+      renewals: 0,
+      max_renewals: 12,
+      policy_count,
+      created_at: '2026-12-01T00:00:00Z',
+      secret_created_at: '2026-12-01T00:00:00Z',
+      expires_at: '2099-01-01T00:00:00Z',
+      version: 'v1',
+    });
+    let approles = [role('jenkins-deploy', 1), role('nightly-backup', 0)];
+    const ENDPOINT = '/api/v1/orgs/:org/approles/jenkins-deploy-id';
+    server.use(
+      http.get('/api/v1/orgs/:org/machines', () =>
+        HttpResponse.json<MachinesOutputBody>({ approles, trust_rules: [] }),
+      ),
+      http.get(ENDPOINT, () =>
+        HttpResponse.json<AppRoleDetailOutputBody>({
+          approle: role('jenkins-deploy', 1),
+          policies: [
+            {
+              id: 'policy-id',
+              project: { id: 'payment-api-id', name: 'payment-api' },
+              scope: 'prod:/*',
+              actions: ['list', 'read'],
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ],
+        }),
+      ),
+      http.delete(ENDPOINT, () => {
+        approles = approles.filter((r) => r.name !== 'jenkins-deploy');
+        return new HttpResponse(null, { status: 204 });
+      }),
     );
+    const deleted = recordRequests('delete', '/api/v1/orgs/:org/approles/:approle');
+    const { user, router, queryClient } = renderMembers(`${MACHINES}/approles/jenkins-deploy-id`);
     expect(await screen.findByRole('heading', { name: 'jenkins-deploy' }, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText('payment-api')).toBeTruthy();
     // Leaving the page cancels what it still loads; let it finish first.
@@ -134,13 +164,19 @@ describe('machine identities', () => {
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
     expect(await screen.findByText('已删除 AppRole jenkins-deploy')).toBeTruthy();
     await waitFor(() => expect(router.state.location.pathname).toBe(MACHINES));
-    expect(await screen.findByRole('link', { name: 'envarkd-prod-01' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'nightly-backup' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('link', { name: 'jenkins-deploy' })).toBeNull());
-    expect(st().policies.some((p) => p.subjectType === 'machine')).toBe(false);
+    expect(deleted).toEqual([
+      {
+        method: 'DELETE',
+        path: `/api/v1/orgs/${ORG}/approles/jenkins-deploy-id`,
+        body: undefined,
+      },
+    ]);
   });
 
   it('regenerates the Secret and shows the new one', async () => {
-    const { user } = renderMembers(`${MACHINES}/approles/${machineIdOf('envarkd-staging')}`);
+    const { user } = await openMachine('envarkd-staging');
     await user.click(await screen.findByRole('button', { name: '重新生成 Secret' }, { timeout: 3000 }));
     const confirm = await screen.findByRole('alertdialog', { name: '重新生成 envarkd-staging 的 Secret？' });
     await user.click(within(confirm).getByRole('button', { name: '重新生成' }));
@@ -186,7 +222,7 @@ describe('machine identities', () => {
   });
 
   it('shows no edit controls on a trust rule to the auditor', async () => {
-    renderMembers(`${MACHINES}/trust-rules/${machineIdOf('gha-web-app')}`, 'carol');
+    await openMachine('gha-web-app', 'carol');
     expect(await screen.findByRole('heading', { name: 'gha-web-app' }, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText('只读')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
@@ -219,23 +255,42 @@ describe('machine identities', () => {
 
 describe('path policies for machine identities', () => {
   it('grants a trust rule a path policy', async () => {
-    const posted: unknown[] = [];
+    const rule: TrustRule = {
+      id: 'gha-payment-api-id',
+      name: 'gha-payment-api',
+      provider: 'github',
+      issuer: 'https://token.actions.githubusercontent.com',
+      audience: 'envark',
+      repository: 'acme/payment-api',
+      branches: ['main'],
+      environment: '',
+      policy_count: 0,
+      created_at: '2026-12-01T00:00:00Z',
+      version: 'v1',
+    };
     server.use(
-      http.post('/api/v1/orgs/:org/policies', async ({ request }) => {
-        posted.push(await request.clone().json());
-        return undefined;
-      }),
+      http.get('/api/v1/orgs/:org/machines', () =>
+        HttpResponse.json<MachinesOutputBody>({ approles: [], trust_rules: [rule] }),
+      ),
     );
-    const id = machineIdOf('gha-payment-api');
+    const posted = servePolicies({ type: 'machine', kind: 'oidc', id: rule.id, name: rule.name });
     const { user, router } = renderMembers(
-      `/o/${ORG}/members/policies/new?subject_type=machine&subject=${id}&project=payment-api`,
+      `/o/${ORG}/members/policies/new?subject_type=machine&subject=${rule.id}&project=payment-api`,
     );
     const machineChip = await screen.findByRole('button', { name: '机器身份' }, { timeout: 3000 });
     expect(machineChip.getAttribute('aria-pressed')).toBe('true');
     await user.type(await screen.findByRole('textbox', { name: '授权范围' }), 'prod:/*');
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已新建路径策略')).toBeTruthy();
-    expect(posted[0]).toMatchObject({ subject_type: 'machine', subject_id: id, scope: 'prod:/*' });
+    expect(posted.map((r) => r.body)).toEqual([
+      {
+        subject_type: 'machine',
+        subject_id: rule.id,
+        project: 'payment-api',
+        scope: 'prod:/*',
+        actions: ['list', 'read'],
+      },
+    ]);
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/members/policies`));
     await user.click(await screen.findByRole('button', { name: '机器身份（1）' }));

@@ -1,13 +1,17 @@
 import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { http } from 'msw';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type {
+  CreateInvitationInputBody,
+  Invitation,
+  InvitationOutputBody,
+  InvitationsOutputBody,
+} from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { setUpMail } from '@/mocks/certsDb';
-import { db } from '@/mocks/handlers';
-import { st } from '@/mocks/membersDb';
-import { share } from '@/mocks/orgs';
+import { recordRequests } from '@/test/requests';
+import { account, serveMe } from '@/test/session';
 import { server } from '@/test/setup';
-import { renderMembers, serveMembers } from './testing';
+import { member, renderMembers, serveMember, serveMembers } from './testing';
 
 serveMembers();
 
@@ -40,13 +44,7 @@ describe('user list', () => {
   });
 
   it('adds a user with a group', async () => {
-    const posted: unknown[] = [];
-    server.use(
-      http.post('/api/v1/orgs/:org/members', async ({ request }) => {
-        posted.push(await request.clone().json());
-        return undefined;
-      }),
-    );
+    const posted = recordRequests('post', '/api/v1/orgs/:org/members');
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
@@ -65,7 +63,11 @@ describe('user list', () => {
     await user.click(within(dialog).getByRole('button', { name: '添加' }));
 
     expect(await screen.findByText('已添加用户 erin')).toBeTruthy();
-    expect(posted[0]).toMatchObject({ username: 'erin', password: 'long-enough-1' });
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      path: `/api/v1/orgs/${ORG}/members`,
+      body: { username: 'erin', password: 'long-enough-1', groups: [expect.any(String)] },
+    });
     expect(await screen.findByRole('button', { name: '全部（5）' })).toBeTruthy();
     expect(listed()).toContain('erin');
   });
@@ -156,8 +158,40 @@ describe('new group', () => {
 });
 
 describe('invitations', () => {
+  const INVITATIONS = '/api/v1/orgs/:org/invitations';
+
+  /** Serves invitations by email. A server that cannot send mail answers with the token of the link. */
+  function serveInvitations({ mail }: { mail: boolean }) {
+    const invitations: Invitation[] = [];
+    const sent = (i: Invitation): InvitationOutputBody =>
+      mail ? { ...i, mail_sent: true } : { ...i, mail_sent: false, token: 'link-token' };
+    server.use(
+      http.get(INVITATIONS, () => HttpResponse.json<InvitationsOutputBody>({ invitations })),
+      http.post<never, CreateInvitationInputBody>(INVITATIONS, async ({ request }) => {
+        const invitation: Invitation = {
+          id: 'judy-invitation',
+          email: (await request.json()).email,
+          roles: [],
+          groups: [],
+          invited_by: 'alice',
+          created_at: '2026-12-01T00:00:00Z',
+          expires_at: '2099-01-01T00:00:00Z',
+        };
+        invitations.push(invitation);
+        return HttpResponse.json<InvitationOutputBody>(sent(invitation), { status: 201 });
+      }),
+      http.post(`${INVITATIONS}/judy-invitation/resend`, () =>
+        HttpResponse.json<InvitationOutputBody>(sent(invitations[0] as Invitation)),
+      ),
+    );
+    return {
+      created: recordRequests('post', INVITATIONS),
+      resent: recordRequests('post', `${INVITATIONS}/:invitation/resend`),
+    };
+  }
+
   it('invites by email unless another way is chosen', async () => {
-    setUpMail();
+    const { created, resent } = serveInvitations({ mail: true });
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
@@ -165,17 +199,22 @@ describe('invitations', () => {
     expect(mail.getAttribute('aria-pressed')).toBe('true');
     await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
     expect(await within(dialog).findByText('邮箱不能为空')).toBeTruthy();
+    expect(created).toEqual([]);
     await user.type(within(dialog).getByRole('textbox', { name: '邮箱' }), 'judy@partner.example');
     await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
 
     expect(await screen.findByText('已邀请 judy@partner.example')).toBeTruthy();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.body).toMatchObject({ email: 'judy@partner.example' });
     const box = await screen.findByRole('region', { name: '等待接受的邀请' });
     await user.click(await within(box).findByRole('button', { name: '重新发送给 judy@partner.example' }));
     expect(await screen.findByText('已重新发送给 judy@partner.example')).toBeTruthy();
+    expect(resent.map((r) => r.path)).toEqual([`/api/v1/orgs/${ORG}/invitations/judy-invitation/resend`]);
     expect(screen.queryByText(/\/invite\//)).toBeNull();
   });
 
   it('shows the link when no mail can be sent', async () => {
+    serveInvitations({ mail: false });
     const { user } = renderMembers(USERS);
     await user.click(await screen.findByRole('button', { name: '添加用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('dialog');
@@ -183,8 +222,7 @@ describe('invitations', () => {
     await user.click(within(dialog).getByRole('button', { name: '发送邀请' }));
 
     const shown = await screen.findByRole('dialog', { name: '邀请邮件没有发出' });
-    const token = st().invitations.find((i) => i.email === 'judy@partner.example')?.token;
-    expect(within(shown).getByText(new RegExp(`/invite/${token}$`))).toBeTruthy();
+    expect(within(shown).getByText(/\/invite\/link-token$/)).toBeTruthy();
     await user.click(within(shown).getByRole('button', { name: '完成' }));
     await waitFor(() => expect(screen.queryByText(/\/invite\//)).toBeNull());
   });
@@ -213,7 +251,7 @@ describe('invitations', () => {
   });
 
   it('bars an account of several organizations from this one alone', async () => {
-    share('dave');
+    serveMember('dave', () => member('dave', { shared: true }));
     const { user } = renderMembers(`${USERS}/dave`);
     await user.click(await screen.findByRole('button', { name: '停用用户' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('alertdialog');
@@ -221,9 +259,8 @@ describe('invitations', () => {
   });
 
   it('leaves the email and login method of such an account to its owner', async () => {
-    share('dave');
-    const alice = db.users.find((u) => u.username === 'alice');
-    if (alice) alice.instanceAdmin = false;
+    serveMember('dave', () => member('dave', { shared: true }));
+    serveMe(account('alice', { is_instance_admin: false }), [{ slug: ORG, name: 'Acme' }]);
     renderMembers(`${USERS}/dave`);
     expect(await screen.findByText(/该账号还属于其他组织/, {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '修改邮箱' })).toBeNull();

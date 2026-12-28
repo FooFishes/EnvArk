@@ -1,28 +1,22 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type {
+  GroupDetailOutputBody,
+  GroupMember,
+  GroupSummary,
+  GroupsOutputBody,
+  ScopePreviewOutputBody,
+} from '@/api/gen/types.gen';
 import { ORG } from '@/features/shell/testing';
-import { db } from '@/mocks/handlers';
-import { st } from '@/mocks/membersDb';
+import { problem } from '@/test/requests';
 import { server } from '@/test/setup';
-import { renderMembers, serveMembers } from './testing';
+import { renderMembers, serveMembers, servePolicies } from './testing';
 
 serveMembers();
 
 const POLICIES = `/o/${ORG}/members/policies`;
-
-function groupId(name: string): string {
-  const g = st().groups.find((x) => x.name === name);
-  if (!g) throw new Error(`no group ${name}`);
-  return g.id;
-}
-
-/** Live keys of one environment, from the shared mock database. */
-function keyCount(project: string, env: string): number {
-  const p = db.projects.find((x) => x.name === project);
-  const e = db.envs.find((x) => x.projectId === p?.id && x.name === env);
-  return db.keys.filter((k) => k.envId === e?.id && !k.deleted).length;
-}
+const GROUPS = `/o/${ORG}/members/groups`;
 
 describe('path policies', () => {
   it('lists policies and filters by subject type', async () => {
@@ -37,16 +31,52 @@ describe('path policies', () => {
   });
 
   it('previews the keys a scope matches and saves the policy', async () => {
-    const posted: unknown[] = [];
+    const ops: GroupSummary = {
+      id: 'ops-id',
+      name: '运维组',
+      description: '',
+      member_count: 2,
+      role_count: 0,
+      policy_count: 0,
+      version: 'v1',
+    };
+    const inGroup = (username: string): GroupMember => ({
+      id: `${username}-id`,
+      username,
+      display_name: username,
+      roles: [],
+      disabled: false,
+      added_at: '2026-01-01T00:00:00Z',
+    });
+    const previewed: string[] = [];
     server.use(
-      http.post('/api/v1/orgs/:org/policies', async ({ request }) => {
-        posted.push(await request.clone().json());
-        return undefined;
+      http.get('/api/v1/orgs/:org/groups', () => HttpResponse.json<GroupsOutputBody>({ groups: [ops] })),
+      http.get('/api/v1/orgs/:org/groups/ops-id', () =>
+        HttpResponse.json<GroupDetailOutputBody>({
+          group: ops,
+          members: [inGroup('bob'), inGroup('dave')],
+          roles: [],
+          policies: [],
+        }),
+      ),
+      http.get('/api/v1/orgs/:org/scope-preview', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        previewed.push(`${query.get('project')} ${query.get('scope')}`);
+        const keys = ['API_KEY', 'DB_URL', 'LOG_LEVEL'].map((key) => ({
+          environment: 'prod',
+          folder: '/',
+          key,
+        }));
+        return HttpResponse.json<ScopePreviewOutputBody>(
+          query.get('scope') === 'prod:/*'
+            ? { count: 3, environments: ['dev', 'staging', 'prod'], keys }
+            : { count: 0, environments: ['dev', 'staging', 'prod'], keys: [] },
+        );
       }),
     );
-    const ops = groupId('运维组');
+    const posted = servePolicies({ type: 'group', id: 'ops-id', name: '运维组' });
     const { user, router } = renderMembers(
-      `${POLICIES}/new?subject_type=group&subject=${ops}&project=payment-api`,
+      `${POLICIES}/new?subject_type=group&subject=ops-id&project=payment-api`,
     );
     expect(await screen.findByText('2 名成员：bob、dave', {}, { timeout: 3000 })).toBeTruthy();
 
@@ -59,31 +89,35 @@ describe('path policies', () => {
     await user.clear(scope);
     await user.type(scope, 'prod:/*');
 
-    const n = keyCount('payment-api', 'prod');
-    expect(n).toBeGreaterThan(0);
     // Once in the status next to the input, once over the list of keys.
-    await waitFor(() => expect(screen.getAllByText(`匹配 ${n} 个密钥`)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('匹配 3 个密钥')).toHaveLength(2));
+    expect(previewed.at(-1)).toBe('payment-api prod:/*');
+    expect(screen.getByText('DB_URL', { exact: false })).toBeTruthy();
 
     await user.click(screen.getByRole('checkbox', { name: /^写入/ }));
     await user.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('已新建路径策略')).toBeTruthy();
-    expect(posted[0]).toEqual({
-      subject_type: 'group',
-      subject_id: ops,
-      project: 'payment-api',
-      scope: 'prod:/*',
-      actions: ['list', 'read', 'write'],
-    });
+    expect(posted.map((r) => r.body)).toEqual([
+      {
+        subject_type: 'group',
+        subject_id: 'ops-id',
+        project: 'payment-api',
+        scope: 'prod:/*',
+        actions: ['list', 'read', 'write'],
+      },
+    ]);
     await waitFor(() => expect(router.state.location.pathname).toBe(POLICIES));
-    expect(await screen.findByRole('button', { name: '全部（8）' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '全部（1）' })).toBeTruthy();
   });
 
   it('asks for every step before saving', async () => {
+    const posted = servePolicies({ type: 'group', id: 'ops-id', name: '运维组' });
     const { user } = renderMembers(`${POLICIES}/new`);
     await user.click(await screen.findByRole('button', { name: '保存' }, { timeout: 3000 }));
     expect(await screen.findByText('未选择授权对象')).toBeTruthy();
     expect(screen.getByText('未选择项目')).toBeTruthy();
     expect(screen.getByText('未填写授权范围')).toBeTruthy();
+    expect(posted).toEqual([]);
   });
 
   it('revokes a policy after confirming', async () => {
@@ -100,8 +134,8 @@ describe('path policies', () => {
 
 describe('groups', () => {
   it('adds a member and deletes the group', async () => {
-    const ops = groupId('运维组');
-    const { user } = renderMembers(`/o/${ORG}/members/groups?group=${ops}`);
+    const { user } = renderMembers(GROUPS);
+    await user.click(await screen.findByRole('link', { name: /^运维组/ }, { timeout: 3000 }));
     expect(await screen.findByRole('heading', { name: '运维组' }, { timeout: 3000 })).toBeTruthy();
 
     await user.type(screen.getByRole('combobox', { name: '添加成员' }), 'zed');
@@ -127,15 +161,9 @@ describe('groups', () => {
   });
 
   it('refuses to delete the group that holds the only 组织管理员 grant', async () => {
-    server.use(
-      http.delete('/api/v1/orgs/:org/groups/:group', () =>
-        HttpResponse.json(
-          { status: 409, code: 'last_org_admin', title: 'Conflict' },
-          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
-        ),
-      ),
-    );
-    const { user } = renderMembers(`/o/${ORG}/members/groups?group=${groupId('后端组')}`);
+    server.use(http.delete('/api/v1/orgs/:org/groups/:group', () => problem(409, 'last_org_admin')));
+    const { user } = renderMembers(GROUPS);
+    await user.click(await screen.findByRole('link', { name: /^后端组/ }, { timeout: 3000 }));
     await user.click(await screen.findByRole('button', { name: '删除用户组' }, { timeout: 3000 }));
     const dialog = await screen.findByRole('alertdialog', { name: '删除用户组 后端组？' });
     await user.click(within(dialog).getByRole('button', { name: '删除用户组' }));
