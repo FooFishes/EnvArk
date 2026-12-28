@@ -121,7 +121,7 @@
 
 .tiles {
   display: grid;
-  /* Always halves, so the rows of every section end at the same edge however wide the screen is. */
+  /* The same columns in every section, so their tiles line up. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-10);
   margin: 0;
@@ -342,6 +342,12 @@
 .formError {
   color: var(--danger-text);
   font: var(--text-caption);
+}
+
+@container (width >= 840px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @container (width < 530px) {
