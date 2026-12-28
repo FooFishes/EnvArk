@@ -86,7 +86,7 @@ export function PasswordSetting({ user }: { user: User }) {
     <>
       <Button
         size="sm"
-        variant={first ? 'primary' : undefined}
+        className={first ? styles.bind : undefined}
         aria-label={title}
         onClick={() => setOpen(true)}
       >

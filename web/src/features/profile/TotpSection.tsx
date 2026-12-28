@@ -84,7 +84,12 @@ export function TotpSection() {
               {tr('解绑')}
             </Button>
           ) : (
-            <Button size="sm" variant="primary" pending={start.isPending} onClick={() => start.mutate({})}>
+            <Button
+              size="sm"
+              className={styles.bind}
+              pending={start.isPending}
+              onClick={() => start.mutate({})}
+            >
               {tr('绑定')}
             </Button>
           )}

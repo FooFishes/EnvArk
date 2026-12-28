@@ -140,6 +140,26 @@
   background: var(--fill);
 }
 
+/* A plain button hovers in the tile's own fill; a tint of the ink shows on it. */
+.tile > button {
+  --fill: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* Setting up what is missing: a raised light button, between the plain ones and a solid one. */
+.tile > .bind:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tile > .bind:not(:disabled, :focus-visible) {
+  box-shadow: var(--raised);
+}
+
+.tile > .bind:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
 .tileIcon {
   flex: none;
   color: var(--ink-2);

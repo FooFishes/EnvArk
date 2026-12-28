@@ -141,7 +141,7 @@ export function LoginMethod({ user }: { user: User }) {
               ) : (
                 <Button
                   size="sm"
-                  variant="primary"
+                  className={styles.bind}
                   aria-label={tr('绑定 {name}', { name: p.name })}
                   pending={binding && bind.variables?.path.provider === p.id}
                   disabled={binding}
