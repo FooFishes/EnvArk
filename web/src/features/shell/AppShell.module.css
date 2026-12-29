@@ -289,6 +289,14 @@
   }
 }
 
+/* Below other pages, the way there needs the room; on a phone it has a row of its own. */
+@media (width >= 640px) {
+  .nested > .crumb,
+  .nested > .crumb + .sep {
+    display: none;
+  }
+}
+
 /* What follows sits at the end of the row. */
 .push {
   margin-left: auto;
@@ -316,16 +324,47 @@
   background: var(--island-edge);
 }
 
-.title > a:first-child {
-  margin-left: calc(-1 * var(--space-6));
+/* A page below others: the whole way there in one size, the page itself in ink. */
+.nested :is(.title, .crumb, .sep, .parent, .parentSep) {
+  font: var(--text-crumb);
+  letter-spacing: normal;
 }
 
-.title > * + .titleButton {
-  margin-left: calc(-1 * var(--space-8));
+.nested :is(.name, .titleButton) {
+  font-weight: 600;
 }
 
-.title > span + a {
+.nested .titleMono {
+  font: 600 16px / 24px var(--font-mono);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--size-control-sm);
   margin-left: calc(-1 * var(--space-6));
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-md);
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.parent:hover {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.parentSep {
+  margin-right: var(--space-6);
+  color: var(--ink-4);
 }
 
 .titleMono {

@@ -576,32 +576,6 @@
   display: none;
 }
 
-/* The title row of the detail page: 证书 / api-example-com. */
-
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  height: var(--size-control-sm);
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-md);
-  color: var(--ink-3);
-  font: var(--text-ui);
-  letter-spacing: normal;
-  text-decoration: none;
-}
-
-.crumb:hover {
-  background: var(--chip);
-  color: var(--ink);
-}
-
-.crumbSep {
-  margin-right: var(--space-6);
-  color: var(--ink-4);
-  font: var(--text-ui);
-  letter-spacing: normal;
-}
-
 .project {
   color: var(--ink-2);
   font: var(--text-value-sm);

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { ComparePage, type CompareSearch } from '@/features/history/ComparePage';
 import { readText } from '@/features/history/format';
-import { ProjectCrumbs } from '@/features/history/ProjectCrumbs';
+import { projectParents } from '@/features/history/projectParents';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 
@@ -24,7 +24,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title={<ProjectCrumbs org={org} project={project} title={tr('对比环境')} />} />
+      <TopBar org={org} title={tr('对比环境')} parents={projectParents(org, project)} />
       <ComparePage
         org={org}
         project={project}

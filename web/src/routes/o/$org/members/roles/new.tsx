@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client';
 import { listRolesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireMembersItem } from '@/features/members/access';
 import { CustomRoleEditor } from '@/features/members/RoleEditor';
-import { MembersCrumbs } from '@/features/members/ui';
+import { membersParents } from '@/features/members/ui';
 import { permission } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
@@ -26,13 +26,8 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={
-          <MembersCrumbs
-            org={org}
-            tab={{ label: tr('身份'), to: '/o/$org/members/roles' }}
-            title={tr('新建身份')}
-          />
-        }
+        title={tr('新建身份')}
+        parents={membersParents(org, { label: tr('身份'), to: '/o/$org/members/roles' })}
       />
       <CustomRoleEditor org={org} catalog={data.catalog} />
     </>

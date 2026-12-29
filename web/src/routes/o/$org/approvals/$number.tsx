@@ -1,7 +1,6 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router';
+import { createFileRoute, notFound } from '@tanstack/react-router';
 import { getApprovalRequestOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { RequestDetail } from '@/features/approvals/RequestDetail';
-import styles from '@/features/history/shared.module.css';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 
@@ -26,17 +25,8 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={
-          <>
-            <Link to="/o/$org/approvals" params={{ org }} className={styles.crumb}>
-              {tr('审批')}
-            </Link>
-            <span className={styles.crumbSep} aria-hidden>
-              /
-            </span>
-            <span>#{number}</span>
-          </>
-        }
+        title={`#${number}`}
+        parents={[{ label: tr('审批'), link: { to: '/o/$org/approvals', params: { org } } }]}
       />
       <RequestDetail key={number} org={org} number={Number(number)} />
     </>

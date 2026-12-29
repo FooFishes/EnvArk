@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, type LinkProps, useNavigate } from '@tanstack/react-router';
+import clsx from 'clsx';
 import { Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
-import { type ReactNode, use, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { resetSessionCache } from '@/features/entry/auth';
 import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { tr } from '@/i18n';
+import { morphTitle } from '@/lib/morph';
 import { ConfirmDialog, Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
@@ -15,11 +17,21 @@ import { useOffline } from './offline';
 import { SearchDialog } from './SearchDialog';
 import { VersionNotice } from './VersionNotice';
 
+/** A page above the one on screen, named before its title. */
+export interface ParentPage {
+  label: string;
+  link: LinkProps;
+}
+
 interface TopBarProps {
   /** The organization the page belongs to; absent on the user's own pages. */
   org?: string;
   /** The page name; on the project page, a menu that switches projects. */
   title: ReactNode;
+  /** The pages above this one, from the top. */
+  parents?: ParentPage[];
+  /** Path of this page, when a list item morphs into its title. */
+  morph?: string;
 }
 
 /**
@@ -30,7 +42,7 @@ interface TopBarProps {
  * While the server cannot be reached, a notice follows the row; so does one
  * when the latest snapshot failed.
  */
-export function TopBar({ org, title }: TopBarProps) {
+export function TopBar({ org, title, parents = [], morph }: TopBarProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const offline = useOffline();
@@ -79,7 +91,7 @@ export function TopBar({ org, title }: TopBarProps) {
 
   return (
     <>
-      <header className={styles.topbar}>
+      <header className={clsx(styles.topbar, parents.length > 0 && styles.nested)}>
         {nav && (
           <button
             ref={nav.toggleRef}
@@ -101,7 +113,25 @@ export function TopBar({ org, title }: TopBarProps) {
             </span>
           </>
         )}
-        <h1 className={styles.title}>{title}</h1>
+        <h1 className={styles.title}>
+          {parents.map((p) => (
+            <Fragment key={p.label}>
+              <Link {...p.link} className={styles.parent}>
+                {p.label}
+              </Link>
+              <span className={styles.parentSep} aria-hidden>
+                /
+              </span>
+            </Fragment>
+          ))}
+          {typeof title === 'string' ? (
+            <span className={styles.name} {...(morph && morphTitle(morph))}>
+              {title}
+            </span>
+          ) : (
+            title
+          )}
+        </h1>
         <span className={styles.push} />
         {org && (
           <>

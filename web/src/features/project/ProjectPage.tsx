@@ -14,10 +14,9 @@ import {
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { Secret, Version } from '@/api/gen/types.gen';
 import { invalidateApprovals } from '@/features/approvals/access';
-import crumbs from '@/features/history/shared.module.css';
 import { useListState } from '@/features/lists/list';
 import { lastEnv } from '@/features/projects/lastEnv';
-import { TopBar } from '@/features/shell/TopBar';
+import { type ParentPage, TopBar } from '@/features/shell/TopBar';
 import { tr, trNode } from '@/i18n';
 import { errorMessage, fieldErrorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
@@ -177,10 +176,16 @@ function EnvPage({
     withResolver: true,
   });
 
+  const above = {
+    parents: [
+      { label: tr('密钥'), link: { to: '/o/$org/projects', params: { org } } },
+    ] satisfies ParentPage[],
+  };
+
   if (!project || !view)
     return (
       <>
-        <TopBar org={org} title={projectName} />
+        <TopBar org={org} title={projectName} {...above} />
         <div className={clsx(layout.island, styles.loading)}>
           <ListSkeleton rows={8} />
         </div>
@@ -333,23 +338,16 @@ function EnvPage({
       <TopBar
         org={org}
         title={
-          <>
-            <Link to="/o/$org/projects" params={{ org }} className={crumbs.crumb}>
-              {tr('密钥')}
-            </Link>
-            <span className={crumbs.crumbSep} aria-hidden>
-              /
-            </span>
-            <ProjectMenu
-              org={org}
-              name={project.name}
-              displayName={project.display_name}
-              canDelete={project.can.delete}
-              onDelete={() => setDialog({ type: 'deleteProject' })}
-              onEdit={project.can.update ? () => setDialog({ type: 'describeProject' }) : undefined}
-            />
-          </>
+          <ProjectMenu
+            org={org}
+            name={project.name}
+            displayName={project.display_name}
+            canDelete={project.can.delete}
+            onDelete={() => setDialog({ type: 'deleteProject' })}
+            onEdit={project.can.update ? () => setDialog({ type: 'describeProject' }) : undefined}
+          />
         }
+        {...above}
       />
       <Reveal show={submitted !== undefined}>
         <div role="status" className={styles.submitted}>

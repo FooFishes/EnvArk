@@ -121,6 +121,7 @@
   --text-page: 700 20px / 26px var(--font-sans);
   --text-dialog: 700 18px / 24px var(--font-sans);
   --text-section: 700 16px / 22px var(--font-sans);
+  --text-crumb: 500 16px / 24px var(--font-sans);
   --text-body: 400 14px / 21px var(--font-sans);
   --text-body-sm: 400 13.5px / 20px var(--font-sans);
   --text-ui: 500 13px / 19px var(--font-sans);

@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { getTrustRuleOptions } from '@/api/gen/@tanstack/react-query.gen';
 import { requireMembersItem } from '@/features/members/access';
 import { TrustRuleDetail } from '@/features/members/machines/MachineDetail';
-import { MembersCrumbs } from '@/features/members/ui';
+import { membersParents } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 import { morphPath } from '@/lib/morph';
@@ -24,14 +24,9 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={
-          <MembersCrumbs
-            org={org}
-            tab={{ label: tr('机器身份'), to: '/o/$org/members/machines' }}
-            title={data?.trust_rule.name ?? ''}
-            morph={morphPath(org, 'members', 'machines', 'trust-rules', rule)}
-          />
-        }
+        title={data?.trust_rule.name ?? ''}
+        morph={morphPath(org, 'members', 'machines', 'trust-rules', rule)}
+        parents={membersParents(org, { label: tr('机器身份'), to: '/o/$org/members/machines' })}
       />
       <TrustRuleDetail key={rule} org={org} id={rule} />
     </>

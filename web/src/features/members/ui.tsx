@@ -5,9 +5,9 @@ import { format } from 'date-fns';
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import type { ParentPage } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 import { useGlide } from '@/lib/glide';
-import { morphTitle } from '@/lib/morph';
 import { Button, defaultEnvColor, EnvChip, layout, Tag } from '@/ui';
 import { type MemberTab, memberTabs, useMembersAccess } from './access';
 import { actionLabels } from './labels';
@@ -118,37 +118,14 @@ export function MembersFrame({
   );
 }
 
-/** The title row after the organization: 成员与权限 / 用户 / bob. */
-export function MembersCrumbs({
-  org,
-  tab,
-  title,
-  morph,
-}: {
-  org: string;
-  tab: { label: string; to: (typeof memberTabs)[number]['to'] };
-  title: ReactNode;
-  /** Path of this page, when a list item morphs into its title. */
-  morph?: string;
-}) {
-  return (
-    <>
-      <Link to="/o/$org/members" params={{ org }} className={styles.crumb}>
-        {tr('成员与权限')}
-      </Link>
-      <span className={styles.crumbSep} aria-hidden>
-        /
-      </span>
-      <Link to={tab.to} params={{ org }} className={styles.crumb}>
-        {tab.label}
-      </Link>
-      <span className={styles.crumbSep} aria-hidden>
-        /
-      </span>
-      {morph ? <span {...morphTitle(morph)}>{title}</span> : title}
-    </>
-  );
-}
+/** The pages above one of the members' pages: 成员与权限 / 用户. */
+export const membersParents = (
+  org: string,
+  tab: { label: string; to: (typeof memberTabs)[number]['to'] },
+): ParentPage[] => [
+  { label: tr('成员与权限'), link: { to: '/o/$org/members', params: { org } } },
+  { label: tab.label, link: { to: tab.to, params: { org } } },
+];
 
 export function Avatar({ name, large, muted }: { name: string; large?: boolean; muted?: boolean }) {
   return (

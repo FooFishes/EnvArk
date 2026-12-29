@@ -4,7 +4,7 @@ import { getRoleOptions, listRolesOptions } from '@/api/gen/@tanstack/react-quer
 import { requireMembersItem } from '@/features/members/access';
 import { builtinRoleNames, isBuiltinId } from '@/features/members/labels';
 import { BuiltinRoleView, CustomRoleEditor } from '@/features/members/RoleEditor';
-import { MembersCrumbs } from '@/features/members/ui';
+import { membersParents } from '@/features/members/ui';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 import { morphPath } from '@/lib/morph';
@@ -36,14 +36,9 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={
-          <MembersCrumbs
-            org={org}
-            tab={{ label: tr('身份'), to: '/o/$org/members/roles' }}
-            title={title}
-            morph={morphPath(org, 'members', 'roles', role)}
-          />
-        }
+        title={title}
+        morph={morphPath(org, 'members', 'roles', role)}
+        parents={membersParents(org, { label: tr('身份'), to: '/o/$org/members/roles' })}
       />
       {builtin ? (
         <BuiltinRoleView role={builtin} catalog={roles.catalog} />

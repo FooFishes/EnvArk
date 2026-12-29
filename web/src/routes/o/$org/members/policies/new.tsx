@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { ApiError } from '@/api/client';
 import { requireMembersItem } from '@/features/members/access';
 import { PolicyForm, type PolicyFormInitial } from '@/features/members/PolicyForm';
-import { MembersCrumbs } from '@/features/members/ui';
+import { membersParents } from '@/features/members/ui';
 import { permission } from '@/features/session/session';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
@@ -32,13 +32,8 @@ function Page() {
     <>
       <TopBar
         org={org}
-        title={
-          <MembersCrumbs
-            org={org}
-            tab={{ label: tr('路径策略'), to: '/o/$org/members/policies' }}
-            title={tr('新建路径策略')}
-          />
-        }
+        title={tr('新建路径策略')}
+        parents={membersParents(org, { label: tr('路径策略'), to: '/o/$org/members/policies' })}
       />
       <PolicyForm org={org} initial={search} />
     </>

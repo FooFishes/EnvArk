@@ -45,28 +45,6 @@
   color: var(--ink-3);
 }
 
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  height: var(--size-control-sm);
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-md);
-  color: var(--ink-3);
-  font: var(--text-ui);
-  letter-spacing: normal;
-}
-
-.crumb:hover {
-  background: var(--chip);
-  color: var(--ink);
-}
-
-.crumbSep {
-  margin-right: var(--space-6);
-  color: var(--ink-4);
-  font: var(--text-ui);
-}
-
 .key {
   font: var(--text-key);
 }

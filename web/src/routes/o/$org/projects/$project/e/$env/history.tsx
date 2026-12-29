@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { readText } from '@/features/history/format';
 import { HistoryPage, type HistorySearch } from '@/features/history/HistoryPage';
-import { ProjectCrumbs } from '@/features/history/ProjectCrumbs';
+import { projectParents } from '@/features/history/projectParents';
 import { TopBar } from '@/features/shell/TopBar';
 import { tr } from '@/i18n';
 
@@ -19,7 +19,7 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <>
-      <TopBar org={org} title={<ProjectCrumbs org={org} project={project} title={tr('环境历史')} />} />
+      <TopBar org={org} title={tr('环境历史')} parents={projectParents(org, project)} />
       <HistoryPage
         org={org}
         project={project}
