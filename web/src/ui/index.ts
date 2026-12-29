@@ -32,6 +32,7 @@ export {
   MenuLabel,
   MenuList,
   MenuSeparator,
+  MenuSub,
   menuStyles,
 } from './Menu';
 export { NativeSelect } from './NativeSelect';

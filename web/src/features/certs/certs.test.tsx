@@ -29,18 +29,22 @@ describe('certificate list', () => {
       .map((c) => c.textContent);
     expect(names[0]).toBe('legacy-admin');
     expect(names.at(-1)).toBe('apns-auth-key');
-    expect(screen.getByRole('button', { name: '全部（8）' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '即将到期（2）' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '已过期（1）' })).toBeTruthy();
     const api = within(table).getByRole('link', { name: 'api-example-com' }).closest('tr') as HTMLElement;
     expect(within(api).getByText('即将到期')).toBeTruthy();
     expect(within(api).getByText('7 天后到期')).toBeTruthy();
     const key = within(table).getByRole('link', { name: 'apns-auth-key' }).closest('tr') as HTMLElement;
     expect(within(key).getByText('无到期时间')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: '即将到期（2）' }));
+    await user.click(screen.getByRole('button', { name: '筛选' }));
+    expect(await screen.findByRole('menuitem', { name: '全部（8）' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '已过期（1）' })).toBeTruthy();
+    await user.click(screen.getByRole('menuitem', { name: '即将到期（2）' }));
     await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(2));
     expect(router.state.location.search).toEqual({ filter: 'expiring' });
+    // The filter in use shows under the row, and goes with a click.
+    await user.click(screen.getByRole('button', { name: '去掉筛选：即将到期' }));
+    await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(8));
+    expect(screen.queryByRole('button', { name: /^去掉筛选/ })).toBeNull();
 
     await user.type(screen.getByLabelText('筛选证书'), 'wechat');
     await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(1));
@@ -56,10 +60,13 @@ describe('certificate list', () => {
     const api = within(table).getByRole('link', { name: 'api-example-com' }).closest('tr') as HTMLElement;
     expect(within(api).getByText('payment-api')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: /^项目：全部项目/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: '全选' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'web-app' }));
-    expect(screen.getByRole('button', { name: /^项目：已选 \d+ 项$/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '筛选' }));
+    // By keyboard: without a layout, the submenu waits for a pointer that never arrives.
+    (await screen.findByRole('menuitem', { name: /^项目\s*全部项目/ })).focus();
+    await user.keyboard('{ArrowRight}');
+    (await screen.findByRole('menuitemcheckbox', { name: 'web-app' })).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(/^\d+ 个项目$/)).toBeTruthy();
     await waitFor(() => expect(within(table).queryByRole('link', { name: 'shop-example-com' })).toBeNull());
   });
 
@@ -269,7 +276,9 @@ describe('certificate detail', () => {
     expect(within(confirm).getByText('将同时删除 3 个版本与保存的私钥，删除后不可恢复。')).toBeTruthy();
     await user.click(within(confirm).getByRole('button', { name: '删除证书' }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${ORG}/certs`));
-    expect(await screen.findByRole('button', { name: '全部（7）' })).toBeTruthy();
+    const table = await screen.findByRole('table');
+    await waitFor(() => expect(within(table).queryByRole('link', { name: 'api-example-com' })).toBeNull());
+    expect(within(table).getAllByRole('rowheader')).toHaveLength(7);
   });
 });
 

@@ -1,17 +1,33 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, FileBadge } from 'lucide-react';
-import { type MouseEvent, useId, useState } from 'react';
+import { ArrowDown, ArrowUp, FileBadge, ListFilter, X } from 'lucide-react';
+import { type MouseEvent, useState } from 'react';
 import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertSummary } from '@/api/gen/types.gen';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
-import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
+import {
+  ProjectChoices,
+  projectsParam,
+  type Selection,
+  selectionLabel,
+  selectionOf,
+} from '@/features/project/ProjectPicker';
 import { tr } from '@/i18n';
 import { useFlipRows } from '@/lib/flip';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, ListSkeleton, layout, SearchInput } from '@/ui';
+import {
+  Button,
+  EmptyState,
+  ListSkeleton,
+  layout,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  SearchInput,
+} from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -59,7 +75,6 @@ export function CertList({
   onSearchChange: (next: Partial<CertListSearch>) => void;
 }) {
   const navigate = useNavigate();
-  const filterId = useId();
   const projects = useCertProjects(org);
   const selection: Selection = selectionOf(search.projects);
   const names = search.projects ?? [];
@@ -107,6 +122,28 @@ export function CertList({
     void open(c.project, c.name);
   };
 
+  const statuses: { filter?: CertFilter; label: string }[] = [
+    { label: tr('全部（{count}）', { count: matched.length }) },
+    { filter: 'expiring', label: tr('即将到期（{count}）', { count: expiring.length }) },
+    { filter: 'expired', label: tr('已过期（{count}）', { count: expired.length }) },
+  ];
+  const pick = (next: Selection) => onSearchChange({ projects: projectsParam(next), page: undefined });
+  // What narrows the list now, each with a way to drop it.
+  const active: { label: string; clear: () => void }[] = [];
+  if (search.filter)
+    active.push({
+      label: search.filter === 'expiring' ? tr('即将到期') : tr('已过期'),
+      clear: () => onSearchChange({ filter: undefined, page: undefined }),
+    });
+  if (!selection.all)
+    active.push({
+      label:
+        names.length === 1
+          ? selectionLabel(projects.visible, selection)
+          : tr('{count} 个项目', { count: names.length }),
+      clear: () => pick({ all: true }),
+    });
+
   const upload = projects.upload.length > 0 && (
     <Button variant="primary" onClick={() => setUploading(true)}>
       {tr('上传证书')}
@@ -117,14 +154,58 @@ export function CertList({
     <section className={clsx(layout.island, styles.frame)} aria-label={tr('托管证书')} data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="hosted" />
-        <ProjectPicker
-          projects={projects.visible}
-          value={selection}
-          onChange={(next) =>
-            onSearchChange({ projects: next.all ? undefined : next.projects, page: undefined })
-          }
-        />
         <span className={layout.spacer} />
+        {active.length > 0 && (
+          <div className={styles.active}>
+            {active.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                className={styles.activeItem}
+                aria-label={tr('去掉筛选：{label}', { label: a.label })}
+                onClick={a.clear}
+              >
+                <span>{a.label}</span>
+                <X size={13} strokeWidth={2.2} aria-hidden />
+              </button>
+            ))}
+          </div>
+        )}
+        {(data.certificates.length > 0 || !selection.all) && (
+          <>
+            <SearchInput
+              className={styles.filter}
+              aria-label={tr('筛选证书')}
+              placeholder={tr('筛选证书')}
+              autoComplete="off"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                onSearchChange({ q: e.target.value || undefined, page: undefined });
+              }}
+            />
+            <Menu
+              align="end"
+              trigger={
+                <Button icon={<ListFilter size={15} strokeWidth={2.2} aria-hidden />}>{tr('筛选')}</Button>
+              }
+            >
+              {statuses.map((s) => (
+                <MenuItem
+                  key={s.label}
+                  current={search.filter === s.filter}
+                  onClick={() => onSearchChange({ filter: s.filter, page: undefined })}
+                >
+                  {s.label}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuSub label={tr('项目')} value={selectionLabel(projects.visible, selection)}>
+                <ProjectChoices projects={projects.visible} value={selection} onChange={pick} />
+              </MenuSub>
+            </Menu>
+          </>
+        )}
         {upload}
       </div>
       {isPending ? (
@@ -137,40 +218,6 @@ export function CertList({
         />
       ) : (
         <>
-          <div className={styles.toolbar}>
-            <label className="sr-only" htmlFor={filterId}>
-              {tr('筛选证书')}
-            </label>
-            <SearchInput
-              id={filterId}
-              className={styles.filter}
-              placeholder={tr('筛选证书')}
-              autoComplete="off"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                onSearchChange({ q: e.target.value || undefined, page: undefined });
-              }}
-            />
-            <FilterChip
-              pressed={!search.filter}
-              onClick={() => onSearchChange({ filter: undefined, page: undefined })}
-            >
-              {tr('全部（{count}）', { count: matched.length })}
-            </FilterChip>
-            <FilterChip
-              pressed={search.filter === 'expiring'}
-              onClick={() => onSearchChange({ filter: 'expiring', page: undefined })}
-            >
-              {tr('即将到期（{count}）', { count: expiring.length })}
-            </FilterChip>
-            <FilterChip
-              pressed={search.filter === 'expired'}
-              onClick={() => onSearchChange({ filter: 'expired', page: undefined })}
-            >
-              {tr('已过期（{count}）', { count: expired.length })}
-            </FilterChip>
-          </div>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>

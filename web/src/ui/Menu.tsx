@@ -156,6 +156,26 @@ export function MenuChoiceItem<T extends string>(props: ChoicesProps<T>) {
   );
 }
 
+/** One line of a menu that names a group of items and what is chosen there; the items open beside it. */
+export function MenuSub({ label, value, children }: { label: string; value: string; children: ReactNode }) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger className={styles.item}>
+        {label}
+        <span className={styles.value}>{value}</span>
+        <ChevronRight size={14} strokeWidth={2.2} className={styles.more} aria-hidden />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner sideOffset={8} alignOffset={-6} style={{ zIndex: 50 }}>
+          <BaseMenu.Popup ref={trackHighlight} className={clsx(styles.popup, styles.submenu)}>
+            {children}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
+  );
+}
+
 export function MenuSeparator() {
   return <BaseMenu.Separator className={styles.sep} />;
 }

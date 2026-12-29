@@ -111,6 +111,8 @@ export const certs = {
   发送中: 'sending',
   托管证书: 'Managed certificates',
   暂无证书: 'No certificates yet',
+  筛选: 'Filter',
+  '去掉筛选：{label}': 'Remove filter: {label}',
   筛选证书: 'Filter certificates',
   '即将到期（{count}）': 'Expiring soon ({count})',
   '已过期（{count}）': 'Expired ({count})',

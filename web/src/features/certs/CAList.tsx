@@ -75,10 +75,10 @@ function CATree({ org }: { org: string }) {
     <section className={clsx(layout.island, styles.frame)} aria-label={tr('私有 CA')} data-surface>
       <div className={styles.frameHead}>
         <CertsTabs org={org} current="ca" />
+        <span className={layout.spacer} />
         {cas.length > 0 && (
           <ListSearch inline label={tr('搜索 CA')} value={list.q} onChange={list.setQuery} />
         )}
-        <span className={layout.spacer} />
         {create}
       </div>
       {isPending ? (

@@ -23,25 +23,22 @@ export function parseProjects(value: unknown): string[] | undefined {
   return names.length ? names : undefined;
 }
 
-/**
- * A dropdown of checkboxes over the projects a list spans (KMS keys, certificates),
- * with 全选 on top. The last ticked project stays ticked.
- */
-export function ProjectPicker({
-  projects,
-  value,
-  onChange,
-}: {
+interface ProjectPickerProps {
   projects: string[];
   value: Selection;
   onChange: (next: Selection) => void;
-}) {
+}
+
+/** What is chosen, in few words: 全部项目（6）, web-app, 已选 2 项. */
+export function selectionLabel(projects: string[], value: Selection): string {
+  if (value.all) return tr('全部项目（{count}）', { count: projects.length });
+  if (value.projects.length === 1) return value.projects[0] ?? '';
+  return tr('已选 {count} 项', { count: value.projects.length });
+}
+
+/** Menu items that tick projects, with 全选 on top. The last ticked project stays ticked. */
+export function ProjectChoices({ projects, value, onChange }: ProjectPickerProps) {
   const ticked = value.all ? projects : value.projects;
-  const label = value.all
-    ? tr('全部项目（{count}）', { count: projects.length })
-    : ticked.length === 1
-      ? ticked[0]
-      : tr('已选 {count} 项', { count: ticked.length });
   const toggle = (name: string, on: boolean) => {
     const next = on ? [...ticked, name] : ticked.filter((p) => p !== name);
     if (next.length === 0) return;
@@ -49,14 +46,7 @@ export function ProjectPicker({
     onChange(ordered.length === projects.length ? { all: true } : { all: false, projects: ordered });
   };
   return (
-    <Menu
-      trigger={
-        <Button aria-label={tr('项目：{label}', { label })} className={styles.picker}>
-          <span className={styles.text}>{label}</span>
-          <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
-        </Button>
-      }
-    >
+    <>
       <MenuCheckboxItem checked={value.all} onCheckedChange={(on) => on && onChange({ all: true })}>
         {tr('全选')}
       </MenuCheckboxItem>
@@ -66,6 +56,23 @@ export function ProjectPicker({
           {p}
         </MenuCheckboxItem>
       ))}
+    </>
+  );
+}
+
+/** A dropdown of the projects a list spans, such as the KMS keys. */
+export function ProjectPicker(props: ProjectPickerProps) {
+  const label = selectionLabel(props.projects, props.value);
+  return (
+    <Menu
+      trigger={
+        <Button aria-label={tr('项目：{label}', { label })} className={styles.picker}>
+          <span className={styles.text}>{label}</span>
+          <ChevronDown size={14} strokeWidth={2.2} aria-hidden />
+        </Button>
+      }
+    >
+      <ProjectChoices {...props} />
     </Menu>
   );
 }

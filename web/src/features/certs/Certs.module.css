@@ -64,16 +64,59 @@
   visibility: visible;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding-top: var(--space-4);
-}
-
 .filter {
   width: var(--size-search);
+}
+
+/* One row: the search gives way first when filters are in use beside it. */
+@media (width >= 768px) {
+  .frameHead {
+    flex-wrap: nowrap;
+  }
+
+  .frameHead > * {
+    flex-shrink: 0;
+  }
+
+  .frameHead > .filter {
+    flex-shrink: 1;
+    min-width: 140px;
+  }
+}
+
+/* The filters in use, before the search, so that nothing else moves when one is added. */
+.active {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.activeItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--size-control-sm);
+  padding: 0 var(--space-8) 0 var(--space-10);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--ink);
+  font: var(--text-caption);
+}
+
+.activeItem > span {
+  overflow: hidden;
+  max-width: 140px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activeItem > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.activeItem:hover > svg {
+  color: var(--ink);
 }
 
 .scroll {
