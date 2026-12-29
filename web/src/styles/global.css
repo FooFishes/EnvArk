@@ -357,6 +357,8 @@ html:active-view-transition-type(pop)::view-transition-new(page-title) {
  * page moves under it. The two renderings swap quickly so the text stays sharp.
  */
 ::view-transition-group(morph) {
+  /* Over the panel: from the top bar it would start out under it, and be hidden on the way back. */
+  z-index: 1;
   animation-duration: var(--duration-page);
   animation-timing-function: var(--ease-page);
 }
