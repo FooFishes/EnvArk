@@ -20,6 +20,7 @@ import { type ParentPage, TopBar } from '@/features/shell/TopBar';
 import { tr, trNode } from '@/i18n';
 import { errorMessage, fieldErrorMessage, messageFor } from '@/lib/errors';
 import { keyPath } from '@/lib/format';
+import { morphPath } from '@/lib/morph';
 import {
   Button,
   ChangeBar,
@@ -180,6 +181,7 @@ function EnvPage({
     parents: [
       { label: tr('密钥'), link: { to: '/o/$org/projects', params: { org } } },
     ] satisfies ParentPage[],
+    page: morphPath(org, 'projects', projectName),
   };
 
   if (!project || !view)

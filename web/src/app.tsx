@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { queryClient } from './api/query';
 import { markViewTransitionUpdates } from './lib/motion';
 import { arrive, leave, pageTransitionTypes, stay } from './lib/pageTransition';
+import { followTrail } from './lib/trail';
 import { routeTree } from './routeTree.gen';
 import { ToastProvider } from './ui';
 
@@ -28,6 +29,7 @@ const router = createRouter({
   scrollRestoration: true,
 });
 
+followTrail(router.history);
 router.subscribe('onBeforeNavigate', leave);
 router.subscribe('onRendered', arrive);
 // A navigation that ends on the page it began on draws nothing new.

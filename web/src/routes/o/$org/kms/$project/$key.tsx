@@ -23,6 +23,7 @@ function Page() {
           {
             label: project,
             link: { to: '/o/$org/kms', params: { org }, search: { projects: [project] } },
+            view: true,
           },
         ]}
       />

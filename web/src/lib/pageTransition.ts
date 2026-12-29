@@ -137,9 +137,12 @@ function relation(from: string, to: string): string[] | null {
   if (from.startsWith(`${to}/`)) return ['page', 'pop'];
   if (section(from) !== section(to)) return null;
 
+  // The back button leads out, whatever the addresses say.
+  const pressed = recentPressTarget(2000);
+  if (pressed?.closest('[data-back]')) return ['page', 'pop'];
+
   // Within one section: a link or row inside the page leads further in, as
   // 对比环境 or 环境历史 do; otherwise the deeper path decides.
-  const pressed = recentPressTarget(2000);
   if (pressed?.closest('[data-page-content]')) return ['page', 'push'];
   const depth = to.split('/').length - from.split('/').length;
   if (depth > 0) return ['page', 'push'];

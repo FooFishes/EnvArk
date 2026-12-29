@@ -486,8 +486,9 @@
 }
 
 /* The top bar's menu button and the scrim exist only while the menu is folded away. */
-.menuButton {
-  display: none;
+.menuButton,
+.back {
+  display: inline-grid;
   flex: none;
   place-items: center;
   width: 30px;
@@ -500,7 +501,12 @@
   cursor: pointer;
 }
 
-.menuButton:hover {
+.menuButton {
+  display: none;
+}
+
+.menuButton:hover,
+.back:hover {
   background: var(--island-edge);
   color: var(--ink);
 }

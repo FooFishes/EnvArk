@@ -26,6 +26,7 @@ function Page() {
           {
             label: project,
             link: { to: '/o/$org/certs', params: { org }, search: { projects: [project] } },
+            view: true,
           },
         ]}
       />

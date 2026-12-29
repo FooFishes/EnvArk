@@ -7,6 +7,7 @@ export const shell = {
   '，{count} 条待审批': ', {count} pending approval',
   收起菜单: 'Close menu',
   菜单: 'Menu',
+  返回: 'Back',
   返回首页: 'Go to home page',
   资源不存在: 'Not found',
   '链接有误，或对象已被删除': 'The link may be wrong, or what it points to has been deleted',

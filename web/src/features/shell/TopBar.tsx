@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, type LinkProps, useNavigate } from '@tanstack/react-router';
+import { Link, type LinkProps, useNavigate, useRouter } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
-import { Fragment, type ReactNode, use, useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Menu as MenuIcon, Search, WifiOff } from 'lucide-react';
+import { Fragment, type MouseEvent, type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { getMeOptions, logoutMutation } from '@/api/gen/@tanstack/react-query.gen';
 import { resetSessionCache } from '@/features/entry/auth';
 import { InboxBell } from '@/features/inbox/InboxBell';
 import { BackupFailureNotice } from '@/features/instance/backup/BackupFailureNotice';
 import { tr } from '@/i18n';
 import { morphTitle } from '@/lib/morph';
+import { stepsOut } from '@/lib/trail';
 import { ConfirmDialog, Menu, MenuHeader, MenuItem, MenuSeparator, Reveal } from '@/ui';
 import { NavContext } from './AppShell';
 import styles from './AppShell.module.css';
@@ -21,6 +22,8 @@ import { VersionNotice } from './VersionNotice';
 export interface ParentPage {
   label: string;
   link: LinkProps;
+  /** Another view of the page before it, such as the list of one project; back does not lead here. */
+  view?: boolean;
 }
 
 interface TopBarProps {
@@ -28,10 +31,12 @@ interface TopBarProps {
   org?: string;
   /** The page name; on the project page, a menu that switches projects. */
   title: ReactNode;
-  /** The pages above this one, from the top. */
+  /** The pages above this one, from the top; with them comes a button that leads back. */
   parents?: ParentPage[];
   /** Path of this page, when a list item morphs into its title. */
   morph?: string;
+  /** Path of this page, when it has further pages of its own that back should skip. */
+  page?: string;
 }
 
 /**
@@ -42,7 +47,7 @@ interface TopBarProps {
  * While the server cannot be reached, a notice follows the row; so does one
  * when the latest snapshot failed.
  */
-export function TopBar({ org, title, parents = [], morph }: TopBarProps) {
+export function TopBar({ org, title, parents = [], morph, page }: TopBarProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const offline = useOffline();
@@ -105,6 +110,7 @@ export function TopBar({ org, title, parents = [], morph }: TopBarProps) {
             <MenuIcon size={18} strokeWidth={2} aria-hidden />
           </button>
         )}
+        {parents.length > 0 && <BackButton parents={parents} page={page} />}
         {orgName && (
           <>
             <span className={styles.crumb}>{orgName}</span>
@@ -181,5 +187,26 @@ export function TopBar({ org, title, parents = [], morph }: TopBarProps) {
       </Reveal>
       {noticeOrg && <BackupFailureNotice org={noticeOrg} />}
     </>
+  );
+}
+
+/**
+ * Back to where the user came from, as they left it; to the page above when
+ * they came straight here.
+ */
+function BackButton({ parents, page }: { parents: ParentPage[]; page?: string }) {
+  const { history } = useRouter();
+  const above = parents.findLast((p) => !p.view) ?? parents[0];
+  const back = (e: MouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const steps = stepsOut(history, page ?? history.location.pathname);
+    if (steps === null) return;
+    e.preventDefault();
+    history.go(-steps);
+  };
+  return (
+    <Link {...above?.link} className={styles.back} aria-label={tr('返回')} onClick={back} data-back>
+      <ArrowLeft size={18} strokeWidth={2} aria-hidden />
+    </Link>
   );
 }

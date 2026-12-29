@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach } from 'vitest';
+import { followTrail } from '@/lib/trail';
 import { routeTree } from '@/routeTree.gen';
 import { ToastProvider } from '@/ui';
 
@@ -27,6 +28,7 @@ export function renderApp(path: string, user: 'alice' | 'bob' | 'carol' | 'dave'
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
+  followTrail(router.history);
   const view = render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
