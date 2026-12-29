@@ -63,6 +63,31 @@ describe('certificate list', () => {
     await waitFor(() => expect(within(table).queryByRole('link', { name: 'shop-example-com' })).toBeNull());
   });
 
+  it('sorts by the head of a column, and turns around on the second click', async () => {
+    const { user, router } = renderApp(`/o/${ORG}/certs`);
+    const table = await screen.findByRole('table');
+    const names = () =>
+      within(table)
+        .getAllByRole('rowheader')
+        .map((c) => c.textContent);
+    const head = (name: string) => within(table).getByRole('columnheader', { name });
+    expect(head('到期时间').getAttribute('aria-sort')).toBe('ascending');
+
+    await user.click(within(table).getByRole('button', { name: '名称' }));
+    await waitFor(() => expect(head('名称').getAttribute('aria-sort')).toBe('ascending'));
+    expect(head('到期时间').getAttribute('aria-sort')).toBeNull();
+    expect(names()[0]).toBe('api-example-com');
+    await user.click(within(table).getByRole('button', { name: '名称' }));
+    await waitFor(() => expect(names()[0]).toBe('www-example-com'));
+    expect(router.state.location.search).toEqual({ sort: 'name', desc: true });
+
+    // Latest expiry first; the key without expiry still goes last.
+    await user.click(within(table).getByRole('button', { name: '到期时间' }));
+    await user.click(within(table).getByRole('button', { name: '到期时间' }));
+    await waitFor(() => expect(names()[0]).toBe('mtls-gateway'));
+    expect(names().at(-1)).toBe('apns-auth-key');
+  });
+
   it('opens one project from a link', async () => {
     renderApp(`/o/${ORG}/certs?projects=web-app`);
     const table = await screen.findByRole('table');

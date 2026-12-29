@@ -84,6 +84,46 @@
   font: var(--text-ui);
 }
 
+/* The whole head of the column can be clicked. */
+.sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  height: var(--size-row-head);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.sort > svg {
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.sort:is(:hover, :focus-visible) > svg {
+  opacity: 0.45;
+}
+
+.sort:hover,
+[aria-sort] > .sort {
+  color: var(--ink);
+}
+
+[aria-sort] > .sort > svg {
+  opacity: 1;
+}
+
+/* Inside the cell, which cuts off what goes beyond it. */
+.sort:focus-visible {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
 .table tbody th {
   font-weight: 400;
 }

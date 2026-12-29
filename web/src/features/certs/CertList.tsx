@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
-import { FileBadge } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileBadge } from 'lucide-react';
 import { type MouseEvent, useId, useState } from 'react';
 import { listCertificatesOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertSummary } from '@/api/gen/types.gen';
@@ -10,7 +10,7 @@ import { ProjectPicker, type Selection, selectionOf } from '@/features/project/P
 import { tr } from '@/i18n';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
-import { Button, EmptyState, FilterChip, ListSkeleton, layout, NativeSelect, SearchInput } from '@/ui';
+import { Button, EmptyState, FilterChip, ListSkeleton, layout, SearchInput } from '@/ui';
 import { useCertProjects } from './access';
 import styles from './Certs.module.css';
 import { CertsTabs } from './CertsTabs';
@@ -19,31 +19,31 @@ import { categoryLabels } from './labels';
 import { UploadDialog } from './UploadDialog';
 
 export type CertFilter = 'expiring' | 'expired';
-export type CertSort = 'expiry' | 'name' | 'updated';
+export type CertSort = 'expiry' | 'name' | 'project' | 'category';
 
 export interface CertListSearch {
   /** Projects to list; absent lists every project. */
   projects?: string[];
   q?: string;
   filter?: CertFilter;
+  /** The column the list is sorted by; absent means 到期时间. */
   sort?: CertSort;
+  /** From the last to the first. */
+  desc?: boolean;
   page?: number;
 }
 
-const sorts: { key: CertSort; label: string }[] = [
-  { key: 'expiry', label: tr('按到期时间从近到远') },
-  { key: 'name', label: tr('按名称') },
-  { key: 'updated', label: tr('按最近更新') },
-];
-
-/** Certificates without expiry go last when sorted by expiry. */
-function compare(sort: CertSort) {
+/** Certificates without expiry go last, whichever way the list is sorted by expiry. */
+function compare(sort: CertSort, desc: boolean) {
+  const way = desc ? -1 : 1;
+  const byName = (a: CertSummary, b: CertSummary) => a.name.localeCompare(b.name);
   return (a: CertSummary, b: CertSummary) => {
-    if (sort === 'name') return a.name.localeCompare(b.name);
-    if (sort === 'updated') return b.updated_at.localeCompare(a.updated_at);
-    const x = a.not_after ? Date.parse(a.not_after) : Number.POSITIVE_INFINITY;
-    const y = b.not_after ? Date.parse(b.not_after) : Number.POSITIVE_INFINITY;
-    return x === y ? a.name.localeCompare(b.name) : x - y;
+    if (sort === 'name') return way * byName(a, b);
+    if (sort === 'project') return way * a.project.localeCompare(b.project) || byName(a, b);
+    if (sort === 'category')
+      return way * categoryLabels[a.category].localeCompare(categoryLabels[b.category]) || byName(a, b);
+    if (!a.not_after || !b.not_after) return Number(!a.not_after) - Number(!b.not_after) || byName(a, b);
+    return way * (Date.parse(a.not_after) - Date.parse(b.not_after)) || byName(a, b);
   };
 }
 
@@ -59,7 +59,6 @@ export function CertList({
 }) {
   const navigate = useNavigate();
   const filterId = useId();
-  const sortId = useId();
   const projects = useCertProjects(org);
   const selection: Selection = selectionOf(search.projects);
   const names = search.projects ?? [];
@@ -72,6 +71,22 @@ export function CertList({
   const [text, setText] = useState(search.q ?? '');
   const [uploading, setUploading] = useState(false);
   const sort = search.sort ?? 'expiry';
+  const desc = search.desc ?? false;
+  const column = (key: CertSort, label: string, width: string | undefined) => (
+    <SortHeader
+      label={label}
+      className={width}
+      sorted={key !== sort ? undefined : desc ? 'descending' : 'ascending'}
+      onSort={() =>
+        onSearchChange({
+          sort: key === 'expiry' ? undefined : key,
+          // The column already sorted by turns around.
+          desc: (key === sort && !desc) || undefined,
+          page: undefined,
+        })
+      }
+    />
+  );
 
   const matched = data.certificates.filter((c) =>
     matchesFilter(text, c.name, c.subject, categoryLabels[c.category]),
@@ -80,7 +95,7 @@ export function CertList({
   const expired = matched.filter((c) => c.status === 'expired');
   const shown = (search.filter === 'expiring' ? expiring : search.filter === 'expired' ? expired : matched)
     .slice()
-    .sort(compare(sort));
+    .sort(compare(sort, desc));
   const { rows, pages, current } = paginate(shown, search.page ?? 1);
 
   const open = (project: string, cert: string) =>
@@ -153,49 +168,18 @@ export function CertList({
             >
               {tr('已过期（{count}）', { count: expired.length })}
             </FilterChip>
-            <span className={layout.spacer} />
-            <label className="sr-only" htmlFor={sortId}>
-              {tr('排序')}
-            </label>
-            <NativeSelect
-              id={sortId}
-              fit="md"
-              value={sort}
-              onChange={(e) =>
-                onSearchChange({
-                  sort: e.target.value === 'expiry' ? undefined : (e.target.value as CertSort),
-                  page: undefined,
-                })
-              }
-            >
-              {sorts.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-            </NativeSelect>
           </div>
           <div className={styles.scroll}>
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
-                  {many && (
-                    <th scope="col" className={styles.w14}>
-                      {tr('项目')}
-                    </th>
-                  )}
-                  <th scope="col" className={styles.w24}>
-                    {tr('名称')}
-                  </th>
-                  <th scope="col" className={styles.w14}>
-                    {tr('证书类别')}
-                  </th>
+                  {many && column('project', tr('项目'), styles.w14)}
+                  {column('name', tr('名称'), styles.w24)}
+                  {column('category', tr('证书类别'), styles.w14)}
                   <th scope="col" className={styles.w30}>
                     {tr('主题')}
                   </th>
-                  <th scope="col" className={styles.w14}>
-                    {tr('到期时间')}
-                  </th>
+                  {column('expiry', tr('到期时间'), styles.w14)}
                   <th scope="col" className={styles.w22}>
                     {tr('到期标记')}
                   </th>
@@ -251,6 +235,29 @@ export function CertList({
         />
       )}
     </section>
+  );
+}
+
+/** A column's name that sorts the list by it; an arrow says which way it is sorted now. */
+function SortHeader({
+  label,
+  className,
+  sorted,
+  onSort,
+}: {
+  label: string;
+  className?: string;
+  sorted?: 'ascending' | 'descending';
+  onSort: () => void;
+}) {
+  const Arrow = sorted === 'descending' ? ArrowDown : ArrowUp;
+  return (
+    <th scope="col" className={className} aria-sort={sorted}>
+      <button type="button" className={styles.sort} onClick={onSort}>
+        {label}
+        <Arrow size={13} strokeWidth={2.2} aria-hidden />
+      </button>
+    </th>
   );
 }
 
