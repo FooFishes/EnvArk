@@ -80,6 +80,10 @@
   overflow-x: auto;
 }
 
+.table thead th {
+  font: var(--text-ui);
+}
+
 .table tbody th {
   font-weight: 400;
 }
