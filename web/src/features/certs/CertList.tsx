@@ -175,13 +175,10 @@ export function CertList({
             <table className={clsx(layout.table, styles.table)}>
               <thead>
                 <tr>
-                  {many && column('project', tr('项目'), styles.w14)}
-                  {column('name', tr('名称'), styles.w24)}
-                  {column('category', tr('证书类别'), styles.w14)}
-                  <th scope="col" className={styles.w30}>
-                    {tr('主题')}
-                  </th>
-                  {column('expiry', tr('到期时间'), styles.w14)}
+                  {many && column('project', tr('项目'), styles.w16)}
+                  {column('name', tr('名称'), styles.w30)}
+                  {column('category', tr('证书类别'), styles.w16)}
+                  {column('expiry', tr('到期时间'), styles.w16)}
                   <th scope="col" className={styles.w22}>
                     {tr('到期标记')}
                   </th>
@@ -207,9 +204,6 @@ export function CertList({
                       </Link>
                     </th>
                     <td>{categoryLabels[c.category]}</td>
-                    <td className={clsx(styles.ellipsis, !c.subject && styles.none)} title={c.subject}>
-                      {c.subject || EMPTY}
-                    </td>
                     <td className={c.not_after ? undefined : styles.none}>
                       {c.not_after ? shortDate(c.not_after) : EMPTY}
                     </td>
@@ -220,7 +214,7 @@ export function CertList({
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={many ? 6 : 5} className={styles.none}>
+                    <td colSpan={many ? 5 : 4} className={styles.none}>
                       {tr('没有匹配的证书')}
                     </td>
                   </tr>
