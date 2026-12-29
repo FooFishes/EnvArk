@@ -168,7 +168,6 @@ export const certs = {
     'Use only lowercase letters, digits and hyphens (-), up to 63 characters',
   '文件超过 1 MiB': 'The file is over 1 MiB',
   已加密: 'Encrypted',
-  更换文件: 'Replace file',
   'PEM、DER、PKCS#12、JKS、.p8 或证书链文件，不超过 1 MiB':
     'PEM, DER, PKCS#12, JKS, .p8 or a certificate chain, up to 1 MiB',
   文件密码: 'File password',
@@ -176,7 +175,6 @@ export const certs = {
     'Needed for PKCS#12, JKS and encrypted private keys; leave blank otherwise',
   私钥文件: 'Private key file',
   '证书文件不含私钥时，可以另选私钥文件': 'If the certificate file has no private key, choose its file here',
-  选择私钥文件: 'Choose private key file',
   私钥密码: 'Private key password',
   私钥单独加密时需要: 'Needed when the private key is encrypted separately',
   没有证书: 'No certificate',

@@ -19,6 +19,7 @@ export {
   envColors,
 } from './EnvChip';
 export { Field, fieldStyles, Input, SearchInput, Textarea } from './Field';
+export { useFileDrop } from './fileDrop';
 export { ListSkeleton, LoadingLine } from './Loading';
 export { default as layout } from './layout.module.css';
 export { Mark, Wordmark } from './Mark';

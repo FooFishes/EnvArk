@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { inspectCertificateMutation } from '@/api/gen/@tanstack/react-query.gen';
 import type { CertDetails, CertInspection, CertUploadBody } from '@/api/gen/types.gen';
 import { useDebounced } from '@/features/members/ui';
 import { tr } from '@/i18n';
 import { bytes, EMPTY } from '@/lib/format';
-import { Button, Field, Input, Tag } from '@/ui';
+import { Button, DropZone, Field, Input, Tag } from '@/ui';
 import { shortDate } from './CertList';
 import styles from './Certs.module.css';
 import { certFieldError, certFormError } from './errors';
@@ -86,8 +86,7 @@ export function useUpload(org: string, project: string) {
     });
   }, [org, project, file, keyFile, settledPassword, settledKeyPassword, mutate, reset]);
 
-  const pick = async (which: 'file' | 'key_file', f: File | undefined) => {
-    if (!f) return;
+  const pick = async (which: 'file' | 'key_file', f: File) => {
     if (f.size > MAX_FILE) {
       setTooLarge(which);
       return;
@@ -150,8 +149,6 @@ function hasCode(err: unknown, codes: string[]): boolean {
 
 /** The file row, the file password and, when needed, a separate key file and its password. */
 export function UploadFields({ upload: u, submitError }: { upload: Upload; submitError?: unknown }) {
-  const fileInput = useRef<HTMLInputElement>(null);
-  const keyInput = useRef<HTMLInputElement>(null);
   const fileId = useId();
   const errors = uploadErrors(u, submitError);
   const encrypted = Boolean(u.password) || hasCode(u.error, passwordCodes);
@@ -165,36 +162,25 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
         <label className={styles.label} htmlFor={fileId}>
           {tr('文件')}
         </label>
-        <input
-          ref={fileInput}
+        <DropZone
           id={fileId}
-          type="file"
           accept={ACCEPT}
-          className="sr-only"
-          aria-describedby={errors.file ? `${fileId}-error` : undefined}
-          onChange={(e) => void u.pick('file', e.target.files?.[0])}
+          describedBy={errors.file ? `${fileId}-error` : undefined}
+          hint={tr('PEM、DER、PKCS#12、JKS、.p8 或证书链文件，不超过 1 MiB')}
+          slim={u.file !== null}
+          file={
+            u.file && {
+              name: u.file.name,
+              note: (
+                <>
+                  <span>{bytes(u.file.size)}</span>
+                  {encrypted && <Tag variant="outline">{tr('已加密')}</Tag>}
+                </>
+              ),
+            }
+          }
+          onFile={(f) => void u.pick('file', f)}
         />
-        {u.file ? (
-          <div className={styles.fileRow}>
-            <span className={styles.fileName}>{u.file.name}</span>
-            <span className={styles.caption}>{bytes(u.file.size)}</span>
-            {encrypted && <Tag variant="outline">{tr('已加密')}</Tag>}
-            <span style={{ flex: 1 }} />
-            <Button size="sm" onClick={() => fileInput.current?.click()}>
-              {tr('更换文件')}
-            </Button>
-          </div>
-        ) : (
-          <div className={styles.fileRow}>
-            <span className={styles.caption}>
-              {tr('PEM、DER、PKCS#12、JKS、.p8 或证书链文件，不超过 1 MiB')}
-            </span>
-            <span style={{ flex: 1 }} />
-            <Button size="sm" variant="secondary" onClick={() => fileInput.current?.click()}>
-              {tr('选择文件')}
-            </Button>
-          </div>
-        )}
         {errors.file && (
           <p id={`${fileId}-error`} className={styles.error}>
             {errors.file}
@@ -224,33 +210,21 @@ export function UploadFields({ upload: u, submitError }: { upload: Upload; submi
       {(canAddKey || u.keyFile || errors.keyFile) && (
         <div className={styles.section}>
           <span className={styles.label}>{tr('私钥文件')}</span>
-          <input
-            ref={keyInput}
-            type="file"
+          <DropZone
+            slim
+            label={tr('私钥文件')}
             accept=".pem,.key,.der,.p8"
-            className="sr-only"
-            aria-label={tr('私钥文件')}
-            onChange={(e) => void u.pick('key_file', e.target.files?.[0])}
+            hint={tr('证书文件不含私钥时，可以另选私钥文件')}
+            file={u.keyFile && { name: u.keyFile.name, note: bytes(u.keyFile.size) }}
+            actions={
+              u.keyFile && (
+                <Button size="sm" onClick={u.clearKeyFile}>
+                  {tr('移除')}
+                </Button>
+              )
+            }
+            onFile={(f) => void u.pick('key_file', f)}
           />
-          <div className={styles.fileRow}>
-            {u.keyFile ? (
-              <>
-                <span className={styles.fileName}>{u.keyFile.name}</span>
-                <span className={styles.caption}>{bytes(u.keyFile.size)}</span>
-              </>
-            ) : (
-              <span className={styles.caption}>{tr('证书文件不含私钥时，可以另选私钥文件')}</span>
-            )}
-            <span style={{ flex: 1 }} />
-            {u.keyFile && (
-              <Button size="sm" onClick={u.clearKeyFile}>
-                {tr('移除')}
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={() => keyInput.current?.click()}>
-              {u.keyFile ? tr('更换文件') : tr('选择私钥文件')}
-            </Button>
-          </div>
           {errors.keyFile && <p className={styles.error}>{errors.keyFile}</p>}
         </div>
       )}

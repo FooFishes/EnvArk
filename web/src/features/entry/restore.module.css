@@ -8,6 +8,23 @@
   padding: var(--space-14) var(--space-16);
   border-radius: var(--radius-lg);
   background: var(--fill);
+  outline: 1.5px dashed transparent;
+  outline-offset: -1.5px;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    outline-color var(--duration-fast) var(--ease-out),
+    scale var(--spring-snappy);
+}
+
+/* Answers a file held over the window, as ui/DropZone does. */
+.file[data-drag] {
+  outline-color: var(--control);
+}
+
+.file[data-drag="over"] {
+  outline-color: var(--ink);
+  background: var(--fill-active);
+  scale: 1.01;
 }
 
 .invalid {

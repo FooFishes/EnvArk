@@ -14,7 +14,7 @@ import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { bytes, dateTime, EMPTY } from '@/lib/format';
 import { swapInPlace } from '@/lib/motion';
-import { Button, Field, Input, layout, Textarea } from '@/ui';
+import { Button, Field, Input, layout, Textarea, useFileDrop } from '@/ui';
 import { EntryPage, ErrorBanner, entryStyles, Stepper, useStep } from './EntryLayout';
 import {
   hasPrivateKey,
@@ -360,7 +360,7 @@ function describeSnapshot(info: SnapshotInfo): string {
   return parts.join(tr('，'));
 }
 
-/** A file to upload, picked with the button. */
+/** A file to upload, dragged in or picked with the button. */
 function FilePicker({
   label,
   accept,
@@ -381,14 +381,18 @@ function FilePicker({
   onChoose: (file: File) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
+  const drag = useFileDrop(zone, onChoose);
   const errorId = useId();
   return (
-    <div className={clsx(styles.file, error && styles.invalid)}>
+    <div ref={zone} className={clsx(styles.file, error && styles.invalid)} data-drag={drag ?? undefined}>
       <span className={styles.icon} aria-hidden>
         {icon}
       </span>
       <div className={styles.fileText}>
-        <span className={styles.fileName}>{file ? file.name : tr('未选择{label}', { label })}</span>
+        <span className={styles.fileName}>
+          {file ? file.name : tr('拖入{label}，或点按钮选择', { label })}
+        </span>
         {error ? (
           <span id={errorId} className={styles.fileError} role="alert">
             {error}

@@ -26,6 +26,26 @@
   scale: 1.01;
 }
 
+.slim {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  min-height: 0;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-12);
+  border-radius: var(--radius-lg);
+}
+
+.push {
+  flex: 1;
+}
+
+/* On a line of its own, under the button. */
+.hint {
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-align: center;
+}
+
 .icon {
   display: grid;
   place-items: center;

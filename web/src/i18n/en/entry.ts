@@ -56,7 +56,7 @@ export const entry = {
   '快照包，已用备份公钥加密': 'Snapshot, encrypted with a backup public key',
   '快照包，来自 EnvArk {version}': 'Snapshot from EnvArk {version}',
   '生成于 {createdAt}': 'created {createdAt}',
-  '未选择{label}': 'No file chosen',
+  '拖入{label}，或点按钮选择': 'Drop the file here, or choose it',
   '选择{label}': 'Choose file',
   恢复完成: 'Restore complete',
   恢复失败: 'Restore failed',

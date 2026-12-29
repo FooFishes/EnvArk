@@ -451,23 +451,6 @@
   gap: var(--space-14);
 }
 
-.fileRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  font: var(--text-ui);
-}
-
-.fileName {
-  overflow: hidden;
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

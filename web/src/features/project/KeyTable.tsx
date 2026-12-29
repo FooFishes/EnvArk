@@ -1,12 +1,22 @@
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { Share2, Undo2, Upload, X } from 'lucide-react';
-import { type ChangeEvent, type MouseEvent, useRef, useState } from 'react';
+import { type MouseEvent, useRef, useState } from 'react';
 import type { Secret } from '@/api/gen/types.gen';
 import { tr } from '@/i18n';
 import { useFlipRows } from '@/lib/flip';
 import { bytes, EMPTY, relativeTime } from '@/lib/format';
-import { Button, type ChangeMark, ChangeTag, IconButton, Input, layout, Tag, Textarea } from '@/ui';
+import {
+  Button,
+  type ChangeMark,
+  ChangeTag,
+  IconButton,
+  Input,
+  layout,
+  Tag,
+  Textarea,
+  useFileDrop,
+} from '@/ui';
 import { Dots, RefLink, Stamp, typeName } from './bits';
 import styles from './KeyTable.module.css';
 import { Select } from './Select';
@@ -514,10 +524,7 @@ function FileValue({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
-  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const pick = async (file: File) => {
     if (file.size > limit) {
       setError(tr('文件超过大小上限 {limit}', { limit: bytes(limit) }));
       return;
@@ -525,11 +532,13 @@ function FileValue({
     setError(undefined);
     onChange({ kind: 'file', data: await readBase64(file), name: file.name, size: file.size });
   };
+  const zone = useRef<HTMLDivElement>(null);
+  const drag = useFileDrop(zone, (f) => void pick(f));
   const name = value?.name || (s?.value_type === 'file' ? s.file_name : null);
   const size = value?.name ? value.size : s?.value_type === 'file' ? s.size : null;
   const message = error ?? issue?.message;
   return (
-    <div className={styles.stack}>
+    <div ref={zone} className={clsx(styles.stack, styles.drop)} data-drag={drag ?? undefined}>
       <div className={styles.file}>
         {name && <span className={styles.fileName}>{name}</span>}
         {size !== null && name && <span className={layout.muted}>{bytes(size)}</span>}
@@ -541,7 +550,17 @@ function FileValue({
         >
           {name ? tr('重新选择') : tr('选择文件')}
         </Button>
-        <input ref={input} type="file" hidden onChange={(e) => void pick(e)} aria-label={tr('选择文件')} />
+        <input
+          ref={input}
+          type="file"
+          hidden
+          aria-label={tr('选择文件')}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void pick(f);
+          }}
+        />
       </div>
       {message && <span className={layout.errorText}>{message}</span>}
     </div>

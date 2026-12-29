@@ -461,6 +461,7 @@ export const common = {
   已复制: 'Copied',
   '关闭后，已填写的内容不会保留。': 'If you close this, what you have entered will be lost.',
   松开以上传: 'Drop to upload',
+  拖到这里上传: 'Drop it here to upload',
   '拖入文件，或': 'Drop a file here, or',
   青瓷: 'Celadon',
   雾蓝: 'Mist blue',
