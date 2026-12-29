@@ -7,9 +7,13 @@ import { springTiming } from './motion';
  * Rows carry `data-flip` with a stable key; a row the user just created also
  * carries `data-fresh` and arrives with a brief tint.
  *
+ * When more than `most` rows arrive at once, it is another list, which just
+ * appears. A list that is sorted and filtered in place passes Infinity: what
+ * stays always moves, and what arrives fades in around it.
+ *
  * Returns the ref for the element whose direct children are the rows.
  */
-export function useFlipRows<T extends HTMLElement>() {
+export function useFlipRows<T extends HTMLElement>(most = 3) {
   const ref = useRef<T>(null);
   const tops = useRef(new Map<string, number>());
   useLayoutEffect(() => {
@@ -20,7 +24,7 @@ export function useFlipRows<T extends HTMLElement>() {
     const next = new Map<string, number>();
     // A whole new list (another folder) just appears; so does a very long one.
     const entering = rows.filter((r) => !before.has(r.dataset.flip ?? ''));
-    const animate = before.size > 0 && rows.length <= 80 && entering.length <= 3;
+    const animate = before.size > 0 && rows.length <= 80 && entering.length <= most;
     const move = springTiming('--spring-smooth');
     for (const row of rows) {
       const key = row.dataset.flip ?? '';
@@ -51,7 +55,20 @@ export function useFlipRows<T extends HTMLElement>() {
           );
         }
       } else if (Math.abs(was - top) > 0.5) {
-        row.animate([{ translate: `0 ${was - top}px` }, { translate: '0 0' }], move);
+        // A row still on its way goes on from where it is seen.
+        const under = Number.parseFloat(getComputedStyle(row).translate?.split(' ')[1] ?? '') || 0;
+        // Rows that pass each other are not read through one another; each takes its line along.
+        const look = {
+          backgroundColor: 'var(--surface)',
+          boxShadow: row.nextElementSibling ? 'inset 0 -1px 0 var(--line)' : 'none',
+        };
+        row.animate(
+          [
+            { translate: `0 ${was + under - top}px`, ...look },
+            { translate: '0 0', ...look },
+          ],
+          move,
+        );
       }
     }
     tops.current = next;

@@ -8,6 +8,7 @@ import type { CertSummary } from '@/api/gen/types.gen';
 import { matchesFilter, Pager, paginate } from '@/features/members/ui';
 import { ProjectPicker, type Selection, selectionOf } from '@/features/project/ProjectPicker';
 import { tr } from '@/i18n';
+import { useFlipRows } from '@/lib/flip';
 import { EMPTY } from '@/lib/format';
 import { morphPath, morphSource } from '@/lib/morph';
 import { Button, EmptyState, FilterChip, ListSkeleton, layout, SearchInput } from '@/ui';
@@ -70,6 +71,7 @@ export function CertList({
   const many = selection.all || names.length > 1;
   const [text, setText] = useState(search.q ?? '');
   const [uploading, setUploading] = useState(false);
+  const body = useFlipRows<HTMLTableSectionElement>(Number.POSITIVE_INFINITY);
   const sort = search.sort ?? 'expiry';
   const desc = search.desc ?? false;
   const column = (key: CertSort, label: string, width: string | undefined) => (
@@ -185,9 +187,14 @@ export function CertList({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={body}>
                 {rows.map((c) => (
-                  <tr key={c.id} className={layout.rowLink} onClick={(e) => onRowClick(e, c)}>
+                  <tr
+                    key={c.id}
+                    data-flip={c.id}
+                    className={layout.rowLink}
+                    onClick={(e) => onRowClick(e, c)}
+                  >
                     {many && <td className={styles.project}>{c.project}</td>}
                     <th scope="row">
                       <Link
