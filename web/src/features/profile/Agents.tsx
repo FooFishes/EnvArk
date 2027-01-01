@@ -56,7 +56,7 @@ export function Agents() {
         <h2 id={headingId} className={styles.sectionTitle}>
           {tr('已授权的 Agent')}
         </h2>
-        <span className={styles.tileMeta}>{tr('代你操作 EnvArk，但读不到密钥的值')}</span>
+        <span className={styles.tileMeta}>{tr('代你操作 EnvArk')}</span>
       </div>
       {placeholder && <p className={layout.muted}>{placeholder}</p>}
       <ul className={styles.tiles}>

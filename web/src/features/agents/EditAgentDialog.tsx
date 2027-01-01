@@ -10,7 +10,15 @@ import { tr } from '@/i18n';
 import { errorMessage } from '@/lib/errors';
 import { Button, CancelButton, Dialog, layout, useToast } from '@/ui';
 import styles from './agents.module.css';
-import { nothingChosen, type Scope, ScopeFields, scopeBody, scopeOf, withinReach } from './ScopeFields';
+import {
+  nothingChosen,
+  type Scope,
+  ScopeFields,
+  sameScope,
+  scopeBody,
+  scopeOf,
+  withinReach,
+} from './ScopeFields';
 
 /** Changes what an authorized agent may do; it keeps its connection and the date it ends. */
 export function EditAgentDialog({ agent, onClose }: { agent: AuthorizedAgent; onClose: () => void }) {
@@ -41,6 +49,7 @@ export function EditAgentDialog({ agent, onClose }: { agent: AuthorizedAgent; on
       title={tr('编辑 {name} 的授权', { name: agent.name })}
       meta={agent.org_name}
       width={560}
+      dirty={!sameScope(edited, scopeOf(agent))}
       onSubmit={() => {
         if (nothingChosen(scope)) return setMissing(true);
         save.mutate({ path: { id: agent.id }, body: { ...scopeBody(scope), version: agent.version } });

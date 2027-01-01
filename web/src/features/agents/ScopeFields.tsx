@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { useId, useState } from 'react';
-import { listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
+import { useId, useRef, useState } from 'react';
+import { getMeOptions, listProjectsOptions } from '@/api/gen/@tanstack/react-query.gen';
 import type { AgentProject, ProjectSummary } from '@/api/gen/types.gen';
 import { entryStyles } from '@/features/entry/EntryLayout';
 import { tr } from '@/i18n';
@@ -38,6 +38,18 @@ export const scopeOf = (a: { projects: AgentProject[] | null; write: boolean; ma
   manage: a.manage,
 });
 
+/** Whether two choices let an agent do the same. */
+export function sameScope(a: Scope, b: Scope): boolean {
+  const key = (s: Scope) => {
+    const { projects, ...rights } = scopeBody(s);
+    return JSON.stringify([
+      rights,
+      projects?.map((p) => [p.project, p.environments && [...p.environments].sort()] as const).sort(),
+    ]);
+  };
+  return key(a) === key(b);
+}
+
 /** A choice without the projects and environments that are gone or that the user no longer sees. */
 export function withinReach(s: Scope, projects: ProjectSummary[]): Scope {
   const chosen = new Map<string, string[] | null>();
@@ -68,6 +80,15 @@ export function ScopeFields({
 }) {
   const { all, write, manage } = value;
   const set = (part: Partial<Scope>) => onChange({ ...value, ...part });
+  const { data: me } = useQuery(getMeOptions());
+  let manageHint = tr('需要选择全部项目');
+  if (all)
+    manageHint = [
+      me?.user.is_instance_admin
+        ? tr('成员、权限、审计、组织设置和实例设置')
+        : tr('成员、权限、审计和组织设置'),
+      write ? tr('敏感改动仍由你逐次确认') : tr('未允许写入时只能查看'),
+    ].join(tr('；'));
   return (
     <>
       <Projects
@@ -80,42 +101,33 @@ export function ScopeFields({
       />
       <div className={styles.block}>
         <span className={styles.label}>{tr('权限')}</span>
-        <ul className={styles.rights}>
-          <li>{tr('查看项目、环境、键名和改动记录')}</li>
-        </ul>
-        {asksWrite && (
-          <div className={styles.write}>
-            <Checkbox checked={write} onCheckedChange={(w) => set({ write: w })} label={tr('允许写入')} />
-            <span className={styles.hint}>
-              {tr('新建环境、文件夹和密钥，修改密钥；密钥的值由你在网页里填写，或由服务端随机生成')}
-            </span>
+        <div className={styles.group}>
+          <div className={styles.option}>
+            <Checkbox checked disabled onCheckedChange={() => {}} label={tr('查看')} />
+            <span className={styles.hint}>{tr('项目、环境、键名和改动记录，不包括密钥的值')}</span>
           </div>
-        )}
-        <div className={styles.write}>
-          <Checkbox
-            checked={all && manage}
-            disabled={!all}
-            onCheckedChange={(m) => set({ manage: m })}
-            label={tr('允许管理组织')}
-          />
-          <span className={styles.hint}>
-            {all
-              ? tr('成员、身份与策略、审计和设置；实例管理员还包括实例设置。未允许写入时只能查看')
-              : tr('需要选择全部项目')}
-          </span>
+          {asksWrite && (
+            <div className={styles.option}>
+              <Checkbox checked={write} onCheckedChange={(w) => set({ write: w })} label={tr('允许写入')} />
+              <span className={styles.hint}>
+                {tr('新建和修改环境、文件夹与密钥；删除和回滚等操作仍由你逐次确认')}
+              </span>
+            </div>
+          )}
+          <div className={styles.option}>
+            <Checkbox
+              checked={all && manage}
+              disabled={!all}
+              onCheckedChange={(m) => set({ manage: m })}
+              label={tr('允许管理组织')}
+            />
+            <span className={styles.hint}>{manageHint}</span>
+          </div>
         </div>
-        {(write || (all && manage)) && (
-          <p className={styles.hint}>
-            {tr('删除、回滚、审批、权限改动和涉及机密的操作，每次都由你在网页里确认')}
-          </p>
-        )}
       </div>
     </>
   );
 }
-
-/** From this many projects on, a filter stands above the list. */
-const FILTER_FROM = 8;
 
 /** Every project of the organization, or the ones picked from the list. */
 function Projects({
@@ -136,6 +148,9 @@ function Projects({
   const labelId = useId();
   const scopeName = useId();
   const [filter, setFilter] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  // While filtering, the list keeps its height, so that nothing below it moves.
+  const [height, setHeight] = useState<number>();
   const { data, isPending, error: failed } = useQuery(listProjectsOptions({ path: { org } }));
   const projects = (data?.projects ?? []).filter((p) => p.environments.length > 0);
   const wanted = filter.trim().toLowerCase();
@@ -158,43 +173,50 @@ function Projects({
           <span className={styles.hint}>{tr('已选 {count} 个', { count: chosen.size })}</span>
         )}
       </div>
-      <div className={styles.scopes}>
-        {[false, true].map((whole) => (
-          <label key={String(whole)} className={styles.scope}>
-            <input type="radio" name={scopeName} checked={all === whole} onChange={() => onAll(whole)} />
-            {whole ? tr('全部项目') : tr('指定项目')}
-          </label>
+      <div className={styles.group}>
+        {[true, false].map((whole) => (
+          <div key={String(whole)} className={styles.option}>
+            <label className={styles.radio}>
+              <input type="radio" name={scopeName} checked={all === whole} onChange={() => onAll(whole)} />
+              {whole ? tr('全部项目') : tr('指定项目')}
+            </label>
+            {whole && <span className={styles.hint}>{tr('你能访问的所有项目和环境，包括以后新建的')}</span>}
+          </div>
         ))}
-      </div>
-      {all && (
-        <p className={styles.hint}>
-          {tr('你在此组织能访问的所有项目和环境，包括以后新建的；你的权限变化时随之变化')}
-        </p>
-      )}
-      {!all && projects.length >= FILTER_FROM && (
-        <SearchInput
-          aria-label={tr('搜索项目')}
-          placeholder={tr('搜索项目')}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      )}
-      {!all && failed && <p className={styles.error}>{errorMessage(failed)}</p>}
-      {!all && !isPending && !failed && shown.length === 0 && (
-        <p className={styles.hint}>{wanted ? tr('没有匹配的项目') : tr('此组织没有可授权的项目')}</p>
-      )}
-      {!all && shown.length > 0 && (
-        <ul className={styles.projects}>
-          {shown.map((p) => (
-            <ProjectChoice
-              key={p.name}
-              project={p}
-              chosen={chosen.get(p.name)}
-              onChange={(envs) => set(p.name, envs)}
+        {!all && failed && <p className={clsx(styles.error, styles.inset)}>{errorMessage(failed)}</p>}
+        {!all && !isPending && !failed && projects.length === 0 && (
+          <p className={clsx(styles.hint, styles.inset)}>{tr('此组织没有可授权的项目')}</p>
+        )}
+        {!all && projects.length > 0 && (
+          <div className={styles.picker}>
+            <SearchInput
+              className={styles.search}
+              aria-label={tr('搜索项目')}
+              placeholder={tr('搜索项目')}
+              value={filter}
+              onChange={(e) => {
+                if (!wanted) setHeight(box.current?.offsetHeight);
+                setFilter(e.target.value);
+              }}
+              // Enter would save the form around it.
+              onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
             />
-          ))}
-        </ul>
-      )}
+            <div ref={box} className={styles.projects} style={wanted ? { height } : undefined}>
+              {shown.length === 0 && <p className={styles.none}>{tr('没有匹配的项目')}</p>}
+              <ul>
+                {shown.map((p) => (
+                  <ProjectChoice
+                    key={p.name}
+                    project={p}
+                    chosen={chosen.get(p.name)}
+                    onChange={(envs) => set(p.name, envs)}
+                  />
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
       {error && (
         <p role="alert" className={styles.error}>
           {error}
