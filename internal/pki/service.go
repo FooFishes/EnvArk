@@ -109,7 +109,7 @@ func (s *Service) open(p gen.Project, v gen.CertificateVersion) (*Bundle, error)
 // cert:<name>) grant one project's; any action shows the certificate.
 
 func sees(acc *policy.Access, project uuid.UUID, name string) bool {
-	return acc.Settings.Can(itemHosted, policy.View) || acc.Paths.SeesNamed(policy.KindCert, project, name)
+	return acc.Agent().AllowsProject(project) && acc.Settings.Can(itemHosted, policy.View) || acc.Paths.SeesNamed(policy.KindCert, project, name)
 }
 
 func can(acc *policy.Access, project uuid.UUID, name string, action policy.Action) bool {

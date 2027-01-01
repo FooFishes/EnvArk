@@ -61,7 +61,7 @@ const (
 
 // GroupItems lists every settings item, grouped. The order is the display order.
 var GroupItems = map[Group][]string{
-	GroupInstance:     {"root_key", "backup", "idp", "registration", "admins", "limits", "mail", "audit"},
+	GroupInstance:     {"root_key", "backup", "idp", "registration", "admins", "limits", "mail", "mcp", "audit"},
 	GroupMembers:      {"users", "groups", "roles", "machine", "policies", "jit"},
 	GroupSecrets:      {"projects", "file_size_limit"},
 	GroupCertificates: {"hosted", "expiry_reminders", "private_ca"},
@@ -171,6 +171,20 @@ func (s *Settings) Group(g Group) Level {
 
 // Can reports whether the level on item is at least want.
 func (s *Settings) Can(item string, want Level) bool { return s.Item(item) >= want }
+
+// forAgent keeps of s what an agent may use on behalf of the user: seeing
+// projects and certificates, and creating environments. Each use also checks
+// that the agent's authorization includes the project.
+func (s *Settings) forAgent(write bool) *Settings {
+	out := NewSettings()
+	limit := View
+	if write {
+		limit = Edit
+	}
+	out.grantItem("secrets.projects", min(s.Item("secrets.projects"), limit))
+	out.grantItem("certificates.hosted", min(s.Item("certificates.hosted"), View))
+	return out
+}
 
 // Snapshot returns every item with a level above None, for the client.
 func (s *Settings) Snapshot() map[string]string {

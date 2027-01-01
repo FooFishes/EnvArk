@@ -125,6 +125,15 @@ func (q *Queries) SetInstanceLogin(ctx context.Context, login json.RawMessage) e
 	return err
 }
 
+const setInstanceMCP = `-- name: SetInstanceMCP :exec
+update instance set settings = jsonb_set(settings, '{mcp}', $1::jsonb) where singleton
+`
+
+func (q *Queries) SetInstanceMCP(ctx context.Context, mcp json.RawMessage) error {
+	_, err := q.db.Exec(ctx, setInstanceMCP, mcp)
+	return err
+}
+
 const setInstanceRegistration = `-- name: SetInstanceRegistration :exec
 update instance set settings = jsonb_set(settings, '{registration}', $1::jsonb) where singleton
 `

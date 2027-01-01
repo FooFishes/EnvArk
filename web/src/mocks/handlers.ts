@@ -33,6 +33,7 @@ import type {
   UpdateOrgSettingsInputBody,
 } from '@/api/gen/types.gen';
 import { isEmail } from '@/lib/email';
+import { mcpOn } from './agents';
 import { holdChanges, holdRollback, pendingRequestOf } from './approvals';
 import { applyWebhooks, certFlags, webhookSetting } from './certs';
 import { certsState } from './certsDb';
@@ -161,6 +162,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.admins',
       'instance.limits',
       'instance.mail',
+      'instance.mcp',
       'instance.audit',
     ])
       out[k] = 'edit';
@@ -333,8 +335,10 @@ export const handlers = [
         'instance_admins',
         'instance_limits',
         'registration',
+        'mcp',
       ],
       registration: registrationOpen(),
+      mcp: mcpOn(),
     }),
   ),
   http.post(`${API}/setup/recovery-kit`, async ({ request }) => {
@@ -1430,6 +1434,7 @@ const INSTANCE_ACTIONS = [
   'instance.root_key_rotate',
   'instance.limits_update',
   'instance.registration_update',
+  'instance.mcp_update',
   'instance.login_update',
   'user.register',
   'idp.create',

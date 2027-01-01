@@ -1,6 +1,209 @@
 {
   "components": {
     "schemas": {
+      "AgentAuthorizationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "asks_write": {
+            "description": "The agent asked for writing as well; without it only reading can be allowed",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grant_days": {
+            "description": "How many days an authorization lasts",
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "description": "Set when the agent proved that it belongs to this host; otherwise its name is only a claim",
+            "type": "string"
+          },
+          "local": {
+            "description": "The answer goes to a program on the computer the browser runs on",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "What the agent calls itself",
+            "type": "string"
+          },
+          "redirect_host": {
+            "description": "Where the browser goes afterwards: a host, or the scheme of an app",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "redirect_host",
+          "local",
+          "asks_write",
+          "expires_at",
+          "grant_days"
+        ],
+        "type": "object"
+      },
+      "AgentInputKey": {
+        "additionalProperties": false,
+        "properties": {
+          "exists": {
+            "description": "The key has a value, which saving replaces",
+            "type": "boolean"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "multiline": {
+            "description": "The current value has several lines",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "folder",
+          "key",
+          "exists",
+          "multiline"
+        ],
+        "type": "object"
+      },
+      "AgentInputOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "Name of the agent that asks",
+            "type": "string"
+          },
+          "approval": {
+            "description": "Number of the approval request that holds the change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "color": {
+            "description": "Color of the environment",
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/AgentInputKey"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "What the agent says the values are for",
+            "type": "string"
+          },
+          "org": {
+            "description": "Organization slug",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "protected": {
+            "description": "Saving hands the change in for approval",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "filled",
+              "waiting_approval",
+              "declined",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "org",
+          "org_name",
+          "project",
+          "environment",
+          "protected",
+          "keys",
+          "status",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AgentProject": {
+        "additionalProperties": false,
+        "properties": {
+          "environments": {
+            "description": "Environment names; null for every environment, later ones included",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "project": {
+            "description": "Project name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "AgentRedirectOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "redirect_to": {
+            "description": "Open this address in the browser",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_to"
+        ],
+        "type": "object"
+      },
+      "AllowAgentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Organization slug",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AgentProject"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "write": {
+            "description": "Let the agent create environments, folders and keys and change keys",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "org",
+          "projects",
+          "write"
+        ],
+        "type": "object"
+      },
       "AppRole": {
         "additionalProperties": false,
         "properties": {
@@ -682,6 +885,78 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "AuthorizedAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "description": "The host the agent proved to belong to",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "Last call, to the minute",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org": {
+            "description": "Organization slug",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AgentProject"
+            },
+            "type": "array"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "org",
+          "org_name",
+          "write",
+          "projects",
+          "created_at",
+          "last_used_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AuthorizedAgentsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizedAgent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents"
         ],
         "type": "object"
       },
@@ -3238,6 +3513,24 @@
         ],
         "type": "object"
       },
+      "FillAgentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "description": "One value per key, in the order getAgentInput lists them; none may be empty",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
       "Folder": {
         "additionalProperties": false,
         "properties": {
@@ -4814,6 +5107,34 @@
         ],
         "type": "object"
       },
+      "MCPSettingsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "The address to add to an agent; absent without a public address",
+            "type": "string"
+          },
+          "missing": {
+            "description": "What the server lacks to turn it on",
+            "enum": [
+              "public_url_missing"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "type": "object"
+      },
       "MachinePolicy": {
         "additionalProperties": false,
         "properties": {
@@ -5206,6 +5527,10 @@
             "description": "Whether first-run setup has completed",
             "type": "boolean"
           },
+          "mcp": {
+            "description": "Whether users may authorize agents to work over MCP",
+            "type": "boolean"
+          },
           "registration": {
             "description": "Whether anyone may register an account; otherwise accounts come from invitations and administrators",
             "type": "boolean"
@@ -5225,7 +5550,8 @@
           "initialized",
           "sealed",
           "capabilities",
-          "registration"
+          "registration",
+          "mcp"
         ],
         "type": "object"
       },
@@ -9209,6 +9535,22 @@
         ],
         "type": "object"
       },
+      "UpdateMCPSettingsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "UpdateMailInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9864,6 +10206,323 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-inputs/{input}": {
+      "get": {
+        "description": "Only the user who authorized the agent may open it.",
+        "operationId": "getAgentInput",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "input",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInputOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The keys an agent asked the caller to fill in",
+        "tags": [
+          "agents"
+        ]
+      },
+      "post": {
+        "description": "Saved with the caller's permissions, held to the agent's authorization. In a protected environment the change waits for approval. The agent learns that the values were saved, never the values.",
+        "operationId": "fillAgentInput",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "input",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FillAgentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInputOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Save the values an agent asked for",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/agent-inputs/{input}/decline": {
+      "post": {
+        "operationId": "declineAgentInput",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "input",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInputOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Refuse to fill in the values an agent asked for",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/auth/agents/requests/{request}": {
+      "get": {
+        "description": "For the consent page.",
+        "operationId": "getAgentAuthorization",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the consent page",
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the consent page",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAuthorizationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The agent waiting for the caller's authorization",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/auth/agents/requests/{request}/allow": {
+      "post": {
+        "description": "The agent gets at most what the caller may do themselves. Open redirect_to in the browser afterwards.",
+        "operationId": "allowAgent",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the consent page",
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the consent page",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowAgentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRedirectOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Let an agent work in some projects on the caller's behalf",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/auth/agents/requests/{request}/deny": {
+      "post": {
+        "description": "Open redirect_to in the browser afterwards.",
+        "operationId": "denyAgent",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the consent page",
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the consent page",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRedirectOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Refuse an agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/api/v1/auth/cli/device": {
       "post": {
         "description": "Returns a device code to poll cliLoginToken with, and a short user code the developer confirms on verification_uri. Requests expire after 10 minutes.",
@@ -12101,6 +12760,93 @@
         ]
       }
     },
+    "/api/v1/instance/mcp": {
+      "get": {
+        "operationId": "getMCPSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Whether agents may connect over MCP",
+        "tags": [
+          "instance"
+        ]
+      },
+      "put": {
+        "description": "Turned off, every agent loses access at once; authorizations stay and work again when it is turned on.",
+        "operationId": "updateMCPSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMCPSettingsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPSettingsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Turn the MCP endpoint on or off",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
     "/api/v1/instance/registration": {
       "get": {
         "operationId": "getRegistrationSettings",
@@ -12631,6 +13377,83 @@
         "summary": "The logged-in user and their organizations",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/agents": {
+      "get": {
+        "operationId": "listAgents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizedAgentsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The agents the caller authorized",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/me/agents/{id}": {
+      "delete": {
+        "description": "Its tokens stop working at once.",
+        "operationId": "revokeAgent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End an agent's authorization",
+        "tags": [
+          "agents"
         ]
       }
     },

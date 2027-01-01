@@ -39,6 +39,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/providers/databases"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
+	"github.com/FooFishes/EnvArk/internal/remotemcp"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/search"
 	"github.com/FooFishes/EnvArk/internal/secrets"
@@ -150,6 +151,9 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	pki.Register(api, &pki.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log})
 	notify.RegisterMail(api, &notify.MailService{DB: d.DB, Keys: d.Keys, Log: d.Log})
 	search.Register(api, &search.Service{DB: d.DB, Access: access})
+	agents := &remotemcp.Service{DB: d.DB, Redis: d.Redis, Access: access, Log: d.Log, Proxies: d.Proxies, Version: Version, PublicURL: public.URL, API: r}
+	remotemcp.Register(api, agents)
+	agents.Mount(r)
 	return r, api
 }
 

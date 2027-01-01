@@ -15,6 +15,7 @@ function serverAt(version: string, apiVersion: number) {
         initialized: true,
         sealed: false,
         registration: false,
+        mcp: false,
         capabilities: ['secrets', 'audit'],
       }),
     ),

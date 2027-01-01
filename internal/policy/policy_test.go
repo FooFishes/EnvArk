@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"uuid"
+
+	"github.com/FooFishes/EnvArk/internal/auth"
 )
 
 func TestParseScope(t *testing.T) {
@@ -235,5 +237,60 @@ func TestFingerprint(t *testing.T) {
 	used.SetUsed(b.ID, KeyObject("prod", "/api", "TOKEN"))
 	if used.Fingerprint() == base {
 		t.Fatal("a used single-use rule keeps the fingerprint")
+	}
+}
+
+// An agent's authorization narrows what the rules of its user allow.
+func TestPathsOfAgent(t *testing.T) {
+	proj, other := uuid.New(), uuid.New()
+	every, err := ParseScope("*:/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := func(a *auth.Agent) *Paths {
+		p := NewPaths([]Rule{
+			{ProjectID: proj, Scope: every, Actions: AllActions},
+			{ProjectID: other, Scope: every, Actions: AllActions},
+		})
+		p.agent = a
+		return p
+	}
+	for _, c := range []struct {
+		name    string
+		agent   *auth.Agent
+		env     string
+		sees    bool
+		allowed []Action
+		project bool
+	}{
+		{"the user", nil, "prod", true, AllActions, true},
+		{"read-only", &auth.Agent{Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList}, true},
+		{"read and write", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList, ActionRead, ActionWrite}, true},
+		{"one environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "dev", true, []Action{ActionList, ActionRead, ActionWrite}, false},
+		{"another environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "prod", false, nil, false},
+		{"another project", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{other: nil}}, "prod", false, nil, false},
+	} {
+		p := paths(c.agent)
+		if p.SeesEnv(proj, c.env) != c.sees || p.SeesFolder(proj, c.env, "/") != c.sees {
+			t.Errorf("%s: sees %s = %v", c.name, c.env, !c.sees)
+		}
+		if got := p.CanProject(proj, ActionWrite); got != c.project {
+			t.Errorf("%s: CanProject = %v", c.name, got)
+		}
+		for _, a := range AllActions {
+			want := slices.Contains(c.allowed, a)
+			if p.Can(proj, c.env, "/", "KEY", a) != want || p.CanLasting(proj, c.env, "/", "KEY", a) != want || p.CanFolder(proj, c.env, "/", a) != want {
+				t.Errorf("%s: %s in %s, want %v", c.name, a, c.env, want)
+			}
+		}
+	}
+
+	s := NewSettings()
+	s.AddBuiltin(RoleOrgAdmin)
+	for write, level := range map[bool]Level{false: View, true: Edit} {
+		got := s.forAgent(write)
+		if got.Item("secrets.projects") != level || got.Item("certificates.hosted") != View || got.Can("members.users", View) || len(got.Snapshot()) != 2 {
+			t.Errorf("settings of an agent, write %v: %v", write, got.Snapshot())
+		}
 	}
 }

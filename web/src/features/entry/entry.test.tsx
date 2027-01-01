@@ -42,6 +42,7 @@ function serveFreshInstance(capabilities = ['secrets', 'audit', 'backup']) {
         initialized,
         sealed: false,
         registration: false,
+        mcp: false,
         capabilities,
       }),
     ),

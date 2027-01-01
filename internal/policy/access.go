@@ -21,6 +21,17 @@ type Access struct {
 	GroupIDs  []uuid.UUID
 }
 
+// Agent is the authorization the caller is held to, or nil when a user or
+// machine identity acts itself. Settings reach every project, so checks of a
+// settings item that is about one project ask Agent as well; Paths does so
+// by itself.
+func (a *Access) Agent() *auth.Agent {
+	if a.Principal == nil {
+		return nil
+	}
+	return a.Principal.Agent
+}
+
 // Loader builds Access values from the database.
 type Loader struct{ DB *db.DB }
 
@@ -47,6 +58,10 @@ func (l *Loader) ForOrg(ctx context.Context, slug string) (*Access, error) {
 func (l *Loader) ForPrincipal(ctx context.Context, org gen.Org, p *auth.Principal) (*Access, error) {
 	if p.Machine != nil {
 		return l.forMachine(ctx, org, p)
+	}
+	// An agent works in the one organization the user chose for it.
+	if p.Agent != nil && p.Agent.OrgID != org.ID {
+		return nil, apierr.New(http.StatusForbidden, apierr.CodeForbidden, "the authorization does not include this organization")
 	}
 	m, err := l.DB.GetOrgMember(ctx, gen.GetOrgMemberParams{OrgID: org.ID, UserID: p.UserID})
 	if db.IsNotFound(err) || (err == nil && m.DisabledAt != nil) {
@@ -81,6 +96,10 @@ func (l *Loader) ForPrincipal(ctx context.Context, org gen.Org, p *auth.Principa
 	paths, err := l.paths(ctx, rows)
 	if err != nil {
 		return nil, apierr.Internal(err)
+	}
+	if p.Agent != nil {
+		settings = settings.forAgent(p.Agent.Write)
+		paths.agent = p.Agent
 	}
 	return &Access{Org: org, Principal: p, Settings: settings, Paths: paths, GroupIDs: groups}, nil
 }

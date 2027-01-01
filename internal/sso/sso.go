@@ -469,6 +469,9 @@ func (s *Service) remove(ctx context.Context, in *ProviderPath) (*struct{}, erro
 			if err := q.DeleteAllUserCLITokens(ctx, u); err != nil {
 				return err
 			}
+			if err := q.DeleteAllUserAgentGrants(ctx, u); err != nil {
+				return err
+			}
 		}
 		if _, err := q.DeleteIdentityProvider(ctx, id); err != nil {
 			return err

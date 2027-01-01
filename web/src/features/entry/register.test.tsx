@@ -173,6 +173,7 @@ describe('registration', () => {
           initialized: true,
           sealed: false,
           registration,
+          mcp: false,
           capabilities: ['secrets', 'audit', 'orgs', 'members', 'mail'],
         }),
       ),

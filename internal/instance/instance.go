@@ -36,7 +36,7 @@ import (
 
 // Capabilities delivered in this release. The Web console hides the menus and
 // pages of capabilities that are not listed.
-var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits", "orgs", "registration"}
+var Capabilities = []string{"secrets", "secret_references", "audit", "org_settings", "members", "backup", "machine_identities", "certificates", "mail", "sso", "cli", "instance_audit", "sync", "kms", "approvals", "private_ca", "databases", "gateways", "jit", "root_key", "instance_admins", "instance_limits", "orgs", "registration", "mcp"}
 
 // Service implements the instance endpoints.
 type Service struct {
@@ -102,6 +102,8 @@ type MetaOutput struct {
 		Capabilities []string `json:"capabilities" doc:"Capabilities delivered by this server"`
 		// Registration is off unless an instance administrator opens it.
 		Registration bool `json:"registration" doc:"Whether anyone may register an account; otherwise accounts come from invitations and administrators"`
+		// MCP is off unless an instance administrator turns it on.
+		MCP bool `json:"mcp" doc:"Whether users may authorize agents to work over MCP"`
 	}
 }
 
@@ -115,6 +117,7 @@ func (s *Service) meta(ctx context.Context, _ *struct{}) (*MetaOutput, error) {
 	case err == nil:
 		out.Body.Initialized = true
 		out.Body.Registration = s.PublicURL != "" && RegistrationOpen(inst.Settings)
+		out.Body.MCP = s.PublicURL != "" && MCPOn(inst.Settings)
 	case db.IsNotFound(err):
 	default:
 		return nil, apierr.Internal(err)
@@ -392,6 +395,16 @@ func RegistrationOpen(settings json.RawMessage) bool {
 		return false
 	}
 	return all.Registration.Open && len(all.Mail) > 0
+}
+
+// MCPOn reads from the instance settings whether agents may connect over MCP.
+func MCPOn(settings json.RawMessage) bool {
+	var all struct {
+		MCP struct {
+			Enabled bool `json:"enabled"`
+		} `json:"mcp"`
+	}
+	return json.Unmarshal(settings, &all) == nil && all.MCP.Enabled
 }
 
 // LoginPolicy is which ways of logging in the instance allows, for every

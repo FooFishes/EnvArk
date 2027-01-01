@@ -1,3 +1,4 @@
+import { agents } from './agents';
 import { approvals } from './approvals';
 import { audit } from './audit';
 import { certs } from './certs';
@@ -22,6 +23,7 @@ import { sync } from './sync';
 /** The English catalog: the Chinese text of each message, and its translation. */
 export const en = {
   ...common,
+  ...agents,
   ...approvals,
   ...audit,
   ...certs,

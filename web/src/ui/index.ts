@@ -38,7 +38,7 @@ export {
 } from './Menu';
 export { NativeSelect } from './NativeSelect';
 export { OrgTile, UserTile } from './OrgTile';
-export { identityProduct, type Product, ProductLogo, ProductName } from './ProductLogo';
+export { agentProduct, identityProduct, type Product, ProductLogo, ProductName } from './ProductLogo';
 export { Reveal } from './Reveal';
 export { REVEAL_FOR, RevealButton } from './RevealButton';
 export { type ChangeMark, ChangeTag, Tag } from './Tag';

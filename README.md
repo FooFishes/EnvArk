@@ -102,6 +102,7 @@ EnvArk keeps all of that in one place you control:
 - Organizations, groups, built-in and custom roles, path policies
 - Log in with a password, Passkey, email link or OIDC single sign-on, side by side; TOTP or Passkey as a second factor
 - Machine identities: AppRole, or OIDC federation for CI (no stored secret)
+- AI agents over remote MCP, limited to chosen projects and never shown a value
 - Approvals, temporary grants (by time or single use), exportable audit log
 
 </td>
@@ -203,6 +204,24 @@ envark kms sign android-release --file app-release.aab -o app-release.sig
 Messages follow the system language, English or Simplified Chinese; `ENVARK_LANG=en` or
 `ENVARK_LANG=zh-CN` overrides it.
 
+### From AI agents (MCP)
+
+Claude, ChatGPT, Cursor and other agents work with EnvArk over remote MCP, from the cloud or any machine, without
+a CLI login there. An instance administrator turns it on under *Instance settings → Agents*; then add
+the address to the agent, for example in Claude Code:
+
+```sh
+claude mcp add --transport http envark https://envark.example.com/mcp
+```
+
+Each user authorizes their own agents in the browser, and picks the projects and environments and whether the agent
+may make changes. Agents see key names and history, never values: when a value is needed, the agent hands you a link
+and you type it into EnvArk, or the server generates a random one. Agents cannot delete, roll back or approve.
+
+MCP needs `ENVARK_PUBLIC_URL`. If you run your own reverse proxy in front of `envark-server`, forward `/mcp`, `/oauth/`
+and `/.well-known/oauth-*` as well as `/api/`. Claude on the web and ChatGPT connect from their vendors' servers, so they
+need an address reachable from the internet.
+
 ### From Go
 
 ```go
@@ -249,7 +268,7 @@ The server reads its settings from environment variables:
 | `ENVARK_DATABASE_URL` | — | PostgreSQL connection URL |
 | `ENVARK_REDIS_URL` | — | Redis connection URL (Redis 7 or later) |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | Root key, or a file holding it; leave both unset to unseal by hand |
-| `ENVARK_PUBLIC_URL` | — | Address users open the console at; needed for links in notifications and invitation emails, SSO, Passkeys, login links and open registration |
+| `ENVARK_PUBLIC_URL` | — | Address users open the console at; needed for links in notifications and invitation emails, SSO, Passkeys, login links, open registration and AI agents |
 | `ENVARK_HTTP_ADDR` | `:8080` | Listen address of the API |
 | `ENVARK_COOKIE_SECURE` | `true` | Mark session cookies Secure; set `false` only for plain-HTTP trials |
 | `ENVARK_TRUSTED_PROXIES` | — | CIDRs whose `X-Forwarded-For` is trusted |

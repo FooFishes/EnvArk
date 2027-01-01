@@ -60,6 +60,13 @@ export const instanceTabs = [
     to: '/o/$org/instance/mail',
   },
   {
+    key: 'mcp',
+    label: tr('Agent 接入'),
+    capability: 'mcp',
+    item: 'instance.mcp',
+    to: '/o/$org/instance/mcp',
+  },
+  {
     key: 'audit',
     label: tr('实例审计'),
     capability: 'instance_audit',

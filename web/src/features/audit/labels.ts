@@ -71,6 +71,7 @@ const actions: Record<string, string> = {
   'instance.root_key_rotate': tr('轮换根密钥'),
   'instance.limits_update': tr('修改全局上限与默认值'),
   'instance.registration_update': tr('修改注册设置'),
+  'instance.mcp_update': tr('修改 Agent 接入设置'),
   'instance.login_update': tr('修改登录设置'),
   'user.register': tr('注册账号||action'),
   'instance.admin_grant': tr('添加实例管理员'),
@@ -85,6 +86,10 @@ const actions: Record<string, string> = {
   'cli.login_denied': tr('拒绝命令行登录'),
   'cli.logout': tr('命令行退出登录'),
   'cli.revoke': tr('吊销命令行登录'),
+  'agent.authorize': tr('授权 Agent'),
+  'agent.deny': tr('拒绝 Agent'),
+  'agent.revoke': tr('撤销 Agent'),
+  'agent.input': tr('填写密钥'),
   'member.email_change': tr('修改邮箱'),
   'member.invite': tr('邀请用户'),
   'member.invite_withdraw': tr('撤回邀请'),
@@ -148,6 +153,7 @@ const resourceTypes: Record<string, string> = {
   certificate: tr('证书||one'),
   idp: tr('身份提供方||one'),
   cli: tr('命令行设备'),
+  agent: 'Agent',
   sync_target: tr('同步目标||one'),
   kms_key: tr('KMS 密钥||one'),
   ca: 'CA',
@@ -214,6 +220,7 @@ const machineReasons: Record<string, string> = {
   invalid_credentials: tr('Client ID 或 Secret 不正确'),
   ip_not_allowed: tr('来源不在 IP 白名单内'),
   approle_expired: tr('AppRole 已过期'),
+  refresh_token_reused: tr('续期令牌被重复使用，可能已泄露'),
   renewal_limit_reached: tr('已达到最大续期次数'),
   oidc_claims_mismatch: tr('令牌的仓库、分支或环境不符合信任规则'),
 };
@@ -391,6 +398,18 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: tr('引用'), value: plain(value), mono: true };
       case 'environment':
         return { label: tr('环境'), value: plain(value), mono: true };
+      case 'agent':
+        return { label: tr('通过 Agent'), value: plain(value) };
+      case 'client_id':
+        return { label: tr('客户端标识'), value: plain(value), mono: true };
+      case 'write':
+        return { label: tr('可写入'), value: value ? tr('是') : tr('否') };
+      case 'projects':
+        return { label: tr('项目'), value: list(value), mono: true };
+      case 'keys':
+        return { label: tr('密钥||one'), value: list(value), mono: true };
+      case 'enabled':
+        return { label: tr('启用'), value: value ? tr('是') : tr('否') };
       case 'user_code':
         return { label: tr('短码'), value: plain(value), mono: true };
       case 'host':

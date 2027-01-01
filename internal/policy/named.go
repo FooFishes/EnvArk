@@ -124,7 +124,14 @@ type resourceRule struct {
 	singleUse bool
 }
 
-func (p *Paths) named(k Kind, project uuid.UUID) []resourceRule { return p.resources[k][project] }
+// named returns the rules on resources of a kind in the project. An agent
+// sees certificates and no other kind.
+func (p *Paths) named(k Kind, project uuid.UUID) []resourceRule {
+	if p.agent != nil && (k != KindCert || !p.agent.AllowsProject(project)) {
+		return nil
+	}
+	return p.resources[k][project]
+}
 
 // CanNamed reports whether action is allowed on the named resource of the project.
 func (p *Paths) CanNamed(k Kind, project uuid.UUID, name string, action Action) bool {
@@ -138,6 +145,9 @@ func (p *Paths) UseNamed(k Kind, project uuid.UUID, name string, action Action) 
 }
 
 func (p *Paths) named1(k Kind, project uuid.UUID, name string, action Action, note bool) bool {
+	if p.agent != nil && action != ActionView {
+		return false
+	}
 	object := NamedObject(k, name)
 	var candidates []Use
 	for _, r := range p.named(k, project) {
@@ -159,6 +169,9 @@ func (p *Paths) named1(k Kind, project uuid.UUID, name string, action Action, no
 // the project, including ones created later; creating one requires manage here.
 // Single-use rules do not count.
 func (p *Paths) CanAllNamed(k Kind, project uuid.UUID, action Action) bool {
+	if p.agent != nil && action != ActionView {
+		return false
+	}
 	for _, r := range p.named(k, project) {
 		if r.name == "*" && !r.singleUse && slices.Contains(r.actions, action) {
 			return true
