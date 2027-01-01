@@ -406,6 +406,8 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: tr('可写入'), value: value ? tr('是') : tr('否') };
       case 'projects':
         return { label: tr('项目'), value: list(value), mono: true };
+      case 'all_projects':
+        return { label: tr('项目'), value: tr('全部项目') };
       case 'keys':
         return { label: tr('密钥||one'), value: list(value), mono: true };
       case 'enabled':

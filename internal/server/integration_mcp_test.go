@@ -542,6 +542,41 @@ func TestIntegrationMCPTools(t *testing.T) {
 		a.must("list_approval_requests", nil, nil)
 	}
 
+	// Every project: also those created later, and only what the user sees.
+	whole := f.agent(f.connect(f.alice, true).access, nil)
+	f.alice.must("POST", f.o+"/projects", map[string]any{"name": "later", "environments": []map[string]any{{"name": "dev", "color": "celadon"}}}, nil)
+	whole.must("list_projects", nil, &projects)
+	if len(projects.Projects) != 4 {
+		t.Fatalf("every project = %+v", projects)
+	}
+	whole.must("list_keys", inEnv("later", "dev"), nil)
+	rw.refused("not_found", "list_keys", inEnv("later", "dev"))
+	var scope struct {
+		AllProjects bool     `json:"all_projects"`
+		Projects    []chosen `json:"projects"`
+	}
+	whole.must("get_authorization", nil, &scope)
+	if !scope.AllProjects || len(scope.Projects) != 0 {
+		t.Fatalf("authorization for every project = %+v", scope)
+	}
+	var mine struct {
+		Agents []struct {
+			Projects []chosen `json:"projects"`
+		} `json:"agents"`
+	}
+	f.alice.must("GET", "/me/agents", nil, &mine)
+	if len(mine.Agents) != 3 || mine.Agents[0].Projects != nil || mine.Agents[1].Projects == nil {
+		t.Fatalf("agents = %+v", mine)
+	}
+	_, lender := addUserWith(f, "lender")
+	none := f.agent(f.connect(lender, true).access, nil)
+	none.must("list_projects", nil, &projects)
+	if len(projects.Projects) != 0 {
+		t.Fatalf("a user without permissions lends their agent %+v", projects)
+	}
+	none.refused("not_found", "list_keys", inEnv("later", "dev"))
+	f.alice.must("DELETE", f.o+"/projects/later", nil, nil)
+
 	// Read-only: write tools are neither listed nor callable.
 	if slices.Contains(ro.tools(), "generate_key_value") || !slices.Contains(rw.tools(), "generate_key_value") {
 		t.Fatalf("tools: %v, %v", ro.tools(), rw.tools())

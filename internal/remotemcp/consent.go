@@ -120,7 +120,7 @@ type AllowAgentInput struct {
 	AgentRequestPath
 	Body struct {
 		Org      string         `json:"org" doc:"Organization slug"`
-		Projects []AgentProject `json:"projects" minItems:"1" maxItems:"500"`
+		Projects []AgentProject `json:"projects" nullable:"true" required:"false" minItems:"1" maxItems:"500" doc:"null for every project the user can see, with all environments, later ones included"`
 		Write    bool           `json:"write" doc:"Let the agent create environments, folders and keys and change keys"`
 	}
 }
@@ -174,6 +174,13 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 		chosen[proj.ID] = p.Environments
 		detail = append(detail, proj.Name+"/"+strings.Join(p.Environments, ","))
 	}
+	all := in.Body.Projects == nil
+	recorded := map[string]any{"write": in.Body.Write, "client_id": r.ClientID}
+	if all {
+		recorded["all_projects"] = true
+	} else {
+		recorded["projects"] = detail
+	}
 	if err := s.answer(ctx, in.Request); err != nil {
 		return nil, err
 	}
@@ -181,13 +188,13 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 	p := auth.FromContext(ctx)
 	if err := s.putJSON(ctx, codeKey(code), grantedCode{
 		ClientID: r.ClientID, ClientName: r.ClientName, RedirectURI: r.RedirectURI, Challenge: r.Challenge,
-		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, Projects: chosen,
+		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, AllProjects: all, Projects: chosen,
 	}, codeTTL); err != nil {
 		return nil, apierr.Internal(err)
 	}
 	if err := audit.Record(ctx, s.DB.Queries, audit.Event{
 		OrgID: &acc.Org.ID, Action: audit.ActionAgentAuthorize, ResourceType: "agent", Resource: r.ClientName,
-		Detail: map[string]any{"write": in.Body.Write, "projects": detail, "client_id": r.ClientID},
+		Detail: recorded,
 	}); err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -224,7 +231,7 @@ type AuthorizedAgent struct {
 	Org        string         `json:"org" doc:"Organization slug"`
 	OrgName    string         `json:"org_name"`
 	Write      bool           `json:"write"`
-	Projects   []AgentProject `json:"projects"`
+	Projects   []AgentProject `json:"projects" nullable:"true" doc:"null for every project, later ones included"`
 	CreatedAt  time.Time      `json:"created_at"`
 	LastUsedAt time.Time      `json:"last_used_at" doc:"Last call, to the minute"`
 	ExpiresAt  time.Time      `json:"expires_at"`
@@ -261,7 +268,9 @@ func (s *Service) listGrants(ctx context.Context, _ *struct{}) (*AuthorizedAgent
 			ID: g.ID.String(), Name: g.ClientName, Org: g.OrgSlug, OrgName: g.OrgName, Write: g.Write, Projects: of[g.ID],
 			CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt,
 		}
-		if a.Projects == nil {
+		if g.AllProjects {
+			a.Projects = nil
+		} else if a.Projects == nil {
 			a.Projects = []AgentProject{}
 		}
 		if u, ok := validDocumentURL(g.ClientID); ok {

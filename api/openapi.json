@@ -185,12 +185,16 @@
             "type": "string"
           },
           "projects": {
+            "description": "null for every project the user can see, with all environments, later ones included",
             "items": {
               "$ref": "#/components/schemas/AgentProject"
             },
             "maxItems": 500,
             "minItems": 1,
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "write": {
             "description": "Let the agent create environments, folders and keys and change keys",
@@ -199,7 +203,6 @@
         },
         "required": [
           "org",
-          "projects",
           "write"
         ],
         "type": "object"
@@ -923,10 +926,14 @@
             "type": "string"
           },
           "projects": {
+            "description": "null for every project, later ones included",
             "items": {
               "$ref": "#/components/schemas/AgentProject"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "write": {
             "type": "boolean"

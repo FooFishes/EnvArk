@@ -135,6 +135,7 @@ function Consent({
   onAnswered: (redirectTo: string, allowed: boolean) => void;
 }) {
   const [org, setOrg] = useState(orgs[0]?.slug ?? '');
+  const [all, setAll] = useState(false);
   const [chosen, setChosen] = useState<Chosen>(new Map());
   const [write, setWrite] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -157,7 +158,7 @@ function Consent({
       </div>
       <Heading
         title={tr('允许 {name} 访问 EnvArk？', { name })}
-        subtitle={tr('它将以 {username} 的身份操作下面选中的项目，看不到任何密钥的值', { username })}
+        subtitle={tr('它将以 {username} 的身份操作，看不到任何密钥的值', { username })}
       />
       {failed && <ErrorBanner>{errorMessage(failed)}</ErrorBanner>}
 
@@ -215,6 +216,11 @@ function Consent({
           <Projects
             key={org}
             org={org}
+            all={all}
+            onAll={(next) => {
+              setAll(next);
+              setMissing(false);
+            }}
             chosen={chosen}
             onChange={(next) => {
               setChosen(next);
@@ -255,13 +261,15 @@ function Consent({
           pending={allow.isPending}
           disabled={deny.isPending || orgs.length === 0}
           onClick={() => {
-            if (chosen.size === 0) return setMissing(true);
+            if (!all && chosen.size === 0) return setMissing(true);
             allow.mutate({
               path,
               body: {
                 org,
                 write,
-                projects: [...chosen].map(([project, environments]) => ({ project, environments })),
+                projects: all
+                  ? null
+                  : [...chosen].map(([project, environments]) => ({ project, environments })),
               },
             });
           }}
@@ -279,18 +287,24 @@ function Consent({
 /** From this many projects on, a filter stands above the list. */
 const FILTER_FROM = 8;
 
+/** Every project of the organization, or the ones picked from the list. */
 function Projects({
   org,
+  all,
+  onAll,
   chosen,
   onChange,
   error,
 }: {
   org: string;
+  all: boolean;
+  onAll: (all: boolean) => void;
   chosen: Chosen;
   onChange: (next: Chosen) => void;
   error?: string;
 }) {
   const labelId = useId();
+  const scopeName = useId();
   const [filter, setFilter] = useState('');
   const { data, isPending, error: failed } = useQuery(listProjectsOptions({ path: { org } }));
   const projects = (data?.projects ?? []).filter((p) => p.environments.length > 0);
@@ -310,11 +324,24 @@ function Projects({
         <span id={labelId} className={styles.label}>
           {tr('可访问的项目')}
         </span>
-        {chosen.size > 0 && (
+        {!all && chosen.size > 0 && (
           <span className={styles.hint}>{tr('已选 {count} 个', { count: chosen.size })}</span>
         )}
       </div>
-      {projects.length >= FILTER_FROM && (
+      <div className={styles.scopes}>
+        {[false, true].map((whole) => (
+          <label key={String(whole)} className={styles.scope}>
+            <input type="radio" name={scopeName} checked={all === whole} onChange={() => onAll(whole)} />
+            {whole ? tr('全部项目') : tr('指定项目')}
+          </label>
+        ))}
+      </div>
+      {all && (
+        <p className={styles.hint}>
+          {tr('你在此组织能访问的所有项目和环境，包括以后新建的；你的权限变化时随之变化')}
+        </p>
+      )}
+      {!all && projects.length >= FILTER_FROM && (
         <SearchInput
           aria-label={tr('搜索项目')}
           placeholder={tr('搜索项目')}
@@ -322,11 +349,11 @@ function Projects({
           onChange={(e) => setFilter(e.target.value)}
         />
       )}
-      {failed && <p className={styles.error}>{errorMessage(failed)}</p>}
-      {!isPending && !failed && shown.length === 0 && (
+      {!all && failed && <p className={styles.error}>{errorMessage(failed)}</p>}
+      {!all && !isPending && !failed && shown.length === 0 && (
         <p className={styles.hint}>{wanted ? tr('没有匹配的项目') : tr('此组织没有可授权的项目')}</p>
       )}
-      {shown.length > 0 && (
+      {!all && shown.length > 0 && (
         <ul className={styles.projects}>
           {shown.map((p) => (
             <ProjectChoice

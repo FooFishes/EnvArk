@@ -58,7 +58,7 @@ export function Agents() {
       {placeholder && <p className={layout.muted}>{placeholder}</p>}
       <ul className={styles.tiles}>
         {agents.map((a) => {
-          const where = a.projects.map(projectText).join(tr('、'));
+          const where = a.projects ? a.projects.map(projectText).join(tr('、')) : tr('全部项目');
           return (
             <li key={a.id} className={styles.tile}>
               <span className={styles.tileIcon}>

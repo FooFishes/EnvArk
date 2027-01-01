@@ -87,11 +87,20 @@ func (s *Service) callerOf(ctx context.Context, grant uuid.UUID, ip string) (*ca
 	if err != nil {
 		return nil, err
 	}
-	agent := &auth.Agent{GrantID: g.ID, Name: g.ClientName, OrgID: g.OrgID, Write: g.Write, Projects: map[uuid.UUID][]string{}}
+	agent := &auth.Agent{GrantID: g.ID, Name: g.ClientName, OrgID: g.OrgID, Write: g.Write, AllProjects: g.AllProjects, Projects: map[uuid.UUID][]string{}}
 	c := &caller{s: s, grant: g, ip: ip, projects: map[string]uuid.UUID{}}
 	for _, r := range rows {
 		agent.Projects[r.ProjectID] = r.Environments
 		c.projects[r.Name] = r.ProjectID
+	}
+	if g.AllProjects {
+		all, err := s.DB.ListProjects(ctx, g.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range all {
+			c.projects[p.Name] = p.ID
+		}
 	}
 	// Never an instance administrator: what an agent may do lies within one
 	// organization.

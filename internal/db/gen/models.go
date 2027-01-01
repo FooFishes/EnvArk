@@ -19,15 +19,16 @@ type AgentClient struct {
 }
 
 type AgentGrant struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	OrgID      uuid.UUID
-	ClientID   string
-	ClientName string
-	Write      bool
-	CreatedAt  time.Time
-	LastUsedAt time.Time
-	ExpiresAt  time.Time
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	OrgID       uuid.UUID
+	ClientID    string
+	ClientName  string
+	Write       bool
+	CreatedAt   time.Time
+	LastUsedAt  time.Time
+	ExpiresAt   time.Time
+	AllProjects bool
 }
 
 type AgentGrantProject struct {
