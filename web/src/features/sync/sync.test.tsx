@@ -50,7 +50,7 @@ describe('同步与轮换', () => {
     await user.selectOptions(within(dialog).getByLabelText('环境'), 'prod');
     await user.type(within(dialog).getByLabelText('名称'), 'web-github');
     await user.type(within(dialog).getByLabelText('仓库'), 'acme/denied');
-    await user.type(within(dialog).getByLabelText('访问令牌'), 'ghp_x');
+    await user.type(within(dialog).getByLabelText('访问令牌', { selector: '[type=password]' }), 'ghp_x');
     await user.click(within(dialog).getByRole('button', { name: '测试连接' }));
     expect(await within(dialog).findByText('凭据无效或权限不足')).toBeTruthy();
 

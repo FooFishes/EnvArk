@@ -1,8 +1,10 @@
 package extsync
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -35,6 +37,7 @@ const (
 	CodeRequired         = "required"
 	CodeScopeNotFound    = "scope_not_found"
 	CodeScopeNotReadable = "scope_not_readable"
+	CodeNotConnected     = "github_repository_not_connected"
 )
 
 // testTimeout bounds 测试连接 and the removal of pushed keys.
@@ -239,7 +242,15 @@ type SyncTargetBody struct {
 	Environment string       `json:"environment" maxLength:"63"`
 	Folder      string       `json:"folder,omitempty" maxLength:"255" doc:"Folder to bind with its subfolders; omit for the whole environment"`
 	Settings    SyncSettings `json:"settings"`
-	Credential  string       `json:"credential" minLength:"1" maxLength:"8192" doc:"GitHub, Cloudflare: access token. Jenkins: user:API token"`
+	Credential  string       `json:"credential,omitempty" maxLength:"8192" doc:"GitHub, Cloudflare: access token. Jenkins: user:API token. Required, except for a GitHub target with auth app"`
+}
+
+// usesApp reports whether the target pushes with the GitHub App, which takes
+// no credential.
+func (b SyncTargetBody) usesApp() bool { return usesApp(b.Provider, b.Settings) }
+
+func usesApp(provider string, st SyncSettings) bool {
+	return provider == (providers.GitHub{}).Kind() && st.GitHub != nil && st.GitHub.Auth == providers.GitHubAuthApp
 }
 
 // CreateSyncTargetInput adds a target.
@@ -250,14 +261,14 @@ type CreateSyncTargetInput struct {
 
 // validateSettings checks the settings of provider; fields are reported
 // under body.settings.<provider>.<field>.
-func (s *Service) validateSettings(provider string, st SyncSettings) (providers.Provider, json.RawMessage, []apierr.FieldError) {
+func (s *Service) validateSettings(ctx context.Context, org uuid.UUID, provider string, st SyncSettings) (providers.Provider, json.RawMessage, []apierr.FieldError, error) {
 	prov, ok := s.Providers[provider]
 	if !ok {
-		return nil, nil, []apierr.FieldError{apierr.Field("body.provider", CodeInvalidSetting, "provider is not available")}
+		return nil, nil, []apierr.FieldError{apierr.Field("body.provider", CodeInvalidSetting, "provider is not available")}, nil
 	}
 	v, ok := st.of(provider)
 	if !ok {
-		return nil, nil, []apierr.FieldError{apierr.Field("body.settings."+provider, CodeRequired, "settings of the provider are required")}
+		return nil, nil, []apierr.FieldError{apierr.Field("body.settings."+provider, CodeRequired, "settings of the provider are required")}, nil
 	}
 	raw, _ := json.Marshal(v)
 	norm, bad := prov.Validate(raw)
@@ -265,7 +276,20 @@ func (s *Service) validateSettings(provider string, st SyncSettings) (providers.
 	for f, code := range bad {
 		fields = append(fields, apierr.Field("body.settings."+provider+"."+f, CodeInvalidSetting, code))
 	}
-	return prov, norm, fields
+	c, app := appConfig(provider, norm)
+	if len(fields) > 0 || !app {
+		return prov, norm, fields, nil
+	}
+	name, ok, err := s.GitHub.Repository(ctx, org, c.RepositoryID)
+	if err != nil {
+		return nil, nil, nil, apierr.Internal(err)
+	}
+	if !ok {
+		return nil, nil, []apierr.FieldError{apierr.Field("body.settings.github.repository", CodeNotConnected, "connect the repository first")}, nil
+	}
+	c.Repository = name
+	norm, err = json.Marshal(c)
+	return prov, norm, nil, err
 }
 
 // scope resolves the bound environment and folder and requires the caller
@@ -325,9 +349,14 @@ func (s *Service) create(ctx context.Context, in *CreateSyncTargetInput) (*SyncT
 	if !targetName.MatchString(b.Name) {
 		fields = append(fields, apierr.Field("body.name", CodeInvalidName, "letters, digits, '.', '_' and '-'"))
 	}
-	_, cfg, bad := s.validateSettings(b.Provider, b.Settings)
+	_, cfg, bad, err := s.validateSettings(ctx, acc.Org.ID, b.Provider, b.Settings)
+	if err != nil {
+		return nil, err
+	}
 	fields = append(fields, bad...)
-	if strings.TrimSpace(b.Credential) == "" {
+	if b.usesApp() {
+		b.Credential = ""
+	} else if strings.TrimSpace(b.Credential) == "" {
 		fields = append(fields, apierr.Field("body.credential", CodeRequired, "credential is required"))
 	}
 	if len(fields) > 0 {
@@ -377,7 +406,7 @@ type UpdateSyncTargetInput struct {
 	Body struct {
 		Name       string       `json:"name" minLength:"1" maxLength:"64"`
 		Settings   SyncSettings `json:"settings"`
-		Credential string       `json:"credential,omitempty" maxLength:"8192" doc:"Leave empty to keep the stored credential"`
+		Credential string       `json:"credential,omitempty" maxLength:"8192" doc:"Leave empty to keep the stored credential; required when a GitHub target goes from auth app to token"`
 		version.Given
 	}
 }
@@ -399,7 +428,14 @@ func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncT
 	if !targetName.MatchString(name) {
 		fields = append(fields, apierr.Field("body.name", CodeInvalidName, "letters, digits, '.', '_' and '-'"))
 	}
-	_, cfg, bad := s.validateSettings(t.Provider, in.Body.Settings)
+	_, cfg, bad, err := s.validateSettings(ctx, acc.Org.ID, t.Provider, in.Body.Settings)
+	if err != nil {
+		return nil, err
+	}
+	app := usesApp(t.Provider, in.Body.Settings)
+	if !app && len(t.Credential) == 0 && strings.TrimSpace(in.Body.Credential) == "" {
+		fields = append(fields, apierr.Field("body.credential", CodeRequired, "credential is required"))
+	}
 	if fields = append(fields, bad...); len(fields) > 0 {
 		return nil, apierr.Invalid(fields...)
 	}
@@ -409,7 +445,9 @@ func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncT
 		return nil, apierr.New(http.StatusForbidden, CodeScopeNotReadable, "reading every key in scope is required to sync it")
 	}
 	cred := t.Credential
-	if c := strings.TrimSpace(in.Body.Credential); c != "" {
+	if app {
+		cred = nil
+	} else if c := strings.TrimSpace(in.Body.Credential); c != "" {
 		orgKey, err := s.orgKeyOf(acc)
 		if err != nil {
 			return nil, apierr.Internal(err)
@@ -417,7 +455,7 @@ func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncT
 		cred = SealCredential(orgKey, t.ID, c)
 	}
 	// Keys at the old location stay there: EnvArk no longer deletes them.
-	moved := !sameJSON(cfg, t.Config)
+	moved := !sameLocation(t.Provider, cfg, t.Config)
 	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
 		if err := q.UpdateSyncTarget(ctx, gen.UpdateSyncTargetParams{ID: t.ID, Name: name, Config: cfg, Credential: cred}); err != nil {
 			return err
@@ -429,7 +467,7 @@ func (s *Service) update(ctx context.Context, in *UpdateSyncTargetInput) (*SyncT
 		}
 		return audit.Record(ctx, q, audit.Event{
 			OrgID: &acc.Org.ID, Action: audit.ActionSyncTargetUpdate, ResourceType: "sync_target", Resource: name,
-			Detail: map[string]any{"provider": t.Provider, "credential_changed": in.Body.Credential != "", "location_changed": moved},
+			Detail: map[string]any{"provider": t.Provider, "credential_changed": !bytes.Equal(cred, t.Credential), "location_changed": moved},
 		})
 	})
 	if db.IsUniqueViolation(err, "sync_targets_name_key") {
@@ -487,7 +525,7 @@ func (s *Service) delete(ctx context.Context, in *DeleteSyncTargetInput) (*struc
 // removePushed deletes every key EnvArk pushed to the target's platform. A
 // failure stops it and keeps the target, so the member can try again.
 func (s *Service) removePushed(ctx context.Context, acc *policy.Access, t gen.GetSyncTargetRow) ([]string, error) {
-	pusher, err := s.open(acc, t.Provider, t.ID, t.Config, t.Credential)
+	pusher, err := s.open(ctx, acc, t.Provider, t.ID, t.Config, t.Credential)
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +548,7 @@ func (s *Service) removePushed(ctx context.Context, acc *policy.Access, t gen.Ge
 	return removed, nil
 }
 
-func (s *Service) open(acc *policy.Access, provider string, id uuid.UUID, cfg json.RawMessage, sealed []byte) (providers.Pusher, error) {
+func (s *Service) open(ctx context.Context, acc *policy.Access, provider string, id uuid.UUID, cfg json.RawMessage, sealed []byte) (providers.Pusher, error) {
 	prov, ok := s.Providers[provider]
 	if !ok {
 		return nil, apierr.New(http.StatusUnprocessableEntity, providers.ReasonFailed, "provider is not available")
@@ -523,9 +561,9 @@ func (s *Service) open(acc *policy.Access, provider string, id uuid.UUID, cfg js
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
-	p, err := prov.Open(cfg, cred)
+	p, err := s.pusher(ctx, acc.Org.ID, prov, cfg, cred)
 	if err != nil {
-		return nil, apierr.Internal(err)
+		return nil, openProblem(err)
 	}
 	return p, nil
 }
@@ -533,6 +571,16 @@ func (s *Service) open(acc *policy.Access, provider string, id uuid.UUID, cfg js
 // platformProblem answers 422 with the platform's reason as the code.
 func platformProblem(err error) error {
 	return apierr.New(http.StatusUnprocessableEntity, providers.ReasonOf(err), providers.DetailOf(err))
+}
+
+// openProblem answers with GitHub's reason where getting a token of the GitHub
+// App failed.
+func openProblem(err error) error {
+	var pe *providers.Error
+	if errors.As(err, &pe) {
+		return platformProblem(err)
+	}
+	return apierr.Internal(err)
 }
 
 // TestSyncTargetInput checks settings before they are saved. With id, an empty
@@ -552,12 +600,15 @@ func (s *Service) test(ctx context.Context, in *TestSyncTargetInput) (*struct{},
 	if err != nil {
 		return nil, err
 	}
-	prov, cfg, bad := s.validateSettings(in.Body.Provider, in.Body.Settings)
+	prov, cfg, bad, err := s.validateSettings(ctx, acc.Org.ID, in.Body.Provider, in.Body.Settings)
+	if err != nil {
+		return nil, err
+	}
 	if len(bad) > 0 {
 		return nil, apierr.Invalid(bad...)
 	}
 	cred := strings.TrimSpace(in.Body.Credential)
-	if cred == "" {
+	if cred == "" && !usesApp(in.Body.Provider, in.Body.Settings) {
 		if in.Body.ID == "" {
 			return nil, apierr.Invalid(apierr.Field("body.credential", CodeRequired, "credential is required"))
 		}
@@ -572,13 +623,16 @@ func (s *Service) test(ctx context.Context, in *TestSyncTargetInput) (*struct{},
 		if cred, err = OpenCredential(orgKey, t.ID, t.Credential); err != nil {
 			return nil, apierr.Internal(err)
 		}
-	}
-	pusher, err := prov.Open(cfg, cred)
-	if err != nil {
-		return nil, apierr.Internal(err)
+		if cred == "" {
+			return nil, apierr.Invalid(apierr.Field("body.credential", CodeRequired, "credential is required"))
+		}
 	}
 	tctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
+	pusher, err := s.pusher(tctx, acc.Org.ID, prov, cfg, cred)
+	if err != nil {
+		return nil, openProblem(err)
+	}
 	if err := pusher.Test(tctx); err != nil {
 		return nil, platformProblem(err)
 	}
@@ -608,6 +662,23 @@ func (s *Service) run(ctx context.Context, in *SyncTargetInput) (*SyncTargetOutp
 		return nil, err
 	}
 	return &SyncTargetOutput{Body: targetOut(rowTarget(t), t.ProjectName, t.EnvironmentName)}, nil
+}
+
+// sameLocation reports whether keys still go to the same place. How a GitHub
+// target authenticates, and a new name of its repository, do not move it.
+func sameLocation(provider string, a, b json.RawMessage) bool {
+	if provider != (providers.GitHub{}).Kind() {
+		return sameJSON(a, b)
+	}
+	var x, y providers.GitHubConfig
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	same := strings.EqualFold(x.Repository, y.Repository)
+	if x.RepositoryID != 0 && y.RepositoryID != 0 {
+		same = x.RepositoryID == y.RepositoryID
+	}
+	return same && x.Environment == y.Environment && x.APIURL == y.APIURL
 }
 
 // sameJSON compares stored settings by value: PostgreSQL reformats jsonb.

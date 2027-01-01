@@ -22,11 +22,11 @@ EnvArk 支持把密钥同步到外部平台、定期轮换数据库密码并按�
 
 ### 绑定与推送 {#bind}
 
-成员为一个环境或文件夹添加同步目标，填写外部平台的位置与访问凭据。
+成员为一个环境或文件夹添加同步目标，填写外部平台的位置与访问凭据。同步到 GitHub Actions 时，成员可以用 GitHub 授权代替访问凭据，见 @integrations#sync/github。
 
 | 首批同步目标 | 推送目标位置 | 成员填写的访问凭据 |
 |---|---|---|
-| GitHub Actions | 仓库或仓库中某个部署环境的 Secrets | 有该仓库 Secrets 读写权限的访问令牌 |
+| GitHub Actions | 仓库或仓库中某个部署环境的 Secrets | 有该仓库 Secrets 读写权限的访问令牌，或不填写凭据、使用 GitHub 授权 |
 | Jenkins | 全局或某个文件夹的 Credentials | 用户名与 API 令牌 |
 | Cloudflare | 某个 Worker 的 Secrets | 有「Workers Scripts: Edit」权限的 API 令牌 |
 
@@ -46,6 +46,32 @@ EnvArk 支持把密钥同步到外部平台、定期轮换数据库密码并按�
 例外：
 
 - Docker Compose 的文件密钥不是同步目标，由 `envarkd` 写入，见 @local-access#link/compose。
+
+### GitHub 授权 {#github}
+
+实例管理员创建一个属于此实例的 GitHub App 后，成员同步到 GitHub Actions 时可以选择已连接的仓库，不填写访问令牌。
+
+- 成员添加或修改 GitHub Actions 同步目标时，在「GitHub 授权」与「访问令牌」中选择认证方式。
+  - 实例没有 GitHub App 时，只能选择「访问令牌」。
+  - GitHub Enterprise Server 只能使用「访问令牌」。
+  - 同步目标从「访问令牌」改为「GitHub 授权」时，EnvArk 删除已保存的访问令牌；改回时必须重新填写。
+- 实例管理员在「实例设置 → GitHub 授权」创建 GitHub App，每个实例最多一个。
+  - 实例管理员选择 App 归属于个人账号或 GitHub 组织，在 GitHub 确认后，App 的私钥自动传回 EnvArk 并加密保存。
+  - 实例管理员选择安装范围，默认「仅归属账号」，此时只能同步归属账号自己的仓库；选择「任何 GitHub 账号」后可以同步其他账号的仓库。
+  - App 只申请写入仓库 Secrets 与部署环境 Secrets 的权限。
+  - 创建 App 需要服务端设置 `ENVARK_PUBLIC_URL`。
+- 成员连接仓库时，先在 GitHub 确认身份，再从列表中选择仓库。
+  - 连接与断开仓库需要「同步目标」的「修改」权限。
+  - 列表只包含已安装此 App、并且成员在 GitHub 上是管理员的仓库，已归档的仓库除外。
+  - EnvArk 读取列表后立即撤销成员的 GitHub 令牌，不保存。
+  - 仓库连接到当前组织，组织内能管理同步目标的成员都可以使用，其他组织不能使用。
+- EnvArk 每次推送时向 GitHub 换取 {1} 小时有效的令牌，令牌只能写入目标仓库的 Secrets。
+- 仓库在 GitHub 改名或转移后，同步目标继续推送到同一个仓库。
+- 还有同步目标使用某个仓库时，不能断开这个仓库。
+- 还有同步目标使用 GitHub App 时，不能移除这个 App。
+  - 移除 App 需要重新验证身份，EnvArk 删除保存的私钥，并断开所有组织已连接的仓库。
+  - 移除后 App 仍留在 GitHub 上，由归属账号在 GitHub 删除。
+- 在 GitHub 卸载 App，或不再允许 App 访问某个仓库时，对应的同步目标推送失败，见 @integrations#sync/failure。
 
 ### 同步目标中的密钥 {#ownership}
 

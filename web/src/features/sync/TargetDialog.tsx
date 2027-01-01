@@ -8,12 +8,14 @@ import { ApiError } from '@/api/client';
 import {
   createSyncTargetMutation,
   getEnvironmentOptions,
+  listGitHubRepositoriesOptions,
   listProjectsOptions,
   listSyncTargetsQueryKey,
   testSyncTargetMutation,
   updateSyncTargetMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncSettings, SyncTarget } from '@/api/gen/types.gen';
+import { useConnectRepositories } from '@/features/github/RepositoriesDialog';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
 import { useAtOpen } from '@/lib/version';
@@ -44,6 +46,9 @@ function makeSchema(original?: SyncTarget) {
       project: z.string(),
       environment: z.string(),
       folder: z.string(),
+      auth: z.enum(['app', 'token']),
+      /** Id of the connected repository, with auth app. */
+      repositoryId: z.string(),
       repository: z.string().trim(),
       githubEnvironment: z.string().trim(),
       apiUrl: z.string().trim(),
@@ -64,6 +69,10 @@ function makeSchema(original?: SyncTarget) {
       }
       switch (v.provider) {
         case 'github':
+          if (v.auth === 'app') {
+            if (!v.repositoryId) issue('repositoryId', 'required');
+            break;
+          }
           if (!repoPattern.test(v.repository)) issue('repository', 'invalid_repository');
           if (v.apiUrl && !isURL(v.apiUrl)) issue('apiUrl', 'invalid_endpoint');
           break;
@@ -80,7 +89,9 @@ function makeSchema(original?: SyncTarget) {
           if (!scriptPattern.test(v.script)) issue('script', 'invalid_script');
           break;
       }
-      if (!keep && v.provider !== 'jenkins' && !v.token) issue('token', 'required');
+      if (v.provider === 'jenkins' || (v.provider === 'github' && v.auth === 'app')) return;
+      // A target that pushed with the GitHub App has no stored token to keep.
+      if (!original?.has_credential && !v.token) issue('token', 'required');
     });
 }
 
@@ -122,6 +133,8 @@ function defaults(t?: SyncTarget): Values {
     project: t?.project ?? '',
     environment: t?.environment ?? '',
     folder: t?.folder ?? '/',
+    auth: s?.github?.auth === 'app' ? 'app' : 'token',
+    repositoryId: s?.github?.repository_id ? String(s.github.repository_id) : '',
     repository: s?.github?.repository ?? '',
     githubEnvironment: s?.github?.environment ?? '',
     apiUrl: s?.github?.api_url ?? '',
@@ -137,6 +150,15 @@ function defaults(t?: SyncTarget): Values {
 function settingsOf(v: Values): SyncSettings {
   switch (v.provider) {
     case 'github':
+      if (v.auth === 'app')
+        return {
+          github: {
+            auth: 'app',
+            repository_id: Number(v.repositoryId),
+            repository: '',
+            environment: v.githubEnvironment.trim() || undefined,
+          },
+        };
       return {
         github: {
           repository: v.repository.trim(),
@@ -152,6 +174,7 @@ function settingsOf(v: Values): SyncSettings {
 }
 
 function credentialOf(v: Values): string {
+  if (v.provider === 'github' && v.auth === 'app') return '';
   if (v.provider === 'jenkins') return v.user && v.token ? `${v.user.trim()}:${v.token.trim()}` : '';
   return v.token.trim();
 }
@@ -204,6 +227,14 @@ export function TargetDialog({
     ...getEnvironmentOptions({ path: { org, project, env: environment } }),
     enabled: open && !target && project !== '' && environment !== '',
   });
+  const auth = useWatch({ control, name: 'auth' });
+  const github = useQuery({
+    ...listGitHubRepositoriesOptions({ path: { org } }),
+    enabled: open && provider === 'github',
+  });
+  const repos = github.data?.repositories ?? [];
+  const connect = useConnectRepositories(org);
+
   const folders = env.data?.folders.map((f) => f.path) ?? ['/'];
 
   const test = useMutation(testSyncTargetMutation());
@@ -225,12 +256,21 @@ export function TargetDialog({
     if (open) form.reset(defaults(loaded));
   }, [open, loaded, form]);
 
+  // A new target starts with GitHub 授权 where the instance has a GitHub App.
+  const appReady = github.data?.available ?? false;
+  useEffect(() => {
+    if (open && !loaded && appReady) setValue('auth', 'app');
+  }, [open, loaded, appReady, setValue]);
+
   /** Puts field errors of a failed request under their fields; true when there were any. */
   const applyFieldErrors = (err: unknown): boolean => {
     if (!(err instanceof ApiError)) return false;
     let any = false;
     for (const f of err.fields) {
-      const name = LOCATIONS[f.location];
+      const name =
+        f.location === 'body.settings.github.repository' && form.getValues('auth') === 'app'
+          ? 'repositoryId'
+          : LOCATIONS[f.location];
       if (!name) continue;
       const code = f.code === 'invalid_setting' ? (FIELD_CODES[name] ?? f.code) : f.code;
       setError(name, { message: messageFor(code) });
@@ -303,7 +343,7 @@ export function TargetDialog({
     test.isError && !(test.error instanceof ApiError && test.error.fields.length > 0)
       ? errorMessage(test.error)
       : undefined;
-  const keepHint = target ? tr('留空则保留已保存的凭据') : tokenHints[provider];
+  const keepHint = target?.has_credential ? tr('留空则保留已保存的凭据') : tokenHints[provider];
 
   const text = (
     name: Name,
@@ -460,15 +500,81 @@ export function TargetDialog({
       {text('name', tr('名称'), { hint: messageFor('invalid_target_name') })}
       {provider === 'github' && (
         <>
-          {text('repository', tr('仓库'), { placeholder: 'acme/payment-api' })}
-          <div className={styles.pair}>
-            {text('githubEnvironment', tr('部署环境'), { hint: tr('留空则写入仓库的 Secrets') })}
-            {text('apiUrl', tr('API 地址'), {
-              hint: tr('仅 GitHub Enterprise Server'),
-              placeholder: 'https://api.github.com',
-            })}
-          </div>
-          {text('token', tokenLabels.github, { hint: keepHint, secret: true })}
+          <fieldset className={styles.kinds}>
+            <legend className={styles.kindLegend}>{tr('认证方式')}</legend>
+            <div className={styles.kindOptions}>
+              <label className={styles.kind}>
+                <input type="radio" value="app" disabled={!appReady} {...register('auth')} />
+                {tr('GitHub 授权')}
+              </label>
+              <label className={styles.kind}>
+                <input type="radio" value="token" {...register('auth')} />
+                {tr('访问令牌')}
+              </label>
+            </div>
+            {github.data && !appReady ? (
+              <p className={styles.once}>
+                {tr('管理员需先在实例设置中创建 GitHub App，才能使用 GitHub 授权')}
+              </p>
+            ) : (
+              auth === 'app' && (
+                <p className={styles.once}>
+                  {target?.has_credential
+                    ? tr('从访问令牌改为 GitHub 授权后，已保存的访问令牌会删除')
+                    : tr('EnvArk 每次推送时换取一小时有效的令牌，不保存访问令牌')}
+                </p>
+              )
+            )}
+          </fieldset>
+          {auth === 'app' ? (
+            <>
+              <Field label={tr('仓库')} error={errors.repositoryId?.message}>
+                {({ id, describedBy, invalid }) => (
+                  <NativeSelect
+                    // The saved repository can only be selected once the list is there.
+                    key={repos.length}
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    {...register('repositoryId')}
+                  >
+                    <option value="" disabled>
+                      {tr('选择仓库')}
+                    </option>
+                    {repos.map((r) => (
+                      <option key={r.id} value={String(r.id)}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+              <p className={styles.connect}>
+                {tr('没有需要的仓库？')}
+                <Button size="sm" pending={connect.pending} onClick={connect.connect}>
+                  {tr('连接仓库')}
+                </Button>
+              </p>
+              {connect.error && (
+                <p role="alert" className={styles.fail}>
+                  {errorMessage(connect.error)}
+                </p>
+              )}
+              {text('githubEnvironment', tr('部署环境'), { hint: tr('留空则写入仓库的 Secrets') })}
+            </>
+          ) : (
+            <>
+              {text('repository', tr('仓库'), { placeholder: 'acme/payment-api' })}
+              <div className={styles.pair}>
+                {text('githubEnvironment', tr('部署环境'), { hint: tr('留空则写入仓库的 Secrets') })}
+                {text('apiUrl', tr('API 地址'), {
+                  hint: tr('仅 GitHub Enterprise Server'),
+                  placeholder: 'https://api.github.com',
+                })}
+              </div>
+              {text('token', tokenLabels.github, { hint: keepHint, secret: true })}
+            </>
+          )}
         </>
       )}
       {provider === 'jenkins' && (

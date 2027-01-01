@@ -379,6 +379,33 @@ type GatewayToken struct {
 	CreatedAt     time.Time
 }
 
+type GithubApp struct {
+	Singleton      bool
+	AppID          int64
+	Slug           string
+	Name           string
+	Owner          string
+	HtmlUrl        string
+	ClientID       string
+	Public         bool
+	Credentials    []byte
+	CredentialsKey []byte
+	CreatedBy      *uuid.UUID
+	CreatedByName  string
+	CreatedAt      time.Time
+}
+
+type GithubRepository struct {
+	OrgID           uuid.UUID
+	RepositoryID    int64
+	InstallationID  int64
+	FullName        string
+	Private         bool
+	ConnectedBy     *uuid.UUID
+	ConnectedByName string
+	ConnectedAt     time.Time
+}
+
 type IdentityProvider struct {
 	ID              uuid.UUID
 	Name            string

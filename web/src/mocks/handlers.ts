@@ -163,6 +163,7 @@ function permissions(u: MUser): Record<string, string> {
       'instance.limits',
       'instance.mail',
       'instance.mcp',
+      'instance.github',
       'instance.audit',
     ])
       out[k] = 'edit';
@@ -336,6 +337,7 @@ export const handlers = [
         'instance_limits',
         'registration',
         'mcp',
+        'github_app',
       ],
       registration: registrationOpen(),
       mcp: mcpOn(),
@@ -1435,6 +1437,8 @@ const INSTANCE_ACTIONS = [
   'instance.limits_update',
   'instance.registration_update',
   'instance.mcp_update',
+  'github.app_create',
+  'github.app_delete',
   'instance.login_update',
   'user.register',
   'idp.create',

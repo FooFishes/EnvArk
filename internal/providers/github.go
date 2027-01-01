@@ -20,8 +20,9 @@ import (
 
 // GitHub pushes to the Actions secrets of a repository, or of one deployment
 // environment of the repository. The credential is a fine-grained personal
-// access token (or a GitHub App installation token) with read and write
-// access to the repository's secrets, and to environments when one is set.
+// access token with read and write access to the repository's secrets, and to
+// environments when one is set; or, with Auth set to GitHubAuthApp, a token
+// that the sync engine gets from the instance's GitHub App for each run.
 type GitHub struct{}
 
 // GitHubConfig is the non-secret setting of a GitHub target.
@@ -33,7 +34,18 @@ type GitHubConfig struct {
 	Environment string `json:"environment,omitempty"`
 	// APIURL is the REST endpoint of GitHub Enterprise Server; empty means github.com.
 	APIURL string `json:"api_url,omitempty"`
+	// Auth says what pushes: the stored access token, or the GitHub App.
+	Auth string `json:"auth,omitempty" enum:"token,app" doc:"app pushes with the GitHub App of the instance and needs repository_id; token, the default, with the credential"`
+	// RepositoryID is the connected repository at GitHub, which keeps its id
+	// when it is renamed. Only with GitHubAuthApp.
+	RepositoryID int64 `json:"repository_id,omitempty" doc:"With auth app: a repository from listGitHubRepositories; its name is filled in"`
 }
+
+// Ways a GitHub target authenticates.
+const (
+	GitHubAuthToken = "token"
+	GitHubAuthApp   = "app"
+)
 
 const githubAPI = "https://api.github.com"
 
@@ -67,6 +79,20 @@ func (GitHub) Validate(raw json.RawMessage) (json.RawMessage, map[string]string)
 		if u, err := url.Parse(c.APIURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			bad["api_url"] = "invalid"
 		}
+	}
+	switch c.Auth {
+	case "", GitHubAuthToken:
+		c.Auth, c.RepositoryID = "", 0
+	case GitHubAuthApp:
+		if c.RepositoryID <= 0 {
+			bad["repository"] = "invalid"
+		}
+		// The app lives at github.com.
+		if c.APIURL != "" {
+			bad["api_url"] = "invalid"
+		}
+	default:
+		bad["auth"] = "invalid"
 	}
 	if len(bad) > 0 {
 		return nil, bad

@@ -83,7 +83,7 @@
 <td valign="top">
 
 ### 🔄 同步、轮换与内网网关
-- 把密钥推送到 GitHub Actions、Jenkins 与 Cloudflare Workers
+- 把密钥推送到 GitHub Actions、Jenkins 与 Cloudflare Workers；同步到 GitHub 时，可以通过实例自己的 GitHub App 授权仓库，也可以填写访问令牌
 - PostgreSQL 与 Redis 密码自动轮换
 - 短期有效的数据库动态凭据
 - 通过 `envarkd --gateway` 接入内网，不需要开放入站端口
@@ -243,7 +243,7 @@ SDK 位于 [`sdk/go`](sdk/go)。其他语言直接调用 [`api/openapi.json`](ap
 | `ENVARK_DATABASE_URL` | — | PostgreSQL 连接地址 |
 | `ENVARK_REDIS_URL` | — | Redis 连接地址（Redis 7 及以上） |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | 根密钥，或保存根密钥的文件；都不设置时手动解封 |
-| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey、登录链接、开放注册与 Agent 接入都需要它 |
+| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey、登录链接、开放注册、Agent 接入与 GitHub App 都需要它 |
 | `ENVARK_HTTP_ADDR` | `:8080` | API 的监听地址 |
 | `ENVARK_COOKIE_SECURE` | `true` | 会话 Cookie 带 Secure 标记；只在 HTTP 试用时设为 `false` |
 | `ENVARK_TRUSTED_PROXIES` | — | 信任其 `X-Forwarded-For` 的代理网段 |

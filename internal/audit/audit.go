@@ -170,6 +170,13 @@ const (
 	ActionAgentDecline = "agent.decline"
 	// ActionInstanceMCP records turning the MCP endpoint on or off.
 	ActionInstanceMCP = "instance.mcp_update"
+	// ActionGitHubAppCreate and ActionGitHubAppDelete record the instance
+	// getting a GitHub App and forgetting it; the other two an organization
+	// connecting a repository through it and letting go of it.
+	ActionGitHubAppCreate            = "github.app_create"
+	ActionGitHubAppDelete            = "github.app_delete"
+	ActionGitHubRepositoryConnect    = "github.repository_connect"
+	ActionGitHubRepositoryDisconnect = "github.repository_disconnect"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -204,6 +211,7 @@ var AllActions = []string{
 	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
 	ActionGatewayTokenCreate, ActionGatewayRegister, ActionGatewayDelete,
 	ActionAgentAuthorize, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionAgentDecline, ActionInstanceMCP,
+	ActionGitHubAppCreate, ActionGitHubAppDelete, ActionGitHubRepositoryConnect, ActionGitHubRepositoryDisconnect,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the
@@ -218,6 +226,7 @@ var InstanceActions = []string{
 	ActionLogin, ActionLoginFailed, ActionLogout, ActionPasskeyCreate, ActionPasskeyDelete, ActionIdentityBind, ActionIdentityUnbind,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
 	ActionMachineLoginFailed, ActionInstanceMCP, ActionAgentDeny,
+	ActionGitHubAppCreate, ActionGitHubAppDelete,
 }
 
 // Event is one audit record.

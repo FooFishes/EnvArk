@@ -63,6 +63,7 @@ const (
 	whyValue   = "it returns values of keys, which agents never receive; the user can look at them in the EnvArk console"
 	whyAccount = "it concerns the user's own account and how they log in; they change it in the EnvArk console under personal settings"
 	whyRootKey = "it hands out or replaces the root key of the instance, which the user has to keep safe themselves, in the EnvArk console under instance settings"
+	whyGitHub  = "it goes through a page of GitHub where the user logs in; they start it in the EnvArk console, under instance settings for the GitHub App and under sync targets for repositories"
 	whyExport  = "it is a file download of the console; the list operation of the same log returns the same events"
 )
 
@@ -95,7 +96,8 @@ var AgentOperations = merge(
 		"listPolicies", "previewScope", "listMachineIdentities", "getAppRole", "getTrustRule", "getApprovalProtection", "getApprovalSummary",
 		"listAuditEvents", "listCAs", "getCA", "listSyncTargets", "getSyncTarget", "listGateways",
 		"getBackup", "listBackupSnapshots", "getBackupStatus", "listInstanceAdmins", "listInstanceAuditEvents", "listIdentityProviders",
-		"getInstanceLimits", "getLoginSettings", "getMailSettings", "getMCPSettings", "getRegistrationSettings", "getRootKey"),
+		"getInstanceLimits", "getLoginSettings", "getMailSettings", "getMCPSettings", "getRegistrationSettings", "getRootKey",
+		"getGitHubApp", "listGitHubRepositories"),
 
 	// Changes that can be undone and let nobody at anything new.
 	agentOps(AgentOperation{Mode: AgentChange},
@@ -131,40 +133,41 @@ var AgentOperations = merge(
 		"disableMember", "enableMember", "changeMemberEmail", "createRole", "createCA", "deleteCA", "revokeCA", "revokeIssuedCertificate",
 		"createCertTemplate", "deleteGateway", "createTrustRule"),
 	map[string]AgentOperation{
-		"createMember":            {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"password"}, IDs: map[string]string{"roles[]": "listRoles", "groups[]": "listGroups"}},
-		"resetMemberPassword":     {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"password"}},
-		"createInvitation":        {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, IDs: map[string]string{"roles[]": "listRoles", "groups[]": "listGroups"}},
-		"resendInvitation":        {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, IDs: map[string]string{"invitation": "listInvitations"}},
-		"withdrawInvitation":      {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"invitation": "listInvitations"}},
-		"deleteGroup":             {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
-		"addGroupMember":          {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
-		"removeGroupMember":       {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
-		"updateRole":              {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles"}},
-		"deleteRole":              {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles"}},
-		"grantRole":               {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles", "subject_id": AgentSubjects}},
-		"revokeRole":              {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"binding": "listRoles"}},
-		"createPolicy":            {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"subject_id": AgentSubjects}},
-		"deletePolicy":            {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"policy": "listPolicies"}},
-		"createAppRole":           {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"secret"}, Shows: []string{"approle.client_id"}},
-		"regenerateAppRoleSecret": {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"secret"}, Shows: []string{"approle.client_id"}, IDs: map[string]string{"approle": "listMachineIdentities"}},
-		"updateAppRole":           {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"approle": "listMachineIdentities"}},
-		"deleteAppRole":           {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"approle": "listMachineIdentities"}},
-		"updateTrustRule":         {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"rule": "listMachineIdentities"}},
-		"deleteTrustRule":         {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"rule": "listMachineIdentities"}},
-		"updateOrgSettings":       {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"expiry_webhooks[].secret"}},
-		"testExpiryWebhook":       {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"secret"}, IDs: map[string]string{"id": "getOrgSettings"}},
-		"createSyncTarget":        {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}},
-		"testSyncTarget":          {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}, IDs: map[string]string{"id": "listSyncTargets"}},
-		"updateSyncTarget":        {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}, IDs: map[string]string{"id": "listSyncTargets"}},
-		"deleteSyncTarget":        {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"id": "listSyncTargets"}},
-		"createGateway":           {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, Shows: []string{"server"}},
-		"reregisterGateway":       {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, Shows: []string{"server"}},
+		"createMember":               {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"password"}, IDs: map[string]string{"roles[]": "listRoles", "groups[]": "listGroups"}},
+		"resetMemberPassword":        {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"password"}},
+		"createInvitation":           {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, IDs: map[string]string{"roles[]": "listRoles", "groups[]": "listGroups"}},
+		"resendInvitation":           {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, IDs: map[string]string{"invitation": "listInvitations"}},
+		"withdrawInvitation":         {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"invitation": "listInvitations"}},
+		"deleteGroup":                {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
+		"addGroupMember":             {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
+		"removeGroupMember":          {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"group": "listGroups"}},
+		"updateRole":                 {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles"}},
+		"deleteRole":                 {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles"}},
+		"grantRole":                  {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"role": "listRoles", "subject_id": AgentSubjects}},
+		"revokeRole":                 {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"binding": "listRoles"}},
+		"createPolicy":               {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"subject_id": AgentSubjects}},
+		"deletePolicy":               {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"policy": "listPolicies"}},
+		"createAppRole":              {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"secret"}, Shows: []string{"approle.client_id"}},
+		"regenerateAppRoleSecret":    {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"secret"}, Shows: []string{"approle.client_id"}, IDs: map[string]string{"approle": "listMachineIdentities"}},
+		"updateAppRole":              {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"approle": "listMachineIdentities"}},
+		"deleteAppRole":              {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"approle": "listMachineIdentities"}},
+		"updateTrustRule":            {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"rule": "listMachineIdentities"}},
+		"deleteTrustRule":            {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"rule": "listMachineIdentities"}},
+		"updateOrgSettings":          {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"expiry_webhooks[].secret"}},
+		"testExpiryWebhook":          {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"secret"}, IDs: map[string]string{"id": "getOrgSettings"}},
+		"createSyncTarget":           {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}},
+		"testSyncTarget":             {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}, IDs: map[string]string{"id": "listSyncTargets"}},
+		"updateSyncTarget":           {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"credential"}, IDs: map[string]string{"id": "listSyncTargets"}},
+		"deleteSyncTarget":           {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"id": "listSyncTargets"}},
+		"disconnectGitHubRepository": {Mode: AgentConfirm, Scope: AgentOrg, IDs: map[string]string{"repository": "listGitHubRepositories"}},
+		"createGateway":              {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, Shows: []string{"server"}},
+		"reregisterGateway":          {Mode: AgentConfirm, Scope: AgentOrg, Hides: []string{"token"}, Shows: []string{"server"}},
 	},
 
 	// The instance, confirmed by the user.
 	agentOps(AgentOperation{Mode: AgentConfirm, Scope: AgentOrg},
 		"grantInstanceAdmin", "revokeInstanceAdmin", "updateInstanceLimits", "updateLoginSettings", "deleteMailSettings", "updateMCPSettings",
-		"updateRegistrationSettings", "setBackupPublicKey", "clearBackupPublicKey", "setBackupRetention"),
+		"updateRegistrationSettings", "setBackupPublicKey", "clearBackupPublicKey", "setBackupRetention", "deleteGitHubApp"),
 	map[string]AgentOperation{
 		"createIdentityProvider": {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"client_secret"}},
 		"updateIdentityProvider": {Mode: AgentConfirm, Scope: AgentOrg, Secrets: []string{"client_secret"}, IDs: map[string]string{"id": "listIdentityProviders"}},
@@ -180,6 +183,7 @@ var AgentOperations = merge(
 	// Left to the user.
 	agentOps(AgentOperation{Mode: AgentConsole, Why: whyValue}, "readEnvironmentValues", "revealSecret", "readApprovalValues"),
 	agentOps(AgentOperation{Mode: AgentConsole, Why: whyExport}, "exportAuditEvents", "exportInstanceAuditEvents"),
+	agentOps(AgentOperation{Mode: AgentConsole, Why: whyGitHub}, "startGitHubAppRegistration", "startGitHubAuthorization"),
 	agentOps(AgentOperation{Mode: AgentConsole, Why: whyRootKey}, "prepareRootKeyRotation", "confirmRootKeyRotation", "prepareCustodySwitch", "confirmCustodySwitch"),
 	agentOps(AgentOperation{Mode: AgentConsole, Why: whyAccount},
 		"getMe", "setLanguage", "startEmailChange", "confirmEmailChange", "removeEmail", "changePassword", "removePassword", "startTOTP", "confirmTOTP", "disableTOTP",
@@ -196,7 +200,8 @@ var AgentOperations = merge(
 		"machineLoginAppRole", "machineLoginOIDC", "machineRenewToken", "machineRevokeToken", "machineGetToken",
 		"completeSetup", "createRecoveryKit", "getRestore", "startRestore", "getUnsealStatus", "unseal", "unsealLogin", "resetUnseal",
 		"getAgentAuthorization", "allowAgent", "denyAgent", "getAgentInput", "fillAgentInput", "declineAgentInput",
-		"getAgentAction", "confirmAgentAction", "declineAgentAction"),
+		"getAgentAction", "confirmAgentAction", "declineAgentAction",
+		"finishGitHubAppRegistration", "finishGitHubAuthorization", "connectGitHubRepositories"),
 )
 
 func merge(parts ...map[string]AgentOperation) map[string]AgentOperation {
