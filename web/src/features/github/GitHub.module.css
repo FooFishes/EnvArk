@@ -64,6 +64,12 @@
   font-weight: 400;
 }
 
+.props .created {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+}
+
 .props dt {
   color: var(--ink-3);
 }

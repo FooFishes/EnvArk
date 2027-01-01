@@ -43,8 +43,8 @@ func (q *Queries) CreateAgentClient(ctx context.Context, arg CreateAgentClientPa
 }
 
 const createAgentGrant = `-- name: CreateAgentGrant :exec
-insert into agent_grants (id, user_id, org_id, client_id, client_name, write, all_projects, manage, expires_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+insert into agent_grants (id, user_id, org_id, client_id, client_name, write, asks_write, all_projects, manage, expires_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type CreateAgentGrantParams struct {
@@ -54,6 +54,7 @@ type CreateAgentGrantParams struct {
 	ClientID    string
 	ClientName  string
 	Write       bool
+	AsksWrite   bool
 	AllProjects bool
 	Manage      bool
 	ExpiresAt   time.Time
@@ -67,6 +68,7 @@ func (q *Queries) CreateAgentGrant(ctx context.Context, arg CreateAgentGrantPara
 		arg.ClientID,
 		arg.ClientName,
 		arg.Write,
+		arg.AsksWrite,
 		arg.AllProjects,
 		arg.Manage,
 		arg.ExpiresAt,
@@ -114,6 +116,15 @@ func (q *Queries) DeleteAgentGrant(ctx context.Context, arg DeleteAgentGrantPara
 	var i DeleteAgentGrantRow
 	err := row.Scan(&i.ClientName, &i.OrgID)
 	return i, err
+}
+
+const deleteAgentGrantProjects = `-- name: DeleteAgentGrantProjects :exec
+delete from agent_grant_projects where grant_id = $1
+`
+
+func (q *Queries) DeleteAgentGrantProjects(ctx context.Context, grantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAgentGrantProjects, grantID)
+	return err
 }
 
 const deleteAllUserAgentGrants = `-- name: DeleteAllUserAgentGrants :exec
@@ -175,7 +186,7 @@ func (q *Queries) GetAgentClient(ctx context.Context, id uuid.UUID) (AgentClient
 }
 
 const getAgentGrant = `-- name: GetAgentGrant :one
-select g.id, g.user_id, g.org_id, g.client_id, g.client_name, g.write, g.created_at, g.last_used_at, g.expires_at, g.all_projects, g.manage, u.username, u.display_name, u.disabled_at, u.is_instance_admin, o.slug as org_slug, o.name as org_name
+select g.id, g.user_id, g.org_id, g.client_id, g.client_name, g.write, g.created_at, g.last_used_at, g.expires_at, g.all_projects, g.manage, g.asks_write, g.narrowed_at, u.username, u.display_name, u.disabled_at, u.is_instance_admin, o.slug as org_slug, o.name as org_name
 from agent_grants g
 join users u on u.id = g.user_id
 join orgs o on o.id = g.org_id
@@ -194,6 +205,8 @@ type GetAgentGrantRow struct {
 	ExpiresAt       time.Time
 	AllProjects     bool
 	Manage          bool
+	AsksWrite       bool
+	NarrowedAt      *time.Time
 	Username        string
 	DisplayName     string
 	DisabledAt      *time.Time
@@ -218,6 +231,8 @@ func (q *Queries) GetAgentGrant(ctx context.Context, id uuid.UUID) (GetAgentGran
 		&i.ExpiresAt,
 		&i.AllProjects,
 		&i.Manage,
+		&i.AsksWrite,
+		&i.NarrowedAt,
 		&i.Username,
 		&i.DisplayName,
 		&i.DisabledAt,
@@ -267,6 +282,36 @@ func (q *Queries) GetAgentTokenForUpdate(ctx context.Context, tokenHash []byte) 
 	return i, err
 }
 
+const getUserAgentGrantForUpdate = `-- name: GetUserAgentGrantForUpdate :one
+select id, user_id, org_id, client_id, client_name, write, created_at, last_used_at, expires_at, all_projects, manage, asks_write, narrowed_at from agent_grants where id = $1 and user_id = $2 and expires_at > now() for update
+`
+
+type GetUserAgentGrantForUpdateParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetUserAgentGrantForUpdate(ctx context.Context, arg GetUserAgentGrantForUpdateParams) (AgentGrant, error) {
+	row := q.db.QueryRow(ctx, getUserAgentGrantForUpdate, arg.ID, arg.UserID)
+	var i AgentGrant
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.OrgID,
+		&i.ClientID,
+		&i.ClientName,
+		&i.Write,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.AllProjects,
+		&i.Manage,
+		&i.AsksWrite,
+		&i.NarrowedAt,
+	)
+	return i, err
+}
+
 const listAgentGrantProjects = `-- name: ListAgentGrantProjects :many
 select gp.grant_id, gp.project_id, gp.environments, p.name
 from agent_grant_projects gp
@@ -308,7 +353,7 @@ func (q *Queries) ListAgentGrantProjects(ctx context.Context, grantIds []uuid.UU
 }
 
 const listUserAgentGrants = `-- name: ListUserAgentGrants :many
-select g.id, g.client_id, g.client_name, g.write, g.all_projects, g.manage, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
+select g.id, g.client_id, g.client_name, g.write, g.asks_write, g.all_projects, g.manage, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
 from agent_grants g
 join orgs o on o.id = g.org_id
 where g.user_id = $1 and g.expires_at > now()
@@ -320,6 +365,7 @@ type ListUserAgentGrantsRow struct {
 	ClientID    string
 	ClientName  string
 	Write       bool
+	AsksWrite   bool
 	AllProjects bool
 	Manage      bool
 	CreatedAt   time.Time
@@ -343,6 +389,7 @@ func (q *Queries) ListUserAgentGrants(ctx context.Context, userID uuid.UUID) ([]
 			&i.ClientID,
 			&i.ClientName,
 			&i.Write,
+			&i.AsksWrite,
 			&i.AllProjects,
 			&i.Manage,
 			&i.CreatedAt,
@@ -369,6 +416,30 @@ where id = $1 and last_used_at < now() - interval '1 minute'
 // Records use at most once a minute, so reads do not write on every request.
 func (q *Queries) TouchAgentGrant(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchAgentGrant, id)
+	return err
+}
+
+const updateAgentGrant = `-- name: UpdateAgentGrant :exec
+update agent_grants set write = $2, all_projects = $3, manage = $4, narrowed_at = coalesce($5, narrowed_at)
+where id = $1
+`
+
+type UpdateAgentGrantParams struct {
+	ID          uuid.UUID
+	Write       bool
+	AllProjects bool
+	Manage      bool
+	NarrowedAt  *time.Time
+}
+
+func (q *Queries) UpdateAgentGrant(ctx context.Context, arg UpdateAgentGrantParams) error {
+	_, err := q.db.Exec(ctx, updateAgentGrant,
+		arg.ID,
+		arg.Write,
+		arg.AllProjects,
+		arg.Manage,
+		arg.NarrowedAt,
+	)
 	return err
 }
 

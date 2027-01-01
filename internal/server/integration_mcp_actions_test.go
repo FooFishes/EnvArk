@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"regexp"
@@ -469,4 +470,84 @@ func TestIntegrationMCPActions(t *testing.T) {
 			t.Errorf("no %s by the agent in %v", want, byAgent)
 		}
 	}
+}
+
+// The user changes what an agent may do without connecting it again.
+func TestIntegrationMCPEditGrant(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t)
+	a := f.agent(f.connect(f.alice, true, chosen{Project: "payment-api"}).access, nil)
+	_, bob := addUserWith(f, "bob")
+	type grant struct {
+		ID        string   `json:"id"`
+		Write     bool     `json:"write"`
+		AsksWrite bool     `json:"asks_write"`
+		Manage    bool     `json:"manage"`
+		Projects  []chosen `json:"projects"`
+		ExpiresAt string   `json:"expires_at"`
+		Version   string   `json:"version"`
+	}
+	read := func() grant {
+		t.Helper()
+		var list struct {
+			Agents []grant `json:"agents"`
+		}
+		f.alice.must("GET", "/me/agents", nil, &list)
+		return list.Agents[0]
+	}
+	body := func(projects []chosen, write, manage bool) map[string]any {
+		return map[string]any{"projects": projects, "write": write, "manage": manage, "version": read().Version}
+	}
+	first := read()
+	path := "/me/agents/" + first.ID
+	if !first.AsksWrite {
+		t.Fatalf("grant = %+v", first)
+	}
+
+	// Only by the user, within what they see, by the rules of the consent page.
+	bob.expect(404, "not_found", "PUT", path, body(nil, true, true))
+	f.alice.expect(404, "not_found", "PUT", path, body([]chosen{{Project: "nope"}}, true, false))
+	f.alice.expect(422, "validation_failed", "PUT", path, body([]chosen{{Project: "shared"}}, true, true))
+	f.alice.expect(422, "validation_failed", "PUT", path, map[string]any{"write": true})
+	f.alice.expect(409, "stale", "PUT", path, map[string]any{"projects": nil, "write": true, "version": "old"})
+
+	// More: at once, with the same token, and what waits stays open.
+	waiting, _ := f.prepare(a, "run_action", run("deleteEnvironment", map[string]any{"project": "payment-api", "env": "qa"}, nil))
+	a.refused("not_found", "list_keys", inEnv("shared", "prod"))
+	a.refused("agent_needs_manage", "read_data", run("listMembers", nil, nil))
+	f.alice.must("PUT", path, body(nil, true, true), nil)
+	a.must("list_keys", inEnv("shared", "prod"), nil)
+	a.must("read_data", run("listMembers", nil, nil), nil)
+	a.outcome(waiting, "waiting")
+	if g := read(); g.ExpiresAt != first.ExpiresAt || g.Projects != nil || !g.Manage {
+		t.Fatalf("grant = %+v", g)
+	}
+
+	// Less: at once, and what waits is void, also for what is left.
+	var asked inputStatus
+	a.must("request_key_values", inEnv("payment-api", "dev", "keys", []map[string]string{{"key": "NEW"}}), &asked)
+	f.alice.must("PUT", path, body([]chosen{{"payment-api", []string{"dev"}}}, true, false), nil)
+	a.refused("not_found", "list_keys", inEnv("shared", "prod"))
+	a.refused("not_found", "list_keys", inEnv("payment-api", "prod"))
+	a.outcome(waiting, "expired")
+	a.outcome(asked.ID, "expired")
+	f.alice.expect(410, "agent_input_expired", "POST", "/agent-actions/"+waiting, map[string]any{})
+	f.alice.expect(410, "agent_input_expired", "POST", "/agent-inputs/"+asked.ID, map[string]any{"values": []string{"x"}})
+	f.prepare(a, "delete_keys", inEnv("payment-api", "dev", "keys", []map[string]string{{"key": "PORT"}}))
+
+	// Read-only and back.
+	f.alice.must("PUT", path, body([]chosen{{Project: "payment-api"}}, false, false), nil)
+	if slices.Contains(a.tools(), "run_action") {
+		t.Fatal("a read-only agent is offered run_action")
+	}
+	f.alice.must("PUT", path, body([]chosen{{Project: "payment-api"}}, true, false), nil)
+	if !slices.Contains(a.tools(), "run_action") {
+		t.Fatal("writing did not come back")
+	}
+
+	// An agent that asked for reading only does not get more.
+	if _, err := f.deps.DB.Pool.Exec(context.Background(), "update agent_grants set asks_write = false, write = false"); err != nil {
+		t.Fatal(err)
+	}
+	f.alice.expect(422, "validation_failed", "PUT", path, body([]chosen{{Project: "payment-api"}}, true, false))
 }

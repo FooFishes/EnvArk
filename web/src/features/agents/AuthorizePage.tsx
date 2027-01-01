@@ -1,32 +1,19 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import clsx from 'clsx';
 import { ArrowRightLeft, BadgeCheck, Bot, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   allowAgentMutation,
   denyAgentMutation,
   getAgentAuthorizationOptions,
   getMeOptions,
-  listProjectsOptions,
 } from '@/api/gen/@tanstack/react-query.gen';
-import type { AgentAuthorizationOutputBody, OrgRef, ProjectSummary } from '@/api/gen/types.gen';
+import type { AgentAuthorizationOutputBody, OrgRef } from '@/api/gen/types.gen';
 import { EntryPage, ErrorBanner, entryStyles } from '@/features/entry/EntryLayout';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
-import {
-  agentProduct,
-  Button,
-  buttonClass,
-  Checkbox,
-  envClass,
-  Field,
-  Mark,
-  NativeSelect,
-  ProductLogo,
-  Reveal,
-  SearchInput,
-} from '@/ui';
+import { agentProduct, Button, buttonClass, Field, Mark, NativeSelect, ProductLogo } from '@/ui';
 import styles from './agents.module.css';
+import { NO_SCOPE, nothingChosen, ScopeFields, scopeBody } from './ScopeFields';
 
 /**
  * Where an agent sends the user to be let in over MCP: what it is, and the
@@ -118,9 +105,6 @@ function Request({ request }: { request: string }) {
   );
 }
 
-/** Chosen environments by project: null for all of them, later ones included. */
-type Chosen = ReadonlyMap<string, string[] | null>;
-
 function Consent({
   request,
   agent,
@@ -135,10 +119,7 @@ function Consent({
   onAnswered: (redirectTo: string, allowed: boolean) => void;
 }) {
   const [org, setOrg] = useState(orgs[0]?.slug ?? '');
-  const [all, setAll] = useState(false);
-  const [chosen, setChosen] = useState<Chosen>(new Map());
-  const [write, setWrite] = useState(false);
-  const [manage, setManage] = useState(false);
+  const [scope, setScope] = useState(NO_SCOPE);
   const [missing, setMissing] = useState(false);
   const path = { request };
   const allow = useMutation({ ...allowAgentMutation(), onSuccess: (r) => onAnswered(r.redirect_to, true) });
@@ -202,7 +183,7 @@ function Consent({
                   value={org}
                   onChange={(e) => {
                     setOrg(e.target.value);
-                    setChosen(new Map());
+                    setScope({ ...scope, chosen: new Map() });
                   }}
                 >
                   {orgs.map((o) => (
@@ -214,53 +195,17 @@ function Consent({
               )}
             </Field>
           )}
-          <Projects
+          <ScopeFields
             key={org}
             org={org}
-            all={all}
-            onAll={(next) => {
-              setAll(next);
-              setMissing(false);
-            }}
-            chosen={chosen}
+            value={scope}
             onChange={(next) => {
-              setChosen(next);
+              setScope(next);
               setMissing(false);
             }}
-            error={missing ? tr('至少选择一个项目') : undefined}
+            asksWrite={agent.asks_write}
+            missing={missing}
           />
-          <div className={styles.block}>
-            <span className={styles.label}>{tr('权限')}</span>
-            <ul className={styles.rights}>
-              <li>{tr('查看项目、环境、键名和改动记录')}</li>
-            </ul>
-            {agent.asks_write && (
-              <div className={styles.write}>
-                <Checkbox checked={write} onCheckedChange={setWrite} label={tr('允许写入')} />
-                <span className={styles.hint}>
-                  {tr('新建环境、文件夹和密钥，修改密钥；密钥的值由你在网页里填写，或由服务端随机生成')}
-                </span>
-              </div>
-            )}
-            <div className={styles.write}>
-              <Checkbox
-                checked={all && manage}
-                disabled={!all}
-                onCheckedChange={setManage}
-                label={tr('允许管理组织')}
-              />
-              <span className={styles.hint}>
-                {all
-                  ? tr('成员、身份与策略、审计和设置；实例管理员还包括实例设置。未允许写入时只能查看')
-                  : tr('需要选择全部项目')}
-              </span>
-            </div>
-            {(write || (all && manage)) && (
-              <p className={styles.hint}>
-                {tr('删除、回滚、审批、权限改动和涉及机密的操作，每次都由你在网页里确认')}
-              </p>
-            )}
-          </div>
         </>
       )}
 
@@ -280,17 +225,10 @@ function Consent({
           pending={allow.isPending}
           disabled={deny.isPending || orgs.length === 0}
           onClick={() => {
-            if (!all && chosen.size === 0) return setMissing(true);
+            if (nothingChosen(scope)) return setMissing(true);
             allow.mutate({
               path,
-              body: {
-                org,
-                write,
-                manage: all && manage,
-                projects: all
-                  ? null
-                  : [...chosen].map(([project, environments]) => ({ project, environments })),
-              },
+              body: { org, ...scopeBody(scope) },
             });
           }}
         >
@@ -301,151 +239,5 @@ function Consent({
         {tr('授权 {days} 天后到期，可随时在个人设置里撤销', { days: agent.grant_days })}
       </p>
     </>
-  );
-}
-
-/** From this many projects on, a filter stands above the list. */
-const FILTER_FROM = 8;
-
-/** Every project of the organization, or the ones picked from the list. */
-function Projects({
-  org,
-  all,
-  onAll,
-  chosen,
-  onChange,
-  error,
-}: {
-  org: string;
-  all: boolean;
-  onAll: (all: boolean) => void;
-  chosen: Chosen;
-  onChange: (next: Chosen) => void;
-  error?: string;
-}) {
-  const labelId = useId();
-  const scopeName = useId();
-  const [filter, setFilter] = useState('');
-  const { data, isPending, error: failed } = useQuery(listProjectsOptions({ path: { org } }));
-  const projects = (data?.projects ?? []).filter((p) => p.environments.length > 0);
-  const wanted = filter.trim().toLowerCase();
-  const shown = projects.filter((p) => `${p.name} ${p.display_name}`.toLowerCase().includes(wanted));
-
-  const set = (project: string, envs: string[] | null | undefined) => {
-    const next = new Map(chosen);
-    if (envs === undefined) next.delete(project);
-    else next.set(project, envs);
-    onChange(next);
-  };
-
-  return (
-    <fieldset className={styles.block} aria-labelledby={labelId}>
-      <div className={styles.blockHead}>
-        <span id={labelId} className={styles.label}>
-          {tr('可访问的项目')}
-        </span>
-        {!all && chosen.size > 0 && (
-          <span className={styles.hint}>{tr('已选 {count} 个', { count: chosen.size })}</span>
-        )}
-      </div>
-      <div className={styles.scopes}>
-        {[false, true].map((whole) => (
-          <label key={String(whole)} className={styles.scope}>
-            <input type="radio" name={scopeName} checked={all === whole} onChange={() => onAll(whole)} />
-            {whole ? tr('全部项目') : tr('指定项目')}
-          </label>
-        ))}
-      </div>
-      {all && (
-        <p className={styles.hint}>
-          {tr('你在此组织能访问的所有项目和环境，包括以后新建的；你的权限变化时随之变化')}
-        </p>
-      )}
-      {!all && projects.length >= FILTER_FROM && (
-        <SearchInput
-          aria-label={tr('搜索项目')}
-          placeholder={tr('搜索项目')}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      )}
-      {!all && failed && <p className={styles.error}>{errorMessage(failed)}</p>}
-      {!all && !isPending && !failed && shown.length === 0 && (
-        <p className={styles.hint}>{wanted ? tr('没有匹配的项目') : tr('此组织没有可授权的项目')}</p>
-      )}
-      {!all && shown.length > 0 && (
-        <ul className={styles.projects}>
-          {shown.map((p) => (
-            <ProjectChoice
-              key={p.name}
-              project={p}
-              chosen={chosen.get(p.name)}
-              onChange={(envs) => set(p.name, envs)}
-            />
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-function ProjectChoice({
-  project,
-  chosen,
-  onChange,
-}: {
-  project: ProjectSummary;
-  chosen: string[] | null | undefined;
-  onChange: (envs: string[] | null | undefined) => void;
-}) {
-  const on = chosen !== undefined;
-  const toggle = (env: string) => {
-    if (!chosen) return onChange([env]);
-    const next = chosen.includes(env) ? chosen.filter((e) => e !== env) : [...chosen, env];
-    onChange(next.length > 0 ? next : undefined);
-  };
-  return (
-    <li className={styles.project}>
-      <Checkbox
-        checked={on}
-        onCheckedChange={(c) => onChange(c ? null : undefined)}
-        label={
-          <span className={styles.projectName}>
-            <span className={entryStyles.mono}>{project.name}</span>
-            {project.display_name && <span className={styles.hint}>{project.display_name}</span>}
-          </span>
-        }
-      />
-      <Reveal show={on} gap={8}>
-        {/* biome-ignore lint/a11y/useSemanticElements: a labelled row of toggles inside the project's fieldset */}
-        <div className={styles.envs} role="group" aria-label={tr('{name} 的环境', { name: project.name })}>
-          <button
-            type="button"
-            className={styles.env}
-            aria-pressed={chosen === null}
-            title={tr('包含以后新建的环境')}
-            onClick={() => onChange(null)}
-          >
-            {tr('全部环境')}
-          </button>
-          {project.environments.map((e) => (
-            <button
-              key={e.name}
-              type="button"
-              className={clsx(styles.env, styles.named, envClass(e.color))}
-              aria-pressed={chosen?.includes(e.name) ?? false}
-              onClick={() => toggle(e.name)}
-            >
-              {e.name}
-            </button>
-          ))}
-        </div>
-      </Reveal>
-    </li>
   );
 }

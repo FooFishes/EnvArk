@@ -107,6 +107,7 @@ function readSources() {
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.|\.gen\.|^(mocks|test|i18n|api\/gen)\//.test(f));
   const used = new Set<string>();
   const loose: string[] = [];
+  const dotted: string[] = [];
   for (const file of files) {
     const visit = (node: unknown, message = false): void => {
       if (Array.isArray(node)) {
@@ -122,6 +123,7 @@ function readSources() {
             ? (n.value as { cooked?: string }).cooked
             : undefined;
       if (typeof text === 'string') {
+        if (text.includes('·')) dotted.push(`${file}: ${text.trim()}`);
         if (message) used.add(text);
         else if (!READ[file]?.includes(text) && /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u.test(text))
           loose.push(`${file}: ${text.trim()}`);
@@ -138,14 +140,18 @@ function readSources() {
     };
     visit(parseSync(file, readFileSync(join(root, file), 'utf8')).program);
   }
-  return { used, loose };
+  return { used, loose, dotted };
 }
 
 describe('the catalog', () => {
-  const { used, loose } = readSources();
+  const { used, loose, dotted } = readSources();
 
   it('holds every text of the console: none is written outside tr()', () => {
     expect(loose).toEqual([]);
+  });
+
+  it('sets things side by side with space, not with “·”', () => {
+    expect([...dotted, ...Object.values(en).filter((text) => text.includes('·'))]).toEqual([]);
   });
 
   it('has no translation left over', () => {

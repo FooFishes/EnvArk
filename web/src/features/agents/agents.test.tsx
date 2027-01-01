@@ -255,6 +255,37 @@ describe('个人设置的已授权的 Agent', () => {
     expect(within(list).getByTitle('claude.ai')).toBeTruthy();
   });
 
+  it('changes what one may do', async () => {
+    const sent = recordRequests('put', '/api/v1/me/agents/:id');
+    const { user } = renderApp('/profile');
+    const list = await screen.findByRole('region', { name: '已授权的 Agent' }, slow);
+    const row = (await within(list).findByTitle('claude.ai')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: '编辑' }));
+    const dialog = await screen.findByRole('dialog', { name: '编辑 Claude 的授权' });
+    // It opens with what the agent has now.
+    const envs = await within(dialog).findByRole('group', { name: 'payment-api 的环境' });
+    expect(within(envs).getByRole('button', { name: 'dev' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(dialog).getByRole('checkbox', { name: '允许写入' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    await user.click(within(dialog).getByRole('radio', { name: '全部项目' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: '允许管理组织' }));
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('已修改 Claude 的授权')).toBeTruthy();
+    expect(sent.map((r) => r.body)).toEqual([{ write: true, manage: true, projects: null, version: '1' }]);
+    expect(await within(row).findByText('可管理组织')).toBeTruthy();
+  });
+
+  it('does not offer writing to an agent that asked only to read', async () => {
+    const { user } = renderApp('/profile');
+    const list = await screen.findByRole('region', { name: '已授权的 Agent' }, slow);
+    const row = (await within(list).findByTitle('Cursor')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: '编辑' }));
+    const dialog = await screen.findByRole('dialog', { name: '编辑 Cursor 的授权' });
+    expect(within(dialog).queryByRole('checkbox', { name: '允许写入' })).toBeNull();
+    expect(within(dialog).getByText(/只申请了读取/)).toBeTruthy();
+  });
+
   it('shows a product logo only for a verified host', async () => {
     const agent = (id: string, host?: string): AuthorizedAgent => ({
       id,
@@ -263,7 +294,9 @@ describe('个人设置的已授权的 Agent', () => {
       org: ORG,
       org_name: 'Acme',
       write: false,
+      asks_write: false,
       manage: false,
+      version: '1',
       projects: [],
       created_at: '2026-12-01T00:00:00Z',
       last_used_at: '2026-12-01T00:00:00Z',

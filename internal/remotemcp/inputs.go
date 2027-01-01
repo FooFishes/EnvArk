@@ -258,6 +258,7 @@ func (c *caller) ownInput(ctx context.Context, id string) (inputRequest, inputRe
 	if errors.Is(err, redis.Nil) || (err == nil && r.GrantID != c.grant.ID) {
 		return r, res, refuse(apierr.CodeNotFound, "no such request; start again")
 	}
+	c.void(r, &res)
 	return r, res, err
 }
 
@@ -365,7 +366,16 @@ func (s *Service) forUser(ctx context.Context, id string) (inputRequest, inputRe
 	if err != nil {
 		return r, res, nil, apierr.Internal(err)
 	}
+	c.void(r, &res)
 	return r, res, c, nil
+}
+
+// void ends a request made before the user took something away from the
+// authorization: it may be about just that.
+func (c *caller) void(r inputRequest, res *inputResult) {
+	if at := c.grant.NarrowedAt; res.Status == statusWaiting && at != nil && r.ExpiresAt.Add(-inputTTL).Before(*at) {
+		res.Status = statusExpired
+	}
 }
 
 // forValues is forUser for a request for values.

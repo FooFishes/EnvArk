@@ -175,8 +175,9 @@ function Connected({ app }: { app: GitHubApp }) {
         <dt>{tr('使用中')}</dt>
         <dd>{tr('{count} 个同步目标', { count: app.target_count })}</dd>
         <dt>{tr('创建||when')}</dt>
-        <dd>
-          {app.created_by} · {dateTime(app.created_at)}
+        <dd className={styles.created}>
+          <span>{app.created_by}</span>
+          <span>{dateTime(app.created_at)}</span>
         </dd>
       </dl>
       <Button

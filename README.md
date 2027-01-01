@@ -18,7 +18,7 @@ and the signing keys sitting on CI runners, with one server you run yourself.
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Status](https://img.shields.io/badge/status-pre--release-e8c468)](#status)
 
-English · [简体中文](README.zh-CN.md)
+English&emsp;[简体中文](README.zh-CN.md)
 
 <img src="docs/images/secrets.png" alt="The EnvArk console showing the secrets of a project environment" width="100%">
 

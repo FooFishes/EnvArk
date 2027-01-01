@@ -447,6 +447,7 @@
         },
         "required": [
           "org",
+          "projects",
           "write"
         ],
         "type": "object"
@@ -1138,6 +1139,10 @@
       "AuthorizedAgent": {
         "additionalProperties": false,
         "properties": {
+          "asks_write": {
+            "description": "The agent asked for writing when it connected; without that, write cannot be turned on",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1183,6 +1188,10 @@
               "null"
             ]
           },
+          "version": {
+            "description": "Send it back with a change: the change is refused with 409 stale when someone changed the resource since",
+            "type": "string"
+          },
           "write": {
             "type": "boolean"
           }
@@ -1193,11 +1202,13 @@
           "org",
           "org_name",
           "write",
+          "asks_write",
           "manage",
           "projects",
           "created_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "version"
         ],
         "type": "object"
       },
@@ -9892,6 +9903,40 @@
         ],
         "type": "object"
       },
+      "UpdateAgentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "manage": {
+            "description": "Include the organization itself: members, permissions, audit and settings, and the instance for its administrators. Only with every project",
+            "type": "boolean"
+          },
+          "projects": {
+            "description": "null for every project the user can see, with all environments, later ones included",
+            "items": {
+              "$ref": "#/components/schemas/AgentProject"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version of the resource the change was made from; omitted, the change overwrites",
+            "type": "string"
+          },
+          "write": {
+            "description": "Let the agent make changes; the user still confirms each one that cannot be undone, or that concerns permissions or secrets",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "projects",
+          "write"
+        ],
+        "type": "object"
+      },
       "UpdateAppRoleInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -14365,6 +14410,55 @@
           }
         ],
         "summary": "End an agent's authorization",
+        "tags": [
+          "agents"
+        ]
+      },
+      "put": {
+        "description": "Takes effect with its next call. When something is taken away, requests of the agent that wait for the caller end.",
+        "operationId": "updateAgent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change what an agent may do",
         "tags": [
           "agents"
         ]

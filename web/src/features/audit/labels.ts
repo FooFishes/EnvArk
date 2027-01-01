@@ -88,6 +88,7 @@ const actions: Record<string, string> = {
   'cli.logout': tr('命令行退出登录'),
   'cli.revoke': tr('吊销命令行登录'),
   'agent.authorize': tr('授权 Agent'),
+  'agent.update': tr('修改 Agent 授权'),
   'agent.deny': tr('拒绝 Agent'),
   'agent.revoke': tr('撤销 Agent'),
   'agent.input': tr('填写密钥'),

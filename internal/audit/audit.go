@@ -165,6 +165,8 @@ const (
 	ActionAgentDeny      = "agent.deny"
 	ActionAgentRevoke    = "agent.revoke"
 	ActionAgentInput     = "agent.input"
+	// ActionAgentUpdate records a user changing what an agent may do.
+	ActionAgentUpdate = "agent.update"
 	// ActionAgentDecline records a user refusing to confirm what an agent
 	// prepared. What they confirm is recorded by the operation itself.
 	ActionAgentDecline = "agent.decline"
@@ -210,7 +212,7 @@ var AllActions = []string{
 	ActionRotationCreate, ActionRotationUpdate, ActionRotationDelete, ActionRotate,
 	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
 	ActionGatewayTokenCreate, ActionGatewayRegister, ActionGatewayDelete,
-	ActionAgentAuthorize, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionAgentDecline, ActionInstanceMCP,
+	ActionAgentAuthorize, ActionAgentUpdate, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionAgentDecline, ActionInstanceMCP,
 	ActionGitHubAppCreate, ActionGitHubAppDelete, ActionGitHubRepositoryConnect, ActionGitHubRepositoryDisconnect,
 }
 
