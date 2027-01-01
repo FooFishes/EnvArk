@@ -37,15 +37,16 @@ type fakeGitHub struct {
 	secrets map[string]string
 	puts    int
 	deny    bool
+	token   string // accepted
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	g := &fakeGitHub{secrets: map[string]string{}}
+	g := &fakeGitHub{secrets: map[string]string{}, token: "ghp_test"}
 	g.pub, g.priv, _ = box.GenerateKey(rand.Reader)
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		if g.deny || r.Header.Get("Authorization") != "Bearer ghp_test" {
+		if g.deny || r.Header.Get("Authorization") != "Bearer "+g.token {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

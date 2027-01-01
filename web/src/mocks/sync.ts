@@ -19,6 +19,7 @@ import type {
   UpdateSyncTargetInputBody,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
+import { mockRepository } from './github';
 import { db } from './handlers';
 import { account, can } from './membersDb';
 import { staleAnswer, versionOf } from './version';
@@ -160,6 +161,10 @@ function settingsProblems(provider: Provider, s: SyncSettings): FieldError[] {
   switch (provider) {
     case 'github': {
       if (!s.github) return [field(`body.settings.${provider}`, 'required')];
+      if (s.github.auth === 'app')
+        return mockRepository(s.github.repository_id)
+          ? []
+          : [field(at('repository'), 'github_repository_not_connected')];
       const out: FieldError[] = [];
       if (!repoPattern.test(s.github.repository.trim())) out.push(field(at('repository'), 'invalid_setting'));
       if (s.github.api_url && !isURL(s.github.api_url)) out.push(field(at('api_url'), 'invalid_setting'));
@@ -185,6 +190,15 @@ function normalize(provider: Provider, s: SyncSettings): SyncSettings {
   switch (provider) {
     case 'github': {
       const g = s.github ?? { repository: '' };
+      if (g.auth === 'app')
+        return {
+          github: {
+            auth: 'app',
+            repository_id: g.repository_id,
+            repository: mockRepository(g.repository_id)?.name ?? '',
+            environment: g.environment?.trim() || undefined,
+          },
+        };
       return {
         github: {
           repository: g.repository.trim(),
@@ -215,6 +229,16 @@ function describe(provider: Provider, s: SyncSettings): string {
   if (provider === 'jenkins' && s.jenkins)
     return s.jenkins.folder ? `${s.jenkins.url} (${s.jenkins.folder})` : s.jenkins.url;
   return s.cloudflare?.script ?? '';
+}
+
+const usesApp = (s: SyncSettings) => s.github?.auth === 'app';
+
+/** How many targets push through the GitHub App, to one repository or to any. */
+export function appTargets(repository?: number): number {
+  return state.targets.filter(
+    (t) =>
+      usesApp(t.settings) && (repository === undefined || t.settings.github?.repository_id === repository),
+  ).length;
 }
 
 /** The reason a target fails, from the keywords in its settings. */
@@ -298,7 +322,7 @@ export const syncHandlers = [
     const body = (await request.json()) as TestSyncTargetInputBody;
     const bad = settingsProblems(body.provider, body.settings);
     if (bad.length) return problem(422, 'validation_failed', bad);
-    if (!body.credential && !(body.id && find(body.id)))
+    if (!usesApp(body.settings) && !body.credential && !(body.id && find(body.id)?.credential))
       return problem(422, 'validation_failed', [field('body.credential', 'required')]);
     await delay(500);
     const reason = failure(body.settings);
@@ -314,7 +338,7 @@ export const syncHandlers = [
     const fields: FieldError[] = [];
     if (!namePattern.test(name)) fields.push(field('body.name', 'invalid_target_name'));
     fields.push(...settingsProblems(b.provider, b.settings));
-    if (!b.credential.trim()) fields.push(field('body.credential', 'required'));
+    if (!usesApp(b.settings) && !b.credential?.trim()) fields.push(field('body.credential', 'required'));
     if (fields.length) return problem(422, 'validation_failed', fields);
     const p = db.projects.find((x) => x.name === b.project);
     if (!p) return problem(422, 'validation_failed', [field('body.project', 'scope_not_found')]);
@@ -336,12 +360,12 @@ export const syncHandlers = [
       folder,
       settings,
       location: describe(b.provider, settings),
-      has_credential: true,
+      has_credential: !usesApp(settings),
       status: 'pending',
       skipped: [],
       created_by: u.username,
       created_at: new Date().toISOString(),
-      credential: b.credential.trim(),
+      credential: usesApp(settings) ? '' : (b.credential?.trim() ?? ''),
       pushed: [],
     };
     state.targets.push(t);
@@ -368,6 +392,8 @@ export const syncHandlers = [
     const fields: FieldError[] = [];
     if (!namePattern.test(name)) fields.push(field('body.name', 'invalid_target_name'));
     fields.push(...settingsProblems(t.provider, b.settings));
+    if (!usesApp(b.settings) && !t.credential && !b.credential?.trim())
+      fields.push(field('body.credential', 'required'));
     if (fields.length) return problem(422, 'validation_failed', fields);
     if (!readsProject(u, t.project)) return problem(403, 'scope_not_readable');
     if (state.targets.some((x) => x.id !== t.id && x.name.toLowerCase() === name.toLowerCase()))
@@ -375,7 +401,9 @@ export const syncHandlers = [
     t.name = name;
     t.settings = normalize(t.provider, b.settings);
     t.location = describe(t.provider, t.settings);
-    if (b.credential?.trim()) t.credential = b.credential.trim();
+    if (usesApp(t.settings)) t.credential = '';
+    else if (b.credential?.trim()) t.credential = b.credential.trim();
+    t.has_credential = t.credential !== '';
     scheduleRun(t);
     return HttpResponse.json(view(t));
   }),

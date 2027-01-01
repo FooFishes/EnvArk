@@ -8,6 +8,7 @@ import { certsHandlers, resetCerts } from '@/mocks/certs';
 import { cliHandlers, resetCli } from '@/mocks/cli';
 import { databaseHandlers, resetDatabases } from '@/mocks/databases';
 import { gatewayHandlers, resetGateways } from '@/mocks/gateways';
+import { githubHandlers, resetGitHub } from '@/mocks/github';
 import { handlers, resetDB } from '@/mocks/handlers';
 import { kmsHandlers, resetKMS } from '@/mocks/kms';
 import { machineHandlers, resetMachines } from '@/mocks/machines';
@@ -29,6 +30,7 @@ export const server = setupServer(
   ...cliHandlers,
   ...agentHandlers,
   ...syncHandlers,
+  ...githubHandlers,
   ...kmsHandlers,
   ...approvalHandlers,
   ...caHandlers,
@@ -52,6 +54,7 @@ afterEach(() => {
   resetCli();
   resetAgents();
   resetSync();
+  resetGitHub();
   resetKMS();
   resetApprovals();
   resetCA();

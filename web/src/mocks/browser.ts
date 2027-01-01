@@ -7,6 +7,7 @@ import { certsHandlers } from './certs';
 import { cliHandlers } from './cli';
 import { databaseHandlers } from './databases';
 import { gatewayHandlers } from './gateways';
+import { githubHandlers } from './github';
 import { handlers } from './handlers';
 import { kmsHandlers } from './kms';
 import { machineHandlers } from './machines';
@@ -28,6 +29,7 @@ export const worker = setupWorker(
   ...cliHandlers,
   ...agentHandlers,
   ...syncHandlers,
+  ...githubHandlers,
   ...kmsHandlers,
   ...approvalHandlers,
   ...caHandlers,

@@ -129,6 +129,10 @@ const actions: Record<string, string> = {
   'gateway.token_create': tr('生成内网网关注册命令'),
   'gateway.register': tr('注册内网网关'),
   'gateway.delete': tr('删除内网网关'),
+  'github.app_create': tr('添加 GitHub App'),
+  'github.app_delete': tr('移除 GitHub App'),
+  'github.repository_connect': tr('连接 GitHub 仓库||action'),
+  'github.repository_disconnect': tr('断开 GitHub 仓库'),
 };
 
 /** The name of an action; unknown codes are shown as sent. */
@@ -162,6 +166,8 @@ const resourceTypes: Record<string, string> = {
   cert_template: tr('签发模板||one'),
   database: tr('数据库连接||one'),
   gateway: tr('内网网关||one'),
+  github_app: 'GitHub App',
+  github_repository: tr('GitHub 仓库||one'),
 };
 
 export function resourceTypeLabel(type: string): string | undefined {

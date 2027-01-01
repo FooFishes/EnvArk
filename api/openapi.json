@@ -82,6 +82,7 @@
               "deleteEnvironment",
               "deleteFolder",
               "deleteGateway",
+              "deleteGitHubApp",
               "deleteGroup",
               "deleteIdentityProvider",
               "deleteKMSKey",
@@ -93,6 +94,7 @@
               "deleteSyncTarget",
               "deleteTrustRule",
               "disableMember",
+              "disconnectGitHubRepository",
               "enableMember",
               "exportCertificate",
               "grantInstanceAdmin",
@@ -2664,6 +2666,31 @@
         },
         "type": "object"
       },
+      "ConnectGitHubInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "authorization": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "repositories": {
+            "description": "Ids from finishGitHubAuthorization",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "authorization",
+          "repositories"
+        ],
+        "type": "object"
+      },
       "CreateCAInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3922,10 +3949,139 @@
         ],
         "type": "object"
       },
+      "GitHubApp": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "GitHub account the app belongs to",
+            "type": "string"
+          },
+          "public": {
+            "description": "Accounts other than the owner may install it",
+            "type": "boolean"
+          },
+          "target_count": {
+            "description": "Sync targets of every organization that push with it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "Page of the app at GitHub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "owner",
+          "url",
+          "public",
+          "target_count",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "GitHubAppOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/GitHubApp",
+            "description": "Absent while none was created"
+          },
+          "missing": {
+            "description": "What must be set up before an app can be created",
+            "enum": [
+              "public_url"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GitHubAuthorizedOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "authorization": {
+            "description": "Hand it to connectGitHubRepositories; valid for 15 minutes",
+            "type": "string"
+          },
+          "install_url": {
+            "description": "Where to install the app or let it reach more repositories",
+            "type": "string"
+          },
+          "org": {
+            "description": "Organization the authorization was started for",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "repositories": {
+            "description": "Repositories the app is installed on and the caller administers",
+            "items": {
+              "$ref": "#/components/schemas/GitHubChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "org",
+          "org_name",
+          "authorization",
+          "repositories",
+          "install_url"
+        ],
+        "type": "object"
+      },
+      "GitHubChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "description": "Connected to the organization already",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "owner/name",
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "private",
+          "connected"
+        ],
+        "type": "object"
+      },
       "GitHubConfig": {
         "additionalProperties": false,
         "properties": {
           "api_url": {
+            "type": "string"
+          },
+          "auth": {
+            "description": "app pushes with the GitHub App of the instance and needs repository_id; token, the default, with the credential",
+            "enum": [
+              "token",
+              "app"
+            ],
             "type": "string"
           },
           "environment": {
@@ -3933,10 +4089,93 @@
           },
           "repository": {
             "type": "string"
+          },
+          "repository_id": {
+            "description": "With auth app: a repository from listGitHubRepositories; its name is filled in",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "repository"
+        ],
+        "type": "object"
+      },
+      "GitHubRepositoriesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "The instance has a GitHub App; otherwise GitHub targets need an access token",
+            "type": "boolean"
+          },
+          "repositories": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepository"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "GitHubRepository": {
+        "additionalProperties": false,
+        "properties": {
+          "connected_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "connected_by": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Id of the repository at GitHub",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "owner/name",
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "target_count": {
+            "description": "Sync targets that push to it through the app",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "private",
+          "target_count",
+          "connected_by",
+          "connected_at"
+        ],
+        "type": "object"
+      },
+      "GitHubReturnInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
         ],
         "type": "object"
       },
@@ -8545,6 +8784,54 @@
         ],
         "type": "object"
       },
+      "StartGitHubAppInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "organization": {
+            "description": "GitHub organization that will own the app; the personal account when left out",
+            "maxLength": 39,
+            "type": "string"
+          },
+          "public": {
+            "description": "Let accounts other than the owner install the app",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "public"
+        ],
+        "type": "object"
+      },
+      "StartGitHubAppOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "description": "Value of the form field manifest",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to post the form",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "StartGitHubAuthorizationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "StartRegistrationInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8833,9 +9120,8 @@
         "additionalProperties": false,
         "properties": {
           "credential": {
-            "description": "GitHub, Cloudflare: access token. Jenkins: user:API token",
+            "description": "GitHub, Cloudflare: access token. Jenkins: user:API token. Required, except for a GitHub target with auth app",
             "maxLength": 8192,
-            "minLength": 1,
             "type": "string"
           },
           "environment": {
@@ -8874,8 +9160,7 @@
           "provider",
           "project",
           "environment",
-          "settings",
-          "credential"
+          "settings"
         ],
         "type": "object"
       },
@@ -10030,7 +10315,7 @@
         "additionalProperties": false,
         "properties": {
           "credential": {
-            "description": "Leave empty to keep the stored credential",
+            "description": "Leave empty to keep the stored credential; required when a GitHub target goes from auth app to token",
             "maxLength": 8192,
             "type": "string"
           },
@@ -12698,6 +12983,173 @@
         "summary": "Download the instance audit events matching a filter as CSV",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/v1/instance/github-app": {
+      "delete": {
+        "description": "Refused with github_app_in_use while sync targets push with it. The app itself stays at GitHub until its owner deletes it there.",
+        "operationId": "deleteGitHubApp",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Forget the GitHub App and every connected repository",
+        "tags": [
+          "instance"
+        ]
+      },
+      "get": {
+        "operationId": "getGitHubApp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "The GitHub App that sync targets may push with",
+        "tags": [
+          "instance"
+        ]
+      },
+      "post": {
+        "operationId": "finishGitHubAppRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubReturnInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Store the GitHub App that GitHub just created",
+        "tags": [
+          "instance"
+        ]
+      }
+    },
+    "/api/v1/instance/github-app/registration": {
+      "post": {
+        "description": "The browser posts the manifest to the returned address, where the administrator creates the app.",
+        "operationId": "startGitHubAppRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartGitHubAppInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartGitHubAppOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Prepare creating the GitHub App",
+        "tags": [
+          "instance"
         ]
       }
     },
@@ -23123,6 +23575,218 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/sync/github": {
+      "get": {
+        "operationId": "listGitHubRepositories",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositoriesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Repositories connected through the GitHub App",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/github/authorization": {
+      "post": {
+        "operationId": "startGitHubAuthorization",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartGitHubAuthorizationOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Start proving at GitHub which repositories the caller administers",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/github/repositories": {
+      "post": {
+        "operationId": "connectGitHubRepositories",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectGitHubInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Connect repositories chosen from a finished authorization",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/sync/github/repositories/{repository}": {
+      "delete": {
+        "description": "Refused with github_repository_in_use while sync targets push to it through the app.",
+        "operationId": "disconnectGitHubRepository",
+        "parameters": [
+          {
+            "description": "Organization slug",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "description": "Organization slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Id of the repository at GitHub",
+            "in": "path",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "description": "Id of the repository at GitHub",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "Disconnect a repository",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/sync/targets": {
       "get": {
         "operationId": "listSyncTargets",
@@ -23986,6 +24650,55 @@
         "summary": "Open a one-time share link",
         "tags": [
           "secrets"
+        ]
+      }
+    },
+    "/api/v1/sync/github/authorization": {
+      "post": {
+        "operationId": "finishGitHubAuthorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubReturnInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAuthorizedOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cli": []
+          }
+        ],
+        "summary": "List the repositories the caller may connect after authorizing at GitHub",
+        "tags": [
+          "sync"
         ]
       }
     },

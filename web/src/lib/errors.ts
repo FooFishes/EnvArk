@@ -152,6 +152,13 @@ const messages: Record<string, string> = {
   platform_failed: tr('平台出错'),
   keys_skipped: tr('部分键未推送'),
   sync_targets_bound: tr('已绑定同步目标，先删除同步目标'),
+  invalid_github_account: tr('GitHub 组织名仅限字母、数字与连字符（-）'),
+  github_app_exists: tr('此实例已有 GitHub App'),
+  github_app_missing: tr('此实例还没有 GitHub App'),
+  github_app_in_use: tr('还有同步目标使用此 GitHub App'),
+  github_state_invalid: tr('请求已过期，或不是由当前用户发起的'),
+  github_repository_in_use: tr('还有同步目标使用此仓库'),
+  github_repository_not_connected: tr('此仓库未连接，先连接仓库'),
   // 数据库连接、自动轮换与动态凭据
   invalid_database_name: tr('仅限小写字母、数字与连字符（-），以字母或数字开头'),
   database_not_found: tr('数据库连接不存在'),

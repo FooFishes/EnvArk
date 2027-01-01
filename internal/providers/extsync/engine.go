@@ -74,6 +74,16 @@ type SyncSkipped struct {
 	Reason string `json:"reason"`
 }
 
+// GitHubApp is the GitHub App of the instance (internal/providers/githubapp).
+type GitHubApp interface {
+	// Repository returns the name of a repository connected to org.
+	Repository(ctx context.Context, org uuid.UUID, id int64) (name string, ok bool, err error)
+	// Token returns a short-lived token for the secrets of a repository, or
+	// of its deployment environments.
+	Token(ctx context.Context, org uuid.UUID, repository int64, environment bool) (string, error)
+	APIURL() string
+}
+
 // Service runs targets and serves the endpoints.
 type Service struct {
 	DB        *db.DB
@@ -82,6 +92,8 @@ type Service struct {
 	Secrets   *secrets.Service
 	Providers providers.Registry
 	Log       *slog.Logger
+	// GitHub hands out tokens of the instance's GitHub App.
+	GitHub GitHubApp
 	// Now is replaced by tests.
 	Now func() time.Time
 }
@@ -254,7 +266,7 @@ func (s *Service) sync(ctx context.Context, t gen.GetSyncTargetByIDRow, pushAll 
 	if err != nil {
 		return Result{Err: err}
 	}
-	pusher, err := prov.Open(t.Config, cred)
+	pusher, err := s.pusher(ctx, t.OrgID, prov, t.Config, cred)
 	if err != nil {
 		return Result{Err: err}
 	}
@@ -307,6 +319,33 @@ func (s *Service) sync(ctx context.Context, t gen.GetSyncTargetByIDRow, pushAll 
 		res.Deleted = append(res.Deleted, r.Name)
 	}
 	return res
+}
+
+// appConfig returns the settings of a GitHub target that pushes with the
+// GitHub App.
+func appConfig(provider string, raw json.RawMessage) (providers.GitHubConfig, bool) {
+	var c providers.GitHubConfig
+	if provider != (providers.GitHub{}).Kind() || json.Unmarshal(raw, &c) != nil {
+		return c, false
+	}
+	return c, c.Auth == providers.GitHubAuthApp
+}
+
+// pusher opens the platform with the credential, or with a token of the
+// GitHub App where the target is set to use it.
+func (s *Service) pusher(ctx context.Context, org uuid.UUID, prov providers.Provider, cfg json.RawMessage, cred string) (providers.Pusher, error) {
+	if c, ok := appConfig(prov.Kind(), cfg); ok {
+		token, err := s.GitHub.Token(ctx, org, c.RepositoryID, c.Environment != "")
+		if err != nil {
+			return nil, err
+		}
+		c.APIURL = s.GitHub.APIURL()
+		if cfg, err = json.Marshal(c); err != nil {
+			return nil, err
+		}
+		cred = token
+	}
+	return prov.Open(cfg, cred)
 }
 
 // PlanResult is what a run should do with the keys in scope.

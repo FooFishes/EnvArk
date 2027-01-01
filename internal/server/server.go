@@ -39,6 +39,7 @@ import (
 	"github.com/FooFishes/EnvArk/internal/providers/databases"
 	"github.com/FooFishes/EnvArk/internal/providers/dbcred"
 	"github.com/FooFishes/EnvArk/internal/providers/extsync"
+	"github.com/FooFishes/EnvArk/internal/providers/githubapp"
 	"github.com/FooFishes/EnvArk/internal/remotemcp"
 	"github.com/FooFishes/EnvArk/internal/seal"
 	"github.com/FooFishes/EnvArk/internal/search"
@@ -60,6 +61,8 @@ type Deps struct {
 	Proxies  httpapi.TrustedProxies
 	// Gateways carries connections to databases in private networks.
 	Gateways *gateway.Hub
+	// GitHub is where the GitHub App lives; zero means github.com.
+	GitHub githubapp.Endpoints
 }
 
 // Routes builds the HTTP handler. With zero Deps it still builds the complete
@@ -114,10 +117,13 @@ func Routes(d Deps) (http.Handler, *httpapi.API) {
 	changes := changefeed.New(d.Redis, d.DB, access, d.Log)
 	changes.Recheck = authn.Recheck
 	secretSvc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log, Redis: d.Redis}
-	syncSvc := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Providers: providers.Default(), Log: d.Log}
+	syncSvc := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Providers: providers.Default(), Log: d.Log, GitHub: githubTokens(d)}
 	secretSvc.Changes = secrets.Notifiers{changes, syncSvc}
 	secrets.Register(api, secretSvc)
 	extsync.Register(api, syncSvc)
+	githubapp.Register(api, &githubapp.Service{
+		DB: d.DB, Keys: d.Keys, Redis: d.Redis, Access: access, Log: d.Log, PublicURL: public.URL, Endpoints: d.GitHub,
+	})
 	databases.Register(api, &databases.Service{
 		DB: d.DB, Keys: d.Keys, Access: access, Secrets: secretSvc, Log: d.Log, Dialer: gatewayDialer(d), LocalGateways: d.Gateways.Local,
 	})
@@ -288,12 +294,17 @@ func gatewayDialer(d Deps) func(context.Context, gen.Database) dbcred.Dialer {
 	}
 }
 
+// githubTokens gives sync targets the tokens of the GitHub App.
+func githubTokens(d Deps) *githubapp.Service {
+	return &githubapp.Service{DB: d.DB, Keys: d.Keys, Log: d.Log, Endpoints: d.GitHub}
+}
+
 // NotifyingSecrets is a secrets service for background work that writes keys:
 // linked envarkd and sync targets hear about the changes it makes.
 func NotifyingSecrets(d Deps) *secrets.Service {
 	access := &policy.Loader{DB: d.DB}
 	svc := &secrets.Service{DB: d.DB, Keys: d.Keys, Access: access, Log: d.Log}
-	push := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: svc, Providers: providers.Default(), Log: d.Log}
+	push := &extsync.Service{DB: d.DB, Keys: d.Keys, Access: access, Secrets: svc, Providers: providers.Default(), Log: d.Log, GitHub: githubTokens(d)}
 	svc.Changes = secrets.Notifiers{changefeed.New(d.Redis, d.DB, access, d.Log), push}
 	return svc
 }
@@ -325,6 +336,7 @@ func Serve(ctx context.Context, d Deps) error {
 		// Sync targets are pushed in the background; replicas share the work.
 		go (&extsync.Service{
 			DB: d.DB, Keys: d.Keys, Secrets: &secrets.Service{DB: d.DB, Keys: d.Keys, Log: d.Log}, Providers: providers.Default(), Log: d.Log,
+			GitHub: githubTokens(d),
 		}).Run(ctx)
 		go (&pki.Scheduler{DB: d.DB, Keys: d.Keys, Log: d.Log, PublicURL: d.Config.PublicURL}).Run(ctx)
 		// Passwords are rotated and temporary accounts dropped in the background.

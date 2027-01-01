@@ -5,6 +5,7 @@ import { certs } from './certs';
 import { cli } from './cli';
 import { common } from './common';
 import { entry } from './entry';
+import { github } from './github';
 import { history } from './history';
 import { home } from './home';
 import { inbox } from './inbox';
@@ -29,6 +30,7 @@ export const en = {
   ...certs,
   ...cli,
   ...entry,
+  ...github,
   ...history,
   ...home,
   ...inbox,

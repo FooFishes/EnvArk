@@ -1,14 +1,16 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import {
   deleteSyncTargetMutation,
+  listGitHubRepositoriesOptions,
   listSyncTargetsOptions,
   listSyncTargetsQueryKey,
   runSyncTargetMutation,
 } from '@/api/gen/@tanstack/react-query.gen';
 import type { SyncTarget } from '@/api/gen/types.gen';
+import { RepositoriesDialog } from '@/features/github/RepositoriesDialog';
 import { ListPager, ListSearch, useList } from '@/features/lists/list';
 import { tr } from '@/i18n';
 import { errorMessage, messageFor } from '@/lib/errors';
@@ -37,6 +39,7 @@ type Open =
   | { type: 'target'; target?: SyncTarget }
   | { type: 'delete'; target: SyncTarget }
   | { type: 'failure'; target: SyncTarget }
+  | { type: 'repositories' }
   | null;
 
 /** A run is due within the next few seconds, or one is going. */
@@ -55,6 +58,7 @@ export function SyncTargets({ org }: { org: string }) {
     ...listSyncTargetsOptions({ path }),
     refetchInterval: (q) => (q.state.data?.targets.some((t) => busy(t)) ? POLL_MS : false),
   });
+  const github = useQuery({ ...listGitHubRepositoriesOptions({ path }), enabled: edit });
   const [open, setOpen] = useState<Open>(null);
   const [removePushed, setRemovePushed] = useState(true);
   const close = () => setOpen(null);
@@ -91,9 +95,16 @@ export function SyncTargets({ org }: { org: string }) {
         <SyncTabs org={org} current="targets" />
         {level === 'view' && <Tag variant="weak">{tr('只读')}</Tag>}
         {data.targets.length > 0 && (
-          <ListSearch inline label={tr('搜索同步目标')} value={rowsShown.q} onChange={rowsShown.setQuery} />
+          <div className={styles.search}>
+            <ListSearch inline label={tr('搜索同步目标')} value={rowsShown.q} onChange={rowsShown.setQuery} />
+          </div>
         )}
         <span className={layout.spacer} />
+        {edit && github.data?.available && (
+          <Button variant="secondary" onClick={() => setOpen({ type: 'repositories' })}>
+            {tr('GitHub 仓库||short')}
+          </Button>
+        )}
         {data.targets.length > 0 && add}
       </div>
       {data.targets.length === 0 ? (
@@ -190,6 +201,11 @@ export function SyncTargets({ org }: { org: string }) {
       />
       {edit && (
         <>
+          <RepositoriesDialog
+            org={org}
+            open={open?.type === 'repositories'}
+            onOpenChange={(o) => !o && close()}
+          />
           <TargetDialog
             key={open?.type === 'target' ? (open.target?.id ?? 'new') : 'closed'}
             org={org}

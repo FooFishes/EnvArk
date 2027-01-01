@@ -339,3 +339,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Under the repository list: where to get more of them. */
+.connect {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: calc(-1 * var(--space-8)) 0 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+/* Gives way to the buttons beside it before the toolbar wraps. */
+.search {
+  flex: 1000 1 140px;
+  max-width: var(--size-search);
+}
+
+.search > div > * {
+  width: 100%;
+}

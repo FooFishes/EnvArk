@@ -1,0 +1,127 @@
+/* The GitHub App of the instance, and connecting repositories through it. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-20);
+  max-width: 680px;
+  padding-top: var(--space-12);
+}
+
+.intro {
+  margin: 0;
+  color: var(--ink-2);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  margin-bottom: var(--space-6);
+  padding: 0;
+  color: var(--ink-2);
+  font: var(--text-label);
+}
+
+.options {
+  composes: options from "../../ui/Choice.module.css";
+}
+
+.option {
+  composes: option from "../../ui/Choice.module.css";
+}
+
+.field {
+  width: min(360px, 100%);
+}
+
+.props {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-10) var(--space-28);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-16);
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.props dt {
+  color: var(--ink-3);
+}
+
+.props dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.repos {
+  max-height: 340px;
+  margin: 0;
+  padding: var(--space-4) var(--space-14);
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  list-style: none;
+}
+
+.repo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 44px;
+  padding: var(--space-6) 0;
+  font: var(--text-ui);
+}
+
+.repo + .repo {
+  border-top: 1px solid var(--line);
+}
+
+.repoText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.repoName {
+  overflow-wrap: anywhere;
+  font: var(--text-value-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}

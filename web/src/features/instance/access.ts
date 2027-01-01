@@ -67,6 +67,13 @@ export const instanceTabs = [
     to: '/o/$org/instance/mcp',
   },
   {
+    key: 'github',
+    label: tr('GitHub 授权'),
+    capability: 'github_app',
+    item: 'instance.github',
+    to: '/o/$org/instance/github',
+  },
+  {
     key: 'audit',
     label: tr('实例审计'),
     capability: 'instance_audit',
