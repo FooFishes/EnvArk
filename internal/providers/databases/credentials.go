@@ -114,6 +114,9 @@ func (s *Service) describeCredential(acc *policy.Access, r gen.ListCredentialsRo
 
 // seesCredential: the requester sees their own; managers and settings viewers see all.
 func seesCredential(acc *policy.Access, r gen.ListCredentialsRow) bool {
+	if !acc.Agent().AllowsProject(r.ProjectID) {
+		return false
+	}
 	return isRequester(acc, r.RequesterType, r.RequesterID) || acc.Settings.Can(SettingsItem, policy.View) || canManage(acc, r.ProjectID, r.DatabaseName)
 }
 

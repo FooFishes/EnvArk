@@ -309,7 +309,7 @@ func (s *Service) load(ctx context.Context, acc *policy.Access, number int) (gen
 	if err != nil {
 		return r, apierr.Internal(err)
 	}
-	if !acc.Settings.Can(ItemRequests, policy.View) && !own(acc, r.SubmitterType, r.SubmitterID) {
+	if !acc.Agent().AllowsProject(r.ProjectID) || (!acc.Settings.Can(ItemRequests, policy.View) && !own(acc, r.SubmitterType, r.SubmitterID)) {
 		return r, apierr.NotFound("approval request")
 	}
 	return r, nil

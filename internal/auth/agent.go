@@ -22,6 +22,10 @@ type Agent struct {
 	Name  string
 	OrgID uuid.UUID
 	Write bool
+	// Manage includes the organization itself (members, permissions, audit,
+	// settings) and, for an instance administrator, the instance. Only with
+	// AllProjects.
+	Manage bool
 	// AllProjects stands for every project of the organization and every
 	// environment in them, later ones included; Projects is empty then.
 	AllProjects bool

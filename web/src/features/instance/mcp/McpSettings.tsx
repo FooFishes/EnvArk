@@ -74,8 +74,10 @@ export function McpSettings({ org }: { org: string }) {
             <ul className={styles.scope}>
               {[
                 tr('查看项目、环境、键名和改动记录'),
-                tr('新建环境、文件夹和密钥，需用户允许写入'),
+                tr('新建和修改内容，需用户允许写入'),
+                tr('管理成员、权限和设置，需用户允许管理组织'),
                 tr('请用户在网页里填写密钥的值'),
+                tr('准备删除、回滚、审批和权限改动，由用户在网页里确认后执行'),
               ].map((t) => (
                 <li key={t}>
                   <Check size={14} strokeWidth={2.4} aria-hidden />
@@ -87,7 +89,7 @@ export function McpSettings({ org }: { org: string }) {
               ))}
             </ul>
             <ul className={`${styles.scope} ${styles.never}`}>
-              {[tr('读取密钥的值'), tr('删除或回滚'), tr('审批、管理成员和修改设置')].map((t) => (
+              {[tr('读取密钥的值'), tr('轮换或导出根密钥'), tr('修改用户自己的登录方式')].map((t) => (
                 <li key={t}>
                   <X size={14} strokeWidth={2.4} aria-hidden />
                   <span>

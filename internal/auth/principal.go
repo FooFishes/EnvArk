@@ -20,6 +20,9 @@ type Principal struct {
 	Machine         *Machine
 	CLI             *CLILogin
 	Agent           *Agent
+	// Via names the agent that prepared what the user confirmed and now does
+	// themselves. It limits nothing.
+	Via string
 }
 
 // CLITokenPrefix starts every command-line login token, so the API tells them

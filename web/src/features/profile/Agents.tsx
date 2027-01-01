@@ -67,6 +67,12 @@ export function Agents() {
               <div className={styles.tileText}>
                 <span className={styles.tileName} title={a.host ?? a.name}>
                   {a.name} <Tag variant="weak">{a.write ? tr('可写入') : tr('只读')}</Tag>
+                  {a.manage && (
+                    <>
+                      {' '}
+                      <Tag variant="weak">{tr('可管理组织')}</Tag>
+                    </>
+                  )}
                 </span>
                 <span className={styles.tileMeta} title={where}>
                   {a.org_name} · {where || tr('项目均已删除')}
@@ -96,7 +102,7 @@ export function Agents() {
           }
         }}
         title={tr('撤销 {name} 的授权？', { name: revoking?.name ?? '' })}
-        description={tr('撤销后它立即无法访问 EnvArk，未完成的填写请求一并失效；再次使用需重新授权')}
+        description={tr('撤销后它立即无法访问 EnvArk，等你填写或确认的请求一并失效；再次使用需重新授权')}
         confirmLabel={tr('撤销')}
         danger
         pending={revoke.isPending}

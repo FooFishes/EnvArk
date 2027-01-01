@@ -199,7 +199,7 @@ Claude、ChatGPT、Cursor 等 Agent 可以通过远程 MCP 操作 EnvArk，在�
 claude mcp add --transport http envark https://envark.example.com/mcp
 ```
 
-每个用户在浏览器里授权自己的 Agent，选择它能操作全部项目还是指定的项目与环境，以及是否允许写入。Agent 能看到键名与改动记录，看不到值：需要填写值时，Agent 给出一个链接，由你在 EnvArk 的网页里输入，或者由服务端随机生成。Agent 不能删除、回滚或审批。
+每个用户在浏览器里授权自己的 Agent，选择它能操作全部项目还是指定的项目与环境，以及是否允许写入。Agent 能看到键名与改动记录，看不到值：需要填写值时，Agent 给出一个链接，由你在 EnvArk 的网页里输入，或者由服务端随机生成。EnvArk 的其他功能它也都能使用：删除、回滚、审批、权限改动和涉及机密的操作，都要由你在网页里确认后才执行，结果里的机密只显示给你。管理组织需要另外允许。
 
 MCP 需要设置 `ENVARK_PUBLIC_URL`。自己在 `envark-server` 前放置反向代理时，除 `/api/` 外还要转发 `/mcp`、`/oauth/` 与 `/.well-known/oauth-*`。Claude 网页版与 ChatGPT 从厂商的服务器连接，需要能从公网访问的地址。
 

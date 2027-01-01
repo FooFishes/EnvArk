@@ -29,6 +29,7 @@ type AgentGrant struct {
 	LastUsedAt  time.Time
 	ExpiresAt   time.Time
 	AllProjects bool
+	Manage      bool
 }
 
 type AgentGrantProject struct {

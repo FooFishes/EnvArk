@@ -98,7 +98,7 @@ func (l *Loader) ForPrincipal(ctx context.Context, org gen.Org, p *auth.Principa
 		return nil, apierr.Internal(err)
 	}
 	if p.Agent != nil {
-		settings = settings.forAgent(p.Agent.Write)
+		settings = settings.forAgent(p.Agent)
 		paths.agent = p.Agent
 	}
 	return &Access{Org: org, Principal: p, Settings: settings, Paths: paths, GroupIDs: groups}, nil
@@ -198,6 +198,12 @@ func toRules(rows []gen.ListPathPoliciesForSubjectsRow) []Rule {
 		rules = append(rules, Rule{ID: r.ID, ProjectID: r.ProjectID, Scope: sc, Actions: acts, SingleUse: r.SingleUse})
 	}
 	return rules
+}
+
+// CanIn is Settings.Can for an item that is used on something in a project:
+// settings reach every project, an agent's authorization perhaps not.
+func (a *Access) CanIn(project uuid.UUID, item string, want Level) bool {
+	return a.Agent().AllowsProject(project) && a.Settings.Can(item, want)
 }
 
 // Require returns 403 unless the caller holds want on the settings item.

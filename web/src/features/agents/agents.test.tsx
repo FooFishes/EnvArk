@@ -41,7 +41,12 @@ describe('授权 Agent', () => {
     await user.click(screen.getByRole('button', { name: '允许' }));
     expect(await screen.findByRole('heading', { name: '已允许' })).toBeTruthy();
     expect(sent.map((r) => r.body)).toEqual([
-      { org: ORG, write: false, projects: [{ project: 'payment-api', environments: ['dev'] }] },
+      {
+        org: ORG,
+        write: false,
+        manage: false,
+        projects: [{ project: 'payment-api', environments: ['dev'] }],
+      },
     ]);
     expect(assign).toHaveBeenCalledWith('/profile?code=mock');
   });
@@ -57,7 +62,7 @@ describe('授权 Agent', () => {
     await user.click(screen.getByRole('button', { name: '允许' }));
     await screen.findByRole('heading', { name: '已允许' });
     expect(sent.map((r) => r.body)).toEqual([
-      { org: ORG, write: true, projects: [{ project: 'payment-api', environments: null }] },
+      { org: ORG, write: true, manage: false, projects: [{ project: 'payment-api', environments: null }] },
     ]);
   });
 
@@ -78,7 +83,25 @@ describe('授权 Agent', () => {
     expect(screen.getByText(/包括以后新建的/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '允许' }));
     await screen.findByRole('heading', { name: '已允许' });
-    expect(sent.map((r) => r.body)).toEqual([{ org: ORG, write: false, projects: null }]);
+    expect(sent.map((r) => r.body)).toEqual([{ org: ORG, write: false, manage: false, projects: null }]);
+  });
+
+  it('offers managing the organization only with every project', async () => {
+    stubLeaving();
+    const sent = recordRequests('post', `${REQUEST}/allow`);
+    const { user } = renderApp('/agents/authorize?request=claude');
+    await user.click(await screen.findByRole('radio', { name: '全部项目' }, slow));
+    await user.click(screen.getByRole('checkbox', { name: '允许管理组织' }));
+    expect(screen.getByText(/每次都由你在网页里确认/)).toBeTruthy();
+    // Going back to chosen projects takes it away again.
+    await user.click(screen.getByRole('radio', { name: '指定项目' }));
+    const manage = screen.getByRole('checkbox', { name: '允许管理组织' });
+    expect(manage.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('需要选择全部项目')).toBeTruthy();
+    await user.click(screen.getByRole('radio', { name: '全部项目' }));
+    await user.click(screen.getByRole('button', { name: '允许' }));
+    await screen.findByRole('heading', { name: '已允许' });
+    expect(sent.map((r) => r.body)).toEqual([{ org: ORG, write: false, manage: true, projects: null }]);
   });
 
   it('refuses an agent', async () => {
@@ -153,6 +176,70 @@ describe('为 Agent 填写密钥', () => {
   });
 });
 
+describe('确认 Agent 准备的操作', () => {
+  const ACTION = '/api/v1/agent-actions/:action';
+
+  it('shows exactly what would happen and runs it once confirmed', async () => {
+    const sent = recordRequests('post', ACTION);
+    const { user } = renderApp('/agents/confirm/delete');
+    expect(await screen.findByRole('heading', { name: '删除密钥' }, slow)).toBeTruthy();
+    expect(screen.getByText('/payment/STRIPE_OLD_KEY')).toBeTruthy();
+    expect(screen.getByText('迁移到新的 Stripe 密钥后，这两个键不再被引用')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '删除密钥' }));
+    expect(await screen.findByRole('heading', { name: '已完成' })).toBeTruthy();
+    expect(sent.map((r) => r.body)).toEqual([{ secrets: {} }]);
+  });
+
+  it('takes a secret, hidden while typed', async () => {
+    const sent = recordRequests('post', ACTION);
+    const { user } = renderApp('/agents/confirm/database');
+    const field = (await screen.findByLabelText('密码', undefined, slow)) as HTMLInputElement;
+    expect(field.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: '添加数据库连接' }));
+    expect(await screen.findByText('请填写')).toBeTruthy();
+    expect(sent).toEqual([]);
+    await user.type(field, 'pg-admin-1');
+    await user.click(screen.getByRole('button', { name: '添加数据库连接' }));
+    await screen.findByRole('heading', { name: '已完成' });
+    expect(sent.map((r) => r.body)).toEqual([{ secrets: { password: 'pg-admin-1' } }]);
+  });
+
+  it('shows a secret of the result once', async () => {
+    const { user } = renderApp('/agents/confirm/approle');
+    await user.click(await screen.findByRole('button', { name: '新建 AppRole' }, slow));
+    expect(await screen.findByText('mock-approle-secret')).toBeTruthy();
+    expect(screen.getByText(/只显示一次/)).toBeTruthy();
+  });
+
+  it('asks for the password again and goes on', async () => {
+    let fresh = false;
+    server.use(
+      http.post(ACTION, () => (fresh ? undefined : problem(403, 'reauth_required'))),
+      http.post('/api/v1/auth/reauth', () => {
+        fresh = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderApp('/agents/confirm/delete');
+    await user.click(await screen.findByRole('button', { name: '删除密钥' }, slow));
+    const dialog = await screen.findByRole('dialog', { name: '重新验证身份' });
+    await user.type(within(dialog).getByLabelText('密码'), 'correct horse');
+    await user.click(within(dialog).getByRole('button', { name: '验证' }));
+    expect(await screen.findByRole('heading', { name: '已完成' })).toBeTruthy();
+  });
+
+  it('refuses', async () => {
+    const { user } = renderApp('/agents/confirm/delete');
+    await user.click(await screen.findByRole('button', { name: '拒绝' }, slow));
+    expect(await screen.findByRole('heading', { name: '已拒绝' })).toBeTruthy();
+  });
+
+  it('says why a page cannot be used', async () => {
+    renderApp('/agents/confirm/gone');
+    expect(await screen.findByText('请求不存在', undefined, slow)).toBeTruthy();
+  });
+});
+
 describe('个人设置的已授权的 Agent', () => {
   it('lists them and revokes one', async () => {
     const { user } = renderApp('/profile');
@@ -176,6 +263,7 @@ describe('个人设置的已授权的 Agent', () => {
       org: ORG,
       org_name: 'Acme',
       write: false,
+      manage: false,
       projects: [],
       created_at: '2026-12-01T00:00:00Z',
       last_used_at: '2026-12-01T00:00:00Z',

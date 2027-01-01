@@ -132,7 +132,7 @@ type KMSKeysOutput struct {
 
 // visible reports whether the caller sees a key at all.
 func visible(acc *policy.Access, project uuid.UUID, name string) bool {
-	return acc.Settings.Can(SettingsItem, policy.View) || acc.Paths.SeesKMSKey(project, name)
+	return acc.CanIn(project, SettingsItem, policy.View) || acc.Paths.SeesKMSKey(project, name)
 }
 
 func canOf(acc *policy.Access, project uuid.UUID, name string) KMSKeyCan {
@@ -140,7 +140,7 @@ func canOf(acc *policy.Access, project uuid.UUID, name string) KMSKeyCan {
 	return KMSKeyCan{
 		Sign:   acc.Paths.CanKMS(project, name, policy.ActionSign),
 		Crypt:  acc.Paths.CanKMS(project, name, policy.ActionCrypt),
-		Manage: !machine && (acc.Settings.Can(SettingsItem, policy.Edit) || acc.Paths.CanKMS(project, name, policy.ActionManage)),
+		Manage: !machine && (acc.CanIn(project, SettingsItem, policy.Edit) || acc.Paths.CanKMS(project, name, policy.ActionManage)),
 	}
 }
 
@@ -198,7 +198,7 @@ func (s *Service) project(ctx context.Context, acc *policy.Access, name string) 
 	if err != nil {
 		return gen.Project{}, apierr.Internal(err)
 	}
-	if !acc.Paths.SeesProject(p.ID) && !acc.Settings.Can(SettingsItem, policy.View) && !acc.Settings.Can("secrets.projects", policy.View) {
+	if !acc.Paths.SeesProject(p.ID) && !acc.CanIn(p.ID, SettingsItem, policy.View) && !acc.CanIn(p.ID, "secrets.projects", policy.View) {
 		return gen.Project{}, apierr.NotFound("project")
 	}
 	return p, nil
@@ -213,7 +213,7 @@ func (s *Service) create(ctx context.Context, in *CreateKMSKeyInput) (*KMSKeyOut
 	if err != nil {
 		return nil, err
 	}
-	if acc.Principal.Machine != nil || !(acc.Settings.Can(SettingsItem, policy.Edit) || acc.Paths.CanKMSAll(p.ID, policy.ActionManage)) {
+	if acc.Principal.Machine != nil || !(acc.CanIn(p.ID, SettingsItem, policy.Edit) || acc.Paths.CanKMSAll(p.ID, policy.ActionManage)) {
 		return nil, apierr.Forbidden()
 	}
 	name := strings.TrimSpace(in.Body.Name)

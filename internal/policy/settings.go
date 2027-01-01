@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+
+	"github.com/FooFishes/EnvArk/internal/auth"
 )
 
 // Level is a permission level on a settings group or item.
@@ -172,17 +174,31 @@ func (s *Settings) Group(g Group) Level {
 // Can reports whether the level on item is at least want.
 func (s *Settings) Can(item string, want Level) bool { return s.Item(item) >= want }
 
-// forAgent keeps of s what an agent may use on behalf of the user: seeing
-// projects and certificates, and creating environments. Each use also checks
-// that the agent's authorization includes the project.
-func (s *Settings) forAgent(write bool) *Settings {
+// agentItems are the settings items about things in a project. An agent has
+// them in the projects of its authorization (Access.CanIn).
+var agentItems = []string{"secrets.projects", "certificates.hosted", "kms.signing_keys", "sync.databases"}
+
+// forAgent keeps of s what an agent may use on behalf of the user: what is
+// about single projects, and the rest only when the user lets it manage the
+// organization.
+func (s *Settings) forAgent(a *auth.Agent) *Settings {
 	out := NewSettings()
 	limit := View
-	if write {
+	if a.Write {
 		limit = Edit
 	}
-	out.grantItem("secrets.projects", min(s.Item("secrets.projects"), limit))
-	out.grantItem("certificates.hosted", min(s.Item("certificates.hosted"), View))
+	if a.Manage {
+		for g, l := range s.groups {
+			out.grantGroup(g, min(l, limit))
+		}
+		for item, l := range s.items {
+			out.grantItem(item, min(l, limit))
+		}
+		return out
+	}
+	for _, item := range agentItems {
+		out.grantItem(item, min(s.Item(item), limit))
+	}
 	return out
 }
 

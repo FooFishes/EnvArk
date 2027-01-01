@@ -99,15 +99,15 @@ func (s *Service) now() time.Time {
 func isMachine(acc *policy.Access) bool { return acc.Principal.Machine != nil }
 
 func canView(acc *policy.Access, project uuid.UUID, name string) bool {
-	return acc.Settings.Can(SettingsItem, policy.View) || acc.Paths.SeesNamed(policy.KindDB, project, name)
+	return acc.CanIn(project, SettingsItem, policy.View) || acc.Paths.SeesNamed(policy.KindDB, project, name)
 }
 
 func canManage(acc *policy.Access, project uuid.UUID, name string) bool {
-	return !isMachine(acc) && (acc.Settings.Can(SettingsItem, policy.Edit) || acc.Paths.CanNamed(policy.KindDB, project, name, policy.ActionManage))
+	return !isMachine(acc) && (acc.CanIn(project, SettingsItem, policy.Edit) || acc.Paths.CanNamed(policy.KindDB, project, name, policy.ActionManage))
 }
 
 func canCreate(acc *policy.Access, project uuid.UUID) bool {
-	return !isMachine(acc) && (acc.Settings.Can(SettingsItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindDB, project, policy.ActionManage))
+	return !isMachine(acc) && (acc.CanIn(project, SettingsItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindDB, project, policy.ActionManage))
 }
 
 func canRequest(acc *policy.Access, project uuid.UUID, name string) bool {
@@ -116,7 +116,7 @@ func canRequest(acc *policy.Access, project uuid.UUID, name string) bool {
 
 // seeAdmin reports whether the caller sees the administrator account.
 func seeAdmin(acc *policy.Access, project uuid.UUID, name string) bool {
-	return acc.Settings.Can(SettingsItem, policy.View) || canManage(acc, project, name)
+	return acc.CanIn(project, SettingsItem, policy.View) || canManage(acc, project, name)
 }
 
 // project finds a project the caller sees.
@@ -128,7 +128,7 @@ func (s *Service) project(ctx context.Context, acc *policy.Access, name string) 
 	if err != nil {
 		return gen.Project{}, apierr.Internal(err)
 	}
-	if !acc.Paths.SeesProject(p.ID) && !acc.Settings.Can(SettingsItem, policy.View) && !acc.Settings.Can("secrets.projects", policy.View) {
+	if !acc.Paths.SeesProject(p.ID) && !acc.CanIn(p.ID, SettingsItem, policy.View) && !acc.CanIn(p.ID, "secrets.projects", policy.View) {
 		return gen.Project{}, apierr.New(404, CodeProjectNotFound, "project not found")
 	}
 	return p, nil

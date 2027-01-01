@@ -214,9 +214,12 @@ the address to the agent, for example in Claude Code:
 claude mcp add --transport http envark https://envark.example.com/mcp
 ```
 
-Each user authorizes their own agents in the browser, and picks every project or only some projects and
-environments, and whether the agent may make changes. Agents see key names and history, never values: when a value is needed, the agent hands you a link
-and you type it into EnvArk, or the server generates a random one. Agents cannot delete, roll back or approve.
+Each user authorizes their own agents in the browser, and picks every project or only some projects and environments,
+and whether the agent may make changes. Agents see key names and history, never values: when a value is needed, the
+agent hands you a link and you type it into EnvArk, or the server generates a random one. Anything else EnvArk does is
+open to them too: deletions, rollbacks, approvals, permission changes and whatever involves a secret wait on a page
+until you confirm, and secrets in the result are shown to you alone. Managing the organization is a separate
+permission.
 
 MCP needs `ENVARK_PUBLIC_URL`. If you run your own reverse proxy in front of `envark-server`, forward `/mcp`, `/oauth/`
 and `/.well-known/oauth-*` as well as `/api/`. Claude on the web and ChatGPT connect from their vendors' servers, so they
