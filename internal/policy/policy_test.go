@@ -267,6 +267,8 @@ func TestPathsOfAgent(t *testing.T) {
 		{"read-only", &auth.Agent{Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList}, true},
 		{"read and write", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList, ActionRead, ActionWrite}, true},
 		{"one environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "dev", true, []Action{ActionList, ActionRead, ActionWrite}, false},
+		{"all projects, read-only", &auth.Agent{AllProjects: true}, "prod", true, []Action{ActionList}, true},
+		{"all projects", &auth.Agent{Write: true, AllProjects: true}, "prod", true, []Action{ActionList, ActionRead, ActionWrite}, true},
 		{"another environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "prod", false, nil, false},
 		{"another project", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{other: nil}}, "prod", false, nil, false},
 	} {

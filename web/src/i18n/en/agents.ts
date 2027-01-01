@@ -29,8 +29,8 @@ export const agents = {
     'Returning to {name}. If nothing happens, use the button below',
   '返回 {name}': 'Return to {name}',
   '允许 {name} 访问 EnvArk？': 'Allow {name} to access EnvArk?',
-  '它将以 {username} 的身份操作下面选中的项目，看不到任何密钥的值':
-    'It will work as {username} in the projects selected below and never sees the value of a secret',
+  '它将以 {username} 的身份操作，看不到任何密钥的值':
+    'It will act as {username} and never sees the value of a secret',
   已验证: 'Verified',
   '未验证，名称由对方自己填写': 'Not verified; the name is only what it calls itself',
   授权后返回: 'Returns to',
@@ -40,6 +40,9 @@ export const agents = {
     'Allow it only if you started this connection yourself at {host} just now',
   '当前账号不属于任何组织，没有可授权的项目':
     'The current account belongs to no organization, so there are no projects to choose',
+  指定项目: 'Selected projects',
+  '你在此组织能访问的所有项目和环境，包括以后新建的；你的权限变化时随之变化':
+    'Every project and environment you can access in this organization, including ones created later. It follows your own permissions as they change',
   至少选择一个项目: 'Select at least one project',
   权限: 'Permissions',
   '查看项目、环境、键名和改动记录': 'View projects, environments, key names and change history',

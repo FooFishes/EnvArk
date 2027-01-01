@@ -64,12 +64,16 @@ type authorizationOut struct {
 	User         string           `json:"user"`
 	Organization string           `json:"organization"`
 	CanWrite     bool             `json:"can_write"`
-	Projects     []grantedProject `json:"projects"`
+	AllProjects  bool             `json:"all_projects" jsonschema:"every project the user can see, later ones included; list_projects shows them"`
+	Projects     []grantedProject `json:"projects" jsonschema:"empty when all_projects"`
 	ExpiresAt    time.Time        `json:"expires_at"`
 }
 
 func (c *caller) getAuthorization(context.Context, nothing) (authorizationOut, error) {
-	out := authorizationOut{User: c.p.Username, Organization: c.grant.OrgName, CanWrite: c.grant.Write, Projects: []grantedProject{}, ExpiresAt: c.grant.ExpiresAt}
+	out := authorizationOut{User: c.p.Username, Organization: c.grant.OrgName, CanWrite: c.grant.Write, AllProjects: c.grant.AllProjects, Projects: []grantedProject{}, ExpiresAt: c.grant.ExpiresAt}
+	if out.AllProjects {
+		return out, nil
+	}
 	for name, id := range c.projects {
 		envs := c.p.Agent.Projects[id]
 		out.Projects = append(out.Projects, grantedProject{Project: name, AllEnvironments: envs == nil, Environments: envs})

@@ -82,6 +82,15 @@
   font: var(--text-caption);
 }
 
+/* 指定项目 or 全部项目. */
+.scopes {
+  composes: options from "../../ui/Choice.module.css";
+}
+
+.scope {
+  composes: option from "../../ui/Choice.module.css";
+}
+
 .projects {
   max-height: 320px;
   margin: 0;

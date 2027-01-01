@@ -95,7 +95,7 @@
 - 组织、用户组、内置与自定义身份、路径策略
 - 密码、Passkey、邮件链接、OIDC 单点登录可并存；两步验证支持 TOTP 与 Passkey
 - 机器身份：AppRole，或面向 CI 的 OIDC 联邦认证（无需保存 Secret）
-- AI Agent 通过远程 MCP 接入，只能操作选定的项目，看不到任何值
+- AI Agent 通过远程 MCP 接入，只能在你授权的范围内操作，看不到任何值
 - 审批、临时授权（按时间或单次有效）、可导出的审计日志
 
 </td>
@@ -199,7 +199,7 @@ Claude、ChatGPT、Cursor 等 Agent 可以通过远程 MCP 操作 EnvArk，在�
 claude mcp add --transport http envark https://envark.example.com/mcp
 ```
 
-每个用户在浏览器里授权自己的 Agent，选择它能操作的项目与环境，以及是否允许写入。Agent 能看到键名与改动记录，看不到值：需要填写值时，Agent 给出一个链接，由你在 EnvArk 的网页里输入，或者由服务端随机生成。Agent 不能删除、回滚或审批。
+每个用户在浏览器里授权自己的 Agent，选择它能操作全部项目还是指定的项目与环境，以及是否允许写入。Agent 能看到键名与改动记录，看不到值：需要填写值时，Agent 给出一个链接，由你在 EnvArk 的网页里输入，或者由服务端随机生成。Agent 不能删除、回滚或审批。
 
 MCP 需要设置 `ENVARK_PUBLIC_URL`。自己在 `envark-server` 前放置反向代理时，除 `/api/` 外还要转发 `/mcp`、`/oauth/` 与 `/.well-known/oauth-*`。Claude 网页版与 ChatGPT 从厂商的服务器连接，需要能从公网访问的地址。
 

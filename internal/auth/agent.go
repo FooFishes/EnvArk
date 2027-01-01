@@ -22,6 +22,9 @@ type Agent struct {
 	Name  string
 	OrgID uuid.UUID
 	Write bool
+	// AllProjects stands for every project of the organization and every
+	// environment in them, later ones included; Projects is empty then.
+	AllProjects bool
 	// Projects maps each project to its environments; nil stands for every
 	// environment, later ones included.
 	Projects map[uuid.UUID][]string
@@ -33,12 +36,15 @@ func (a *Agent) AllowsProject(project uuid.UUID) bool {
 		return true
 	}
 	_, ok := a.Projects[project]
-	return ok
+	return ok || a.AllProjects
 }
 
 // AllowsEnv reports whether the environment is part of the authorization.
 func (a *Agent) AllowsEnv(project uuid.UUID, env string) bool {
 	if a == nil {
+		return true
+	}
+	if a.AllProjects {
 		return true
 	}
 	envs, ok := a.Projects[project]
@@ -52,7 +58,7 @@ func (a *Agent) AllowsAllEnvs(project uuid.UUID) bool {
 		return true
 	}
 	envs, ok := a.Projects[project]
-	return ok && envs == nil
+	return a.AllProjects || ok && envs == nil
 }
 
 // CanWrite reports whether the authorization includes changing anything.

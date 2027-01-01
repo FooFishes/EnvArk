@@ -102,7 +102,7 @@ EnvArk keeps all of that in one place you control:
 - Organizations, groups, built-in and custom roles, path policies
 - Log in with a password, Passkey, email link or OIDC single sign-on, side by side; TOTP or Passkey as a second factor
 - Machine identities: AppRole, or OIDC federation for CI (no stored secret)
-- AI agents over remote MCP, limited to chosen projects and never shown a value
+- AI agents over remote MCP, limited to what you authorize and never shown a value
 - Approvals, temporary grants (by time or single use), exportable audit log
 
 </td>
@@ -214,8 +214,8 @@ the address to the agent, for example in Claude Code:
 claude mcp add --transport http envark https://envark.example.com/mcp
 ```
 
-Each user authorizes their own agents in the browser, and picks the projects and environments and whether the agent
-may make changes. Agents see key names and history, never values: when a value is needed, the agent hands you a link
+Each user authorizes their own agents in the browser, and picks every project or only some projects and
+environments, and whether the agent may make changes. Agents see key names and history, never values: when a value is needed, the agent hands you a link
 and you type it into EnvArk, or the server generates a random one. Agents cannot delete, roll back or approve.
 
 MCP needs `ENVARK_PUBLIC_URL`. If you run your own reverse proxy in front of `envark-server`, forward `/mcp`, `/oauth/`

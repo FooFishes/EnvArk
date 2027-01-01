@@ -98,7 +98,7 @@ function seed() {
       org: db.org.slug,
       org_name: db.org.name,
       write: false,
-      projects: [{ project: 'payment-api' }],
+      projects: null,
       created_at: at(-20 * DAY),
       last_used_at: at(-3 * DAY),
       expires_at: at(70 * DAY),
@@ -194,12 +194,15 @@ export const agentHandlers = [
         org: db.org.slug,
         org_name: db.org.name,
         write: body.write,
-        projects: body.projects,
+        projects: body.projects ?? null,
         created_at: at(0),
         last_used_at: at(0),
         expires_at: at(90 * DAY),
       });
-      audit(u.username, 'agent.authorize', 'agent', r.name, { write: body.write });
+      audit(u.username, 'agent.authorize', 'agent', r.name, {
+        write: body.write,
+        ...(body.projects ? { projects: body.projects.map((p) => p.project) } : { all_projects: true }),
+      });
       return HttpResponse.json({ redirect_to: '/profile?code=mock' });
     },
   ),

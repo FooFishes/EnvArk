@@ -61,6 +61,26 @@ describe('授权 Agent', () => {
     ]);
   });
 
+  it('lets an agent into every project', async () => {
+    stubLeaving();
+    const sent = recordRequests('post', `${REQUEST}/allow`);
+    const { user } = renderApp('/agents/authorize?request=claude');
+    expect(((await screen.findByRole('radio', { name: '指定项目' }, slow)) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await screen.findByRole('checkbox', { name: /^payment-api/ });
+    await user.click(screen.getByRole('button', { name: '允许' }));
+    expect(await screen.findByText('至少选择一个项目')).toBeTruthy();
+
+    await user.click(screen.getByRole('radio', { name: '全部项目' }));
+    expect(screen.queryByText('至少选择一个项目')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^payment-api/ })).toBeNull();
+    expect(screen.getByText(/包括以后新建的/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '允许' }));
+    await screen.findByRole('heading', { name: '已允许' });
+    expect(sent.map((r) => r.body)).toEqual([{ org: ORG, write: false, projects: null }]);
+  });
+
   it('refuses an agent', async () => {
     const assign = stubLeaving();
     const { user } = renderApp('/agents/authorize?request=claude');
@@ -140,6 +160,7 @@ describe('个人设置的已授权的 Agent', () => {
     expect(await within(list).findByText(/payment-api（dev、staging）、web-console/)).toBeTruthy();
     const row = within(list).getByTitle('Cursor').closest('li') as HTMLElement;
     expect(within(row).getByText('只读')).toBeTruthy();
+    expect(within(row).getByText(/全部项目/)).toBeTruthy();
     await user.click(within(row).getByRole('button', { name: '撤销' }));
     const dialog = await screen.findByRole('alertdialog', { name: '撤销 Cursor 的授权？' });
     await user.click(within(dialog).getByRole('button', { name: '撤销' }));
