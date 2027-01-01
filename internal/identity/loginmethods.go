@@ -99,6 +99,9 @@ func (s *Service) removeMethod(ctx context.Context, p *auth.Principal, remove fu
 		if !left {
 			return apierr.Conflict(CodeLastLoginMethod, "no other allowed login method would be left")
 		}
+		if err := q.DeleteAllUserAgentGrants(ctx, p.UserID); err != nil {
+			return err
+		}
 		return q.DeleteAllUserCLITokens(ctx, p.UserID)
 	})
 	var prob *apierr.Problem

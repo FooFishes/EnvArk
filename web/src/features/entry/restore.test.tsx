@@ -57,6 +57,7 @@ function serveRestore() {
         initialized: status.state === 'succeeded',
         sealed: false,
         registration: false,
+        mcp: false,
         capabilities: ['secrets', 'audit', 'backup'],
       }),
     ),

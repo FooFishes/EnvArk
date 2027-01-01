@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"time"
 	"uuid"
 
@@ -157,6 +158,15 @@ const (
 	ActionGatewayTokenCreate      = "gateway.token_create"
 	ActionGatewayRegister         = "gateway.register"
 	ActionGatewayDelete           = "gateway.delete"
+	// ActionAgentAuthorize and ActionAgentRevoke record a user letting an
+	// agent work over MCP and ending that; ActionAgentInput a user filling in
+	// values an agent asked for, or refusing to.
+	ActionAgentAuthorize = "agent.authorize"
+	ActionAgentDeny      = "agent.deny"
+	ActionAgentRevoke    = "agent.revoke"
+	ActionAgentInput     = "agent.input"
+	// ActionInstanceMCP records turning the MCP endpoint on or off.
+	ActionInstanceMCP = "instance.mcp_update"
 )
 
 // AllActions lists every action, in the order the console offers them as a filter.
@@ -190,6 +200,7 @@ var AllActions = []string{
 	ActionRotationCreate, ActionRotationUpdate, ActionRotationDelete, ActionRotate,
 	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
 	ActionGatewayTokenCreate, ActionGatewayRegister, ActionGatewayDelete,
+	ActionAgentAuthorize, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionInstanceMCP,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the
@@ -203,7 +214,7 @@ var InstanceActions = []string{
 	ActionMailUpdate, ActionIdpCreate, ActionIdpUpdate, ActionIdpDelete,
 	ActionLogin, ActionLoginFailed, ActionLogout, ActionPasskeyCreate, ActionPasskeyDelete, ActionIdentityBind, ActionIdentityUnbind,
 	ActionCLILogin, ActionCLILoginDenied, ActionCLILogout, ActionCLIRevoke,
-	ActionMachineLoginFailed,
+	ActionMachineLoginFailed, ActionInstanceMCP, ActionAgentDeny,
 }
 
 // Event is one audit record.
@@ -268,6 +279,15 @@ func Record(ctx context.Context, q *gen.Queries, e Event) error {
 	}
 	if e.Result == "" {
 		e.Result = ResultSuccess
+	}
+	// What an agent did on behalf of a user names both.
+	if p := auth.FromContext(ctx); p != nil && p.Agent != nil {
+		d := maps.Clone(e.Detail)
+		if d == nil {
+			d = map[string]any{}
+		}
+		d["agent"] = p.Agent.Name
+		e.Detail = d
 	}
 	detail := json.RawMessage(`{}`)
 	if len(e.Detail) > 0 {

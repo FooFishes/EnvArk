@@ -9,7 +9,8 @@ import (
 // Principal is the authenticated caller of a request: a logged-in user, or a
 // machine identity holding an access token (then Machine is set and the user
 // fields are empty). A user calling through a command-line login has CLI set
-// and no Session.
+// and no Session. An agent a user authorized over MCP has Agent set: it acts
+// as the user, within that authorization.
 type Principal struct {
 	Session         *Session
 	UserID          uuid.UUID
@@ -18,6 +19,7 @@ type Principal struct {
 	IsInstanceAdmin bool
 	Machine         *Machine
 	CLI             *CLILogin
+	Agent           *Agent
 }
 
 // CLITokenPrefix starts every command-line login token, so the API tells them

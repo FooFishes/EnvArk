@@ -175,6 +175,8 @@ func (s *Service) loadEnv(ctx context.Context, in EnvParams) (*scope, error) {
 // Visibility. Settings access to projects shows every project and environment
 // by name; keys are always governed by path policies.
 
+// canManageProjects also answers for one project's environments, which an
+// agent may create where canManageEnvironments allows.
 func canManageProjects(acc *policy.Access) bool {
 	return acc.Settings.Can("secrets.projects", policy.Edit)
 }
@@ -200,7 +202,7 @@ func canUploadCert(acc *policy.Access, project uuid.UUID) bool {
 }
 
 func seesCerts(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Settings.Can(certItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindCert, project) || canUploadCert(acc, project)
+	return acc.Agent().AllowsProject(project) && acc.Settings.Can(certItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindCert, project) || canUploadCert(acc, project)
 }
 
 // dbItem is 同步与轮换 › 数据库, which shows and manages the database connections of every project.
@@ -215,11 +217,11 @@ func seesDatabases(acc *policy.Access, project uuid.UUID) bool {
 }
 
 func canSeeProject(acc *policy.Access, id uuid.UUID) bool {
-	return acc.Paths.SeesProject(id) || acc.Settings.Can("secrets.projects", policy.View)
+	return acc.Agent().AllowsProject(id) && (acc.Paths.SeesProject(id) || acc.Settings.Can("secrets.projects", policy.View))
 }
 
 func canSeeEnv(acc *policy.Access, project uuid.UUID, env string) bool {
-	return acc.Paths.SeesEnv(project, env) || acc.Settings.Can("secrets.projects", policy.View)
+	return acc.Agent().AllowsEnv(project, env) && (acc.Paths.SeesEnv(project, env) || acc.Settings.Can("secrets.projects", policy.View))
 }
 
 // listableCount is how many keys of an environment the caller may list. A
@@ -247,6 +249,9 @@ func (s *Service) listableCount(ctx context.Context, acc *policy.Access, project
 }
 
 func canManageEnvironments(acc *policy.Access, project uuid.UUID) bool {
+	if ag := acc.Agent(); !ag.CanWrite() || !ag.AllowsAllEnvs(project) {
+		return false
+	}
 	return canManageProjects(acc) ||
 		(acc.Paths.CanProject(project, policy.ActionWrite) && acc.Paths.CanProject(project, policy.ActionDelete))
 }

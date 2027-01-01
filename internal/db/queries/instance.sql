@@ -30,3 +30,6 @@ update instance set settings = jsonb_set(settings, '{registration}', sqlc.arg(re
 
 -- name: SetInstanceLogin :exec
 update instance set settings = jsonb_set(settings, '{login}', sqlc.arg(login)::jsonb) where singleton;
+
+-- name: SetInstanceMCP :exec
+update instance set settings = jsonb_set(settings, '{mcp}', sqlc.arg(mcp)::jsonb) where singleton;

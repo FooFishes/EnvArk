@@ -1,5 +1,5 @@
-# Web console image: static files served by Nginx, /api/ forwarded to
-# ENVARK_SERVER_URL. Build from the repository root:
+# Web console image: static files served by Nginx; /api/, /mcp and the
+# OAuth addresses of MCP are forwarded to ENVARK_SERVER_URL. Build from the repository root:
 #   docker build -f deploy/web/Dockerfile -t envark/web .
 FROM node:24-alpine AS build
 RUN corepack enable

@@ -243,6 +243,7 @@ describe('machine identities', () => {
           initialized: true,
           sealed: false,
           registration: false,
+          mcp: false,
           capabilities: ['secrets', 'audit', 'org_settings', 'members'],
         }),
       ),

@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 // `pnpm dev` answers every request with mock data (MSW).
-// `pnpm dev:server` sends /api/ to a running envark-server instead.
+// `pnpm dev:server` sends /api/ and the MCP endpoint to a running envark-server instead.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const serverURL = env.ENVARK_SERVER_URL ?? 'http://localhost:8080';
@@ -18,7 +18,15 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      proxy: mode === 'server' ? { '/api/': { target: serverURL, changeOrigin: false } } : undefined,
+      proxy:
+        mode === 'server'
+          ? Object.fromEntries(
+              ['/api/', '/mcp', '/oauth/', '/.well-known/oauth-'].map((path) => [
+                path,
+                { target: serverURL, changeOrigin: false },
+              ]),
+            )
+          : undefined,
     },
     css: { modules: { localsConvention: 'camelCaseOnly' } },
     test: {

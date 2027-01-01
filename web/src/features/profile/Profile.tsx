@@ -4,6 +4,7 @@ import { hasCapability } from '@/features/session/session';
 import { LanguageSelect } from '@/features/shell/LanguageMenu';
 import { tr } from '@/i18n';
 import { layout, Tag } from '@/ui';
+import { Agents } from './Agents';
 import { CliLogins } from './CliLogins';
 import { EmailSetting } from './EmailSetting';
 import { LoginMethod } from './LoginMethod';
@@ -49,6 +50,7 @@ export function Profile() {
         <LoginMethod user={user} />
         <TotpSection />
         {hasCapability(meta, 'cli') && <CliLogins />}
+        {meta?.mcp && <Agents />}
       </div>
     </section>
   );

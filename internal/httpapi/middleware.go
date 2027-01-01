@@ -233,8 +233,45 @@ func (a *Authenticator) Recheck(ctx huma.Context) (*auth.Principal, error) {
 // IdleHeader marks a request the Web console sent while the user was away.
 const IdleHeader = "X-Envark-Idle"
 
+// AgentOperations are the operations an agent's MCP tools are built on. None
+// of them returns the value of a key, a private key or any other secret:
+// adding one here opens it to every agent a user authorized.
+var AgentOperations = map[string]bool{
+	"listProjects":          true,
+	"getEnvironment":        true,
+	"compareEnvironments":   true,
+	"getEnvironmentHistory": true,
+	"search":                true,
+	"listCertificates":      true,
+	"listApprovalRequests":  true,
+	"getApprovalRequest":    true,
+	"createEnvironment":     true,
+	"createFolder":          true,
+	"applyChanges":          true,
+}
+
+// CodeAgentNotAllowed refuses an operation that is not in AgentOperations.
+const CodeAgentNotAllowed = "agent_not_allowed"
+
+type agentKey struct{}
+
+// WithAgent marks ctx as a call the MCP endpoint makes within the server for
+// an agent it authenticated. Nothing a client sends can set it.
+func WithAgent(ctx context.Context, p *auth.Principal) context.Context {
+	if p == nil || p.Agent == nil {
+		panic("httpapi: WithAgent needs an agent")
+	}
+	return context.WithValue(ctx, agentKey{}, p)
+}
+
 // authenticate loads the caller of an operation with a security requirement.
 func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip string) (*auth.Principal, *apierr.Problem) {
+	if p, ok := ctx.Context().Value(agentKey{}).(*auth.Principal); ok {
+		if !AgentOperations[op.OperationID] {
+			return nil, apierr.New(http.StatusForbidden, CodeAgentNotAllowed, "agents cannot call this operation")
+		}
+		return p, nil
+	}
 	if token, ok := BearerToken(ctx.Header("Authorization")); ok {
 		if strings.HasPrefix(token, auth.CLITokenPrefix) {
 			return a.bearer(ctx, op, a.CLI, token, ip, SchemeCLI)

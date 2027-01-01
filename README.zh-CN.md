@@ -95,6 +95,7 @@
 - 组织、用户组、内置与自定义身份、路径策略
 - 密码、Passkey、邮件链接、OIDC 单点登录可并存；两步验证支持 TOTP 与 Passkey
 - 机器身份：AppRole，或面向 CI 的 OIDC 联邦认证（无需保存 Secret）
+- AI Agent 通过远程 MCP 接入，只能操作选定的项目，看不到任何值
 - 审批、临时授权（按时间或单次有效）、可导出的审计日志
 
 </td>
@@ -190,6 +191,18 @@ envark kms sign android-release --file app-release.aab -o app-release.sig
 
 输出跟随系统语言，有 English 与简体中文；可以用 `ENVARK_LANG=en` 或 `ENVARK_LANG=zh-CN` 指定。
 
+### 在 AI Agent 中（MCP）
+
+Claude、ChatGPT、Cursor 等 Agent 可以通过远程 MCP 操作 EnvArk，在云端或任何机器上都可以使用，不需要在那里登录命令行。实例管理员先在「实例设置 → Agent 接入」开放，再把地址添加到 Agent，例如在 Claude Code 中：
+
+```sh
+claude mcp add --transport http envark https://envark.example.com/mcp
+```
+
+每个用户在浏览器里授权自己的 Agent，选择它能操作的项目与环境，以及是否允许写入。Agent 能看到键名与改动记录，看不到值：需要填写值时，Agent 给出一个链接，由你在 EnvArk 的网页里输入，或者由服务端随机生成。Agent 不能删除、回滚或审批。
+
+MCP 需要设置 `ENVARK_PUBLIC_URL`。自己在 `envark-server` 前放置反向代理时，除 `/api/` 外还要转发 `/mcp`、`/oauth/` 与 `/.well-known/oauth-*`。Claude 网页版与 ChatGPT 从厂商的服务器连接，需要能从公网访问的地址。
+
 ### 在 Go 程序中
 
 ```go
@@ -230,7 +243,7 @@ SDK 位于 [`sdk/go`](sdk/go)。其他语言直接调用 [`api/openapi.json`](ap
 | `ENVARK_DATABASE_URL` | — | PostgreSQL 连接地址 |
 | `ENVARK_REDIS_URL` | — | Redis 连接地址（Redis 7 及以上） |
 | `ENVARK_MASTER_KEY` / `ENVARK_MASTER_KEY_FILE` | — | 根密钥，或保存根密钥的文件；都不设置时手动解封 |
-| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey、登录链接与开放注册都需要它 |
+| `ENVARK_PUBLIC_URL` | — | 用户打开控制台的地址；通知与邀请邮件中的链接、单点登录、Passkey、登录链接、开放注册与 Agent 接入都需要它 |
 | `ENVARK_HTTP_ADDR` | `:8080` | API 的监听地址 |
 | `ENVARK_COOKIE_SECURE` | `true` | 会话 Cookie 带 Secure 标记；只在 HTTP 试用时设为 `false` |
 | `ENVARK_TRUSTED_PROXIES` | — | 信任其 `X-Forwarded-For` 的代理网段 |

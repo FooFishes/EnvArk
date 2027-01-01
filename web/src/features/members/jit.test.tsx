@@ -20,6 +20,7 @@ beforeEach(() => {
         initialized: true,
         sealed: false,
         registration: false,
+        mcp: false,
         capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'jit'],
       }),
     ),

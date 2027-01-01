@@ -11,6 +11,39 @@ import (
 	"uuid"
 )
 
+type AgentClient struct {
+	ID           uuid.UUID
+	Name         string
+	RedirectUris []string
+	CreatedAt    time.Time
+}
+
+type AgentGrant struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	OrgID      uuid.UUID
+	ClientID   string
+	ClientName string
+	Write      bool
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	ExpiresAt  time.Time
+}
+
+type AgentGrantProject struct {
+	GrantID      uuid.UUID
+	ProjectID    uuid.UUID
+	Environments []string
+}
+
+type AgentToken struct {
+	TokenHash []byte
+	GrantID   uuid.UUID
+	Kind      string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
 type ApprovalRequest struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID

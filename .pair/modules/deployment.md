@@ -68,8 +68,8 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
   - Web 控制台不嵌入服务端的二进制文件。
   - 开发者构建或开发 Web 控制台时，不需要安装 Go，也不需要运行服务端。
   - 开发者执行 `pnpm dev` 时，Web 控制台用模拟数据响应全部接口。
-  - 开发者执行 `pnpm dev:server` 时，Web 控制台把 `/api/` 下的请求转发到 `ENVARK_SERVER_URL` 指定的服务端，没有设置时转发到 `http://localhost:8080`。
-- Web 控制台容器把 `/api/` 下的请求转发到环境变量 `ENVARK_SERVER_URL` 指定的服务端。
+  - 开发者执行 `pnpm dev:server` 时，Web 控制台把 `/api/`、`/mcp`、`/oauth/` 与 `/.well-known/oauth-` 下的请求转发到 `ENVARK_SERVER_URL` 指定的服务端，没有设置时转发到 `http://localhost:8080`。
+- Web 控制台容器把 `/api/`、`/mcp`、`/oauth/` 与 `/.well-known/oauth-` 下的请求转发到环境变量 `ENVARK_SERVER_URL` 指定的服务端。
 - 服务端在 Go 代码中声明 REST API，并把接口契约导出为仓库中的 `api/openapi.json`。
   - Web 控制台的接口类型与请求函数都从 `api/openapi.json` 生成。
   - 服务端新增或修改接口时，开发者执行 `go generate ./api` 重新导出 `api/openapi.json`，并与代码一起提交。
@@ -90,7 +90,7 @@ EnvArk 聚焦密钥管理、证书托管与内部私有 CA、轻量 KMS 与远�
 | `ENVARK_SESSION_IDLE` | 用户多久没有操作时登录失效 | {30} 分钟 |
 | `ENVARK_SESSION_MAX_AGE` | 用户登录多久后登录失效 | {24} 小时 |
 | `ENVARK_TRUSTED_PROXIES` | 可信反向代理的网段；审计日志只采信这些代理转发的来源 IP | 不采信任何转发的来源 IP |
-| `ENVARK_PUBLIC_URL` | 用户打开 Web 控制台的地址，例如 `https://envark.example.com`；单点登录的回调地址、Passkey 的来源、提醒与邀请邮件中的链接都由它生成 | 单点登录、Passkey 与开放注册不可用，邀请链接需要手动转交，提醒中不带链接 |
+| `ENVARK_PUBLIC_URL` | 用户打开 Web 控制台的地址，例如 `https://envark.example.com`；单点登录的回调地址、Passkey 的来源、提醒与邀请邮件中的链接、Agent 接入的地址都由它生成 | 单点登录、Passkey、开放注册与 Agent 接入不可用，邀请链接需要手动转交，提醒中不带链接 |
 | `ENVARK_WEBAUTHN_RP_ID` | Passkey 绑定的域名 | `ENVARK_PUBLIC_URL` 的主机名 |
 | `ENVARK_WEBAUTHN_ORIGINS` | 允许发起 Passkey 验证的来源，多个来源用逗号分隔 | `ENVARK_PUBLIC_URL` 的来源 |
 | `ENVARK_MACHINE_TOKEN_TTL` | 机器身份访问令牌的有效期 | {1} 小时 |

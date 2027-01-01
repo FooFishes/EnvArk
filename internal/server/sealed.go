@@ -22,7 +22,8 @@ var sealedOpen = map[string]bool{
 func sealedGate(keys *seal.Keyring) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if keys.Sealed() && strings.HasPrefix(r.URL.Path, "/api/") && !sealedOpen[r.URL.Path] {
+			guarded := strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/mcp"
+			if keys.Sealed() && guarded && !sealedOpen[r.URL.Path] {
 				p := apierr.New(http.StatusServiceUnavailable, apierr.CodeSealed, "the server is sealed: unseal it in the Web console")
 				w.Header().Set("Content-Type", "application/problem+json")
 				w.WriteHeader(p.Status)

@@ -20,6 +20,7 @@ export function serveMachines() {
           initialized: db.initialized,
           sealed: false,
           registration: false,
+          mcp: false,
           capabilities: [
             'secrets',
             'secret_references',

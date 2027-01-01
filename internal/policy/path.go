@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"uuid"
+
+	"github.com/FooFishes/EnvArk/internal/auth"
 )
 
 // Action is something a path policy allows on keys.
@@ -159,6 +161,29 @@ type Paths struct {
 	// claimed holds the uses this request claimed; they stay allowed for
 	// the rest of it, as when one batch changes a key twice.
 	claimed map[Use]bool
+
+	// agent, when set, narrows every answer to an agent's authorization.
+	agent *auth.Agent
+}
+
+// agentAllows reports whether the caller, if it is an agent, may do action
+// in the environment at all. Agents never delete or roll back keys.
+func (p *Paths) agentAllows(project uuid.UUID, env string, action Action) bool {
+	if p.agent == nil {
+		return true
+	}
+	if !p.agent.AllowsEnv(project, env) {
+		return false
+	}
+	switch action {
+	case ActionList:
+		return true
+	case ActionRead, ActionWrite:
+		// Reading is what referencing another key needs; no operation open
+		// to agents returns a value.
+		return p.agent.Write
+	}
+	return false
 }
 
 // Use is an object a check relied on a single-use rule for.
@@ -335,6 +360,9 @@ func (p *Paths) Any() bool { return len(p.Projects()) > 0 }
 // SeesProject reports whether any rule names the project, so a caller who
 // may only use its KMS keys or certificates still finds the project.
 func (p *Paths) SeesProject(project uuid.UUID) bool {
+	if !p.agent.AllowsProject(project) {
+		return false
+	}
 	if len(p.rules[project]) > 0 {
 		return true
 	}
@@ -348,6 +376,9 @@ func (p *Paths) SeesProject(project uuid.UUID) bool {
 
 // SeesEnv reports whether any rule reaches into the environment.
 func (p *Paths) SeesEnv(project uuid.UUID, env string) bool {
+	if !p.agent.AllowsEnv(project, env) {
+		return false
+	}
 	for _, r := range p.rules[project] {
 		if r.Scope.matchesEnv(env) {
 			return true
@@ -358,6 +389,9 @@ func (p *Paths) SeesEnv(project uuid.UUID, env string) bool {
 
 // SeesFolder reports whether a folder should be listed for navigation.
 func (p *Paths) SeesFolder(project uuid.UUID, env, folder string) bool {
+	if !p.agent.AllowsEnv(project, env) {
+		return false
+	}
 	for _, r := range p.rules[project] {
 		if r.Scope.matchesEnv(env) && r.Scope.touchesFolder(folder) {
 			return true
@@ -384,6 +418,9 @@ func (p *Paths) CanLasting(project uuid.UUID, env, folder, key string, action Ac
 }
 
 func (p *Paths) key(project uuid.UUID, env, folder, key string, action Action, single, note bool) bool {
+	if !p.agentAllows(project, env, action) {
+		return false
+	}
 	object := KeyObject(env, folder, key)
 	var candidates []Use
 	for _, r := range p.rules[project] {
@@ -404,6 +441,9 @@ func (p *Paths) key(project uuid.UUID, env, folder, key string, action Action, s
 // in folder (for example creating keys or subfolders there). Single-use
 // rules count only for listing.
 func (p *Paths) CanFolder(project uuid.UUID, env, folder string, action Action) bool {
+	if !p.agentAllows(project, env, action) {
+		return false
+	}
 	for _, r := range p.rules[project] {
 		if r.allows(action) && r.Scope.matchesEnv(env) && r.Scope.coversFolder(folder) && (!r.SingleUse || action == ActionList) {
 			return true
@@ -418,8 +458,13 @@ func (p *Paths) CanEnvironment(project uuid.UUID, env string, action Action) boo
 }
 
 // CanProject reports whether action is allowed on every environment of the
-// project, which is what creating or deleting environments requires.
+// project, which is what creating or deleting environments requires. For an
+// agent the answer is about the user it acts for, once every environment is
+// part of the authorization; what the agent may do there is asked separately.
 func (p *Paths) CanProject(project uuid.UUID, action Action) bool {
+	if !p.agent.AllowsAllEnvs(project) {
+		return false
+	}
 	for _, r := range p.rules[project] {
 		if r.allows(action) && r.Scope.Env == "*" && r.Scope.coversFolder("/") && (!r.SingleUse || action == ActionList) {
 			return true

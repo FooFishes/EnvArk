@@ -14,6 +14,7 @@ function deliver(...capabilities: string[]) {
         initialized: true,
         sealed: false,
         registration: false,
+        mcp: false,
         capabilities: ['secrets', 'audit', ...capabilities],
       }),
     ),

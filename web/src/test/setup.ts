@@ -1,5 +1,6 @@
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll } from 'vitest';
+import { agentHandlers, resetAgents } from '@/mocks/agents';
 import { approvalHandlers, resetApprovals } from '@/mocks/approvals';
 import { backupHandlers, resetBackup } from '@/mocks/backup';
 import { caHandlers, resetCA } from '@/mocks/ca';
@@ -26,6 +27,7 @@ export const server = setupServer(
   ...certsHandlers,
   ...ssoHandlers,
   ...cliHandlers,
+  ...agentHandlers,
   ...syncHandlers,
   ...kmsHandlers,
   ...approvalHandlers,
@@ -48,6 +50,7 @@ afterEach(() => {
   resetCerts();
   resetSso();
   resetCli();
+  resetAgents();
   resetSync();
   resetKMS();
   resetApprovals();

@@ -43,6 +43,7 @@ export function serveMembers() {
           sealed: false,
           capabilities: ['secrets', 'secret_references', 'audit', 'org_settings', 'members', 'orgs'],
           registration: false,
+          mcp: false,
         }),
       ),
     );
