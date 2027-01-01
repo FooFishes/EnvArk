@@ -21,6 +21,7 @@ import type {
   FillAgentInputBody,
   McpSettingsOutputBody,
   Problem,
+  UpdateAgentInputBody,
   UpdateMcpSettingsInputBody,
 } from '@/api/gen/types.gen';
 import { type MUser, newId } from './db';
@@ -135,7 +136,9 @@ function seed() {
       org: db.org.slug,
       org_name: db.org.name,
       write: true,
+      asks_write: true,
       manage: false,
+      version: '1',
       projects: [{ project: 'payment-api', environments: ['dev', 'staging'] }, { project: 'web-console' }],
       created_at: at(-6 * DAY),
       last_used_at: at(-12 * MINUTE),
@@ -147,7 +150,9 @@ function seed() {
       org: db.org.slug,
       org_name: db.org.name,
       write: false,
+      asks_write: false,
       manage: true,
+      version: '1',
       projects: null,
       created_at: at(-20 * DAY),
       last_used_at: at(-3 * DAY),
@@ -251,7 +256,9 @@ export const agentHandlers = [
         org: db.org.slug,
         org_name: db.org.name,
         write: body.write,
+        asks_write: r.asks_write,
         manage: body.manage ?? false,
+        version: '1',
         projects: body.projects ?? null,
         created_at: at(0),
         last_used_at: at(0),
@@ -279,6 +286,19 @@ export const agentHandlers = [
     return HttpResponse.json<AuthorizedAgentsOutputBody>({
       agents: u.username === 'alice' ? state().agents : [],
     });
+  }),
+  http.put<{ id: string }, UpdateAgentInputBody>(`${API}/me/agents/:id`, async ({ params, request }) => {
+    const u = caller();
+    if (u instanceof Response) return u;
+    const agent = state().agents.find((a) => a.id === params.id);
+    if (!agent) return problem(404, 'not_found');
+    const { version, ...scope } = await request.json();
+    const refused = staleAnswer(version, agent.version);
+    if (refused) return refused;
+    if (scope.write && !agent.asks_write) return problem(422, 'validation_failed');
+    Object.assign(agent, scope, { version: versionOf(scope) });
+    audit(u.username, 'agent.update', 'agent', agent.name, { write: scope.write, manage: scope.manage });
+    return new HttpResponse(null, { status: 204 });
   }),
   http.delete<{ id: string }>(`${API}/me/agents/:id`, ({ params }) => {
     const u = caller();

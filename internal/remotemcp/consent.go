@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/FooFishes/EnvArk/internal/policy"
+	"github.com/FooFishes/EnvArk/internal/version"
+	"github.com/jackc/pgx/v5"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -115,14 +119,64 @@ type AgentProject struct {
 	Environments []string `json:"environments" nullable:"true" required:"false" doc:"Environment names; null for every environment, later ones included"`
 }
 
+// AgentScope is what an agent may do.
+type AgentScope struct {
+	Projects []AgentProject `json:"projects" nullable:"true" minItems:"1" maxItems:"500" doc:"null for every project the user can see, with all environments, later ones included"`
+	Write    bool           `json:"write" doc:"Let the agent make changes; the user still confirms each one that cannot be undone, or that concerns permissions or secrets"`
+	Manage   bool           `json:"manage,omitempty" doc:"Include the organization itself: members, permissions, audit and settings, and the instance for its administrators. Only with every project"`
+}
+
+// scope checks the user's choice against what they see themselves. It
+// returns the projects to store and the choice as the audit log shows it.
+func (s *Service) scope(ctx context.Context, acc *policy.Access, in AgentScope) (map[uuid.UUID][]string, map[string]any, error) {
+	if in.Manage && in.Projects != nil {
+		return nil, nil, apierr.Invalid(apierr.Field("body.manage", "needs_all_projects", "managing the organization needs every project"))
+	}
+	chosen := map[uuid.UUID][]string{}
+	detail := make([]string, 0, len(in.Projects))
+	for _, p := range in.Projects {
+		proj, err := s.DB.GetProjectByName(ctx, gen.GetProjectByNameParams{OrgID: acc.Org.ID, Name: p.Project})
+		if db.IsNotFound(err) || (err == nil && !secrets.CanSeeProject(acc, proj.ID)) {
+			return nil, nil, apierr.NotFound("project")
+		}
+		if err != nil {
+			return nil, nil, apierr.Internal(err)
+		}
+		if p.Environments == nil {
+			chosen[proj.ID] = nil
+			detail = append(detail, proj.Name)
+			continue
+		}
+		if len(p.Environments) == 0 {
+			return nil, nil, apierr.Invalid(apierr.Field("body.projects", "required", "choose environments, or null for all"))
+		}
+		for _, env := range p.Environments {
+			_, err := s.DB.GetEnvironment(ctx, gen.GetEnvironmentParams{ProjectID: proj.ID, Name: env})
+			if db.IsNotFound(err) || (err == nil && !secrets.CanSeeEnv(acc, proj.ID, env)) {
+				return nil, nil, apierr.NotFound("environment")
+			}
+			if err != nil {
+				return nil, nil, apierr.Internal(err)
+			}
+		}
+		chosen[proj.ID] = p.Environments
+		detail = append(detail, proj.Name+"/"+strings.Join(p.Environments, ","))
+	}
+	recorded := map[string]any{"write": in.Write, "manage": in.Manage}
+	if in.Projects == nil {
+		recorded["all_projects"] = true
+	} else {
+		recorded["projects"] = detail
+	}
+	return chosen, recorded, nil
+}
+
 // AllowAgentInput is the user's choice.
 type AllowAgentInput struct {
 	AgentRequestPath
 	Body struct {
-		Org      string         `json:"org" doc:"Organization slug"`
-		Projects []AgentProject `json:"projects" nullable:"true" required:"false" minItems:"1" maxItems:"500" doc:"null for every project the user can see, with all environments, later ones included"`
-		Write    bool           `json:"write" doc:"Let the agent make changes; the user still confirms each one that cannot be undone, or that concerns permissions or secrets"`
-		Manage   bool           `json:"manage,omitempty" doc:"Include the organization itself: members, permissions, audit and settings, and the instance for its administrators. Only with every project"`
+		Org string `json:"org" doc:"Organization slug"`
+		AgentScope
 	}
 }
 
@@ -141,50 +195,15 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 	if in.Body.Write && !r.AskWrite {
 		return nil, apierr.Invalid(apierr.Field("body.write", "not_asked", "the agent asked for reading only"))
 	}
-	if in.Body.Manage && in.Body.Projects != nil {
-		return nil, apierr.Invalid(apierr.Field("body.manage", "needs_all_projects", "managing the organization needs every project"))
-	}
 	acc, err := s.Access.ForOrg(ctx, in.Body.Org)
 	if err != nil {
 		return nil, err
 	}
-	chosen := map[uuid.UUID][]string{}
-	detail := make([]string, 0, len(in.Body.Projects))
-	for _, p := range in.Body.Projects {
-		proj, err := s.DB.GetProjectByName(ctx, gen.GetProjectByNameParams{OrgID: acc.Org.ID, Name: p.Project})
-		if db.IsNotFound(err) || (err == nil && !secrets.CanSeeProject(acc, proj.ID)) {
-			return nil, apierr.NotFound("project")
-		}
-		if err != nil {
-			return nil, apierr.Internal(err)
-		}
-		if p.Environments == nil {
-			chosen[proj.ID] = nil
-			detail = append(detail, proj.Name)
-			continue
-		}
-		if len(p.Environments) == 0 {
-			return nil, apierr.Invalid(apierr.Field("body.projects", "required", "choose environments, or null for all"))
-		}
-		for _, env := range p.Environments {
-			_, err := s.DB.GetEnvironment(ctx, gen.GetEnvironmentParams{ProjectID: proj.ID, Name: env})
-			if db.IsNotFound(err) || (err == nil && !secrets.CanSeeEnv(acc, proj.ID, env)) {
-				return nil, apierr.NotFound("environment")
-			}
-			if err != nil {
-				return nil, apierr.Internal(err)
-			}
-		}
-		chosen[proj.ID] = p.Environments
-		detail = append(detail, proj.Name+"/"+strings.Join(p.Environments, ","))
+	chosen, recorded, err := s.scope(ctx, acc, in.Body.AgentScope)
+	if err != nil {
+		return nil, err
 	}
-	all := in.Body.Projects == nil
-	recorded := map[string]any{"write": in.Body.Write, "manage": in.Body.Manage, "client_id": r.ClientID}
-	if all {
-		recorded["all_projects"] = true
-	} else {
-		recorded["projects"] = detail
-	}
+	recorded["client_id"] = r.ClientID
 	if err := s.answer(ctx, in.Request); err != nil {
 		return nil, err
 	}
@@ -192,7 +211,7 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 	p := auth.FromContext(ctx)
 	if err := s.putJSON(ctx, codeKey(code), grantedCode{
 		ClientID: r.ClientID, ClientName: r.ClientName, RedirectURI: r.RedirectURI, Challenge: r.Challenge,
-		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, AllProjects: all, Manage: in.Body.Manage, Projects: chosen,
+		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, AsksWrite: r.AskWrite, AllProjects: in.Body.Projects == nil, Manage: in.Body.Manage, Projects: chosen,
 	}, codeTTL); err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -235,11 +254,13 @@ type AuthorizedAgent struct {
 	Org        string         `json:"org" doc:"Organization slug"`
 	OrgName    string         `json:"org_name"`
 	Write      bool           `json:"write"`
+	AsksWrite  bool           `json:"asks_write" doc:"The agent asked for writing when it connected; without that, write cannot be turned on"`
 	Manage     bool           `json:"manage" doc:"Includes managing the organization"`
 	Projects   []AgentProject `json:"projects" nullable:"true" doc:"null for every project, later ones included"`
 	CreatedAt  time.Time      `json:"created_at"`
 	LastUsedAt time.Time      `json:"last_used_at" doc:"Last call, to the minute"`
 	ExpiresAt  time.Time      `json:"expires_at"`
+	version.Field
 }
 
 // AuthorizedAgentsOutput lists the caller's authorizations, newest first.
@@ -269,21 +290,121 @@ func (s *Service) listGrants(ctx context.Context, _ *struct{}) (*AuthorizedAgent
 	out := &AuthorizedAgentsOutput{}
 	out.Body.Agents = make([]AuthorizedAgent, 0, len(rows))
 	for _, g := range rows {
-		a := AuthorizedAgent{
-			ID: g.ID.String(), Name: g.ClientName, Org: g.OrgSlug, OrgName: g.OrgName, Write: g.Write, Manage: g.Manage, Projects: of[g.ID],
-			CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt,
-		}
-		if g.AllProjects {
-			a.Projects = nil
-		} else if a.Projects == nil {
-			a.Projects = []AgentProject{}
-		}
-		if u, ok := validDocumentURL(g.ClientID); ok {
-			a.Host = u.Host
-		}
-		out.Body.Agents = append(out.Body.Agents, a)
+		out.Body.Agents = append(out.Body.Agents, grantView(g, of[g.ID]))
 	}
 	return out, nil
+}
+
+func grantView(g gen.ListUserAgentGrantsRow, projects []AgentProject) AuthorizedAgent {
+	a := AuthorizedAgent{
+		ID: g.ID.String(), Name: g.ClientName, Org: g.OrgSlug, OrgName: g.OrgName, Write: g.Write, AsksWrite: g.AsksWrite, Manage: g.Manage, Projects: projects,
+		CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt,
+	}
+	if g.AllProjects {
+		a.Projects = nil
+	} else if a.Projects == nil {
+		a.Projects = []AgentProject{}
+	}
+	if u, ok := validDocumentURL(g.ClientID); ok {
+		a.Host = u.Host
+	}
+	a.Version = grantVersion(g.Write, g.AllProjects, g.Manage, projects)
+	return a
+}
+
+func grantVersion(write, all, manage bool, projects []AgentProject) string {
+	return version.Of(write, all, manage, projects)
+}
+
+// UpdateAgentInput is the user's new choice.
+type UpdateAgentInput struct {
+	AgentPath
+	Body struct {
+		AgentScope
+		version.Given
+	}
+}
+
+// updateGrant changes an authorization by the rules of the consent page. Its
+// end stays the same.
+func (s *Service) updateGrant(ctx context.Context, in *UpdateAgentInput) (*struct{}, error) {
+	id, err := uuid.Parse(strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, apierr.NotFound("agent")
+	}
+	user := auth.FromContext(ctx).UserID
+	err = s.DB.Tx(ctx, func(q *gen.Queries, _ pgx.Tx) error {
+		g, err := q.GetUserAgentGrantForUpdate(ctx, gen.GetUserAgentGrantForUpdateParams{ID: id, UserID: user})
+		if db.IsNotFound(err) {
+			return apierr.NotFound("agent")
+		}
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListAgentGrantProjects(ctx, []uuid.UUID{id})
+		if err != nil {
+			return err
+		}
+		before, had := make([]AgentProject, len(rows)), map[uuid.UUID][]string{}
+		for i, p := range rows {
+			before[i], had[p.ProjectID] = AgentProject{Project: p.Name, Environments: p.Environments}, p.Environments
+		}
+		if err := version.Check(in.Body.Version, grantVersion(g.Write, g.AllProjects, g.Manage, before)); err != nil {
+			return err
+		}
+		if in.Body.Write && !g.AsksWrite {
+			return apierr.Invalid(apierr.Field("body.write", "not_asked", "the agent asked for reading only"))
+		}
+		org, err := q.GetOrgByID(ctx, g.OrgID)
+		if err != nil {
+			return err
+		}
+		acc, err := s.Access.ForOrg(ctx, org.Slug)
+		if err != nil {
+			return err
+		}
+		chosen, recorded, err := s.scope(ctx, acc, in.Body.AgentScope)
+		if err != nil {
+			return err
+		}
+		all := in.Body.Projects == nil
+		change := gen.UpdateAgentGrantParams{ID: id, Write: in.Body.Write, AllProjects: all, Manage: in.Body.Manage}
+		if (g.Write && !in.Body.Write) || (g.Manage && !in.Body.Manage) || (!all && (g.AllProjects || lacks(chosen, had))) {
+			now := time.Now()
+			change.NarrowedAt = &now
+		}
+		if err := q.UpdateAgentGrant(ctx, change); err != nil {
+			return err
+		}
+		if err := q.DeleteAgentGrantProjects(ctx, id); err != nil {
+			return err
+		}
+		for p, envs := range chosen {
+			if err := q.AddAgentGrantProject(ctx, gen.AddAgentGrantProjectParams{GrantID: id, ProjectID: p, Environments: envs}); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, q, audit.Event{OrgID: &g.OrgID, Action: audit.ActionAgentUpdate, ResourceType: "agent", Resource: g.ClientName, Detail: recorded})
+	})
+	if err != nil {
+		var p *apierr.Problem
+		if errors.As(err, &p) {
+			return nil, p
+		}
+		return nil, apierr.Internal(err)
+	}
+	return nil, nil
+}
+
+// lacks reports whether now leaves out a project or environment of before.
+func lacks(now, before map[uuid.UUID][]string) bool {
+	for p, envs := range before {
+		left, ok := now[p]
+		if !ok || (left != nil && (envs == nil || slices.ContainsFunc(envs, func(e string) bool { return !slices.Contains(left, e) }))) {
+			return true
+		}
+	}
+	return false
 }
 
 // endGrant deletes a grant with its tokens and records it; a grant that is

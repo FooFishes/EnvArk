@@ -4,6 +4,7 @@
 .meeting {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-12);
   color: var(--ink-4);
 }
@@ -19,16 +20,64 @@
   color: var(--ink-2);
 }
 
-.verified {
+/* What is said about the agent, centered under the two. */
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.origin {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  justify-content: center;
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-ui);
+  font-weight: 400;
+}
+
+.origin > svg {
   color: var(--on-env-celadon);
 }
 
-.verified > span {
-  color: var(--ink);
+/* Who lets it in, and where. */
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+
+.account > .who:last-child {
+  padding: var(--space-6) var(--space-6) var(--space-6) 0;
+}
+
+.intro > .meeting {
+  margin-bottom: var(--space-8);
+}
+
+.terms {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-align: center;
+  text-wrap: balance;
 }
 
 .caution {
@@ -82,23 +131,92 @@
   font: var(--text-caption);
 }
 
-/* 指定项目 or 全部项目. */
-.scopes {
-  composes: options from "../../ui/Choice.module.css";
+/* Choices that belong together, one below another. */
+.group {
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
-.scope {
-  composes: option from "../../ui/Choice.module.css";
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-14);
+}
+
+.option + .option {
+  border-top: 1px solid var(--line);
+}
+
+/* Under the name, past the box in front of it. */
+.option > .hint {
+  padding-left: 24px;
+}
+
+.radio {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--text-ui);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.radio input {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--control);
+  cursor: inherit;
+  transition: box-shadow var(--spring-snappy);
+}
+
+.radio input:checked {
+  box-shadow: inset 0 0 0 5px var(--ink);
+}
+
+.radio input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.inset {
+  padding: 0 var(--space-14) var(--space-12) 38px;
+}
+
+.picker {
+  border-top: 1px solid var(--line);
+}
+
+.search {
+  width: calc(100% - 2 * var(--space-10));
+  margin: var(--space-10) var(--space-10) 0;
 }
 
 .projects {
-  max-height: 320px;
-  margin: 0;
+  box-sizing: border-box;
+  max-height: 260px;
   padding: var(--space-4) var(--space-14);
   overflow-y: auto;
-  border-radius: var(--radius-xl);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.projects > ul {
+  margin: 0;
+  padding: 0;
   list-style: none;
+}
+
+.none {
+  margin: 0;
+  padding: var(--space-14) 0;
+  color: var(--ink-3);
+  font: var(--text-caption);
+  text-align: center;
 }
 
 .project {
@@ -122,7 +240,7 @@
   flex-wrap: wrap;
   gap: var(--space-6);
   /* Under the project's name, past its checkbox. */
-  padding: var(--space-4) 0 var(--space-2) 26px;
+  padding: var(--space-4) 0 var(--space-2) 24px;
 }
 
 .env {
@@ -160,24 +278,6 @@
 
 .env:focus-visible {
   box-shadow: var(--focus-ring);
-}
-
-.rights {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: var(--text-ui);
-  font-weight: 400;
-}
-
-.write {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.write > .hint {
-  padding-left: 26px;
 }
 
 .actions {

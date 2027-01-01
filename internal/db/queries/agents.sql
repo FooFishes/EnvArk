@@ -11,8 +11,8 @@ where c.created_at < now() - interval '30 days'
   and not exists (select 1 from agent_grants g where g.client_id = c.id::text);
 
 -- name: CreateAgentGrant :exec
-insert into agent_grants (id, user_id, org_id, client_id, client_name, write, all_projects, manage, expires_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+insert into agent_grants (id, user_id, org_id, client_id, client_name, write, asks_write, all_projects, manage, expires_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: AddAgentGrantProject :exec
 insert into agent_grant_projects (grant_id, project_id, environments) values ($1, $2, $3);
@@ -33,11 +33,21 @@ where gp.grant_id = any(sqlc.arg(grant_ids)::uuid[])
 order by p.name;
 
 -- name: ListUserAgentGrants :many
-select g.id, g.client_id, g.client_name, g.write, g.all_projects, g.manage, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
+select g.id, g.client_id, g.client_name, g.write, g.asks_write, g.all_projects, g.manage, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
 from agent_grants g
 join orgs o on o.id = g.org_id
 where g.user_id = $1 and g.expires_at > now()
 order by g.created_at desc;
+
+-- name: GetUserAgentGrantForUpdate :one
+select * from agent_grants where id = $1 and user_id = $2 and expires_at > now() for update;
+
+-- name: UpdateAgentGrant :exec
+update agent_grants set write = $2, all_projects = $3, manage = $4, narrowed_at = coalesce(sqlc.narg(narrowed_at), narrowed_at)
+where id = $1;
+
+-- name: DeleteAgentGrantProjects :exec
+delete from agent_grant_projects where grant_id = $1;
 
 -- name: TouchAgentGrant :exec
 -- Records use at most once a minute, so reads do not write on every request.

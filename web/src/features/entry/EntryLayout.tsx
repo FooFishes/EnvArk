@@ -14,13 +14,16 @@ export { styles as entryStyles };
  * A page outside the organization shell: one centered island on the ground.
  * `language` adds the language menu in the top corner, only where loading the page
  * again loses nothing: not in a flow of steps or on an opened share link.
+ * `plain` leaves out the brand, for a page that shows it in its own way.
  */
 export function EntryPage({
   wide,
   language,
+  plain,
   children,
 }: {
   wide?: boolean;
+  plain?: boolean;
   language?: boolean;
   children: ReactNode;
 }) {
@@ -33,11 +36,17 @@ export function EntryPage({
       )}
       <VersionNotice />
       {/* The card is centered: a step or an error that changes its height would move all of it at once. */}
-      <main ref={followHeight} className={clsx(layout.island, styles.card, wide && styles.wide)} data-surface>
-        <div className={styles.brand}>
-          <Mark size={26} />
-          <Wordmark />
-        </div>
+      <main
+        ref={followHeight}
+        className={clsx(layout.island, styles.card, wide && styles.wide, plain && styles.plain)}
+        data-surface
+      >
+        {!plain && (
+          <div className={styles.brand}>
+            <Mark size={26} />
+            <Wordmark />
+          </div>
+        )}
         {children}
       </main>
     </div>

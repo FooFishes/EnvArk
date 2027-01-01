@@ -29,11 +29,8 @@ export const agents = {
     'Returning to {name}. If nothing happens, use the button below',
   '返回 {name}': 'Return to {name}',
   '允许 {name} 访问 EnvArk？': 'Allow {name} to access EnvArk?',
-  '它将以 {username} 的身份操作，看不到任何密钥的值':
-    'It will act as {username} and never sees the value of a secret',
   已验证: 'Verified',
   '未验证，名称由对方自己填写': 'Not verified; the name is only what it calls itself',
-  授权后返回: 'Returns to',
   '授权会交给这台电脑上的程序。只有刚刚由你自己发起了连接，才应允许':
     'Access goes to a program on this computer. Allow it only if you started this connection yourself just now',
   '只有刚刚由你自己在 {host} 发起了连接，才应允许':
@@ -41,16 +38,10 @@ export const agents = {
   '当前账号不属于任何组织，没有可授权的项目':
     'The current account belongs to no organization, so there are no projects to choose',
   指定项目: 'Selected projects',
-  '你在此组织能访问的所有项目和环境，包括以后新建的；你的权限变化时随之变化':
-    'Every project and environment you can access in this organization, including ones created later. It follows your own permissions as they change',
   至少选择一个项目: 'Select at least one project',
   权限: 'Permissions',
   '查看项目、环境、键名和改动记录': 'View projects, environments, key names and change history',
   允许写入: 'Allow changes',
-  '新建环境、文件夹和密钥，修改密钥；密钥的值由你在网页里填写，或由服务端随机生成':
-    'Create environments, folders and secrets, and change secrets. You enter the values on a web page, or the server generates random ones',
-  '授权 {days} 天后到期，可随时在个人设置里撤销':
-    'Access ends after {days} days. You can revoke it at any time in personal settings',
   可访问的项目: 'Projects it can access',
   '已选 {count} 个': '{count} selected',
   此组织没有可授权的项目: 'This organization has no projects to choose',
@@ -59,8 +50,6 @@ export const agents = {
   '{project}（{environments}）': '{project} ({environments})',
   '已撤销 Agent 授权': 'Agent access revoked',
   '已授权的 Agent': 'Authorized agents',
-  '通过 MCP 以你的身份操作，看不到密钥的值': 'They act as you over MCP and never see the value of a secret',
-  项目均已删除: 'all projects deleted',
   撤销: 'Revoke',
   '撤销 {name} 的授权？': 'Revoke access for {name}?',
   'Agent 接入': 'Agents',
@@ -111,8 +100,6 @@ export const agents = {
   '准备删除、回滚、审批和权限改动，由用户在网页里确认后执行':
     'Prepare deletions, rollbacks, approvals and permission changes, which run once the user confirms them on a web page',
   分享链接: 'Share link',
-  '删除、回滚、审批、权限改动和涉及机密的操作，每次都由你在网页里确认':
-    'You confirm every deletion, rollback, approval, permission change and anything involving a secret on a web page',
   包含私钥: 'Include private key',
   单个文件的最高上限: 'Highest file size limit',
   单个文件的默认上限: 'Default file size limit',
@@ -128,8 +115,6 @@ export const agents = {
   密码登录: 'Log in with a password',
   已完成: 'Done',
   恢复默认的设置项: 'Settings reset to default',
-  '成员、身份与策略、审计和设置；实例管理员还包括实例设置。未允许写入时只能查看':
-    'Members, roles and policies, audit log and settings, plus instance settings if you administer the instance. View only unless changes are allowed',
   '拒绝 Agent 的操作': 'Refuse agent action',
   拒绝审批请求: 'Reject approval request',
   '授予的 ACL': 'Granted ACL',
@@ -144,7 +129,7 @@ export const agents = {
   有效天数: 'Validity in days',
   服务端与客户端认证: 'Server and client authentication',
   服务端认证: 'Server authentication',
-  '权限 · {name}': 'Permission · {name}',
+  '「{name}」权限': '“{name}” permission',
   正在读取请求: 'Loading the request',
   每个目标保留份数: 'Snapshots kept per target',
   '没有执行任何操作，{agent} 会得知': 'Nothing was done, and {agent} will be told',
@@ -179,4 +164,33 @@ export const agents = {
   需要选择全部项目: 'Needs all projects',
   'IP 地址': 'IP addresses',
   令牌: 'Token',
+  '代你操作 EnvArk': 'They work in EnvArk on your behalf',
+  可查看组织设置: 'Can view settings',
+  '{expiresAt}到期||agent': 'Expires {expiresAt}',
+  '以 {username} 的身份': 'As {username}',
+  '允许后返回 {host}': 'You will return to {host}',
+  '授权 {days} 天后到期，可随时在个人设置里修改或撤销':
+    'Access ends after {days} days. Change or revoke it at any time in personal settings',
+  '你能访问的所有项目和环境，包括以后新建的':
+    'Every project and environment you can access, including ones created later',
+  '项目、环境、键名和改动记录，不包括密钥的值':
+    'Projects, environments, key names and change history, never the values of secrets',
+  '新建和修改环境、文件夹与密钥；删除和回滚等操作仍由你逐次确认':
+    'Create and change environments, folders and secrets. You still confirm each deletion, rollback and the like',
+  '成员、权限、审计和组织设置': 'Members, permissions, audit log and organization settings',
+  '成员、权限、审计、组织设置和实例设置':
+    'Members, permissions, audit log, organization and instance settings',
+  敏感改动仍由你逐次确认: 'you still confirm each sensitive change',
+  未允许写入时只能查看: 'view only unless changes are allowed',
+  '{org}的全部项目': 'All projects in {org}',
+  '{org}的 {projects}': '{projects} in {org}',
+  '{org}中选定的项目均已删除': 'The selected projects in {org} were deleted',
+  '{time}使用过': 'Used {time}',
+  '编辑 {name} 的授权': 'Edit access for {name}',
+  '已修改 {name} 的授权': 'Changed access for {name}',
+  '保存后立即生效；缩小权限时，等你填写或确认的请求一并失效':
+    'Takes effect as soon as you save. If you reduce access, requests waiting for you to enter values or confirm end',
+  '此 Agent 连接时只申请了读取；要允许写入，需要它重新连接':
+    'This agent asked only to read when it connected. To allow changes, connect it again',
+  '修改 Agent 授权': 'Change agent access',
 } as const;

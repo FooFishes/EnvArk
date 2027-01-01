@@ -276,7 +276,7 @@ export function fieldLabel(op: Operation, name: string): string {
   if (label) return label;
   const permission = /^permissions\.(?:groups|items)\.(.+)$/.exec(name)?.[1];
   if (permission)
-    return tr('权限 · {name}', { name: groupLabels[permission] ?? itemLabels[permission] ?? permission });
+    return tr('「{name}」权限', { name: groupLabels[permission] ?? itemLabels[permission] ?? permission });
   return name;
 }
 

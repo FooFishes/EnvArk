@@ -155,6 +155,8 @@ func Register(api *httpapi.API, s *Service) {
 	huma.Register(api.V1, browser("denyAgent", http.MethodPost, q+"/deny", "Refuse an agent", "Open redirect_to in the browser afterwards."), s.deny)
 
 	huma.Register(api.V1, browser("listAgents", http.MethodGet, "/me/agents", "The agents the caller authorized", ""), s.listGrants)
+	huma.Register(api.V1, browser("updateAgent", http.MethodPut, "/me/agents/{id}", "Change what an agent may do",
+		"Takes effect with its next call. When something is taken away, requests of the agent that wait for the caller end."), s.updateGrant)
 	revoke := browser("revokeAgent", http.MethodDelete, "/me/agents/{id}", "End an agent's authorization", "Its tokens stop working at once.")
 	revoke.DefaultStatus = http.StatusNoContent
 	huma.Register(api.V1, revoke, s.revokeGrant)

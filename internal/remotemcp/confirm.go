@@ -215,7 +215,7 @@ func label(v any, out map[string]string) {
 				g, _ := g.(map[string]any)
 				subject, _ := g["subject"].(map[string]any)
 				if id, ok := g["binding_id"].(string); ok {
-					out[id] = joined(" · ", nameOf(v), nameOf(subject))
+					out[id] = joined(" ", nameOf(subject), inParens(nameOf(v)))
 				}
 			}
 		}
@@ -229,11 +229,11 @@ func nameOf(v map[string]any) string {
 	sub := func(k string) any { m, _ := v[k].(map[string]any); return m["name"] }
 	switch {
 	case v["subject"] != nil && v["scope"] != nil: // path policy
-		return joined(" · ", sub("subject"), joined(" ", sub("project"), v["scope"]), joinAny(v["actions"]))
+		return joined(" ", sub("subject"), sub("project"), v["scope"], inParens(joinAny(v["actions"])))
 	case v["database"] != nil && v["key"] != nil: // rotation
 		return joined("/", v["project"], v["environment"]) + " " + keyPath(v["folder"], v["key"])
 	case v["database"] != nil && v["requester"] != nil: // temporary account
-		return joined(" · ", joined("/", v["project"], v["database"]), v["username"])
+		return joined(" ", joined("/", v["project"], v["database"]), v["username"])
 	}
 	for _, k := range []string{"name", "username", "email", "url", "id"} {
 		if s, ok := v[k].(string); ok && s != "" {
@@ -246,6 +246,13 @@ func nameOf(v map[string]any) string {
 func joinAny(v any) string {
 	items, _ := v.([]any)
 	return joined(", ", items...)
+}
+
+func inParens(s string) string {
+	if s == "" {
+		return ""
+	}
+	return "(" + s + ")"
 }
 
 func joined(sep string, parts ...any) string {

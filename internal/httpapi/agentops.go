@@ -188,7 +188,7 @@ var AgentOperations = merge(
 	agentOps(AgentOperation{Mode: AgentConsole, Why: whyAccount},
 		"getMe", "setLanguage", "startEmailChange", "confirmEmailChange", "removeEmail", "changePassword", "removePassword", "startTOTP", "confirmTOTP", "disableTOTP",
 		"listPasskeys", "startPasskeyRegistration", "createPasskey", "deletePasskey", "startIdentityBinding", "unbindIdentity",
-		"listCliLogins", "revokeCliLogin", "listAgents", "revokeAgent", "listMyInvitations", "acceptInvitation", "declineInvitation"),
+		"listCliLogins", "revokeCliLogin", "listAgents", "updateAgent", "revokeAgent", "listMyInvitations", "acceptInvitation", "declineInvitation"),
 
 	// Steps of other programs and of the console's own pages.
 	agentOps(AgentOperation{},

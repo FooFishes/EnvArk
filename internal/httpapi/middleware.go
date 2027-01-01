@@ -249,11 +249,11 @@ const (
 func AgentCovers(op AgentOperation, a *auth.Agent) *apierr.Problem {
 	switch {
 	case op.Scope == AgentOrg && !a.Manage:
-		return apierr.New(http.StatusForbidden, CodeAgentNeedsManage, "the authorization does not include managing the organization; the user can connect again and allow it")
+		return apierr.New(http.StatusForbidden, CodeAgentNeedsManage, "the authorization does not include managing the organization; the user can allow it in EnvArk under personal settings")
 	case op.Scope == AgentAllProjects && !a.AllProjects:
 		return apierr.New(http.StatusForbidden, CodeAgentNeedsManage, "the authorization is for selected projects; this needs every project")
 	case (op.Mode == AgentChange || op.Mode == AgentConfirm) && !a.Write:
-		return apierr.New(http.StatusForbidden, CodeAgentReadOnly, "the authorization is read-only; the user can connect again and allow changes")
+		return apierr.New(http.StatusForbidden, CodeAgentReadOnly, "the authorization is read-only; the user can allow changes in EnvArk under personal settings")
 	}
 	return nil
 }

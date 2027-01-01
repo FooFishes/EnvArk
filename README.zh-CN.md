@@ -17,7 +17,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Status](https://img.shields.io/badge/status-pre--release-e8c468)](#项目状态)
 
-[English](README.md) · 简体中文
+[English](README.md)&emsp;简体中文
 
 <img src="docs/images/secrets-zh.png" alt="EnvArk 控制台：一个项目环境中的密钥" width="100%">
 

@@ -30,6 +30,8 @@ type AgentGrant struct {
 	ExpiresAt   time.Time
 	AllProjects bool
 	Manage      bool
+	AsksWrite   bool
+	NarrowedAt  *time.Time
 }
 
 type AgentGrantProject struct {

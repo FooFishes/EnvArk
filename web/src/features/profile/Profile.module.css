@@ -197,6 +197,17 @@
   font: var(--text-caption);
 }
 
+.tileTimes {
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  white-space: nowrap;
+}
+
+.tileTagged {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .tileMetaText {
   overflow: hidden;
   text-overflow: ellipsis;
