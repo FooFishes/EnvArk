@@ -165,6 +165,9 @@ const (
 	ActionAgentDeny      = "agent.deny"
 	ActionAgentRevoke    = "agent.revoke"
 	ActionAgentInput     = "agent.input"
+	// ActionAgentDecline records a user refusing to confirm what an agent
+	// prepared. What they confirm is recorded by the operation itself.
+	ActionAgentDecline = "agent.decline"
 	// ActionInstanceMCP records turning the MCP endpoint on or off.
 	ActionInstanceMCP = "instance.mcp_update"
 )
@@ -200,7 +203,7 @@ var AllActions = []string{
 	ActionRotationCreate, ActionRotationUpdate, ActionRotationDelete, ActionRotate,
 	ActionCredentialCreate, ActionCredentialRevoke, ActionCredentialDrop,
 	ActionGatewayTokenCreate, ActionGatewayRegister, ActionGatewayDelete,
-	ActionAgentAuthorize, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionInstanceMCP,
+	ActionAgentAuthorize, ActionAgentDeny, ActionAgentRevoke, ActionAgentInput, ActionAgentDecline, ActionInstanceMCP,
 }
 
 // InstanceActions lists the actions recorded without an organization, in the
@@ -281,12 +284,15 @@ func Record(ctx context.Context, q *gen.Queries, e Event) error {
 		e.Result = ResultSuccess
 	}
 	// What an agent did on behalf of a user names both.
-	if p := auth.FromContext(ctx); p != nil && p.Agent != nil {
+	if p := auth.FromContext(ctx); p != nil && (p.Agent != nil || p.Via != "") {
 		d := maps.Clone(e.Detail)
 		if d == nil {
 			d = map[string]any{}
 		}
-		d["agent"] = p.Agent.Name
+		d["agent"] = p.Via
+		if p.Agent != nil {
+			d["agent"] = p.Agent.Name
+		}
 		e.Detail = d
 	}
 	detail := json.RawMessage(`{}`)

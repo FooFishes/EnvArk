@@ -121,7 +121,8 @@ type AllowAgentInput struct {
 	Body struct {
 		Org      string         `json:"org" doc:"Organization slug"`
 		Projects []AgentProject `json:"projects" nullable:"true" required:"false" minItems:"1" maxItems:"500" doc:"null for every project the user can see, with all environments, later ones included"`
-		Write    bool           `json:"write" doc:"Let the agent create environments, folders and keys and change keys"`
+		Write    bool           `json:"write" doc:"Let the agent make changes; the user still confirms each one that cannot be undone, or that concerns permissions or secrets"`
+		Manage   bool           `json:"manage,omitempty" doc:"Include the organization itself: members, permissions, audit and settings, and the instance for its administrators. Only with every project"`
 	}
 }
 
@@ -139,6 +140,9 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 	}
 	if in.Body.Write && !r.AskWrite {
 		return nil, apierr.Invalid(apierr.Field("body.write", "not_asked", "the agent asked for reading only"))
+	}
+	if in.Body.Manage && in.Body.Projects != nil {
+		return nil, apierr.Invalid(apierr.Field("body.manage", "needs_all_projects", "managing the organization needs every project"))
 	}
 	acc, err := s.Access.ForOrg(ctx, in.Body.Org)
 	if err != nil {
@@ -175,7 +179,7 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 		detail = append(detail, proj.Name+"/"+strings.Join(p.Environments, ","))
 	}
 	all := in.Body.Projects == nil
-	recorded := map[string]any{"write": in.Body.Write, "client_id": r.ClientID}
+	recorded := map[string]any{"write": in.Body.Write, "manage": in.Body.Manage, "client_id": r.ClientID}
 	if all {
 		recorded["all_projects"] = true
 	} else {
@@ -188,7 +192,7 @@ func (s *Service) allow(ctx context.Context, in *AllowAgentInput) (*AgentRedirec
 	p := auth.FromContext(ctx)
 	if err := s.putJSON(ctx, codeKey(code), grantedCode{
 		ClientID: r.ClientID, ClientName: r.ClientName, RedirectURI: r.RedirectURI, Challenge: r.Challenge,
-		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, AllProjects: all, Projects: chosen,
+		UserID: p.UserID, OrgID: acc.Org.ID, Write: in.Body.Write, AllProjects: all, Manage: in.Body.Manage, Projects: chosen,
 	}, codeTTL); err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -231,6 +235,7 @@ type AuthorizedAgent struct {
 	Org        string         `json:"org" doc:"Organization slug"`
 	OrgName    string         `json:"org_name"`
 	Write      bool           `json:"write"`
+	Manage     bool           `json:"manage" doc:"Includes managing the organization"`
 	Projects   []AgentProject `json:"projects" nullable:"true" doc:"null for every project, later ones included"`
 	CreatedAt  time.Time      `json:"created_at"`
 	LastUsedAt time.Time      `json:"last_used_at" doc:"Last call, to the minute"`
@@ -265,7 +270,7 @@ func (s *Service) listGrants(ctx context.Context, _ *struct{}) (*AuthorizedAgent
 	out.Body.Agents = make([]AuthorizedAgent, 0, len(rows))
 	for _, g := range rows {
 		a := AuthorizedAgent{
-			ID: g.ID.String(), Name: g.ClientName, Org: g.OrgSlug, OrgName: g.OrgName, Write: g.Write, Projects: of[g.ID],
+			ID: g.ID.String(), Name: g.ClientName, Org: g.OrgSlug, OrgName: g.OrgName, Write: g.Write, Manage: g.Manage, Projects: of[g.ID],
 			CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt,
 		}
 		if g.AllProjects {

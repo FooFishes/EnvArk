@@ -167,7 +167,8 @@ type Paths struct {
 }
 
 // agentAllows reports whether the caller, if it is an agent, may do action
-// in the environment at all. Agents never delete or roll back keys.
+// in the environment at all. What only the user may do, such as deleting, is
+// kept from agents by httpapi.AgentOperations.
 func (p *Paths) agentAllows(project uuid.UUID, env string, action Action) bool {
 	if p.agent == nil {
 		return true
@@ -175,15 +176,9 @@ func (p *Paths) agentAllows(project uuid.UUID, env string, action Action) bool {
 	if !p.agent.AllowsEnv(project, env) {
 		return false
 	}
-	switch action {
-	case ActionList:
-		return true
-	case ActionRead, ActionWrite:
-		// Reading is what referencing another key needs; no operation open
-		// to agents returns a value.
-		return p.agent.Write
-	}
-	return false
+	// Reading is what referencing another key needs; no operation open to
+	// agents returns a value.
+	return action == ActionList || p.agent.Write
 }
 
 // Use is an object a check relied on a single-use rule for.

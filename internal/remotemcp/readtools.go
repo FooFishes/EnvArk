@@ -2,6 +2,8 @@ package remotemcp
 
 import (
 	"context"
+	"fmt"
+	"github.com/FooFishes/EnvArk/internal/apierr"
 	"net/http"
 	"net/url"
 	"slices"
@@ -64,13 +66,14 @@ type authorizationOut struct {
 	User         string           `json:"user"`
 	Organization string           `json:"organization"`
 	CanWrite     bool             `json:"can_write"`
+	CanManage    bool             `json:"can_manage" jsonschema:"includes members, permissions, audit and settings of the organization"`
 	AllProjects  bool             `json:"all_projects" jsonschema:"every project the user can see, later ones included; list_projects shows them"`
 	Projects     []grantedProject `json:"projects" jsonschema:"empty when all_projects"`
 	ExpiresAt    time.Time        `json:"expires_at"`
 }
 
 func (c *caller) getAuthorization(context.Context, nothing) (authorizationOut, error) {
-	out := authorizationOut{User: c.p.Username, Organization: c.grant.OrgName, CanWrite: c.grant.Write, AllProjects: c.grant.AllProjects, Projects: []grantedProject{}, ExpiresAt: c.grant.ExpiresAt}
+	out := authorizationOut{User: c.p.Username, Organization: c.grant.OrgName, CanWrite: c.grant.Write, CanManage: c.grant.Manage, AllProjects: c.grant.AllProjects, Projects: []grantedProject{}, ExpiresAt: c.grant.ExpiresAt}
 	if out.AllProjects {
 		return out, nil
 	}
@@ -141,24 +144,41 @@ type environmentView struct {
 	Folders     []struct {
 		Path string `json:"path"`
 	} `json:"folders"`
-	Secrets []struct {
-		ID        string `json:"id"`
-		Folder    string `json:"folder"`
-		Key       string `json:"key"`
-		Version   int    `json:"version"`
-		ValueType string `json:"value_type"`
-		Updated   struct {
-			At time.Time `json:"at"`
-			By string    `json:"by"`
-		} `json:"updated"`
-		Ref *struct {
-			Label       string `json:"label"`
-			Project     string `json:"project"`
-			Environment string `json:"environment"`
-		} `json:"ref"`
-		PendingRequest *int `json:"pending_request"`
-		Rotated        bool `json:"rotated"`
-	} `json:"secrets"`
+	Secrets []keyEntry `json:"secrets"`
+}
+
+type keyEntry struct {
+	ID        string `json:"id"`
+	Folder    string `json:"folder"`
+	Key       string `json:"key"`
+	Version   int    `json:"version"`
+	ValueType string `json:"value_type"`
+	Updated   struct {
+		At time.Time `json:"at"`
+		By string    `json:"by"`
+	} `json:"updated"`
+	Ref *struct {
+		Label       string `json:"label"`
+		Project     string `json:"project"`
+		Environment string `json:"environment"`
+	} `json:"ref"`
+	PendingRequest *int `json:"pending_request"`
+	Rotated        bool `json:"rotated"`
+}
+
+func (k keyEntry) name() string { return keyPath(k.Folder, k.Key) }
+
+// find returns a key by name; an empty folder is the top level.
+func (v environmentView) find(folder, key string) (keyEntry, error) {
+	if folder == "" {
+		folder = "/"
+	}
+	for _, k := range v.Secrets {
+		if k.Folder == folder && k.Key == key {
+			return k, nil
+		}
+	}
+	return keyEntry{}, refuse(apierr.CodeNotFound, fmt.Sprintf("no key %s in folder %s", key, folder))
 }
 
 func (c *caller) environment(ctx context.Context, project, env string) (environmentView, error) {

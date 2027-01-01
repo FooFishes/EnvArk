@@ -200,6 +200,7 @@ type grantedCode struct {
 	OrgID       uuid.UUID              `json:"org_id"`
 	Write       bool                   `json:"write"`
 	AllProjects bool                   `json:"all_projects"`
+	Manage      bool                   `json:"manage"`
 	Projects    map[uuid.UUID][]string `json:"projects"`
 }
 
@@ -306,7 +307,7 @@ func (s *Service) exchangeCode(ctx context.Context, f url.Values) (*issued, erro
 		}
 		if err := q.CreateAgentGrant(ctx, gen.CreateAgentGrantParams{
 			ID: id, UserID: c.UserID, OrgID: c.OrgID, ClientID: c.ClientID, ClientName: c.ClientName, Write: c.Write,
-			AllProjects: c.AllProjects, ExpiresAt: ends,
+			AllProjects: c.AllProjects, Manage: c.Manage, ExpiresAt: ends,
 		}); err != nil {
 			return err
 		}

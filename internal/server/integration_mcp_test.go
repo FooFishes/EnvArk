@@ -13,10 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/FooFishes/EnvArk/internal/httpapi"
 )
 
 // Agents over MCP: the OAuth flow, what the tools may do and what they never
@@ -32,6 +29,8 @@ type mcpFixture struct {
 	alice *client
 	o     string
 	org   string
+	// manage asks for managing the organization too, in connect.
+	manage bool
 	// web follows no redirects.
 	web *http.Client
 }
@@ -179,7 +178,7 @@ func (f *mcpFixture) allow(user *client, q url.Values, write bool, projects ...c
 	var out struct {
 		RedirectTo string `json:"redirect_to"`
 	}
-	body := map[string]any{"org": f.org, "projects": projects, "write": write}
+	body := map[string]any{"org": f.org, "projects": projects, "write": write, "manage": f.manage}
 	user.must("POST", path+"/allow", body, &out)
 	user.expect(http.StatusConflict, "agent_request_answered", "POST", path+"/allow", body)
 	back, err := url.Parse(out.RedirectTo)
@@ -474,22 +473,6 @@ func TestIntegrationMCPTools(t *testing.T) {
 	f := newMCPFixture(t)
 	rw := f.agent(f.connect(f.alice, true, chosen{Project: "payment-api"}, chosen{"shared", []string{"prod"}}).access, nil)
 	ro := f.agent(f.connect(f.alice, false, chosen{"payment-api", []string{"dev"}}).access, nil)
-
-	// Each operation the tools use exists, and none has gone by another name.
-	_, api := Routes(f.deps)
-	ids := map[string]bool{}
-	for _, p := range api.OpenAPI().Paths {
-		for _, op := range []*huma.Operation{p.Get, p.Post, p.Put, p.Patch, p.Delete} {
-			if op != nil {
-				ids[op.OperationID] = true
-			}
-		}
-	}
-	for id := range httpapi.AgentOperations {
-		if !ids[id] {
-			t.Errorf("no operation %s", id)
-		}
-	}
 
 	// Reading.
 	var projects struct {

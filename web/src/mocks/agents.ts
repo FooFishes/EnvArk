@@ -6,14 +6,18 @@
  * - /agents/authorize?request=claude: a verified agent in the cloud
  * - /agents/authorize?request=local: a program on this computer, name unverified
  * - /agents/input/demo and /agents/input/protected: values to enter
+ * - /agents/confirm/delete, /agents/confirm/approle, /agents/confirm/database:
+ *   actions to confirm
  */
 import { HttpResponse, http } from 'msw';
 import type {
+  AgentActionOutputBody,
   AgentAuthorizationOutputBody,
   AgentInputOutputBody,
   AllowAgentInputBody,
   AuthorizedAgent,
   AuthorizedAgentsOutputBody,
+  ConfirmAgentActionInputBody,
   FillAgentInputBody,
   McpSettingsOutputBody,
   Problem,
@@ -79,6 +83,50 @@ function seed() {
       keys: [{ folder: '/', key: 'SMTP_PASSWORD', exists: false, multiline: false }],
     }),
   };
+  const action = (
+    over: Pick<AgentActionOutputBody, 'operation' | 'fields'> & Partial<AgentActionOutputBody>,
+  ): AgentActionOutputBody => ({
+    agent: 'Claude',
+    org: db.org.slug,
+    org_name: db.org.name,
+    secrets: [],
+    hides: false,
+    status: 'waiting',
+    expires_at: at(30 * MINUTE),
+    ...over,
+  });
+  const actions: Record<string, AgentActionOutputBody> = {
+    delete: action({
+      operation: 'applyChanges',
+      fields: [
+        { name: 'project', values: ['payment-api'] },
+        { name: 'env', values: ['dev'] },
+        { name: 'delete_keys', values: ['/LEGACY_TOKEN', '/payment/STRIPE_OLD_KEY'] },
+        { name: 'note', values: ['Claude: 迁移到新的 Stripe 密钥后，这两个键不再被引用'] },
+      ],
+    }),
+    approle: action({
+      operation: 'createAppRole',
+      hides: true,
+      fields: [
+        { name: 'name', values: ['ci-runner'] },
+        { name: 'ip_allowlist', values: ['10.0.0.0/8', '192.168.1.0/24'] },
+        { name: 'expires_at', values: [at(180 * DAY)] },
+      ],
+    }),
+    database: action({
+      operation: 'createDatabase',
+      fields: [
+        { name: 'project', values: ['payment-api'] },
+        { name: 'name', values: ['orders'] },
+        { name: 'kind', values: ['postgres'] },
+        { name: 'host', values: ['db.internal'] },
+        { name: 'port', values: ['5432'] },
+        { name: 'username', values: ['envark_admin'] },
+      ],
+      secrets: [{ name: 'password', kind: 'text', required: true }],
+    }),
+  };
   const agents: AuthorizedAgent[] = [
     {
       id: newId(),
@@ -87,6 +135,7 @@ function seed() {
       org: db.org.slug,
       org_name: db.org.name,
       write: true,
+      manage: false,
       projects: [{ project: 'payment-api', environments: ['dev', 'staging'] }, { project: 'web-console' }],
       created_at: at(-6 * DAY),
       last_used_at: at(-12 * MINUTE),
@@ -98,13 +147,14 @@ function seed() {
       org: db.org.slug,
       org_name: db.org.name,
       write: false,
+      manage: true,
       projects: null,
       created_at: at(-20 * DAY),
       last_used_at: at(-3 * DAY),
       expires_at: at(70 * DAY),
     },
   ];
-  return { on: true, requests, answered: new Set<string>(), inputs, agents };
+  return { on: true, requests, answered: new Set<string>(), inputs, actions, agents };
 }
 
 // Seeded on first use: this module and handlers.ts import each other.
@@ -154,6 +204,13 @@ function inputOf(id: string, u: MUser): AgentInputOutputBody | Response {
   return u.username === 'alice' ? r : problem(403, 'agent_input_other_user');
 }
 
+/** An action to confirm, for the user who authorized the agent. */
+function actionOf(id: string, u: MUser): AgentActionOutputBody | Response {
+  const r = state().actions[id];
+  if (!r) return problem(404, 'agent_input_not_found');
+  return u.username === 'alice' ? r : problem(403, 'agent_input_other_user');
+}
+
 export const agentHandlers = [
   http.get(`${API}/instance/mcp`, () => {
     const u = caller();
@@ -194,6 +251,7 @@ export const agentHandlers = [
         org: db.org.slug,
         org_name: db.org.name,
         write: body.write,
+        manage: body.manage ?? false,
         projects: body.projects ?? null,
         created_at: at(0),
         last_used_at: at(0),
@@ -261,6 +319,42 @@ export const agentHandlers = [
     const u = caller();
     if (u instanceof Response) return u;
     const r = inputOf(params.input, u);
+    if (r instanceof Response) return r;
+    if (r.status !== 'waiting') return problem(409, 'agent_input_answered');
+    r.status = 'declined';
+    return HttpResponse.json(r);
+  }),
+
+  http.get<{ action: string }>(`${API}/agent-actions/:action`, ({ params }) => {
+    const u = caller();
+    if (u instanceof Response) return u;
+    const r = actionOf(params.action, u);
+    return r instanceof Response ? r : HttpResponse.json(r);
+  }),
+  http.post<{ action: string }, ConfirmAgentActionInputBody>(
+    `${API}/agent-actions/:action`,
+    async ({ params, request }) => {
+      const u = caller();
+      if (u instanceof Response) return u;
+      const r = actionOf(params.action, u);
+      if (r instanceof Response) return r;
+      if (r.status !== 'waiting') return problem(409, 'agent_input_answered');
+      const { secrets } = await request.json();
+      if (r.secrets.some((s) => s.required && !secrets?.[s.name])) return problem(422, 'validation_failed');
+      r.status = 'done';
+      const results: AgentActionOutputBody['results'] = r.hides
+        ? [
+            { name: 'approle.client_id', value: 'b1946ac9-2492-4d23-a7c5-0c1d2e3f4a5b', secret: false },
+            { name: 'secret', value: 'mock-approle-secret', secret: true },
+          ]
+        : undefined;
+      return HttpResponse.json({ ...r, results });
+    },
+  ),
+  http.post<{ action: string }>(`${API}/agent-actions/:action/decline`, ({ params }) => {
+    const u = caller();
+    if (u instanceof Response) return u;
+    const r = actionOf(params.action, u);
     if (r instanceof Response) return r;
     if (r.status !== 'waiting') return problem(409, 'agent_input_answered');
     r.status = 'declined';

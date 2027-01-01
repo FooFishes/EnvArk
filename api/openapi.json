@@ -1,6 +1,244 @@
 {
   "components": {
     "schemas": {
+      "AgentActionField": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Parameter or path into the body, e.g. settings.github.repository; delete_keys names keys to delete",
+            "type": "string"
+          },
+          "values": {
+            "description": "None for an empty list",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object"
+      },
+      "AgentActionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "Name of the agent that asks",
+            "type": "string"
+          },
+          "approval": {
+            "description": "Number of the approval request that holds the change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/AgentActionField"
+            },
+            "type": "array"
+          },
+          "hides": {
+            "description": "The result holds a secret that the page will show once",
+            "type": "boolean"
+          },
+          "operation": {
+            "enum": [
+              "addGroupMember",
+              "applyChanges",
+              "approveRequest",
+              "changeMemberEmail",
+              "clearBackupPublicKey",
+              "createAppRole",
+              "createBackupTarget",
+              "createCA",
+              "createCertTemplate",
+              "createCertificate",
+              "createCertificateVersion",
+              "createCredential",
+              "createDatabase",
+              "createGateway",
+              "createIdentityProvider",
+              "createInvitation",
+              "createMember",
+              "createOrg",
+              "createPolicy",
+              "createRole",
+              "createRotation",
+              "createSyncTarget",
+              "createTrustRule",
+              "deleteAppRole",
+              "deleteBackupTarget",
+              "deleteCA",
+              "deleteCertTemplate",
+              "deleteCertificate",
+              "deleteDatabase",
+              "deleteEnvironment",
+              "deleteFolder",
+              "deleteGateway",
+              "deleteGroup",
+              "deleteIdentityProvider",
+              "deleteKMSKey",
+              "deleteMailSettings",
+              "deletePolicy",
+              "deleteProject",
+              "deleteRole",
+              "deleteRotation",
+              "deleteSyncTarget",
+              "deleteTrustRule",
+              "disableMember",
+              "enableMember",
+              "exportCertificate",
+              "grantInstanceAdmin",
+              "grantRole",
+              "issueCertificate",
+              "kmsDecrypt",
+              "regenerateAppRoleSecret",
+              "rejectRequest",
+              "removeGroupMember",
+              "reregisterGateway",
+              "resendInvitation",
+              "resetMemberPassword",
+              "revokeCA",
+              "revokeCredential",
+              "revokeInstanceAdmin",
+              "revokeIssuedCertificate",
+              "revokeRole",
+              "rollbackEnvironment",
+              "rollbackSecret",
+              "setBackupPublicKey",
+              "setBackupRetention",
+              "setEnvironmentProtection",
+              "setKMSKeyProtection",
+              "shareSecret",
+              "testBackupTarget",
+              "testDatabase",
+              "testExpiryWebhook",
+              "testMailSettings",
+              "testSyncTarget",
+              "updateAppRole",
+              "updateBackupTarget",
+              "updateCertTemplate",
+              "updateDatabase",
+              "updateIdentityProvider",
+              "updateInstanceLimits",
+              "updateLoginSettings",
+              "updateMCPSettings",
+              "updateMailSettings",
+              "updateOrgSettings",
+              "updateRegistrationSettings",
+              "updateRole",
+              "updateSyncTarget",
+              "updateTrustRule",
+              "withdrawInvitation"
+            ],
+            "type": "string"
+          },
+          "org": {
+            "description": "Organization slug",
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "results": {
+            "description": "Only in the answer to confirmAgentAction, once",
+            "items": {
+              "$ref": "#/components/schemas/AgentActionResult"
+            },
+            "type": "array"
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/AgentActionSecret"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "done",
+              "waiting_approval",
+              "declined",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "org",
+          "org_name",
+          "operation",
+          "fields",
+          "secrets",
+          "hides",
+          "status",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AgentActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "description": "Set when value is base64 of a file to download",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "secret": {
+            "description": "The agent does not get it",
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "AgentActionSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "for": {
+            "description": "What it belongs to, when there are several",
+            "type": "string"
+          },
+          "kind": {
+            "description": "file: base64 of a file the user picks",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Path into the body, e.g. password",
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "required"
+        ],
+        "type": "object"
+      },
       "AgentAuthorizationOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -180,6 +418,10 @@
       "AllowAgentInputBody": {
         "additionalProperties": false,
         "properties": {
+          "manage": {
+            "description": "Include the organization itself: members, permissions, audit and settings, and the instance for its administrators. Only with every project",
+            "type": "boolean"
+          },
           "org": {
             "description": "Organization slug",
             "type": "string"
@@ -197,7 +439,7 @@
             ]
           },
           "write": {
-            "description": "Let the agent create environments, folders and keys and change keys",
+            "description": "Let the agent make changes; the user still confirms each one that cannot be undone, or that concerns permissions or secrets",
             "type": "boolean"
           }
         },
@@ -915,6 +1157,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "manage": {
+            "description": "Includes managing the organization",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -945,6 +1191,7 @@
           "org",
           "org_name",
           "write",
+          "manage",
           "projects",
           "created_at",
           "last_used_at",
@@ -2370,6 +2617,19 @@
           "username",
           "password"
         ],
+        "type": "object"
+      },
+      "ConfirmAgentActionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "By name, as getAgentAction lists them; leave out the ones not given",
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "ConfirmEmailChangeInputBody": {
@@ -10213,6 +10473,200 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-actions/{action}": {
+      "get": {
+        "description": "Only the user who authorized the agent may open it.",
+        "operationId": "getAgentAction",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentActionOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What an agent prepared for the caller to confirm",
+        "tags": [
+          "agents"
+        ]
+      },
+      "post": {
+        "description": "Runs with the caller's own login and permissions, and fails as the operation itself would; the request stays open then. Secrets in the result are returned here once and never reach the agent.",
+        "operationId": "confirmAgentAction",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The call runs with the login of the user",
+            "in": "cookie",
+            "name": "envark_session",
+            "schema": {
+              "description": "The call runs with the login of the user",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAgentActionInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentActionOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Run what an agent prepared",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/agent-actions/{action}/decline": {
+      "post": {
+        "operationId": "declineAgentAction",
+        "parameters": [
+          {
+            "description": "Id of the request, from the address of the page",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "Id of the request, from the address of the page",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentActionOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Refuse what an agent prepared",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/api/v1/agent-inputs/{input}": {
       "get": {
         "description": "Only the user who authorized the agent may open it.",

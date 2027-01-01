@@ -109,16 +109,16 @@ func (s *Service) open(p gen.Project, v gen.CertificateVersion) (*Bundle, error)
 // cert:<name>) grant one project's; any action shows the certificate.
 
 func sees(acc *policy.Access, project uuid.UUID, name string) bool {
-	return acc.Agent().AllowsProject(project) && acc.Settings.Can(itemHosted, policy.View) || acc.Paths.SeesNamed(policy.KindCert, project, name)
+	return acc.CanIn(project, itemHosted, policy.View) || acc.Paths.SeesNamed(policy.KindCert, project, name)
 }
 
 func can(acc *policy.Access, project uuid.UUID, name string, action policy.Action) bool {
-	return acc.Settings.Can(itemHosted, policy.Edit) || acc.Paths.CanNamed(policy.KindCert, project, name, action)
+	return acc.CanIn(project, itemHosted, policy.Edit) || acc.Paths.CanNamed(policy.KindCert, project, name, action)
 }
 
 // canUpload reports whether the caller may upload certificates to the project.
 func canUpload(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Settings.Can(itemHosted, policy.Edit) || acc.Paths.CanAllNamed(policy.KindCert, project, policy.ActionManage)
+	return acc.CanIn(project, itemHosted, policy.Edit) || acc.Paths.CanAllNamed(policy.KindCert, project, policy.ActionManage)
 }
 
 // project finds a project the caller may see certificates of, or upload to; 404 otherwise.
@@ -134,7 +134,7 @@ func (s *Service) project(ctx context.Context, org string, name string) (*policy
 	if err != nil {
 		return nil, p, apierr.Internal(err)
 	}
-	if !acc.Settings.Can(itemHosted, policy.View) && !acc.Paths.SeesAnyNamed(policy.KindCert, p.ID) && !acc.Paths.SeesProject(p.ID) {
+	if !acc.CanIn(p.ID, itemHosted, policy.View) && !acc.Paths.SeesAnyNamed(policy.KindCert, p.ID) && !acc.Paths.SeesProject(p.ID) {
 		return nil, p, apierr.NotFound("project")
 	}
 	return acc, p, nil

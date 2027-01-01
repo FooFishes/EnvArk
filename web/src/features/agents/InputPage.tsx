@@ -100,7 +100,7 @@ function Request({ input }: { input: string }) {
         />
       );
     case 'expired':
-      return <Heading title={tr('填写请求已过期')} subtitle={tr('需要时让 Agent 重新请求')} />;
+      return <Heading title={tr('请求已过期')} subtitle={tr('需要时让 Agent 重新请求')} />;
   }
 
   const failed = [fill.error, decline.error].find((e) => e && !settled(e));

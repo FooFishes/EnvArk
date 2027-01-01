@@ -150,7 +150,7 @@ func TestSingleUse(t *testing.T) {
 	db, _ := ParseScope("prod:/db/*")
 	app, _ := ParseScope("prod:/app/*")
 	p := NewPaths([]Rule{
-		{ID: once, ProjectID: proj, Scope: db, Actions: []Action{ActionList, ActionRead, ActionWrite}, SingleUse: true},
+		{ID: once, ProjectID: proj, Scope: db, Actions: AllActions, SingleUse: true},
 		{ID: lasting, ProjectID: proj, Scope: app, Actions: []Action{ActionList, ActionRead}},
 		{ID: kms, ProjectID: proj, Kind: KindKMS, Name: "*", Actions: []Action{ActionSign, ActionManage}, SingleUse: true},
 	})
@@ -265,10 +265,10 @@ func TestPathsOfAgent(t *testing.T) {
 	}{
 		{"the user", nil, "prod", true, AllActions, true},
 		{"read-only", &auth.Agent{Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList}, true},
-		{"read and write", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, []Action{ActionList, ActionRead, ActionWrite}, true},
-		{"one environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "dev", true, []Action{ActionList, ActionRead, ActionWrite}, false},
+		{"read and write", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: nil}}, "prod", true, AllActions, true},
+		{"one environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "dev", true, AllActions, false},
 		{"all projects, read-only", &auth.Agent{AllProjects: true}, "prod", true, []Action{ActionList}, true},
-		{"all projects", &auth.Agent{Write: true, AllProjects: true}, "prod", true, []Action{ActionList, ActionRead, ActionWrite}, true},
+		{"all projects", &auth.Agent{Write: true, AllProjects: true}, "prod", true, AllActions, true},
 		{"another environment", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{proj: {"dev"}}}, "prod", false, nil, false},
 		{"another project", &auth.Agent{Write: true, Projects: map[uuid.UUID][]string{other: nil}}, "prod", false, nil, false},
 	} {
@@ -290,9 +290,18 @@ func TestPathsOfAgent(t *testing.T) {
 	s := NewSettings()
 	s.AddBuiltin(RoleOrgAdmin)
 	for write, level := range map[bool]Level{false: View, true: Edit} {
-		got := s.forAgent(write)
-		if got.Item("secrets.projects") != level || got.Item("certificates.hosted") != View || got.Can("members.users", View) || len(got.Snapshot()) != 2 {
+		got := s.forAgent(&auth.Agent{Write: write})
+		if len(got.Snapshot()) != len(agentItems) || got.Can("members.users", View) {
 			t.Errorf("settings of an agent, write %v: %v", write, got.Snapshot())
+		}
+		for _, item := range agentItems {
+			if got.Item(item) != level {
+				t.Errorf("%s of an agent, write %v: %v", item, write, got.Item(item))
+			}
+		}
+		got = s.forAgent(&auth.Agent{Write: write, AllProjects: true, Manage: true})
+		if got.Item("members.users") != level || got.Can("instance.backup", View) {
+			t.Errorf("settings of a managing agent, write %v: %v", write, got.Snapshot())
 		}
 	}
 }

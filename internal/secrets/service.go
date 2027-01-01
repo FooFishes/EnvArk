@@ -185,11 +185,11 @@ func canManageProjects(acc *policy.Access) bool {
 const kmsItem = "kms.signing_keys"
 
 func canCreateKMSKey(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Principal.Machine == nil && (acc.Settings.Can(kmsItem, policy.Edit) || acc.Paths.CanKMSAll(project, policy.ActionManage))
+	return acc.Principal.Machine == nil && (acc.CanIn(project, kmsItem, policy.Edit) || acc.Paths.CanKMSAll(project, policy.ActionManage))
 }
 
 func seesKMS(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Settings.Can(kmsItem, policy.View) || acc.Paths.SeesKMS(project) || canCreateKMSKey(acc, project)
+	return acc.CanIn(project, kmsItem, policy.View) || acc.Paths.SeesKMS(project) || canCreateKMSKey(acc, project)
 }
 
 // certItem is 证书 › 证书托管, which shows and manages the certificates of every project.
@@ -198,22 +198,22 @@ const certItem = "certificates.hosted"
 // canUploadCert reports whether the caller may upload certificates to the
 // project. Machine identities may, so a renewal job can replace a certificate.
 func canUploadCert(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Settings.Can(certItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindCert, project, policy.ActionManage)
+	return acc.CanIn(project, certItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindCert, project, policy.ActionManage)
 }
 
 func seesCerts(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Agent().AllowsProject(project) && acc.Settings.Can(certItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindCert, project) || canUploadCert(acc, project)
+	return acc.CanIn(project, certItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindCert, project) || canUploadCert(acc, project)
 }
 
 // dbItem is 同步与轮换 › 数据库, which shows and manages the database connections of every project.
 const dbItem = "sync.databases"
 
 func canAddDatabase(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Principal.Machine == nil && (acc.Settings.Can(dbItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindDB, project, policy.ActionManage))
+	return acc.Principal.Machine == nil && (acc.CanIn(project, dbItem, policy.Edit) || acc.Paths.CanAllNamed(policy.KindDB, project, policy.ActionManage))
 }
 
 func seesDatabases(acc *policy.Access, project uuid.UUID) bool {
-	return acc.Settings.Can(dbItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindDB, project) || canAddDatabase(acc, project)
+	return acc.CanIn(project, dbItem, policy.View) || acc.Paths.SeesAnyNamed(policy.KindDB, project) || canAddDatabase(acc, project)
 }
 
 func canSeeProject(acc *policy.Access, id uuid.UUID) bool {

@@ -21,6 +21,9 @@ var writeTools = map[string]bool{
 	"get_input_status":     true,
 	"generate_key_value":   true,
 	"set_key_to_reference": true,
+	"rename_key":           true,
+	"delete_keys":          true,
+	"run_action":           true,
 }
 
 func writing(name, title, desc string, overwrites bool) *mcp.Tool {
@@ -37,13 +40,17 @@ func (c *caller) addWriteTools(srv *mcp.Server) {
 		"Adds a folder under an existing one.", false), c.createFolder)
 	mcp.AddTool(srv, writing("request_key_values", "Ask the user to enter values",
 		"Creates a page in the EnvArk console where the user enters the values of new or existing keys. Returns its link: give it to the user. You learn whether the values were saved, never the values. Name all keys that belong together in one call.", false), c.requestValues)
-	status := reading("get_input_status", "Check whether values were entered",
-		"What came of a request_key_values call: waiting, filled, waiting_approval, rejected, declined or expired.")
+	status := reading("get_input_status", "Check what the user answered",
+		"What came of a page you gave the user: waiting, filled (values entered), done (action confirmed, with its result), waiting_approval, rejected, declined or expired.")
 	add(srv, status, c.inputStatus)
 	add(srv, writing("generate_key_value", "Set a key to a random value",
 		"Generates a random password or token in the server and stores it in a key. The value is not returned.", true), c.generate)
 	add(srv, writing("set_key_to_reference", "Make a key take another key's value",
 		"The key always has the current value of the source key. Both must be part of this authorization, and the user must be able to read the source.", true), c.reference)
+	add(srv, writing("rename_key", "Rename a key",
+		"Changes the name of a key and keeps its value and history.", true), c.renameKey)
+	mcp.AddTool(srv, writing("delete_keys", "Delete keys",
+		"Prepares deleting keys of an environment. Returns a link where the user confirms it.", true), c.deleteKeys)
 }
 
 type createEnvironmentIn struct {

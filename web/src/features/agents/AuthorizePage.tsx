@@ -138,6 +138,7 @@ function Consent({
   const [all, setAll] = useState(false);
   const [chosen, setChosen] = useState<Chosen>(new Map());
   const [write, setWrite] = useState(false);
+  const [manage, setManage] = useState(false);
   const [missing, setMissing] = useState(false);
   const path = { request };
   const allow = useMutation({ ...allowAgentMutation(), onSuccess: (r) => onAnswered(r.redirect_to, true) });
@@ -241,6 +242,24 @@ function Consent({
                 </span>
               </div>
             )}
+            <div className={styles.write}>
+              <Checkbox
+                checked={all && manage}
+                disabled={!all}
+                onCheckedChange={setManage}
+                label={tr('允许管理组织')}
+              />
+              <span className={styles.hint}>
+                {all
+                  ? tr('成员、身份与策略、审计和设置；实例管理员还包括实例设置。未允许写入时只能查看')
+                  : tr('需要选择全部项目')}
+              </span>
+            </div>
+            {(write || (all && manage)) && (
+              <p className={styles.hint}>
+                {tr('删除、回滚、审批、权限改动和涉及机密的操作，每次都由你在网页里确认')}
+              </p>
+            )}
           </div>
         </>
       )}
@@ -267,6 +286,7 @@ function Consent({
               body: {
                 org,
                 write,
+                manage: all && manage,
                 projects: all
                   ? null
                   : [...chosen].map(([project, environments]) => ({ project, environments })),

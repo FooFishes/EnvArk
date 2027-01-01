@@ -1,4 +1,5 @@
 import type { EventView } from '@/api/gen/types.gen';
+import { operationLabels } from '@/features/agents/actionLabels';
 import { kindLabels, type TargetKind } from '@/features/instance/backup/labels';
 import { tr } from '@/i18n';
 import { dateTimeSeconds } from '@/lib/format';
@@ -90,6 +91,7 @@ const actions: Record<string, string> = {
   'agent.deny': tr('拒绝 Agent'),
   'agent.revoke': tr('撤销 Agent'),
   'agent.input': tr('填写密钥'),
+  'agent.decline': tr('拒绝 Agent 的操作'),
   'member.email_change': tr('修改邮箱'),
   'member.invite': tr('邀请用户'),
   'member.invite_withdraw': tr('撤回邀请'),
@@ -404,6 +406,13 @@ export function detailRows(detail: unknown, action = ''): DetailRow[] {
         return { label: tr('客户端标识'), value: plain(value), mono: true };
       case 'write':
         return { label: tr('可写入'), value: value ? tr('是') : tr('否') };
+      case 'manage':
+        return { label: tr('可管理组织'), value: value ? tr('是') : tr('否') };
+      case 'operation':
+        return {
+          label: tr('操作'),
+          value: operationLabels[value as keyof typeof operationLabels] ?? plain(value),
+        };
       case 'projects':
         return { label: tr('项目'), value: list(value), mono: true };
       case 'all_projects':

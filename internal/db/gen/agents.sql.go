@@ -43,8 +43,8 @@ func (q *Queries) CreateAgentClient(ctx context.Context, arg CreateAgentClientPa
 }
 
 const createAgentGrant = `-- name: CreateAgentGrant :exec
-insert into agent_grants (id, user_id, org_id, client_id, client_name, write, all_projects, expires_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8)
+insert into agent_grants (id, user_id, org_id, client_id, client_name, write, all_projects, manage, expires_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type CreateAgentGrantParams struct {
@@ -55,6 +55,7 @@ type CreateAgentGrantParams struct {
 	ClientName  string
 	Write       bool
 	AllProjects bool
+	Manage      bool
 	ExpiresAt   time.Time
 }
 
@@ -67,6 +68,7 @@ func (q *Queries) CreateAgentGrant(ctx context.Context, arg CreateAgentGrantPara
 		arg.ClientName,
 		arg.Write,
 		arg.AllProjects,
+		arg.Manage,
 		arg.ExpiresAt,
 	)
 	return err
@@ -173,7 +175,7 @@ func (q *Queries) GetAgentClient(ctx context.Context, id uuid.UUID) (AgentClient
 }
 
 const getAgentGrant = `-- name: GetAgentGrant :one
-select g.id, g.user_id, g.org_id, g.client_id, g.client_name, g.write, g.created_at, g.last_used_at, g.expires_at, g.all_projects, u.username, u.display_name, u.disabled_at, o.slug as org_slug, o.name as org_name
+select g.id, g.user_id, g.org_id, g.client_id, g.client_name, g.write, g.created_at, g.last_used_at, g.expires_at, g.all_projects, g.manage, u.username, u.display_name, u.disabled_at, u.is_instance_admin, o.slug as org_slug, o.name as org_name
 from agent_grants g
 join users u on u.id = g.user_id
 join orgs o on o.id = g.org_id
@@ -181,21 +183,23 @@ where g.id = $1
 `
 
 type GetAgentGrantRow struct {
-	ID          uuid.UUID
-	UserID      uuid.UUID
-	OrgID       uuid.UUID
-	ClientID    string
-	ClientName  string
-	Write       bool
-	CreatedAt   time.Time
-	LastUsedAt  time.Time
-	ExpiresAt   time.Time
-	AllProjects bool
-	Username    string
-	DisplayName string
-	DisabledAt  *time.Time
-	OrgSlug     string
-	OrgName     string
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	OrgID           uuid.UUID
+	ClientID        string
+	ClientName      string
+	Write           bool
+	CreatedAt       time.Time
+	LastUsedAt      time.Time
+	ExpiresAt       time.Time
+	AllProjects     bool
+	Manage          bool
+	Username        string
+	DisplayName     string
+	DisabledAt      *time.Time
+	IsInstanceAdmin bool
+	OrgSlug         string
+	OrgName         string
 }
 
 // A grant together with the account it acts for and its organization.
@@ -213,9 +217,11 @@ func (q *Queries) GetAgentGrant(ctx context.Context, id uuid.UUID) (GetAgentGran
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.AllProjects,
+		&i.Manage,
 		&i.Username,
 		&i.DisplayName,
 		&i.DisabledAt,
+		&i.IsInstanceAdmin,
 		&i.OrgSlug,
 		&i.OrgName,
 	)
@@ -302,7 +308,7 @@ func (q *Queries) ListAgentGrantProjects(ctx context.Context, grantIds []uuid.UU
 }
 
 const listUserAgentGrants = `-- name: ListUserAgentGrants :many
-select g.id, g.client_id, g.client_name, g.write, g.all_projects, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
+select g.id, g.client_id, g.client_name, g.write, g.all_projects, g.manage, g.created_at, g.last_used_at, g.expires_at, o.slug as org_slug, o.name as org_name
 from agent_grants g
 join orgs o on o.id = g.org_id
 where g.user_id = $1 and g.expires_at > now()
@@ -315,6 +321,7 @@ type ListUserAgentGrantsRow struct {
 	ClientName  string
 	Write       bool
 	AllProjects bool
+	Manage      bool
 	CreatedAt   time.Time
 	LastUsedAt  time.Time
 	ExpiresAt   time.Time
@@ -337,6 +344,7 @@ func (q *Queries) ListUserAgentGrants(ctx context.Context, userID uuid.UUID) ([]
 			&i.ClientName,
 			&i.Write,
 			&i.AllProjects,
+			&i.Manage,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.ExpiresAt,

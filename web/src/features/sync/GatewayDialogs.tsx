@@ -31,8 +31,12 @@ const namePattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** The command that registers and starts the gateway. */
 function commandOf(t: TokenOutputBody, token: string): string {
-  const server = t.server || window.location.origin;
-  return `envarkd --gateway --server ${server} --token ${token}`;
+  return gatewayCommand(t.server, token);
+}
+
+/** The same from a server address, empty for the one the console is open at. */
+export function gatewayCommand(server: string | undefined, token: string): string {
+  return `envarkd --gateway --server ${server || window.location.origin} --token ${token}`;
 }
 
 /** 添加内网网关: a name, then the one-time command. */

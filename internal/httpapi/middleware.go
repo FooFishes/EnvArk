@@ -233,25 +233,38 @@ func (a *Authenticator) Recheck(ctx huma.Context) (*auth.Principal, error) {
 // IdleHeader marks a request the Web console sent while the user was away.
 const IdleHeader = "X-Envark-Idle"
 
-// AgentOperations are the operations an agent's MCP tools are built on. None
-// of them returns the value of a key, a private key or any other secret:
-// adding one here opens it to every agent a user authorized.
-var AgentOperations = map[string]bool{
-	"listProjects":          true,
-	"getEnvironment":        true,
-	"compareEnvironments":   true,
-	"getEnvironmentHistory": true,
-	"search":                true,
-	"listCertificates":      true,
-	"listApprovalRequests":  true,
-	"getApprovalRequest":    true,
-	"createEnvironment":     true,
-	"createFolder":          true,
-	"applyChanges":          true,
+// Codes for what an agent may not call.
+const (
+	// CodeAgentNotAllowed: AgentOperations does not let agents call the operation.
+	CodeAgentNotAllowed = "agent_not_allowed"
+	// CodeAgentNeedsManage: the authorization does not include managing the
+	// organization, or every project.
+	CodeAgentNeedsManage = "agent_needs_manage"
+	// CodeAgentReadOnly: the authorization is for reading only.
+	CodeAgentReadOnly = "agent_read_only"
+)
+
+// AgentCovers refuses an operation that the authorization does not include
+// at all. Which projects it may touch is decided where they are known.
+func AgentCovers(op AgentOperation, a *auth.Agent) *apierr.Problem {
+	switch {
+	case op.Scope == AgentOrg && !a.Manage:
+		return apierr.New(http.StatusForbidden, CodeAgentNeedsManage, "the authorization does not include managing the organization; the user can connect again and allow it")
+	case op.Scope == AgentAllProjects && !a.AllProjects:
+		return apierr.New(http.StatusForbidden, CodeAgentNeedsManage, "the authorization is for selected projects; this needs every project")
+	case (op.Mode == AgentChange || op.Mode == AgentConfirm) && !a.Write:
+		return apierr.New(http.StatusForbidden, CodeAgentReadOnly, "the authorization is read-only; the user can connect again and allow changes")
+	}
+	return nil
 }
 
-// CodeAgentNotAllowed refuses an operation that is not in AgentOperations.
-const CodeAgentNotAllowed = "agent_not_allowed"
+type viaKey struct{}
+
+// WithVia marks ctx as a call the MCP endpoint makes with the login of a
+// user who confirmed what the named agent prepared. Audit records name both.
+func WithVia(ctx context.Context, agent string) context.Context {
+	return context.WithValue(ctx, viaKey{}, agent)
+}
 
 type agentKey struct{}
 
@@ -267,8 +280,12 @@ func WithAgent(ctx context.Context, p *auth.Principal) context.Context {
 // authenticate loads the caller of an operation with a security requirement.
 func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip string) (*auth.Principal, *apierr.Problem) {
 	if p, ok := ctx.Context().Value(agentKey{}).(*auth.Principal); ok {
-		if !AgentOperations[op.OperationID] {
+		use := AgentOperations[op.OperationID]
+		if use.Mode != AgentRead && use.Mode != AgentChange {
 			return nil, apierr.New(http.StatusForbidden, CodeAgentNotAllowed, "agents cannot call this operation")
+		}
+		if prob := AgentCovers(use, p.Agent); prob != nil {
+			return nil, prob
 		}
 		return p, nil
 	}
@@ -309,7 +326,9 @@ func (a *Authenticator) authenticate(ctx huma.Context, op *huma.Operation, ip st
 		_ = a.Sessions.Delete(ctx.Context(), sess)
 		return nil, apierr.Unauthenticated()
 	}
+	via, _ := ctx.Context().Value(viaKey{}).(string)
 	return &auth.Principal{
+		Via:             via,
 		Session:         sess,
 		UserID:          user.ID,
 		Username:        user.Username,

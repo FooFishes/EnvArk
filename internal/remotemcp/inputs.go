@@ -26,6 +26,8 @@ const (
 	statusFilled   = "filled"
 	statusApproval = "waiting_approval"
 	statusRejected = "rejected"
+	// statusDone: what the user confirmed, or the agent ran itself, is done.
+	statusDone     = "done"
 	statusDeclined = "declined"
 	statusExpired  = "expired"
 )
@@ -46,16 +48,18 @@ const maxInputKeys = 30
 
 // inputRequest is a request for values, kept in Redis. It never holds one.
 type inputRequest struct {
-	ID        string     `json:"id"`
-	GrantID   uuid.UUID  `json:"grant_id"`
-	UserID    uuid.UUID  `json:"user_id"`
-	Agent     string     `json:"agent"`
-	OrgName   string     `json:"org_name"`
-	Project   string     `json:"project"`
-	Env       string     `json:"env"`
-	Keys      []inputKey `json:"keys"`
-	Note      string     `json:"note,omitempty"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	ID      string     `json:"id"`
+	GrantID uuid.UUID  `json:"grant_id"`
+	UserID  uuid.UUID  `json:"user_id"`
+	Agent   string     `json:"agent"`
+	OrgName string     `json:"org_name"`
+	Project string     `json:"project"`
+	Env     string     `json:"env"`
+	Keys    []inputKey `json:"keys"`
+	Note    string     `json:"note,omitempty"`
+	// Action is set when the user is to confirm a call instead (confirm.go).
+	Action    *pendingAction `json:"action,omitempty"`
+	ExpiresAt time.Time      `json:"expires_at"`
 }
 
 type inputKey struct {
@@ -67,6 +71,8 @@ type inputKey struct {
 type inputResult struct {
 	Status   string `json:"status"`
 	Approval *int   `json:"approval,omitempty"`
+	// Result is what the agent learns of a confirmed call.
+	Result any `json:"result,omitempty"`
 }
 
 // The id is no credential: whoever opens the page must log in as the user
@@ -110,10 +116,12 @@ type requestValuesIn struct {
 }
 
 type inputOut struct {
-	RequestID string `json:"request_id" jsonschema:"for get_input_status"`
-	Status    string `json:"status" jsonschema:"waiting, filled, waiting_approval, rejected, declined or expired"`
-	// URL is set while the values are missing.
-	URL             string     `json:"url,omitempty" jsonschema:"page where the user enters the values; only the user you act for can open it"`
+	RequestID string `json:"request_id,omitempty" jsonschema:"for get_input_status"`
+	Status    string `json:"status" jsonschema:"done, waiting, filled, waiting_approval, rejected, declined or expired"`
+	// Result is set once an action ran.
+	Result any `json:"result,omitempty" jsonschema:"what the action returned, without secrets"`
+	// URL is set while the user has to answer.
+	URL             string     `json:"url,omitempty" jsonschema:"page where the user enters the values or confirms; only the user you act for can open it"`
 	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
 	ApprovalRequest *int       `json:"approval_request,omitempty"`
 	Next            string     `json:"next,omitempty" jsonschema:"what to do now"`
@@ -139,16 +147,7 @@ func (c *caller) requestValues(ctx context.Context, req *mcp.CallToolRequest, in
 	if err != nil {
 		return nil, inputOut{}, err
 	}
-	if opensLinks(req) {
-		return &mcp.CallToolResult{
-			RequestState: r.ID,
-			InputRequests: mcp.InputRequestMap{openPage: &mcp.ElicitParams{
-				Mode: "url", URL: c.s.PublicURL + inputPage + r.ID, ElicitationID: r.ID,
-				Message: fmt.Sprintf("Enter the values of %s for %s/%s in EnvArk.", keyNames(r.Keys), r.Project, r.Env),
-			}},
-		}, inputOut{}, nil
-	}
-	return nil, c.viewInput(r, inputResult{Status: statusWaiting}), nil
+	return c.sendPage(req, r, fmt.Sprintf("Enter the values of %s for %s/%s in EnvArk.", keyNames(r.Keys), r.Project, r.Env))
 }
 
 func keyNames(keys []inputKey) string {
@@ -179,7 +178,7 @@ func (c *caller) afterPage(ctx context.Context, id string, answers mcp.InputResp
 		}
 		if !time.Now().Before(deadline) {
 			return nil, inputOut{}, refuse("not_filled_yet", fmt.Sprintf(
-				"the user has not saved the values yet. Wait for them to say they are done, then call get_input_status with request_id %s. The page stays open until %s", id, r.ExpiresAt.UTC().Format(time.RFC3339)))
+				"the user has not answered on the page yet. Wait for them to say they are done, then call get_input_status with request_id %s. The page stays open until %s", id, r.ExpiresAt.UTC().Format(time.RFC3339)))
 		}
 		select {
 		case <-ctx.Done():
@@ -248,7 +247,7 @@ func (c *caller) newInput(ctx context.Context, in requestValuesIn) (inputRequest
 	}
 	r = inputRequest{
 		ID: newSecret("")[:22], GrantID: c.grant.ID, UserID: c.p.UserID, Agent: c.grant.ClientName, OrgName: c.grant.OrgName,
-		Project: in.Project, Env: in.Environment, Keys: in.Keys, Note: cleanText(in.Note, 300), ExpiresAt: time.Now().Add(inputTTL),
+		Project: in.Project, Env: in.Environment, Keys: in.Keys, Note: cleanText(in.Note, 300), ExpiresAt: expiresIn(),
 	}
 	return r, c.s.putJSON(ctx, inputKeyOf(r.ID), r, inputTTL+inputKeep)
 }
@@ -257,7 +256,7 @@ func (c *caller) newInput(ctx context.Context, in requestValuesIn) (inputRequest
 func (c *caller) ownInput(ctx context.Context, id string) (inputRequest, inputResult, error) {
 	r, res, err := c.s.loadInput(ctx, id)
 	if errors.Is(err, redis.Nil) || (err == nil && r.GrantID != c.grant.ID) {
-		return r, res, refuse(apierr.CodeNotFound, "no such request; call request_key_values again")
+		return r, res, refuse(apierr.CodeNotFound, "no such request; start again")
 	}
 	return r, res, err
 }
@@ -280,6 +279,9 @@ func (c *caller) inputStatus(ctx context.Context, in inputStatusIn) (inputOut, e
 		switch v.Status {
 		case "approved":
 			res.Status = statusFilled
+			if r.Action != nil {
+				res.Status = statusDone
+			}
 		case "rejected", "withdrawn", "expired", "failed":
 			res.Status = statusRejected
 		}
@@ -288,17 +290,17 @@ func (c *caller) inputStatus(ctx context.Context, in inputStatusIn) (inputOut, e
 }
 
 func (c *caller) viewInput(r inputRequest, res inputResult) inputOut {
-	out := inputOut{RequestID: r.ID, Status: res.Status, ApprovalRequest: res.Approval}
+	out := inputOut{RequestID: r.ID, Status: res.Status, ApprovalRequest: res.Approval, Result: res.Result}
 	switch res.Status {
 	case statusWaiting:
-		out.URL, out.ExpiresAt = c.s.PublicURL+inputPage+r.ID, &r.ExpiresAt
+		out.URL, out.ExpiresAt = c.s.pageOf(r), &r.ExpiresAt
 		out.Next = "Give the user this link and wait for them to say they are done, then call get_input_status."
 	case statusApproval:
-		out.Next = "The values are entered; a person has to approve them in EnvArk before they take effect."
+		out.Next = "A person has to approve this in EnvArk before it takes effect."
 	case statusExpired:
-		out.Next = "Nothing was saved. Call request_key_values again if the values are still needed."
+		out.Next = "Nothing was done. Start again if it is still needed."
 	case statusDeclined:
-		out.Next = "The user refused. Nothing was saved."
+		out.Next = "The user refused. Nothing was done; ask them how to go on."
 	}
 	return out
 }
@@ -366,8 +368,17 @@ func (s *Service) forUser(ctx context.Context, id string) (inputRequest, inputRe
 	return r, res, c, nil
 }
 
+// forValues is forUser for a request for values.
+func (s *Service) forValues(ctx context.Context, id string) (inputRequest, inputResult, *caller, error) {
+	r, res, c, err := s.forUser(ctx, id)
+	if err == nil && r.Action != nil {
+		err = apierr.New(http.StatusNotFound, CodeInputNotFound, "no such request")
+	}
+	return r, res, c, err
+}
+
 func (s *Service) inputView(ctx context.Context, in *AgentInputPath) (*AgentInputOutput, error) {
-	r, res, c, err := s.forUser(ctx, in.Input)
+	r, res, c, err := s.forValues(ctx, in.Input)
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +445,7 @@ type FillAgentInput struct {
 }
 
 func (s *Service) fillInput(ctx context.Context, in *FillAgentInput) (*AgentInputOutput, error) {
-	r, res, c, err := s.forUser(ctx, in.Input)
+	r, res, c, err := s.forValues(ctx, in.Input)
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +505,7 @@ func (s *Service) fillInput(ctx context.Context, in *FillAgentInput) (*AgentInpu
 }
 
 func (s *Service) declineInput(ctx context.Context, in *AgentInputPath) (*AgentInputOutput, error) {
-	r, res, c, err := s.forUser(ctx, in.Input)
+	r, res, c, err := s.forValues(ctx, in.Input)
 	if err != nil {
 		return nil, err
 	}
@@ -522,7 +533,7 @@ func open(res inputResult) error {
 
 // lockInput keeps two answers from being saved at the same time.
 func (s *Service) lockInput(ctx context.Context, id string) (func(), error) {
-	ok, err := s.Redis.SetNX(ctx, inputLockOf(id), 1, time.Minute).Result()
+	ok, err := s.Redis.SetNX(ctx, inputLockOf(id), 1, 5*time.Minute).Result()
 	if err != nil {
 		return nil, apierr.Internal(err)
 	}
@@ -536,12 +547,8 @@ func (s *Service) answerInput(ctx context.Context, r inputRequest, res inputResu
 	// The values are saved by now: the agent must learn it even if the
 	// browser went away.
 	ctx = context.WithoutCancel(ctx)
-	first, err := s.Redis.SetNX(ctx, inputResultOf(r.ID), mustJSON(res), inputTTL+inputKeep).Result()
-	if err != nil {
-		return nil, apierr.Internal(err)
-	}
-	if !first {
-		return nil, apierr.Conflict(CodeInputAnswered, "the request was answered already")
+	if err := s.keepResult(ctx, r, res); err != nil {
+		return nil, err
 	}
 	keys := make([]string, len(r.Keys))
 	for i, k := range r.Keys {
